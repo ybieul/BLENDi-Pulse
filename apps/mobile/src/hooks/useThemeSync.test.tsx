@@ -6,6 +6,11 @@ import { act, renderHook } from '@testing-library/react-native';
 import { Appearance, AppState, type AppStateStatus } from 'react-native';
 import { darkColors, lightColors } from '@blendi/shared';
 
+const mockSetBackgroundColorAsync = jest.fn<Promise<void>, [string | null]>(() => Promise.resolve());
+jest.mock('expo-system-ui', () => ({
+  setBackgroundColorAsync: (color: string | null) => mockSetBackgroundColorAsync(color),
+}));
+
 jest.mock('../config/storage', () => ({
   createAppStorage: () => ({ getString: () => undefined, set: () => undefined, delete: () => undefined }),
 }));
@@ -48,6 +53,7 @@ beforeEach(() => {
   systemScheme = 'light';
   currentAppState = 'active';
   setColorScheme.mockClear();
+  mockSetBackgroundColorAsync.mockClear();
   act(() => { useThemeStore.setState({ mode: 'system', systemScheme: 'light' }); });
 });
 
@@ -108,5 +114,54 @@ describe('CP-D1 — Claro/Escuro ignoram o aparelho e forçam o estilo nativo', 
 
     expect(setColorScheme).toHaveBeenLastCalledWith(null);
     expect(result.current.resolved).toBe('light');
+  });
+});
+
+describe('CP-D1 — fundo da janela nativa (expo-system-ui) segue o tema efetivo', () => {
+  const WHITE = lightColors.background.primary;
+  const PLUM = darkColors.background.primary;
+
+  it('Automático: acompanha o aparelho (branco ↔ plum), nunca o plum fixo no claro', () => {
+    renderHook(useEverything);
+    expect(mockSetBackgroundColorAsync).toHaveBeenLastCalledWith(WHITE);
+
+    changeSystem('dark');
+    expect(mockSetBackgroundColorAsync).toHaveBeenLastCalledWith(PLUM);
+
+    changeSystem('light');
+    expect(mockSetBackgroundColorAsync).toHaveBeenLastCalledWith(WHITE);
+  });
+
+  it.each([
+    ['light', 'dark', WHITE],
+    ['dark', 'light', PLUM],
+  ] as const)('"%s" com aparelho %s → fundo da janela no tema escolhido', (mode, device, expected) => {
+    systemScheme = device;
+    renderHook(useEverything);
+    act(() => { useThemeStore.getState().setMode(mode); });
+    expect(mockSetBackgroundColorAsync).toHaveBeenLastCalledWith(expected);
+  });
+
+  it('não chama de novo se o tema efetivo não mudou', () => {
+    renderHook(useEverything);
+    mockSetBackgroundColorAsync.mockClear();
+    act(() => { useThemeStore.getState().setMode('light'); }); // system(claro) → claro: mesmo tema
+    expect(mockSetBackgroundColorAsync).not.toHaveBeenCalled();
+  });
+
+  it('ao voltar para active reaplica override e fundo (Activity recriada no Android)', () => {
+    renderHook(useEverything);
+    act(() => { useThemeStore.getState().setMode('dark'); });
+    setColorScheme.mockClear();
+    mockSetBackgroundColorAsync.mockClear();
+
+    act(() => { appStateListener?.('active'); });
+    expect(setColorScheme).toHaveBeenLastCalledWith('dark');
+    expect(mockSetBackgroundColorAsync).toHaveBeenLastCalledWith(PLUM);
+  });
+
+  it('falha do módulo nativo não derruba o app', () => {
+    mockSetBackgroundColorAsync.mockImplementationOnce(() => Promise.reject(new Error('sem módulo')));
+    expect(() => renderHook(useEverything)).not.toThrow();
   });
 });
