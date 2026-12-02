@@ -57,6 +57,14 @@ interface BackgroundPalette {
   primary: string;
   secondary: string;
   tertiary: string;
+  /**
+   * Ponta transparente dos degradês que "somem" no fundo (fade acima do
+   * campo do chat e do rodapé da lista de compras). Precisa ser a MESMA cor
+   * do `primary` com alpha 0: no iOS, `'transparent'` é preto com alpha 0 e
+   * o degradê passa por cinza no meio — invisível no escuro, faixa suja
+   * sobre o branco.
+   */
+  primaryTransparent: string;
 }
 
 type OverlayAlphaKey =
@@ -67,7 +75,11 @@ type OverlayScale = Record<OverlayAlphaKey, string>;
 
 /**
  * Cores de texto.
- * light: otimizado pro fundo manila (#f5ede4) — primary escuro.
+ * light: otimizado pro fundo branco (#ffffff) e superfícies cinza claro —
+ * primary escuro. Contraste (WCAG) sobre branco / secondary / tertiary:
+ * primary 17.0 / 15.6 / 14.4, secondary 7.5 / 6.9 / 6.4,
+ * tertiary 5.6 / 5.2 / 4.8 — todos AA (≥ 4.5).
+ * Ver docs/fixes/cp-d1-tema-claro-branco.md.
  * dark: tema original (Deep Plum) — primary claro.
  * inverse é fixo nos dois: texto/ícone sobre superfícies sempre coloridas
  * sólidas (botão roxo, toast, badges) que não acompanham o tema do app.
@@ -88,21 +100,27 @@ const darkText: TextPalette = {
 
 /**
  * Níveis de superfície do app.
- * light: fundo manila layered (primary → tela de fundo, secondary → cards,
- * tertiary → inputs/modais/sheets).
+ * light: fundo branco layered, cinzas neutros levemente frios — sem tom
+ * bege/amarelado (CP-D1). primary → tela de fundo, secondary → cards,
+ * tertiary → inputs/modais/sheets. Os degraus de contraste repetem os do
+ * tema bege anterior (fundo→secondary ≈ 1.09, fundo→tertiary ≈ 1.18), então
+ * a hierarquia visual das superfícies não muda.
  * dark: fundo Deep Plum layered — tema original do app, antes da migração
  * pro claro.
  */
 const lightBackground: BackgroundPalette = {
-  primary: '#f5ede4',   // Manila — fundo base
-  secondary: '#efe4d8', // Manila Mid — cards, listas
-  tertiary: '#e8dbc9',  // Manila Deep — inputs, bottom sheets
+  primary: '#ffffff',   // Branco — fundo base
+  secondary: '#f5f5f7', // Cinza claro — cards, listas
+  tertiary: '#ececef',  // Cinza médio claro — inputs, bottom sheets
+  primaryTransparent: 'rgba(255,255,255,0)',
 };
 
 const darkBackground: BackgroundPalette = {
   primary: '#2b1429',   // Deep Plum — fundo base
   secondary: '#3d1f3b', // Plum Mid — cards, listas
   tertiary: '#4f2a4d',  // Plum Light — inputs, bottom sheets
+  // Mantém o 'transparent' de antes: o tema escuro não muda (CP-D1).
+  primaryTransparent: 'transparent',
 };
 
 /**
@@ -356,7 +374,7 @@ export interface Colors {
   decorative: typeof decorative;
 }
 
-/** Tema claro (manila) — padrão do app hoje. */
+/** Tema claro (fundo branco, superfícies cinza claro). */
 export const lightColors: Colors = {
   brand,
   feedback,
@@ -394,7 +412,9 @@ export const darkColors: Colors = {
  * (share cards, ShareFormatSheet, AuthButton, overlay de câmera do
  * PantryScannerScreen). Todo o resto do app deve usar o hook `useColors()`
  * (apps/mobile/src/hooks/useColors.ts), que escolhe entre `lightColors` e
- * `darkColors` conforme a preferência de tema do usuário.
+ * `darkColors` conforme o tema efetivo do usuário (Claro, Escuro ou Automático, que
+ * segue o aparelho). Nenhum desses arquivos fixos usa `background.*` —
+ * os share cards têm base escura própria (DARK_AURORA_BASE_COLORS).
  */
 export const colors: Colors = lightColors;
 

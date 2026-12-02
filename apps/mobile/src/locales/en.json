@@ -2014,6 +2014,7 @@
     "imperial": "Imperial",
     "theme": {
       "label": "Theme",
+      "system": "Automatic",
       "light": "Light",
       "dark": "Dark"
     },

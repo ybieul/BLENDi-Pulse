@@ -1,9 +1,10 @@
 import { darkColors, lightColors, type Colors } from '@blendi/shared';
 
-import { useThemeStore } from '../store/theme.store';
+import { useResolvedTheme } from './useResolvedTheme';
 
 /**
- * Paleta de cores reativa ao tema. Uso: troque
+ * Paleta de cores reativa ao tema efetivo (Claro, Escuro ou Automático, que
+ * segue o aparelho). Uso: troque
  *   import { colors } from '@blendi/shared';
  * por
  *   import { useColors } from '<relativo até>/hooks/useColors';
@@ -12,6 +13,5 @@ import { useThemeStore } from '../store/theme.store';
  * nenhum uso `colors.x.y[z]` precisa mudar, só a declaração.
  */
 export function useColors(): Colors {
-  const mode = useThemeStore((state) => state.mode);
-  return mode === 'dark' ? darkColors : lightColors;
+  return useResolvedTheme() === 'dark' ? darkColors : lightColors;
 }

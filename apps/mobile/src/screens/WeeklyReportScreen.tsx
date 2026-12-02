@@ -21,6 +21,7 @@ import {
 } from '../components/shareCards/WeeklyShareCard';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import { useResolvedTheme } from '../hooks/useResolvedTheme';
 import { useDateFormat } from '../hooks/useDateFormat';
 import { useUnits } from '../hooks/useUnits';
 import { QUERY_KEYS } from '../config/cache.config';
@@ -247,7 +248,12 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
   const colors = useColors();
   const SUBTITLE_COLOR = colors.overlay.plum[65];
   const PROGRESS_TRACK_COLOR = colors.overlay.plum[8];
-  const PAYWALL_BACKGROUND = colors.overlay.plum[95];
+  // CP-D1: superfície opaca do tema. Antes era overlay.plum[95], que
+  // inverte por tema (no escuro vira branco 95%) — título/subtítulo em
+  // text.primary ficavam ilegíveis nos dois temas. background.primary é o
+  // visual original do escuro (Deep Plum ~95%) e branco no claro.
+  const PAYWALL_BACKGROUND = colors.background.primary;
+  const resolvedTheme = useResolvedTheme();
   const SUBTLE_BUTTON_BACKGROUND = colors.overlay.plum[5];
   const SUBTLE_BUTTON_BORDER = colors.overlay.plum[12];
   const SHARE_BUTTON_BACKGROUND = colors.overlay.plum[6];
@@ -739,7 +745,7 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
             ) : (
               <View style={styles.blurredCluster}>
                 <View pointerEvents="none">{restCards}</View>
-                <BlurView intensity={25} tint="dark" style={StyleSheet.absoluteFillObject} />
+                <BlurView intensity={25} tint={resolvedTheme} style={StyleSheet.absoluteFillObject} />
                 <View pointerEvents="box-none" style={styles.paywallOverlay}>
                   <View style={styles.paywallCard}>
                     <View style={styles.paywallBadge}>

@@ -28,7 +28,7 @@ import { borderRadius, fontSizes, fontWeights, fonts, shadows, spacing } from '@
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useReduceMotion } from './useReduceMotion';
-import { useThemeStore } from '../../store/theme.store';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { SPOTLIGHT_RADIUS, computeBalloonLayout, computeSpotlightRect } from './balloonLayout';
 import type { TutorialViewState } from './tutorial.types';
 
@@ -78,7 +78,7 @@ function buildSpotlightPath(
 
 export function TutorialOverlay({ state, onNext, onBack, onSkip }: TutorialOverlayProps) {
   const colors = useColors();
-  const themeMode = useThemeStore((store) => store.mode);
+  const resolvedTheme = useResolvedTheme();
   const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();
   const windowDimensions = useWindowDimensions();
@@ -178,7 +178,7 @@ export function TutorialOverlay({ state, onNext, onBack, onSkip }: TutorialOverl
   const nextLabel = isLast ? t('tutorial.done') : t('tutorial.next');
   const backLabel = t('tutorial.back');
   const skipLabel = t('tutorial.skip');
-  const dimColor = themeMode === 'dark' ? colors.overlay.black[82] : colors.overlay.black[55];
+  const dimColor = resolvedTheme === 'dark' ? colors.overlay.black[82] : colors.overlay.black[55];
 
   const handleRootLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;

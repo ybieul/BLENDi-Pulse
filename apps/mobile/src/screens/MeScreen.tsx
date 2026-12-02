@@ -89,7 +89,9 @@ import {
   resolveBlenderOption,
 } from "../utils/blenderOwnership.utils";
 import { calculateUserBadges, type UserBadge } from "../utils/badges.utils";
-import { useThemeStore, type ThemeMode } from "../store/theme.store";
+import { useThemeStore } from "../store/theme.store";
+import { isThemeMode } from "../theme/themeMode";
+import { THEME_MODE_LABEL_KEYS } from "../theme/themeModeLabels";
 import {
   useNotificationPreferences,
   type NotificationPrefKey,
@@ -769,7 +771,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       // updateUserSchema em packages/shared/src/schemas/user.ts) e sem
       // chamada de API, ao contrário de unitSystem/language.
       if (editingType === "theme") {
-        setThemeMode(nextValue as ThemeMode);
+        if (isThemeMode(nextValue)) setThemeMode(nextValue);
         setEditingType(null);
         return;
       }
@@ -2070,7 +2072,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
 
               <SettingRow
                 label={t("me.theme.label")}
-                value={t(themeMode === "dark" ? "me.theme.dark" : "me.theme.light")}
+                value={t(THEME_MODE_LABEL_KEYS[isThemeMode(themeMode) ? themeMode : "system"])}
                 onPress={() => { setEditingType("theme"); }}
               />
             </TutorialAnchor>

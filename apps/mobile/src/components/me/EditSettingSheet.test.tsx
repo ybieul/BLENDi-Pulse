@@ -163,3 +163,24 @@ describe('EditSettingSheet — título do modelo (CP-B4)', () => {
     expect(getByText('me.edit.goalTitle')).toBeTruthy();
   });
 });
+
+describe('CP-D1 — EditSettingSheet de tema', () => {
+  it('3 opções na ordem Automático, Claro, Escuro', () => {
+    const { getAllByText, getByRole } = render(
+      <EditSettingSheet type="theme" currentValue="system" onConfirm={onConfirm} onClose={onClose} />
+    );
+    const labels = getAllByText(/^me\.theme\./).map((node) => (node.props as { children: string }).children);
+    expect(labels).toEqual(['me.theme.system', 'me.theme.light', 'me.theme.dark']);
+    // o modo salvo (Automático) vem selecionado
+    expect(getByRole('button', { name: 'me.theme.system' }).props.accessibilityState).toEqual({ selected: true });
+  });
+
+  it.each(['system', 'light', 'dark'] as const)('confirma "%s"', (mode) => {
+    const { getByText, getByRole } = render(
+      <EditSettingSheet type="theme" currentValue="dark" onConfirm={onConfirm} onClose={onClose} />
+    );
+    fireEvent.press(getByText(`me.theme.${mode}`));
+    fireEvent.press(getByRole('button', { name: 'me.edit.confirm' }));
+    expect(onConfirm).toHaveBeenCalledWith(mode);
+  });
+});

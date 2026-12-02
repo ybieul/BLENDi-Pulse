@@ -34,6 +34,8 @@ import type { TranslationKey } from '../../locales/i18n';
 import { BLENDER_OPTIONS } from '../../utils/blenderOwnership.utils';
 import { resolveBlenderTextKey } from '../../utils/blenderText.utils';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { THEME_MODE_LABEL_KEYS } from '../../theme/themeModeLabels';
+import { THEME_MODES } from '../../theme/themeMode';
 
 const SHEET_RADIUS = 24;
 const SUBTITLE_OPACITY = 0.7;
@@ -274,10 +276,11 @@ export function EditSettingSheet({
     { value: 'pt-BR', label: t('profile.language.pt_BR') },
   ]), [t]);
 
-  const themeOptions = useMemo<ToggleOption[]>(() => ([
-    { value: 'light', label: t('me.theme.light') },
-    { value: 'dark', label: t('me.theme.dark') },
-  ]), [t]);
+  // CP-D1: Automático (segue o aparelho) primeiro — é o padrão.
+  const themeOptions = useMemo<ToggleOption[]>(
+    () => THEME_MODES.map((mode) => ({ value: mode, label: t(THEME_MODE_LABEL_KEYS[mode]) })),
+    [t],
+  );
 
   const normalizedNumericValue = useMemo(() => {
     if (!isNumericType(type)) {

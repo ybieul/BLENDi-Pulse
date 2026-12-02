@@ -27,6 +27,8 @@ import { useBlendStore } from './src/store/blend.store';
 import { useGamificationStore } from './src/store/gamification.store';
 import { useThemeStore } from './src/store/theme.store';
 import { useColors } from './src/hooks/useColors';
+import { useResolvedTheme } from './src/hooks/useResolvedTheme';
+import { useThemeSync } from './src/hooks/useThemeSync';
 
 // Query cache — client persistido em MMKV
 import { persistOptions, queryClient } from './src/config/queryClient';
@@ -136,7 +138,11 @@ export default function App() {
 
 function AppShell() {
   const colors = useColors();
-  const themeMode = useThemeStore((state) => state.mode);
+  // CP-D1: tema efetivo (Automático já resolvido pelo aparelho) + ligação
+  // com o sistema (override nativo de teclado/alertas e assinatura do
+  // Appearance) — uma vez só, aqui.
+  const resolvedTheme = useResolvedTheme();
+  useThemeSync();
 
   // Inicia a assinatura de conectividade antes da lógica de auth/navegação,
   // usando a mesma instância de queryClient provida para o restante do app.
@@ -205,6 +211,8 @@ function AppShell() {
 
   const navigationTheme = useMemo<Theme>(() => ({
     ...DefaultTheme,
+    // CP-D1: sem isto `dark` ficava sempre false (vinha do DefaultTheme).
+    dark: resolvedTheme === 'dark',
     colors: {
       ...DefaultTheme.colors,
       primary: colors.brand.pulse,
@@ -214,7 +222,7 @@ function AppShell() {
       border: colors.background.secondary,
       notification: colors.brand.pulse,
     },
-  }), [colors]);
+  }), [colors, resolvedTheme]);
 
   // ── Splash nativa: só some depois que as fontes estiverem resolvidas ───────
   useEffect(() => {
@@ -447,7 +455,7 @@ function AppShell() {
       theme={navigationTheme}
       onStateChange={handleNavigationStateChange}
     >
-      <StatusBar style={themeMode === 'dark' ? 'light' : 'dark'} backgroundColor={colors.background.primary} />
+      <StatusBar style={resolvedTheme === 'dark' ? 'light' : 'dark'} backgroundColor={colors.background.primary} />
       <RootNavigator />
       <ToastViewport />
     </NavigationContainer>

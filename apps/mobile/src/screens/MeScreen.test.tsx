@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentProps } from 'react';
 
 import en from '../locales/en.json';
+import ptBR from '../locales/pt-BR.json';
 
 type Json = { [key: string]: Json | string };
 
@@ -94,9 +95,12 @@ jest.mock('../hooks/useNotificationPreferences', () => ({
   }),
 }));
 
+// CP-D1: modo do tema mutável por teste (padrão 'dark', como antes).
+let mockThemeMode = 'dark';
+const mockSetThemeMode = jest.fn();
 jest.mock('../store/theme.store', () => ({
   useThemeStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ mode: 'dark', setMode: jest.fn() }),
+    selector({ mode: mockThemeMode, setMode: mockSetThemeMode }),
 }));
 
 const mockApiGet = jest.fn<Promise<unknown>, unknown[]>();
@@ -139,6 +143,7 @@ jest.mock('../utils/badges.utils', () => {
   return { ...actual, calculateUserBadges: jest.fn(actual.calculateUserBadges) };
 });
 
+import { EditSettingSheet } from '../components/me/EditSettingSheet';
 import { SettingRow } from '../components/me/SettingRow';
 import { QUERY_KEYS } from '../config/cache.config';
 import { calculateUserBadges } from '../utils/badges.utils';
@@ -191,6 +196,8 @@ function renderMe(profile: Record<string, unknown> = PROFILE) {
 
 beforeEach(() => {
   mockNavigate.mockReset();
+  mockThemeMode = 'dark';
+  mockSetThemeMode.mockReset();
   mockApiGet.mockReset().mockResolvedValue({ data: { success: true, data: { user: PROFILE } } });
   mockApiPatch.mockReset();
   mockUpdateUserProfile.mockReset();
@@ -485,5 +492,45 @@ describe('MeScreen — foto de perfil sem permissão de galeria (CP-C3b)', () =>
       spy.mockRestore();
       platformOS.restore();
     }
+  });
+});
+
+describe('CP-D1 — Me → Tema com Automático', () => {
+  it.each([
+    ['system', en.me.theme.system],
+    ['light', en.me.theme.light],
+    ['dark', en.me.theme.dark],
+  ] as const)('a linha Tema mostra o modo salvo (%s → %s)', (mode, label) => {
+    mockThemeMode = mode;
+    const { getByText } = renderMe();
+    expect(getByText(label)).toBeTruthy();
+  });
+
+  it('a linha Tema abre o sheet de tema com o modo salvo selecionado', () => {
+    mockThemeMode = 'system';
+    const { getByText, getAllByText, UNSAFE_getByType } = renderMe();
+    fireEvent.press(getByText(en.me.theme.label));
+
+    const sheet = UNSAFE_getByType(EditSettingSheet);
+    expect(sheet.props as { type: string; currentValue: string }).toMatchObject({ type: 'theme', currentValue: 'system' });
+    // linha + opção do sheet; Claro/Escuro só no sheet
+    expect(getAllByText(en.me.theme.system)).toHaveLength(2);
+    expect(getAllByText(en.me.theme.light)).toHaveLength(1);
+    expect(getAllByText(en.me.theme.dark)).toHaveLength(1);
+  });
+
+  it('escolher Automático e confirmar grava "system" no store (sem chamar a API)', () => {
+    const { getByText, getByRole } = renderMe();
+    fireEvent.press(getByText(en.me.theme.label));
+    fireEvent.press(getByText(en.me.theme.system));
+    fireEvent.press(getByRole('button', { name: en.me.edit.confirm }));
+
+    expect(mockSetThemeMode).toHaveBeenCalledWith('system');
+    expect(mockApiPatch).not.toHaveBeenCalled();
+  });
+
+  it('en e pt-BR têm os 3 rótulos', () => {
+    expect([en.me.theme.system, en.me.theme.light, en.me.theme.dark]).toEqual(['Automatic', 'Light', 'Dark']);
+    expect([ptBR.me.theme.system, ptBR.me.theme.light, ptBR.me.theme.dark]).toEqual(['Automático', 'Claro', 'Escuro']);
   });
 });

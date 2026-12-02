@@ -358,7 +358,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
       testID="chat-input-container"
     >
       <LinearGradient
-        colors={['transparent', colors.background.primary]}
+        colors={[colors.background.primaryTransparent, colors.background.primary]}
         style={styles.fadeGradient}
         pointerEvents="none"
       />

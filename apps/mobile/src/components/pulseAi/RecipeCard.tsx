@@ -29,7 +29,7 @@ import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { useAuthStore } from '../../store/auth.store';
 import { useNetworkStore } from '../../store/network.store';
-import { useThemeStore } from '../../store/theme.store';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { generateAndShare } from '../../utils/shareCard.utils';
 import { showToast } from '../../utils/toast.utils';
 import {
@@ -930,7 +930,7 @@ export function LockedRecipeCard({
   source = 'pulse_ai',
 }: LockedRecipeCardProps) {
   const colors = useColors();
-  const themeMode = useThemeStore((state) => state.mode);
+  const resolvedTheme = useResolvedTheme();
   const { t } = useAppTranslation();
   const textKeys = LOCKED_RECIPE_TEXT_KEYS[source];
 
@@ -1084,7 +1084,7 @@ export function LockedRecipeCard({
         {Platform.OS === 'ios' ? (
           <BlurView
             intensity={LOCKED_BLUR_INTENSITY}
-            tint={themeMode === 'dark' ? 'dark' : 'light'}
+            tint={resolvedTheme}
             style={StyleSheet.absoluteFill}
           />
         ) : (

@@ -798,7 +798,7 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
         ]}
       >
         <LinearGradient
-          colors={['transparent', colors.background.primary]}
+          colors={[colors.background.primaryTransparent, colors.background.primary]}
           pointerEvents="none"
           style={styles.footerGradient}
         />

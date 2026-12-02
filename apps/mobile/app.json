@@ -8,7 +8,7 @@
     "orientation": "portrait",
     "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#2b1429",
     "primaryColor": "#9a4893",
     "splash": {
