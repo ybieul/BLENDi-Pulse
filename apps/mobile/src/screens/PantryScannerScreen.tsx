@@ -54,7 +54,6 @@ import { resolveBlenderTextKey } from '../utils/blenderText.utils';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { AuthButton } from '../components/ui/AuthButton';
 import { IngredientCheckItem } from '../components/pantryScanner/IngredientCheckItem';
 import { LockedRecipeCard, RecipeCard } from '../components/pulseAi/RecipeCard';
@@ -96,6 +95,7 @@ import { getRecipeFavoriteKey } from '../services/favorites.service';
 import { showToast } from '../utils/toast.events';
 import type { PulseAITabScreenProps } from '../navigation/types';
 import { getAppTabsNavigation, getRootNavigation } from '../navigation/navigationAncestors';
+import { usePulseAITabsSceneTop } from '../navigation/pulseAiTabsLayout';
 import { usePantryScanStatus } from '../hooks/usePantryScanStatus';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -227,6 +227,10 @@ function getDaysUntilReset(resetDateStr?: string): number {
 
 export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'PantryScanner'>) {
   const themeColors = useColors();
+  // CP-D2a: o KeyboardAvoidingView mede a posição em relação ao pai; dentro
+  // da aba, o pai começa abaixo do seletor. Sem este offset o teclado cobre
+  // o fim da lista de ingredientes e o botão de gerar.
+  const keyboardOffset = usePulseAITabsSceneTop();
   const INPUT_BG = themeColors.overlay.plum[6];
   const INPUT_BORDER = themeColors.overlay.plum[16];
   const GHOST_BORDER = themeColors.overlay.plum[15];
@@ -965,9 +969,10 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
 
 
   const styles = StyleSheet.create({
+    // CP-D2a: transparente — a Aurora fica atrás do navegador das abas (um
+    // fundo só para seletor + telas: sem emenda e sem piscar na troca).
     screen: {
       flex: 1,
-      backgroundColor: themeColors.background.primary,
     },
     safeArea: {
       flex: 1,
@@ -1414,7 +1419,6 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
     const isAndroid = Platform.OS === 'android';
     return (
       <View style={styles.screen}>
-        <AuroraBackground intensity="reduced" />
         <SafeAreaView style={styles.safeArea} edges={['bottom']}>
           <View style={styles.permissionContainer}>
             <Ionicons name="camera" size={CAMERA_PERMISSION_ICON_SIZE} color={colors.brand.pulse} />
@@ -1594,7 +1598,6 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   if (step === 'reading' || step === 'generating') {
     return (
       <View style={styles.screen}>
-        <AuroraBackground intensity="full" />
         <View style={styles.analyzingContainer} accessible accessibilityLiveRegion="polite">
           <Image source={images.blendiLogo} resizeMode="contain" style={styles.logoPlaceholder} />
           <Text style={styles.analyzingText}>
@@ -1616,7 +1619,6 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
 
     return (
       <View style={styles.screen}>
-        <AuroraBackground intensity="reduced" />
         <SafeAreaView style={styles.safeArea} edges={['bottom']}>
           {/* Header */}
           <View style={styles.header}>
@@ -1645,6 +1647,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
           <KeyboardAvoidingView
             style={styles.flex}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={keyboardOffset}
           >
             <ScrollView
               style={styles.flex}
@@ -1861,7 +1864,6 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   // ─── Step: recipes ────────────────────────────────────────────────────────
   return (
     <View style={styles.screen}>
-      <AuroraBackground intensity="reduced" />
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         {/* Header */}
         <View style={styles.header}>

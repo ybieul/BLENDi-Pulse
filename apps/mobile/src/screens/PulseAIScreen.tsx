@@ -46,7 +46,6 @@ import { useAuthStore } from '../store/auth.store';
 import { resolveBlenderTextKey } from '../utils/blenderText.utils';
 import { useNetworkStore } from '../store/network.store';
 import { usePulseAIStore } from '../store/pulseAi.store';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { ChatMessage } from '../components/pulseAi/ChatMessage';
 import { ChatInput, type ChatInputHandle } from '../components/pulseAi/ChatInput';
 import { ChatMessageSkeleton } from '../components/pulseAi/ChatMessageSkeleton';
@@ -85,7 +84,7 @@ const LOGO_PLACEHOLDER_SIZE = 64;
 const BADGE_SIZE = 16;
 const BADGE_FONT_SIZE_NORMAL = 10;
 const BADGE_FONT_SIZE_OVERFLOW = 8;
-const HEADER_SIDE_WIDTH = 96;
+const HEADER_BUTTON_SIZE = 44;
 
 const TAKING_LONGER_THRESHOLD_SECONDS = 8;
 const TAKING_LONGER_FADE_DURATION_MS = 300;
@@ -831,36 +830,32 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
   }, [navigation]);
 
   const styles = StyleSheet.create({
+    // CP-D2a: transparente — a Aurora fica atrás do navegador das abas
+    // (seletor + chat + Pantry), sem emenda de cor sob o seletor.
     screen: {
       flex: 1,
-      backgroundColor: colors.background.primary,
     },
 
-    // Header
+    // Header. CP-D2a: sem título (a aba do seletor já diz "Pulse AI"); só a
+    // linha de ícones, colada no seletor. Botões de 44 pt; o ícone de 24 pt
+    // dentro do botão já dá o respiro visual, então o padding é pequeno.
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.lg,
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.sm,
+      paddingBottom: spacing.xs,
     },
-    headerSide: {
-      width: HEADER_SIDE_WIDTH,
+    headerGroup: {
       flexDirection: 'row',
       alignItems: 'center',
-    },
-    headerLeftActions: {
-      gap: spacing.md,
-    },
-    headerRightActions: {
-      justifyContent: 'flex-end',
-      gap: spacing.md,
     },
     headerActionWithBadge: {
       alignItems: 'center',
     },
     headerButton: {
-      width: 44,
-      height: 44,
+      width: HEADER_BUTTON_SIZE,
+      height: HEADER_BUTTON_SIZE,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -916,26 +911,6 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
     badgeTextOverflow: {
       fontSize: BADGE_FONT_SIZE_OVERFLOW,
       lineHeight: BADGE_FONT_SIZE_OVERFLOW + 2,
-    },
-    headerTitleRow: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 2,
-    },
-    headerTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      lineHeight: 20,
-    },
-    howToUseButton: {
-      width: 32,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
 
     // FlatList
@@ -1031,12 +1006,12 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
 
   return (
     <View style={styles.screen}>
-      <AuroraBackground intensity="reduced" />
-
       {/* ── Header ── */}
-      {/* CP-D2: o inset do topo fica no seletor de abas, acima desta tela. */}
-      <View style={[styles.header, { paddingTop: spacing.md }]}>
-        <View style={[styles.headerSide, styles.headerLeftActions]}>
+      {/* CP-D2: o inset do topo fica no seletor de abas, acima desta tela.
+          CP-D2a: sem título; à esquerda nova conversa e histórico, à direita
+          "Como usar" e favoritos. */}
+      <View style={styles.header} accessibilityRole="toolbar" testID="pulse-ai-header">
+        <View style={styles.headerGroup}>
           <Pressable
             style={styles.headerButton}
             onPress={handleNewConversationPress}
@@ -1058,24 +1033,20 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
           </TutorialAnchor>
         </View>
 
-        <View style={styles.headerTitleRow}>
-          <Text style={styles.headerTitle}>{t('navigation.pulseAI')}</Text>
-          {/* CP-B5: "Como usar" — discreto, ao lado do título. */}
+        <View style={styles.headerGroup}>
+          {/* CP-B5: "Como usar". CP-D2a: botão de 44 pt como os outros. */}
           <TutorialAnchor id="pulseAi.howToUse">
             <Pressable
-              style={styles.howToUseButton}
+              style={styles.headerButton}
               onPress={handleHowToUsePress}
               accessibilityRole="button"
               accessibilityLabel={t('pulseAi.howToUse.a11yLabel')}
-              hitSlop={6}
               testID="pulse-ai-how-to-use-button"
             >
-              <Ionicons name="help-circle-outline" size={18} color={colors.text.secondary} />
+              <Ionicons name="help-circle-outline" size={24} color={colors.text.secondary} />
             </Pressable>
           </TutorialAnchor>
-        </View>
 
-        <View style={[styles.headerSide, styles.headerRightActions]}>
           <TutorialAnchor id="pulseAi.favorites" style={styles.headerActionWithBadge}>
             <Pressable
               style={styles.headerButton}

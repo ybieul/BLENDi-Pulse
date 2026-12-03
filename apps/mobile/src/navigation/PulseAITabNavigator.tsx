@@ -17,8 +17,15 @@
 // (o Pantry não liga nada antes de alguém abrir) e depois só é escondida
 // (display none), nunca desmontada. Escondida, sai da árvore de
 // acessibilidade.
-import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+//
+// CP-D2a — Fundo e medidas:
+// - `renderBackground` desenha UM fundo atrás do seletor e das duas telas
+//   (o seletor e as telas são transparentes). Sem emenda de cor entre o
+//   seletor e a tela, e a troca de aba não remonta o fundo (não pisca).
+// - A altura do seletor vai para as telas por PulseAITabsSceneTopContext
+//   (ver pulseAiTabsLayout.ts: KeyboardAvoidingView dentro de uma aba).
+import { useCallback, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   createNavigatorFactory,
   TabActions,
@@ -34,6 +41,8 @@ import {
   type TabRouterOptions,
   type TypedNavigator,
 } from '@react-navigation/native';
+
+import { PulseAITabsSceneTopContext } from './pulseAiTabsLayout';
 
 export type PulseAITabsNavigationOptions = Record<string, never>;
 
@@ -75,6 +84,8 @@ type PulseAITabNavigatorProps = DefaultNavigatorOptions<
 > &
   TabRouterOptions & {
     renderTabBar: (props: PulseAITabBarRenderProps) => ReactNode;
+    /** Fundo único atrás do seletor e das telas (posicionado em absoluteFill). */
+    renderBackground?: () => ReactNode;
   };
 
 function PulseAITabNavigatorView({
@@ -85,6 +96,7 @@ function PulseAITabNavigatorView({
   screenListeners,
   screenOptions,
   renderTabBar,
+  renderBackground,
 }: PulseAITabNavigatorProps) {
   const { state, descriptors, navigation, NavigationContent } = useNavigationBuilder<
     TabNavigationState<ParamListBase>,
@@ -109,6 +121,12 @@ function PulseAITabNavigatorView({
     setLoadedKeys([...loadedKeys, focusedRoute.key]);
   }
 
+  const [sceneTop, setSceneTop] = useState(0);
+  const handleTabBarLayout = useCallback((event: LayoutChangeEvent) => {
+    const { height } = event.nativeEvent.layout;
+    setSceneTop((current) => (current === height ? current : height));
+  }, []);
+
   const handleSelectRoute = (routeName: string, params?: object) => {
     const route = state.routes.find((item) => item.name === routeName);
     if (!route || route.key === focusedRoute.key) {
@@ -126,28 +144,37 @@ function PulseAITabNavigatorView({
   return (
     <NavigationContent>
       <View style={styles.root}>
-        {renderTabBar({ focusedRouteName: focusedRoute.name, onSelectRoute: handleSelectRoute })}
-        <View style={styles.scenes}>
-          {state.routes.map((route) => {
-            const isFocused = route.key === focusedRoute.key;
-            if (!isFocused && !loadedKeys.includes(route.key)) {
-              return null;
-            }
-
-            return (
-              <View
-                key={route.key}
-                style={[StyleSheet.absoluteFill, !isFocused && styles.hidden]}
-                accessibilityElementsHidden={!isFocused}
-                importantForAccessibility={isFocused ? 'auto' : 'no-hide-descendants'}
-                pointerEvents={isFocused ? 'auto' : 'none'}
-                testID={`pulse-ai-tab-scene-${route.name}`}
-              >
-                {descriptors[route.key].render()}
-              </View>
-            );
-          })}
+        {renderBackground ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="pulse-ai-tabs-background">
+            {renderBackground()}
+          </View>
+        ) : null}
+        <View onLayout={handleTabBarLayout} testID="pulse-ai-tab-bar-slot">
+          {renderTabBar({ focusedRouteName: focusedRoute.name, onSelectRoute: handleSelectRoute })}
         </View>
+        <PulseAITabsSceneTopContext.Provider value={sceneTop}>
+          <View style={styles.scenes}>
+            {state.routes.map((route) => {
+              const isFocused = route.key === focusedRoute.key;
+              if (!isFocused && !loadedKeys.includes(route.key)) {
+                return null;
+              }
+
+              return (
+                <View
+                  key={route.key}
+                  style={[StyleSheet.absoluteFill, !isFocused && styles.hidden]}
+                  accessibilityElementsHidden={!isFocused}
+                  importantForAccessibility={isFocused ? 'auto' : 'no-hide-descendants'}
+                  pointerEvents={isFocused ? 'auto' : 'none'}
+                  testID={`pulse-ai-tab-scene-${route.name}`}
+                >
+                  {descriptors[route.key].render()}
+                </View>
+              );
+            })}
+          </View>
+        </PulseAITabsSceneTopContext.Provider>
       </View>
     </NavigationContent>
   );

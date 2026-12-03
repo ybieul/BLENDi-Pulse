@@ -25,6 +25,7 @@ import { createPulseAITabNavigator, type PulseAITabBarRenderProps } from './Puls
 import { pantryScannerRoute, pulseAiChatRoute } from './pulseAiRoutes';
 import { buildScreenViewedProperties, readPantryOpenSource } from './screenViewTracking';
 import { getAppTabsNavigation, getRootNavigation } from './navigationAncestors';
+import { usePulseAITabsSceneTop } from './pulseAiTabsLayout';
 import type { AppTabParamList, PulseAIStackParamList, PulseAITabParamList } from './types';
 
 const AppTabs = createBottomTabNavigator<AppTabParamList>();
@@ -33,12 +34,27 @@ const Tabs = createPulseAITabNavigator<PulseAITabParamList>();
 
 const pantryEvents: string[] = [];
 let pantryMounts = 0;
+let backgroundMounts = 0;
+
+// CP-D2a: fundo único do navegador (no app, a Aurora).
+function TestBackground() {
+  useEffect(() => {
+    backgroundMounts += 1;
+  }, []);
+  return <View testID="test-background" />;
+}
+
+function renderTestBackground() {
+  return <TestBackground />;
+}
 
 function ChatTestScreen({ navigation }: { navigation: NavigationProp<ParamListBase> }) {
   const [draft, setDraft] = useState(0);
+  const sceneTop = usePulseAITabsSceneTop();
   return (
     <View>
       <Text testID="chat-draft">{`draft:${draft}`}</Text>
+      <Text testID="chat-scene-top">{`sceneTop:${sceneTop}`}</Text>
       <Pressable accessibilityRole="button" onPress={() => setDraft((value) => value + 1)}>
         <Text>type</Text>
       </Pressable>
@@ -106,7 +122,11 @@ function TestTabBar({ focusedRouteName, onSelectRoute }: PulseAITabBarRenderProp
 
 function PulseAITabsTest() {
   return (
-    <Tabs.Navigator initialRouteName="PulseAIChat" renderTabBar={(props) => <TestTabBar {...props} />}>
+    <Tabs.Navigator
+      initialRouteName="PulseAIChat"
+      renderTabBar={(props) => <TestTabBar {...props} />}
+      renderBackground={renderTestBackground}
+    >
       <Tabs.Screen name="PulseAIChat" component={ChatTestScreen} />
       <Tabs.Screen name="PantryScanner" component={PantryTestScreen} />
     </Tabs.Navigator>
@@ -148,6 +168,7 @@ function renderApp() {
 beforeEach(() => {
   pantryEvents.length = 0;
   pantryMounts = 0;
+  backgroundMounts = 0;
 });
 
 describe('CP-D2 — abas do topo do Pulse AI', () => {
@@ -244,6 +265,34 @@ describe('CP-D2 — abas do topo do Pulse AI', () => {
     fireEvent.press(screen.getByText('tab-pantry'));
     expect(pantryEvents).toHaveLength(before);
     expect(readPantryOpenSource(ref.getCurrentRoute())).toBe('home_card');
+  });
+});
+
+describe('CP-D2a — fundo único e medida do seletor', () => {
+  it('um fundo só atrás do seletor e das telas: não remonta na troca de aba (não pisca) e não recebe toque', () => {
+    const ref = renderApp();
+    act(() => ref.navigate('PulseAI', pulseAiChatRoute()));
+    expect(backgroundMounts).toBe(1);
+
+    fireEvent.press(screen.getByText('tab-pantry'));
+    fireEvent.press(screen.getByText('tab-chat'));
+    fireEvent.press(screen.getByText('tab-pantry'));
+    expect(backgroundMounts).toBe(1);
+    expect(screen.getAllByTestId('test-background')).toHaveLength(1);
+
+    const layer = screen.getByTestId('pulse-ai-tabs-background');
+    expect(layer.props.pointerEvents).toBe('none');
+  });
+
+  it('as telas recebem a altura do seletor (offset do KeyboardAvoidingView); 0 antes da medida', () => {
+    const ref = renderApp();
+    act(() => ref.navigate('PulseAI', pulseAiChatRoute()));
+    expect(screen.getByTestId('chat-scene-top')).toHaveTextContent('sceneTop:0');
+
+    fireEvent(screen.getByTestId('pulse-ai-tab-bar-slot'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 117 } },
+    });
+    expect(screen.getByTestId('chat-scene-top')).toHaveTextContent('sceneTop:117');
   });
 });
 

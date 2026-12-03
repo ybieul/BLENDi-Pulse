@@ -6,6 +6,7 @@
 // O fluxo é simulado pela galeria: permissão concedida → galeria → leitura
 // (readPantryPhoto mockado) → ingredientes → gerar (generatePantryRecipes
 // mockado).
+import { KeyboardAvoidingView } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 jest.mock('../hooks/useColors', () => {
@@ -107,6 +108,7 @@ jest.mock('../utils/toast.events', () => ({
 }));
 
 import { PantryScannerServiceError } from '../services/pantryScanner.service';
+import { PulseAITabsSceneTopContext } from '../navigation/pulseAiTabsLayout';
 import { PantryScannerScreen } from './PantryScannerScreen';
 
 type ScreenProps = Parameters<typeof PantryScannerScreen>[0];
@@ -162,14 +164,22 @@ const RUM_READ = readResult({
 
 const mockNavigateUpgrade = jest.fn();
 
-async function renderAndRead() {
+/** sceneTop: altura do seletor de abas medida pelo navegador (CP-D2a). */
+async function renderAndRead(sceneTop?: number) {
   const navigation = {
     goBack: jest.fn(),
     isFocused: () => true,
     addListener: () => () => undefined,
     getParent: () => ({ navigate: jest.fn(), getParent: () => ({ navigate: mockNavigateUpgrade }) }),
   };
-  const utils = render(<PantryScannerScreen {...({ navigation } as unknown as ScreenProps)} />);
+  const screenElement = <PantryScannerScreen {...({ navigation } as unknown as ScreenProps)} />;
+  const utils = render(
+    sceneTop === undefined ? (
+      screenElement
+    ) : (
+      <PulseAITabsSceneTopContext.Provider value={sceneTop}>{screenElement}</PulseAITabsSceneTopContext.Provider>
+    ),
+  );
 
   // Etapa de captura (permissão já concedida).
   await waitFor(() => {
@@ -182,9 +192,9 @@ async function renderAndRead() {
 
 type Screen = Awaited<ReturnType<typeof renderAndRead>>;
 
-async function toIngredients(read = readResult()): Promise<Screen> {
+async function toIngredients(read = readResult(), sceneTop?: number): Promise<Screen> {
   mockReadPantryPhoto.mockResolvedValueOnce(read);
-  const utils = await renderAndRead();
+  const utils = await renderAndRead(sceneTop);
   await waitFor(() => {
     expect(utils.getByTestId('pantry-generate-button')).toBeTruthy();
   });
@@ -612,5 +622,20 @@ describe('PantryScannerScreen — "Outros itens na foto" (CP-B7)', () => {
   it('sem "Outros itens": nenhum grupo', async () => {
     const utils = await toIngredients();
     expect(utils.queryByTestId('pantry-other-items')).toBeNull();
+  });
+});
+
+// CP-D2a: dentro da aba, o pai do KeyboardAvoidingView começa abaixo do
+// seletor; o RN mede a posição em relação ao pai, então o offset tem de ser a
+// altura do seletor, senão o teclado cobre o fim da lista e o botão de gerar.
+describe('PantryScannerScreen — teclado na etapa de ingredientes dentro da aba (CP-D2a)', () => {
+  it('o KeyboardAvoidingView usa a altura do seletor de abas como offset', async () => {
+    const utils = await toIngredients(readResult(), 117);
+    expect(utils.UNSAFE_getByType(KeyboardAvoidingView).props.keyboardVerticalOffset).toBe(117);
+  });
+
+  it('fora do navegador das abas o offset é 0 (como antes)', async () => {
+    const utils = await toIngredients();
+    expect(utils.UNSAFE_getByType(KeyboardAvoidingView).props.keyboardVerticalOffset).toBe(0);
   });
 });

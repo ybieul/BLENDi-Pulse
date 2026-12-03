@@ -6,6 +6,19 @@
 // de altura mínima, papel "tab" e estado selecionado para o leitor de tela.
 // No plano grátis, a aba do Pantry mostra as leituras restantes do ciclo
 // (quando conhecidas; Pro não tem contador).
+//
+// CP-D2a — Layout (bug do CP-D2: o seletor saía como uma linha de ~8 pt):
+// - A aba NÃO usa `flex: 1`. Dentro do slot (coluna sem altura definida),
+//   `flex: 1` vira flexBasis 0 no eixo vertical: a altura do botão não entra
+//   na altura do slot nem da linha, a linha encolhe para padding + borda e o
+//   botão é desenhado transbordando por baixo da tela. Agora a aba usa
+//   `flexGrow: 1` (base = conteúdo, minHeight 44) e a linha tem altura mínima.
+// - O slot tem `flex: 1` só no eixo da linha (larguras iguais).
+// - O nome encolhe com "…" (numberOfLines 1); o ícone e o selo não encolhem.
+//   A fonte do sistema escala até PULSE_AI_TAB_MAX_FONT_SCALE e a altura cresce com
+//   ela (minHeight, nunca height fixa).
+// - Sem fundo próprio: o navegador desenha a Aurora atrás do seletor e das
+//   telas (sem emenda de cor).
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +32,16 @@ import { useColors } from '../../hooks/useColors';
 export type PulseAITabKey = 'chat' | 'pantry';
 
 export const PULSE_AI_TAB_MIN_HEIGHT = 44;
+
+const TAB_LIST_PADDING = spacing.xs;
+const TAB_LIST_BORDER = 1;
+/** Altura mínima da linha: a aba (44) + padding + borda, em cima e embaixo. */
+export const PULSE_AI_TAB_LIST_MIN_HEIGHT =
+  PULSE_AI_TAB_MIN_HEIGHT + 2 * (TAB_LIST_PADDING + TAB_LIST_BORDER);
+/** Teto da fonte grande no seletor: legível sem tirar o nome de vez. */
+export const PULSE_AI_TAB_MAX_FONT_SCALE = 1.4;
+const TAB_ICON_SIZE = 18;
+const BADGE_MIN_SIZE = 20;
 
 interface PulseAITabBarProps {
   activeTab: PulseAITabKey;
@@ -34,31 +57,34 @@ export function PulseAITabBar({ activeTab, onSelect, pantryScansRemaining }: Pul
 
   const styles = StyleSheet.create({
     container: {
-      paddingTop: insets.top + spacing.md,
-      paddingHorizontal: spacing['3xl'],
+      paddingTop: insets.top + spacing.sm,
+      paddingHorizontal: spacing.lg,
       paddingBottom: spacing.sm,
-      backgroundColor: colors.background.primary,
     },
     tabList: {
       flexDirection: 'row',
-      padding: spacing.xs,
+      alignItems: 'stretch',
+      minHeight: PULSE_AI_TAB_LIST_MIN_HEIGHT,
+      padding: TAB_LIST_PADDING,
       gap: spacing.xs,
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: TAB_LIST_BORDER,
       borderColor: colors.overlay.plum[10],
       backgroundColor: colors.overlay.plum[6],
     },
     tabSlot: {
       flex: 1,
+      minWidth: 0,
     },
     tab: {
-      flex: 1,
+      flexGrow: 1,
       minHeight: PULSE_AI_TAB_MIN_HEIGHT,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.sm,
       paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
       borderRadius: borderRadius.md - spacing.xs,
       borderWidth: 1,
       borderColor: colors.background.primaryTransparent,
@@ -79,8 +105,9 @@ export function PulseAITabBar({ activeTab, onSelect, pantryScansRemaining }: Pul
       fontWeight: fontWeights.bold,
     },
     badge: {
-      minWidth: 20,
-      height: 20,
+      flexShrink: 0,
+      minWidth: BADGE_MIN_SIZE,
+      minHeight: BADGE_MIN_SIZE,
       paddingHorizontal: spacing.sm,
       borderRadius: borderRadius.full,
       alignItems: 'center',
@@ -103,8 +130,8 @@ export function PulseAITabBar({ activeTab, onSelect, pantryScansRemaining }: Pul
       : t('pulseAi.tabs.pantryWithScansA11y', { count: pantryScansRemaining });
 
   return (
-    <View style={styles.container}>
-      <View accessibilityRole="tablist" style={styles.tabList}>
+    <View style={styles.container} testID="pulse-ai-tab-bar">
+      <View accessibilityRole="tablist" style={styles.tabList} testID="pulse-ai-tab-list">
         <View style={styles.tabSlot}>
           <Pressable
             accessibilityRole="tab"
@@ -116,16 +143,21 @@ export function PulseAITabBar({ activeTab, onSelect, pantryScansRemaining }: Pul
           >
             <Ionicons
               name={isChat ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
-              size={18}
+              size={TAB_ICON_SIZE}
               color={isChat ? colors.brand.pulse : colors.text.secondary}
             />
-            <Text style={[styles.label, isChat && styles.labelSelected]} numberOfLines={1}>
+            <Text
+              style={[styles.label, isChat && styles.labelSelected]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={PULSE_AI_TAB_MAX_FONT_SCALE}
+              testID="pulse-ai-tab-chat-label"
+            >
               {t('pulseAi.tabs.chat')}
             </Text>
           </Pressable>
         </View>
 
-        <TutorialAnchor id="pulseAi.pantryTab" style={styles.tabSlot}>
+        <TutorialAnchor id="pulseAi.pantryTab" style={styles.tabSlot} testID="pulse-ai-tab-pantry-anchor">
           <Pressable
             accessibilityRole="tab"
             accessibilityLabel={pantryA11yLabel}
@@ -136,10 +168,15 @@ export function PulseAITabBar({ activeTab, onSelect, pantryScansRemaining }: Pul
           >
             <Ionicons
               name={isPantry ? 'scan' : 'scan-outline'}
-              size={18}
+              size={TAB_ICON_SIZE}
               color={isPantry ? colors.brand.pulse : colors.text.secondary}
             />
-            <Text style={[styles.label, isPantry && styles.labelSelected]} numberOfLines={1}>
+            <Text
+              style={[styles.label, isPantry && styles.labelSelected]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={PULSE_AI_TAB_MAX_FONT_SCALE}
+              testID="pulse-ai-tab-pantry-label"
+            >
               {t('pulseAi.tabs.pantry')}
             </Text>
             {pantryScansRemaining !== null ? (
@@ -149,7 +186,9 @@ export function PulseAITabBar({ activeTab, onSelect, pantryScansRemaining }: Pul
                 importantForAccessibility="no-hide-descendants"
                 testID="pulse-ai-tab-pantry-badge"
               >
-                <Text style={styles.badgeText}>{String(pantryScansRemaining)}</Text>
+                <Text style={styles.badgeText} maxFontSizeMultiplier={PULSE_AI_TAB_MAX_FONT_SCALE}>
+                  {String(pantryScansRemaining)}
+                </Text>
               </View>
             ) : null}
           </Pressable>

@@ -14,9 +14,11 @@ export interface TutorialAnchorProps {
   children: ReactNode;
   /** Estilo do invólucro (ex.: `flex: 1` quando o filho dependia do pai). */
   style?: StyleProp<ViewStyle>;
+  /** Só para testes (ex.: conferir que a âncora embrulha o elemento inteiro). */
+  testID?: string;
 }
 
-export function TutorialAnchor({ id, children, style }: TutorialAnchorProps) {
+export function TutorialAnchor({ id, children, style, testID }: TutorialAnchorProps) {
   const ref = useRef<View>(null);
 
   useEffect(() => registerTutorialAnchor(id, ref), [id]);
@@ -26,6 +28,7 @@ export function TutorialAnchor({ id, children, style }: TutorialAnchorProps) {
       ref={ref}
       collapsable={false}
       style={style}
+      testID={testID}
       onLayout={() => {
         notifyTutorialAnchorLayout(id);
       }}
