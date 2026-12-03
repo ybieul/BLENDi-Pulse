@@ -8,6 +8,7 @@ import { calculateLevel, normalizeUserAllergies } from '@blendi/shared';
 import type { IUser } from '../models/User';
 import { calculateFatTargetFromCalories } from './macroCalculation.utils';
 import { serializeUserName } from './userName.utils';
+import { getPantryScanStatus } from './pantryScanCycle.utils';
 
 export const DEFAULT_DAILY_HYDRATION_TARGET = 2500;
 
@@ -111,6 +112,9 @@ export function serializeUserProfile(user: SerializableUser) {
     subscriptionExpiresAt: user.subscriptionExpiresAt ?? null,
     subscriptionCancelRequestedAt: user.subscriptionCancelRequestedAt ?? null,
     revenueCatCustomerId: user.revenueCatCustomerId ?? null,
+    // CP-D2: saldo do Pantry no ciclo (grátis; Pro = null), só leitura. A
+    // Home e a aba do Pantry mostram antes da primeira leitura da sessão.
+    pantryScans: getPantryScanStatus(user),
     createdAt: user.createdAt,
     currentStreak: user.currentStreak,
     streakDays: user.currentStreak,

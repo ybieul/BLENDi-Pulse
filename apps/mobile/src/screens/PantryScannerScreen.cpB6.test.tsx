@@ -171,7 +171,7 @@ async function renderAndRead() {
 
   // Etapa de captura (permissão já concedida).
   await waitFor(() => {
-    expect(utils.getByLabelText('common.actions.close')).toBeTruthy();
+    expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy();
   });
   // CP-C3a: a galeria pelo rótulo (não pela posição entre os botões).
   fireEvent.press(utils.getByLabelText('pantryScanner.galleryA11yLabel'));

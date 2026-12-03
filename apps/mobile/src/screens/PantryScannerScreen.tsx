@@ -23,13 +23,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { NavigationProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { deleteAsync } from 'expo-file-system/legacy';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   borderRadius,
   colors,
@@ -96,15 +94,12 @@ import {
 import { QUERY_KEYS } from '../config/cache.config';
 import { getRecipeFavoriteKey } from '../services/favorites.service';
 import { showToast } from '../utils/toast.events';
-import type {
-  AppTabParamList,
-  PulseAIStackScreenProps,
-  RootStackParamList,
-} from '../navigation/types';
+import type { PulseAITabScreenProps } from '../navigation/types';
+import { getAppTabsNavigation, getRootNavigation } from '../navigation/navigationAncestors';
+import { usePantryScanStatus } from '../hooks/usePantryScanStatus';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
-const CLOSE_ICON_SIZE = 24;
 const CAMERA_PERMISSION_ICON_SIZE = 64;
 const CAPTURE_BUTTON_SIZE = 72;
 const LOGO_SIZE = 64;
@@ -230,7 +225,7 @@ function getDaysUntilReset(resetDateStr?: string): number {
 
 // ─── PantryScannerScreen ──────────────────────────────────────────────────────
 
-export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'PantryScanner'>) {
+export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'PantryScanner'>) {
   const themeColors = useColors();
   const INPUT_BG = themeColors.overlay.plum[6];
   const INPUT_BORDER = themeColors.overlay.plum[16];
@@ -250,6 +245,7 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
   const blendiOwnershipRef = useRef(blendiOwnership);
   blendiOwnershipRef.current = blendiOwnership;
   const isFreeTier = !isPro;
+  const { status: knownScanStatus } = usePantryScanStatus();
 
   // ── State ──────────────────────────────────────────────────────────────────
   // CP-C3: permissão já concedida abre direto na câmera (sem piscar a tela de
@@ -339,10 +335,7 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
   const isCameraActive = isScreenFocused && !isAppInBackground;
 
   const handleUpgradePress = useCallback(() => {
-    navigation
-      .getParent()
-      ?.getParent<NavigationProp<RootStackParamList>>()
-      ?.navigate('Upgrade');
+    getRootNavigation(navigation)?.navigate('Upgrade');
   }, [navigation]);
 
   const updateScanStatus = useCallback(
@@ -584,8 +577,13 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
   );
   const needsLiquidChoice = !hasLiquid && liquid === null;
   const canGenerate = readId !== null && recipeIngredientNames.length > 0 && !needsLiquidChoice;
-  const daysUntilReset = getDaysUntilReset(resetDate);
-  const remainingScansCount = Math.max(0, scansLimit - scansUsed);
+  // CP-D2: antes da primeira leitura desta tela, o saldo vem do que o app já
+  // sabe (GET /users/me ou leitura anterior na sessão), não fica escondido.
+  const hasLocalScanStatus = scansLimit > 0;
+  const shownScansUsed = hasLocalScanStatus ? scansUsed : knownScanStatus?.scansUsed ?? 0;
+  const shownScansLimit = hasLocalScanStatus ? scansLimit : knownScanStatus?.scansLimit ?? 0;
+  const daysUntilReset = getDaysUntilReset(hasLocalScanStatus ? resetDate : knownScanStatus?.resetDate);
+  const remainingScansCount = Math.max(0, shownScansLimit - shownScansUsed);
 
   const recipeSubtitle = useMemo(() => {
     const names = recipeIngredientNames;
@@ -960,9 +958,7 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
 
   const handleStartBlend = useCallback(
     (recipe: PulseAiRecipe) => {
-      navigation
-        .getParent<BottomTabNavigationProp<AppTabParamList>>()
-        ?.navigate('Blend', { recipe });
+      getAppTabsNavigation(navigation)?.navigate('Blend', { recipe });
     },
     [navigation],
   );
@@ -981,11 +977,6 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
     },
 
     // ── Permission ────────────────────────────────────────────────────────────
-    permissionTopBar: {
-      flexDirection: 'row',
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.md,
-    },
     permissionContainer: {
       flex: 1,
       alignItems: 'center',
@@ -1047,19 +1038,13 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
     cameraTopBar: {
       flexDirection: 'row',
       alignItems: 'flex-start',
-      justifyContent: 'space-between',
+      justifyContent: 'center',
       paddingHorizontal: spacing.xl,
       paddingVertical: spacing.md,
       backgroundColor: TOP_BAR_BG,
     },
-    cameraIconButton: {
-      width: 44,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     scansPillContainer: {
-      alignItems: 'flex-end',
+      alignItems: 'center',
       gap: spacing.xs,
     },
     scansPill: {
@@ -1430,18 +1415,7 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
     return (
       <View style={styles.screen}>
         <AuroraBackground intensity="reduced" />
-        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-          {/* CP-C3b: saída da tela de permissão, igual ao "fechar" da captura. */}
-          <View style={styles.permissionTopBar}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('common.actions.close')}
-              onPress={() => navigation.goBack()}
-              style={styles.cameraIconButton}
-            >
-              <Ionicons name="close" size={CLOSE_ICON_SIZE} color={themeColors.text.primary} />
-            </Pressable>
-          </View>
+        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
           <View style={styles.permissionContainer}>
             <Ionicons name="camera" size={CAMERA_PERMISSION_ICON_SIZE} color={colors.brand.pulse} />
             <Text style={styles.permissionTitle}>{t('pantryScanner.permissionTitle')}</Text>
@@ -1512,20 +1486,13 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
             <SafeAreaView
               pointerEvents="box-none"
               style={[StyleSheet.absoluteFillObject, styles.cameraOverlay]}
-              edges={['top', 'bottom']}
+              edges={['bottom']}
             >
-              {/* Top bar */}
-              <View style={styles.cameraTopBar}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('common.actions.close')}
-                  onPress={() => navigation.goBack()}
-                  style={styles.cameraIconButton}
-                >
-                  <Ionicons name="close" size={CLOSE_ICON_SIZE} color={CAMERA_ICON_COLOR} />
-                </Pressable>
-    
-                {isFreeTier && scansLimit > 0 ? (
+              {/* Top bar. CP-D2: sem "fechar" (o Pantry é uma aba; o seletor
+                  do topo leva de volta ao chat). Só o saldo do plano grátis;
+                  sem ele (Pro), nada cobre a câmera. */}
+              {isFreeTier && shownScansLimit > 0 ? (
+                <View style={styles.cameraTopBar}>
                   <View style={styles.scansPillContainer}>
                     <View style={styles.scansPill}>
                       <Text style={styles.scansPillText}>
@@ -1540,9 +1507,9 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
                       </Text>
                     ) : null}
                   </View>
-                ) : null}
-              </View>
-    
+                </View>
+              ) : null}
+
               {/* Center spacer — camera viewfinder. CP-1.1.4b: aviso discreto da
                   última prévia, só para Pro dentro da validade. */}
               <View style={styles.cameraCenter} pointerEvents="box-none">
@@ -1650,7 +1617,7 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
     return (
       <View style={styles.screen}>
         <AuroraBackground intensity="reduced" />
-        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
           {/* Header */}
           <View style={styles.header}>
             <Pressable
@@ -1895,7 +1862,7 @@ export function PantryScannerScreen({ navigation }: PulseAIStackScreenProps<'Pan
   return (
     <View style={styles.screen}>
       <AuroraBackground intensity="reduced" />
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         {/* Header */}
         <View style={styles.header}>
           <Pressable

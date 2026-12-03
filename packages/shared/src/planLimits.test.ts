@@ -10,6 +10,7 @@ import { describe, it } from 'node:test';
 
 import {
   DAILY_MISSIONS_PER_DAY,
+  DAILY_RECIPE_OPTIONS_PER_DAY,
   FREE_PANTRY_PREVIEWS_PER_CYCLE,
   FREE_PANTRY_SCANS_PER_MONTH,
   FREE_PULSE_AI_MESSAGES_PER_DAY,
@@ -58,6 +59,7 @@ describe('CP-C2a — limites do plano', () => {
       freePantryScansPerMonth: 3,
       freePantryPreviewsPerCycle: 1,
       dailyMissionsPerDay: 3,
+      dailyRecipeOptionsPerDay: 3,
       quickWaterGlassMl: 250,
     });
     assert.equal(FREE_PULSE_AI_MESSAGES_PER_DAY, PLAN_LIMITS.freePulseAiMessagesPerDay);
@@ -65,6 +67,7 @@ describe('CP-C2a — limites do plano', () => {
     assert.equal(FREE_PANTRY_SCANS_PER_MONTH, PLAN_LIMITS.freePantryScansPerMonth);
     assert.equal(FREE_PANTRY_PREVIEWS_PER_CYCLE, PLAN_LIMITS.freePantryPreviewsPerCycle);
     assert.equal(DAILY_MISSIONS_PER_DAY, PLAN_LIMITS.dailyMissionsPerDay);
+    assert.equal(DAILY_RECIPE_OPTIONS_PER_DAY, PLAN_LIMITS.dailyRecipeOptionsPerDay);
     assert.equal(QUICK_WATER_GLASS_ML, PLAN_LIMITS.quickWaterGlassMl);
   });
 
@@ -88,7 +91,11 @@ describe('CP-C2a — limites do plano', () => {
       'apps/api/src/models/DailyMission.ts': ['DAILY_MISSIONS_PER_DAY'],
       'apps/api/src/controllers/hydration.controller.ts': ['QUICK_WATER_GLASS_ML'],
       'apps/api/src/models/HydrationLog.ts': ['QUICK_WATER_GLASS_ML'],
-      'apps/mobile/src/screens/PulseAIScreen.tsx': ['FREE_PULSE_AI_MESSAGES_PER_DAY', 'FREE_PANTRY_SCANS_PER_MONTH'],
+      // CP-D2: o saldo do Pantry saiu do cabeçalho do chat; o limite vem do
+      // GET /users/me (pantryScanCycle.utils) e da resposta da leitura.
+      'apps/mobile/src/screens/PulseAIScreen.tsx': ['FREE_PULSE_AI_MESSAGES_PER_DAY'],
+      'apps/api/src/utils/pantryScanCycle.utils.ts': ['FREE_PANTRY_SCANS_PER_MONTH'],
+      'apps/mobile/src/components/home/dailyRecipeSelection.ts': ['DAILY_RECIPE_OPTIONS_PER_DAY'],
       'apps/mobile/src/components/pulseAi/UsageIndicator.tsx': ['FREE_PULSE_AI_MESSAGES_PER_DAY'],
       'apps/mobile/src/screens/PantryScannerScreen.tsx': ['FREE_PANTRY_SCANS_PER_MONTH'],
       'apps/mobile/src/components/home/QuickActionTrigger.tsx': ['QUICK_WATER_GLASS_ML'],

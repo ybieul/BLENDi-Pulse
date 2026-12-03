@@ -4,14 +4,17 @@
 // (Upgrade, NutritionGoals...) ficariam por cima do overlay.
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 
+import { pulseAiChatRoute } from '../../navigation/pulseAiRoutes';
 import type { RootStackParamList } from '../../navigation/types';
 
 type NavigationRef = NavigationContainerRefWithCurrent<RootStackParamList>;
 
 const TUTORIAL_SCREEN_NAVIGATORS = {
   Home: (ref: NavigationRef) => ref.navigate('AppFlow', { screen: 'Home' }),
+  // CP-D2: o chat é uma aba do topo do Pulse AI; navegar até ela também tira
+  // a pessoa da aba do Pantry (as âncoras do chat precisam estar visíveis).
   PulseAIChat: (ref: NavigationRef) =>
-    ref.navigate('AppFlow', { screen: 'PulseAI', params: { screen: 'PulseAIChat' } }),
+    ref.navigate('AppFlow', { screen: 'PulseAI', params: pulseAiChatRoute() }),
   Blend: (ref: NavigationRef) => ref.navigate('AppFlow', { screen: 'Blend' }),
   TrackMain: (ref: NavigationRef) =>
     ref.navigate('AppFlow', { screen: 'Track', params: { screen: 'TrackMain' } }),

@@ -19,12 +19,19 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import type { PulseAiRecipe, UserGoal } from '@blendi/shared';
 
+// CP-D2: o carrossel e a folha de detalhe usam mais tokens; o tema claro real.
 jest.mock('../../hooks/useColors', () => ({
-  useColors: () => ({
-    overlay: { plum: { 7: '#000', 10: '#000' } },
-    brand: { pulse: '#000' },
-    text: { primary: '#000' },
-  }),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access -- tema real no mock
+  useColors: () => require('@blendi/shared').lightColors,
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+// CP-D2: unidade da conta (métrico: quantidades como estão no texto).
+jest.mock('../../hooks/useUnits', () => ({
+  useUnits: () => ({ unitSystem: 'metric', displayVolume: (valueInMl: number) => `${valueInMl} ml` }),
 }));
 
 jest.mock('../../hooks/useAppTranslation', () => ({
@@ -42,17 +49,19 @@ const MUSCLE_POOL_SIZE = DAILY_RECIPES.Muscle.length;
 // ordem de antes do filtro — as expectativas abaixo não mudaram.
 function renderAndPressStart(goal: UserGoal) {
   const onStartBlend = jest.fn<void, [PulseAiRecipe]>();
-  const { getByRole, unmount } = render(
+  const { getAllByTestId, unmount } = render(
     <DailyRecipeCard
       goal={goal}
       dietaryPreferences={[]}
       blendiModel="ProPlus"
       onStartBlend={onStartBlend}
       onAskPulseAi={jest.fn()}
+      onOpenPantry={jest.fn()}
     />
   );
 
-  fireEvent.press(getByRole('button'));
+  // CP-D2: a primeira do carrossel é a receita de sempre.
+  fireEvent.press(getAllByTestId('daily-recipe-start-blend')[0]);
   unmount();
 
   return onStartBlend;

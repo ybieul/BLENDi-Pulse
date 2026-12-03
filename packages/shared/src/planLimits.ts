@@ -21,6 +21,9 @@ export const FREE_PANTRY_PREVIEWS_PER_CYCLE = 1;
 /** Missões diárias sorteadas por dia (todos os planos). */
 export const DAILY_MISSIONS_PER_DAY = 3;
 
+/** CP-D2: receitas do dia na Home (todos os planos), para deslizar. */
+export const DAILY_RECIPE_OPTIONS_PER_DAY = 3;
+
 /** Copo de água da ação rápida (Home e Track) e padrão do POST /hydration-logs. */
 export const QUICK_WATER_GLASS_ML = 250;
 
@@ -30,5 +33,6 @@ export const PLAN_LIMITS = {
   freePantryScansPerMonth: FREE_PANTRY_SCANS_PER_MONTH,
   freePantryPreviewsPerCycle: FREE_PANTRY_PREVIEWS_PER_CYCLE,
   dailyMissionsPerDay: DAILY_MISSIONS_PER_DAY,
+  dailyRecipeOptionsPerDay: DAILY_RECIPE_OPTIONS_PER_DAY,
   quickWaterGlassMl: QUICK_WATER_GLASS_ML,
 } as const;

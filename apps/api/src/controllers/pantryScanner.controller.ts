@@ -30,7 +30,6 @@ import {
   FREE_PANTRY_SCANS_PER_MONTH,
   FREE_PANTRY_PREVIEWS_PER_CYCLE,
 } from '@blendi/shared';
-import { addMonths } from 'date-fns';
 import mongoose from 'mongoose';
 import { ZodError, z } from 'zod';
 
@@ -105,6 +104,7 @@ import {
 } from '../utils/allergyFamilies.utils';
 import { markWaterNotInPhoto } from '../utils/recipeWater.utils';
 import { sendErrorResponse } from '../utils/error.utils';
+import { getNextScanResetDate } from '../utils/pantryScanCycle.utils';
 import {
   buildBlenderLimitRetryMessage,
   summarizeBlenderLimitViolation,
@@ -343,16 +343,6 @@ function triggerPantryScannerMissionProgress(userId: string, timezone: string): 
   Promise.resolve()
     .then(() => updateMissionProgress(userId, 'scanPantry', timezone))
     .catch(err => console.error('Mission update failed:', describeErrorForLog(err)));
-}
-
-function getNextScanResetDate(scanResetDate: Date, now = new Date()): Date {
-  let nextScanResetDate = new Date(scanResetDate);
-
-  while (now.getTime() > nextScanResetDate.getTime()) {
-    nextScanResetDate = addMonths(nextScanResetDate, 1);
-  }
-
-  return nextScanResetDate;
 }
 
 function buildPantryAnalysisResult(params: {

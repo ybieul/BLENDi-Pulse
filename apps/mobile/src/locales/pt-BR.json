@@ -175,6 +175,26 @@
   },
 
   "home": {
+    "dailyRecipes": {
+      "title": "Blends de hoje",
+      "positionA11y": "Receita {{current}} de {{total}}",
+      "openA11y": "Receita {{current}} de {{total}}: {{name}}",
+      "openA11yHint": "Abre os ingredientes, os passos e os macros",
+      "seeRecipe": "Ver ingredientes",
+      "ingredientsTitle": "Ingredientes",
+      "stepsTitle": "Passo a passo",
+      "estimatesNote": "Os valores nutricionais são estimativas.",
+      "noIngredients": "Não tem esses ingredientes? Fotografe sua geladeira"
+    },
+    "pantryCard": {
+      "title": "O que tem na sua geladeira?",
+      "body": "Fotografe sua geladeira ou despensa e receba receitas com o que você tem.",
+      "cta": "Fotografar geladeira",
+      "scansLeft_one": "{{count}} scan grátis restante este mês",
+      "scansLeft_other": "{{count}} scans grátis restantes este mês",
+      "noScansLeft": "Seus scans grátis do mês acabaram. Com o Pulse Pro, não há limite mensal.",
+      "upgrade": "Conhecer o Pulse Pro"
+    },
     "greeting_morning": "Bom dia, {{name}}.",
     "greeting_afternoon": "Boa tarde, {{name}}.",
     "greeting_evening": "Boa noite, {{name}}.",
@@ -1545,6 +1565,12 @@
   },
 
   "pulseAi": {
+    "tabs": {
+      "chat": "Pulse AI",
+      "pantry": "Pantry Scanner",
+      "pantryWithScansA11y_one": "Pantry Scanner, {{count}} scan restante este mês",
+      "pantryWithScansA11y_other": "Pantry Scanner, {{count}} scans restantes este mês"
+    },
     "capacityNoticeTitle": "Ajustada para caber no copo",
     "waterNotInPhoto": "Inclui água, que não aparecia na foto.",
     "dietOverrideNotice": "Inclui {{items}}, fora da sua dieta, como você pediu.",
@@ -1707,7 +1733,8 @@
       "android": "Abrir as configurações do app para permitir a câmera"
     },
     "chooseFromGallery": "Escolher da galeria",
-    "scansRemaining": "{{count}} scans restantes este mês",
+    "scansRemaining_one": "{{count}} scan restante este mês",
+    "scansRemaining_other": "{{count}} scans restantes este mês",
     "renewsIn": "Renova em {{days}} dias",
     "analyzingStep1": "Analisando os ingredientes...",
     "analyzingStep2": "Calculando receitas personalizadas...",

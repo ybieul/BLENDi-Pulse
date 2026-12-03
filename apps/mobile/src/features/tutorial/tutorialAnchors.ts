@@ -14,14 +14,20 @@ export const TUTORIAL_ANCHOR_IDS = [
   'home.streak',
   'home.missions',
   'home.protocols',
-  'home.dailyRecipe',
+  // CP-D2: carrossel das receitas do dia (âncora nova: o app antigo, com o
+  // card de uma receita só, pula a etapa nova em vez de mostrá-la errada) e
+  // card "O que tem na sua geladeira?".
+  'home.dailyRecipes',
+  'home.pantryCard',
   // Pulse AI
   'pulseAi.input',
   'pulseAi.howToUse',
   'pulseAi.usage',
   'pulseAi.history',
   'pulseAi.favorites',
-  'pulseAi.pantry',
+  // CP-D2: aba "Pantry Scanner" do seletor do topo (o ícone do cabeçalho,
+  // âncora pulseAi.pantry, saiu).
+  'pulseAi.pantryTab',
   // Blend
   'blend.modeToggle',
   'blend.timer',

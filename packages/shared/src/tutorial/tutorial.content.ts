@@ -17,7 +17,11 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
   schemaVersion: 1,
   // 2 (CP-C2a): marcadores nos textos, Pulse AI ilimitado no Pro, Passo a
   // passo explicado no timer.
-  contentVersion: 2,
+  // 3 (CP-D2): receitas do dia para deslizar e abrir, card da geladeira na
+  // Home e Pantry Scanner como aba do Pulse AI. Etapas com id novo (o modo
+  // novidades mostra a quem já viu o tour); os ids antigos home.dailyRecipe,
+  // pulseAi.pantry e pulseAi.pantryPro saíram e não podem ser reaproveitados.
+  contentVersion: 3,
   whatsNewIntro: {
     en: {
       title: 'What Is New',
@@ -167,20 +171,40 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       },
     },
     {
-      id: 'home.dailyRecipe',
+      id: 'home.dailyRecipes',
       order: 90,
       screen: 'Home',
-      anchor: 'home.dailyRecipe',
+      // Âncora nova: app antigo (card de uma receita) não a tem e pula a
+      // etapa sem marcá-la como vista; ela aparece depois da atualização.
+      anchor: 'home.dailyRecipes',
       placement: 'above',
-      addedInVersion: 1,
+      addedInVersion: 3,
       text: {
         en: {
-          title: 'Recipe of the Day',
-          body: 'A new recipe for you every day. It already follows your blender, your diet and your allergies. Tap to start the blend with the timer.',
+          title: 'Recipes of the Day',
+          body: 'New recipes for you every day, already matched to your blender, your diet and your allergies. Swipe to see the options and tap a card to open the ingredients, the steps and the macros before you start the blend. Nutrition values are estimates.',
         },
         'pt-BR': {
-          title: 'Receita do dia',
-          body: 'Uma receita nova para você todo dia. Ela já segue o seu liquidificador, a sua dieta e as suas alergias. Toque para começar o blend com o timer.',
+          title: 'Receitas do dia',
+          body: 'Receitas novas para você todo dia, já de acordo com o seu liquidificador, a sua dieta e as suas alergias. Deslize para ver as opções e toque em um card para abrir os ingredientes, os passos e os macros antes de começar o blend. Os valores nutricionais são estimativas.',
+        },
+      },
+    },
+    {
+      id: 'home.pantryCard',
+      order: 95,
+      screen: 'Home',
+      anchor: 'home.pantryCard',
+      placement: 'above',
+      addedInVersion: 3,
+      text: {
+        en: {
+          title: 'Cook with What You Have',
+          body: 'Take a photo of your fridge or pantry and get recipes made with what is in it. This card opens the Pantry Scanner in Pulse AI.',
+        },
+        'pt-BR': {
+          title: 'Cozinhe com o que você tem',
+          body: 'Tire uma foto da geladeira ou da despensa e receba receitas feitas com o que tem nela. Este card abre o Pantry Scanner no Pulse AI.',
         },
       },
     },
@@ -278,40 +302,40 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       },
     },
     {
-      id: 'pulseAi.pantry',
+      id: 'pulseAi.pantryTab',
       order: 150,
       screen: 'PulseAIChat',
-      anchor: 'pulseAi.pantry',
+      anchor: 'pulseAi.pantryTab',
       placement: 'below',
       condition: 'notPro',
-      addedInVersion: 1,
+      addedInVersion: 3,
       text: {
         en: {
           title: 'Pantry Scanner',
-          body: 'Take a photo of your fridge or pantry. Pulse AI finds the ingredients, you confirm the list and it creates recipes with what you have. The camera has lenses and zoom. The free plan includes {{freeScansPerMonth}} scans per month.',
+          body: 'Open this tab and take a photo of your fridge or pantry. Pulse AI finds the ingredients, you confirm the list and it creates recipes with what you have. Your chat stays here when you switch tabs. The free plan includes {{freeScansPerMonth}} scans per month.',
         },
         'pt-BR': {
-          title: 'Scanner da despensa',
-          body: 'Tire uma foto da geladeira ou da despensa. O Pulse AI encontra os ingredientes, você confirma a lista e ele cria receitas com o que você tem. A câmera tem lentes e zoom. O plano grátis inclui {{freeScansPerMonth}} leituras por mês.',
+          title: 'Pantry Scanner',
+          body: 'Abra esta aba e tire uma foto da geladeira ou da despensa. O Pulse AI encontra os ingredientes, você confirma a lista e ele cria receitas com o que você tem. A conversa continua aqui quando você troca de aba. O plano grátis inclui {{freeScansPerMonth}} leituras por mês.',
         },
       },
     },
     {
-      id: 'pulseAi.pantryPro',
+      id: 'pulseAi.pantryTabPro',
       order: 160,
       screen: 'PulseAIChat',
-      anchor: 'pulseAi.pantry',
+      anchor: 'pulseAi.pantryTab',
       placement: 'below',
       condition: 'isPro',
-      addedInVersion: 1,
+      addedInVersion: 3,
       text: {
         en: {
           title: 'Pantry Scanner',
-          body: 'Take a photo of your fridge or pantry. Pulse AI finds the ingredients, you confirm the list and it creates recipes with what you have. The camera has lenses and zoom to fit everything in the photo.',
+          body: 'Open this tab and take a photo of your fridge or pantry. Pulse AI finds the ingredients, you confirm the list and it creates recipes with what you have. Your chat stays here when you switch tabs. The camera has lenses and zoom to fit everything in the photo.',
         },
         'pt-BR': {
-          title: 'Scanner da despensa',
-          body: 'Tire uma foto da geladeira ou da despensa. O Pulse AI encontra os ingredientes, você confirma a lista e ele cria receitas com o que você tem. A câmera tem lentes e zoom para caber tudo na foto.',
+          title: 'Pantry Scanner',
+          body: 'Abra esta aba e tire uma foto da geladeira ou da despensa. O Pulse AI encontra os ingredientes, você confirma a lista e ele cria receitas com o que você tem. A conversa continua aqui quando você troca de aba. A câmera tem lentes e zoom para caber tudo na foto.',
         },
       },
     },

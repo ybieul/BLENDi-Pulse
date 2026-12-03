@@ -175,6 +175,26 @@
   },
 
   "home": {
+    "dailyRecipes": {
+      "title": "Today's Blends",
+      "positionA11y": "Recipe {{current}} of {{total}}",
+      "openA11y": "Recipe {{current}} of {{total}}: {{name}}",
+      "openA11yHint": "Opens the ingredients, the steps and the macros",
+      "seeRecipe": "See ingredients",
+      "ingredientsTitle": "Ingredients",
+      "stepsTitle": "Steps",
+      "estimatesNote": "Nutrition values are estimates.",
+      "noIngredients": "Don't have these ingredients? Photograph your fridge"
+    },
+    "pantryCard": {
+      "title": "What's in your fridge?",
+      "body": "Take a photo of your fridge or pantry and get recipes with what you have.",
+      "cta": "Scan my fridge",
+      "scansLeft_one": "{{count}} free scan left this month",
+      "scansLeft_other": "{{count}} free scans left this month",
+      "noScansLeft": "You're out of free scans this month. With Pulse Pro there is no monthly limit.",
+      "upgrade": "See Pulse Pro"
+    },
     "greeting_morning": "Good morning, {{name}}.",
     "greeting_afternoon": "Good afternoon, {{name}}.",
     "greeting_evening": "Good evening, {{name}}.",
@@ -1545,6 +1565,12 @@
   },
 
   "pulseAi": {
+    "tabs": {
+      "chat": "Pulse AI",
+      "pantry": "Pantry Scanner",
+      "pantryWithScansA11y_one": "Pantry Scanner, {{count}} scan left this month",
+      "pantryWithScansA11y_other": "Pantry Scanner, {{count}} scans left this month"
+    },
     "capacityNoticeTitle": "Adjusted to fit your cup",
     "waterNotInPhoto": "Includes water, which wasn't in the photo.",
     "dietOverrideNotice": "Includes {{items}}, outside your diet, as you asked.",
@@ -1707,7 +1733,8 @@
       "android": "Open the app settings to allow the camera"
     },
     "chooseFromGallery": "Choose from gallery",
-    "scansRemaining": "{{count}} scans remaining this month",
+    "scansRemaining_one": "{{count}} scan remaining this month",
+    "scansRemaining_other": "{{count}} scans remaining this month",
     "renewsIn": "Renews in {{days}} days",
     "analyzingStep1": "Analyzing ingredients...",
     "analyzingStep2": "Calculating personalized recipes...",

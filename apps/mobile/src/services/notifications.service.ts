@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { colors } from '@blendi/shared';
 import { api } from '../config/api';
 import i18n from '../locales/i18n';
+import { pantryScannerRoute, pulseAiChatRoute } from '../navigation/pulseAiRoutes';
 
 const NOTIFICATION_CHANNEL_ID = 'default';
 const NOTIFICATION_CHANNEL_LIGHT_COLOR = colors.brand.pulse;
@@ -111,9 +112,12 @@ export function processDeepLink(data: NotificationData): NotificationRouteResult
   const type = toOptionalString(data.type);
 
   if (type === 'dailyPulse') {
-    return buildNestedRoute('PulseAI', 'PulseAIChat', {
-      prefilledMessage: buildDailyPulsePrompt(toOptionalString(data.recipeTitle)),
-    });
+    return {
+      screen: 'PulseAI',
+      params: pulseAiChatRoute({
+        prefilledMessage: buildDailyPulsePrompt(toOptionalString(data.recipeTitle)),
+      }),
+    };
   }
 
   if (type === 'streakReminder') {
@@ -158,8 +162,9 @@ export function processDeepLink(data: NotificationData): NotificationRouteResult
     return buildNestedRoute('Track', 'ManageStack');
   }
 
+  // CP-D2: chat e Pantry são abas do topo do Pulse AI (pulseAiRoutes.ts).
   if (normalizedPath === 'pulse-ai/chat') {
-    return buildNestedRoute('PulseAI', 'PulseAIChat');
+    return { screen: 'PulseAI', params: pulseAiChatRoute() };
   }
 
   if (normalizedPath === 'pulse-ai/favorites') {
@@ -167,7 +172,7 @@ export function processDeepLink(data: NotificationData): NotificationRouteResult
   }
 
   if (normalizedPath === 'pulse-ai/pantry-scanner') {
-    return buildNestedRoute('PulseAI', 'PantryScanner');
+    return { screen: 'PulseAI', params: pantryScannerRoute('deep_link') };
   }
 
   return buildNestedRoute('Home');

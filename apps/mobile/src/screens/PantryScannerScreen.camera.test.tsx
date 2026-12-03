@@ -32,7 +32,9 @@ jest.mock('../services/pulseAi.service', () => ({ confirmAlcoholAge: jest.fn() }
 jest.mock('../config/api', () => ({ api: {} }));
 jest.mock('../hooks/useFavorites', () => ({ useFavorites: () => ({ favorites: [] }) }));
 
-const mockAuthState: { user: { isPro: boolean } } = { user: { isPro: false } };
+const mockAuthState: {
+  user: { isPro: boolean; pantryScans?: { scansUsed: number; scansLimit: number; resetDate?: string } | null };
+} = { user: { isPro: false } };
 jest.mock('../store/auth.store', () => ({
   useAuthStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mockAuthState),
 }));
@@ -390,20 +392,40 @@ describe('PantryScannerScreen — permissão: plataforma, fechar e galeria (CP-C
     }
   });
 
-  it('permissão negada: botão de fechar (44 pt, rótulo) faz a mesma ação do fechar da captura', async () => {
-    const { getByLabelText, navigation } = await renderDenied();
-    const close = getByLabelText('common.actions.close');
-    expect(close).toHaveStyle({ width: 44, height: 44 });
-    fireEvent.press(close);
-    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  // CP-D2: o Pantry é uma aba do Pulse AI; o seletor do topo substitui o
+  // "fechar" (que só voltava na pilha) na permissão e na captura.
+  it('CP-D2: permissão negada, antes de pedir e captura não têm mais o "fechar" (a aba substitui)', async () => {
+    const denied = await renderDenied();
+    expect(denied.queryByLabelText('common.actions.close')).toBeNull();
+    denied.unmount();
+
+    visionCameraState.permission = 'not-determined';
+    const beforeAsking = renderScreen();
+    expect(beforeAsking.getByText('pantryScanner.grantPermission')).toBeTruthy();
+    expect(beforeAsking.queryByLabelText('common.actions.close')).toBeNull();
+    beforeAsking.unmount();
+
+    visionCameraState.permission = 'granted';
+    const capture = renderScreen();
+    expect(capture.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy();
+    expect(capture.queryByLabelText('common.actions.close')).toBeNull();
+    expect(capture.navigation.goBack).not.toHaveBeenCalled();
   });
 
-  it('antes de pedir a permissão a tela também tem o fechar', () => {
-    visionCameraState.permission = 'not-determined';
-    const { getByText, getByLabelText, navigation } = renderScreen();
-    expect(getByText('pantryScanner.grantPermission')).toBeTruthy();
-    fireEvent.press(getByLabelText('common.actions.close'));
-    expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  // CP-D2: antes, o saldo só aparecia depois da primeira leitura da sessão.
+  it('CP-D2: saldo do plano grátis aparece na captura antes da primeira leitura (GET /users/me)', () => {
+    mockAuthState.user = {
+      isPro: false,
+      pantryScans: { scansUsed: 2, scansLimit: 3, resetDate: new Date(Date.now() + 5 * 86400000).toISOString() },
+    };
+    const { getByText } = renderScreen();
+    expect(getByText('pantryScanner.scansRemaining:{"count":1}')).toBeTruthy();
+  });
+
+  it('CP-D2: Pro não vê saldo na captura (e nada cobre a câmera)', () => {
+    mockAuthState.user = { isPro: true, pantryScans: null };
+    const { queryByText } = renderScreen();
+    expect(queryByText(/pantryScanner\.scansRemaining/)).toBeNull();
   });
 
   it('galeria abre o seletor do sistema com mediaTypes ["images"] e as opções de antes', async () => {

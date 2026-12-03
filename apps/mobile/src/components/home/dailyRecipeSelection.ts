@@ -18,7 +18,15 @@
 // A rotação continua determinística (dia local % tamanho da lista), agora
 // sobre a lista filtrada. Sem dieta e fora do Lite, a lista é exatamente o
 // pool do goal, na mesma ordem: a receita de cada dia é a mesma de antes.
+//
+// CP-D2: até DAILY_RECIPE_OPTIONS_PER_DAY receitas por dia
+// (selectDailyRecipes), da mesma lista e com o mesmo fallback. A primeira é a
+// receita de sempre (selectDailyRecipe); as outras ficam espaçadas na lista
+// (passo = tamanho / quantidade), então o dia seguinte não repete as de hoje
+// enquanto a lista tiver opções. Lista menor que a quantidade: todas, sem
+// repetir.
 import {
+  DAILY_RECIPE_OPTIONS_PER_DAY,
   USER_GOAL_VALUES,
   isHomeRecipeAllowed,
   type DietaryPreference,
@@ -88,4 +96,28 @@ export function pickForDay<T>(items: readonly T[], dayIndex: number): T {
 export function selectDailyRecipe(input: DailyRecipeSelectionInput, dayIndex: number): DailyRecipe | null {
   const pool = getDailyRecipePool(input);
   return pool ? pickForDay(pool.recipes, dayIndex) : null;
+}
+
+/**
+ * CP-D2 — Receitas do dia (mesmo dia = mesmas receitas, na mesma ordem), sem
+ * repetição. A primeira é sempre a de selectDailyRecipe. Lista vazia quando
+ * nenhuma receita é compatível.
+ */
+export function selectDailyRecipes(
+  input: DailyRecipeSelectionInput,
+  dayIndex: number,
+  count: number = DAILY_RECIPE_OPTIONS_PER_DAY
+): DailyRecipe[] {
+  const pool = getDailyRecipePool(input);
+  if (!pool || count <= 0) {
+    return [];
+  }
+
+  const { recipes } = pool;
+  const size = recipes.length;
+  const total = Math.min(count, size);
+  // (total - 1) * passo < tamanho: os índices nunca dão a volta e se repetem.
+  const stride = Math.max(1, Math.floor(size / total));
+
+  return Array.from({ length: total }, (_, position) => pickForDay(recipes, dayIndex + position * stride));
 }

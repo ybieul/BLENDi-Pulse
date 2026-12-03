@@ -14,12 +14,19 @@ import {
   type UserGoal,
 } from '@blendi/shared';
 
+// CP-D2: o carrossel e a folha de detalhe usam mais tokens; o tema claro real.
 jest.mock('../../hooks/useColors', () => ({
-  useColors: () => ({
-    overlay: { plum: { 7: '#000', 10: '#000' } },
-    brand: { pulse: '#000' },
-    text: { primary: '#000' },
-  }),
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access -- tema real no mock
+  useColors: () => require('@blendi/shared').lightColors,
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+// CP-D2: unidade da conta (métrico: quantidades como estão no texto).
+jest.mock('../../hooks/useUnits', () => ({
+  useUnits: () => ({ unitSystem: 'metric', displayVolume: (valueInMl: number) => `${valueInMl} ml` }),
 }));
 
 jest.mock('../../hooks/useAppTranslation', () => ({
@@ -53,6 +60,7 @@ function renderCard(props: { goal: UserGoal; dietaryPreferences: DietaryPreferen
       blendiModel={props.blendiModel ?? 'ProPlus'}
       onStartBlend={onStartBlend}
       onAskPulseAi={onAskPulseAi}
+      onOpenPantry={jest.fn()}
     />
   );
   return { ...utils, onStartBlend, onAskPulseAi };
@@ -194,6 +202,7 @@ describe('receita do dia — troca de dieta reflete sem reiniciar', () => {
         blendiModel="ProPlus"
         onStartBlend={jest.fn()}
         onAskPulseAi={jest.fn()}
+        onOpenPantry={jest.fn()}
       />
     );
 
@@ -211,8 +220,8 @@ describe('receita do dia — botão de preparar continua igual', () => {
       getLocalDayIndex(new Date(now))
     ) as DailyRecipe;
 
-    const { getByRole, onStartBlend } = renderCard({ goal: 'WeightLoss', dietaryPreferences: ['vegan'], blendiModel: 'Lite' });
-    fireEvent.press(getByRole('button'));
+    const { getAllByTestId, onStartBlend } = renderCard({ goal: 'WeightLoss', dietaryPreferences: ['vegan'], blendiModel: 'Lite' });
+    fireEvent.press(getAllByTestId('daily-recipe-start-blend')[0]);
 
     expect(onStartBlend).toHaveBeenCalledWith({
       title: recipe.nameKey,

@@ -1,5 +1,23 @@
-import { useCallback } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+// apps/mobile/src/components/home/DailyRecipeCard.tsx
+// Receitas do dia da Home. CP-D2: até DAILY_RECIPE_OPTIONS_PER_DAY receitas
+// (selectDailyRecipes: mesmas regras de goal, modelo, dieta, alergias e
+// fallback; a primeira é a de sempre) num carrossel horizontal com páginas e
+// pontos. Tocar no card abre o detalhe (DailyRecipeDetailSheet) com
+// ingredientes na unidade da conta, passos e macros; "Iniciar blend" no card
+// continua indo direto para o Blend. Nenhuma receita compatível: o atalho de
+// sempre para pedir uma receita à Pulse AI.
+import { useCallback, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import type {
   DietaryPreference,
   HomeRecipeAllergyFilter,
@@ -11,6 +29,7 @@ import en from '../../locales/en.json';
 import ptBR from '../../locales/pt-BR.json';
 
 import {
+  borderRadius,
   fontSizes,
   fonts,
   fontWeights,
@@ -20,8 +39,11 @@ import { AuthButton } from '../ui/AuthButton';
 import { MacroChips } from '../ui/MacroChips';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { DAILY_RECIPE_BLEND_INSTRUCTION_KEY, DAILY_RECIPES, type DailyRecipe } from './dailyRecipes.data';
-import { selectDailyRecipe } from './dailyRecipeSelection';
+import { useUnits } from '../../hooks/useUnits';
+import { DAILY_RECIPES, type DailyRecipe } from './dailyRecipes.data';
+import { selectDailyRecipes } from './dailyRecipeSelection';
+import { buildDailyPulseAiRecipe, localizeRecipeAmount } from './dailyRecipeView';
+import { DailyRecipeDetailSheet } from './DailyRecipeDetailSheet';
 
 // Reexportado: os dados moraram aqui até o CP-1.1.9 (ver dailyRecipes.data.ts).
 export { DAILY_RECIPES };
@@ -37,12 +59,20 @@ export interface DailyRecipeCardProps {
   onStartBlend: (recipe: PulseAiRecipe) => void;
   /** Atalho mostrado no lugar do card quando nenhuma receita fixa é compatível. */
   onAskPulseAi: (prompt: string) => void;
+  /** CP-D2: "Não tem esses ingredientes? Fotografe sua geladeira" (aba do Pantry). */
+  onOpenPantry: () => void;
 }
 
+const SECONDS_PER_MINUTE = 60;
 const MACRO_OPACITY = 0.7;
 const META_OPACITY = 0.6;
+/** Espaço entre os cards e quanto do próximo card aparece (convida a deslizar). */
+const CARD_GAP = 12;
+const NEXT_CARD_PEEK = 20;
+const HORIZONTAL_PADDING = 24;
+const DOT_SIZE = 6;
+const ACTIVE_DOT_WIDTH = 18;
 
-const SECONDS_PER_MINUTE = 60;
 const MS_PER_DAY = 86400000;
 
 // Lê o fuso ATUAL do aparelho via Intl (nunca o fuso persistido no perfil do
@@ -104,12 +134,14 @@ export function DailyRecipeCard({
   blendiModel,
   onStartBlend,
   onAskPulseAi,
+  onOpenPantry,
 }: DailyRecipeCardProps) {
   const colors = useColors();
   const CARD_BACKGROUND = colors.overlay.plum[7];
   const CARD_BORDER = colors.overlay.plum[10];
 
   const { t } = useAppTranslation();
+  const { unitSystem, displayVolume } = useUnits();
   // new Date(Date.now()), não new Date() sem argumentos: no runtime do RN
   // (e em testes com jest.spyOn(Date, 'now')), o construtor sem argumentos
   // lê o relógio por um caminho interno do motor que ignora um `Date.now`
@@ -117,49 +149,84 @@ export function DailyRecipeCard({
   // arquivo. Passar por `Date.now()` explicitamente garante que mockar
   // `Date.now` em teste continue controlando este cálculo.
   const daysSinceEpoch = getLocalDayIndex(new Date(Date.now()));
-  // CP-1.1.9: filtro por dieta/modelo, fallback para os outros goals e
-  // rotação (módulo não-negativo) sobre a lista filtrada —
-  // dailyRecipeSelection.ts. null = nenhuma receita fixa compatível.
-  const recipe = selectDailyRecipe(
+  // CP-1.1.9/CP-D2: filtro por dieta/modelo/alergia, fallback para os outros
+  // goals e rotação sobre a lista filtrada — dailyRecipeSelection.ts. Lista
+  // vazia = nenhuma receita fixa compatível.
+  const dailyRecipes = selectDailyRecipes(
     { goal, dietaryPreferences, blendiModel, allergies, ingredientNamesOf: ingredientNamesInBothLanguages },
     daysSinceEpoch
   );
 
-  const handleStartBlendPress = useCallback(() => {
-    if (!recipe) {
-      return;
-    }
+  // O mesmo objeto vai para o detalhe e para o Blend (quantidades na
+  // unidade da conta nos dois).
+  const recipes = dailyRecipes.map((recipe) =>
+    buildDailyPulseAiRecipe(recipe, {
+      translate: (key) => t(key),
+      formatAmount: (amount) => localizeRecipeAmount(amount, unitSystem, displayVolume),
+    })
+  );
 
-    const pulseAiRecipe: PulseAiRecipe = {
-      title: t(recipe.nameKey),
-      ingredients: recipe.ingredients.map((ingredient) => ({
-        name: t(ingredient.nameKey),
-        amount: t(ingredient.amountKey),
-      })),
-      macros: {
-        protein: recipe.protein,
-        carbs: recipe.carbs,
-        fat: recipe.fat,
-        calories: recipe.calories,
-      },
-      prepTimeSeconds: recipe.durationMinutes * SECONDS_PER_MINUTE,
-      blendInstruction: t(DAILY_RECIPE_BLEND_INSTRUCTION_KEY),
-      tip: t('home.dailyRecipeTip'),
-      hasSubstitutes: false,
-      steps: recipe.steps.map((step) => ({
-        text: t(step.textKey),
-        pulseCount: step.pulseCount,
-      })),
-    };
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
 
-    onStartBlend(pulseAiRecipe);
-  }, [onStartBlend, recipe, t]);
+  const total = recipes.length;
+  const hasSeveral = total > 1;
+  const cardWidth = Math.max(
+    0,
+    containerWidth - HORIZONTAL_PADDING * 2 - (hasSeveral ? NEXT_CARD_PEEK : 0)
+  );
+  const snapInterval = cardWidth + CARD_GAP;
+
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    setContainerWidth(event.nativeEvent.layout.width);
+  }, []);
+
+  const handleScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (snapInterval <= 0) return;
+      const index = Math.round(event.nativeEvent.contentOffset.x / snapInterval);
+      setActiveIndex(Math.min(Math.max(index, 0), total - 1));
+    },
+    [snapInterval, total]
+  );
+
+  const openRecipe = openIndex === null ? null : recipes[openIndex] ?? null;
+
+  const handleCloseDetail = useCallback(() => setOpenIndex(null), []);
+
+  const handleDetailStartBlend = useCallback(
+    (recipe: PulseAiRecipe) => {
+      setOpenIndex(null);
+      onStartBlend(recipe);
+    },
+    [onStartBlend]
+  );
+
+  const handleDetailOpenPantry = useCallback(() => {
+    setOpenIndex(null);
+    onOpenPantry();
+  }, [onOpenPantry]);
 
   const handleAskPulseAiPress = useCallback(() => {
     onAskPulseAi(t('home.dailyRecipeAskPulseAiPrompt'));
   }, [onAskPulseAi, t]);
 
   const styles = StyleSheet.create({
+    section: {
+      gap: spacing.md,
+    },
+    sectionTitle: {
+      paddingHorizontal: HORIZONTAL_PADDING,
+      color: colors.text.primary,
+      fontFamily: fonts.display,
+      fontSize: 16,
+      fontWeight: fontWeights.bold,
+    },
+    scrollContent: {
+      paddingHorizontal: HORIZONTAL_PADDING,
+      gap: CARD_GAP,
+    },
     card: {
       borderRadius: 16,
       borderWidth: 1,
@@ -167,6 +234,9 @@ export function DailyRecipeCard({
       backgroundColor: CARD_BACKGROUND,
       padding: spacing.xl,
       overflow: 'hidden',
+    },
+    fallbackCard: {
+      marginHorizontal: HORIZONTAL_PADDING,
     },
     badge: {
       color: colors.brand.pulse,
@@ -203,6 +273,18 @@ export function DailyRecipeCard({
       opacity: META_OPACITY,
       lineHeight: 18,
     },
+    seeRecipeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.md,
+    },
+    seeRecipeLabel: {
+      color: colors.brand.pulse,
+      fontFamily: fonts.body,
+      fontSize: 13,
+      fontWeight: fontWeights.medium,
+    },
     footer: {
       marginTop: spacing.lg,
       alignItems: 'flex-end',
@@ -218,13 +300,28 @@ export function DailyRecipeCard({
       fontSize: 13,
       fontWeight: fontWeights.medium,
     },
+    dots: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: spacing.sm,
+    },
+    dot: {
+      width: DOT_SIZE,
+      height: DOT_SIZE,
+      borderRadius: borderRadius.full,
+      backgroundColor: colors.overlay.plum[20],
+    },
+    dotActive: {
+      width: ACTIVE_DOT_WIDTH,
+      backgroundColor: colors.brand.pulse,
+    },
   });
 
   // Nenhuma receita fixa compatível com a dieta/modelo: no lugar do card da
   // receita, um atalho curto para pedir uma receita à Pulse AI.
-  if (!recipe) {
+  if (total === 0) {
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, styles.fallbackCard]}>
         <Text style={styles.badge}>{t('home.todaysBlend')}</Text>
         <Text style={styles.macrosRow}>{t('home.dailyRecipeUnavailable')}</Text>
         <View style={styles.footer}>
@@ -241,30 +338,103 @@ export function DailyRecipeCard({
   }
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.badge}>{t('home.todaysBlend')}</Text>
-
-      <Text style={styles.recipeName}>{t(recipe.nameKey)}</Text>
-
-      {/* Mesmos números de antes (proteína, carboidrato, kcal), agora no
-          componente único com o nome visível embaixo de cada um. */}
-      <View style={styles.macroChips}>
-        <MacroChips protein={recipe.protein} carbs={recipe.carbs} calories={recipe.calories} />
-      </View>
-
-      <Text style={styles.timeEstimate}>
-        {t('home.blendTime', { minutes: recipe.durationMinutes })}
+    <View style={styles.section} onLayout={handleLayout} testID="daily-recipes">
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        {t('home.dailyRecipes.title')}
       </Text>
 
-      <View style={styles.footer}>
-        <AuthButton
-          fullWidth={false}
-          onPress={handleStartBlendPress}
-          style={styles.ctaButton}
-        >
-          <Text style={styles.ctaLabel}>{t('home.startBlend')}</Text>
-        </AuthButton>
-      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={hasSeveral && snapInterval > 0 ? snapInterval : undefined}
+        snapToAlignment="start"
+        disableIntervalMomentum
+        scrollEnabled={hasSeveral}
+        onMomentumScrollEnd={handleScrollEnd}
+        contentContainerStyle={styles.scrollContent}
+        testID="daily-recipes-carousel"
+      >
+        {recipes.map((recipe, index) => {
+          const position = { current: index + 1, total };
+          const isOpen = openIndex === index;
+
+          return (
+            <View
+              key={`${recipe.title}-${index}`}
+              style={[styles.card, cardWidth > 0 ? { width: cardWidth } : null]}
+              testID="daily-recipe-card"
+            >
+              {/* Tocar no card abre o detalhe; "Iniciar blend" fica fora
+                  desta área (botão dentro de botão confunde o leitor de tela). */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('home.dailyRecipes.openA11y', { ...position, name: recipe.title })}
+                accessibilityHint={t('home.dailyRecipes.openA11yHint')}
+                accessibilityState={{ expanded: isOpen }}
+                onPress={() => setOpenIndex(index)}
+                testID="daily-recipe-open"
+              >
+                {hasSeveral ? (
+                  <Text style={styles.badge} accessibilityLabel={t('home.dailyRecipes.positionA11y', position)}>
+                    {`${index + 1}/${total}`}
+                  </Text>
+                ) : null}
+
+                <Text style={styles.recipeName} numberOfLines={2}>{recipe.title}</Text>
+
+                <View style={styles.macroChips}>
+                  <MacroChips
+                    protein={recipe.macros.protein}
+                    carbs={recipe.macros.carbs}
+                    calories={recipe.macros.calories}
+                  />
+                </View>
+
+                <Text style={styles.timeEstimate}>
+                  {t('home.blendTime', { minutes: Math.round(recipe.prepTimeSeconds / SECONDS_PER_MINUTE) })}
+                </Text>
+
+                <View style={styles.seeRecipeRow}>
+                  <Text style={styles.seeRecipeLabel}>{t('home.dailyRecipes.seeRecipe')}</Text>
+                  <Ionicons name="chevron-forward" size={14} color={colors.brand.pulse} />
+                </View>
+              </Pressable>
+
+              <View style={styles.footer}>
+                <AuthButton
+                  fullWidth={false}
+                  onPress={() => onStartBlend(recipe)}
+                  style={styles.ctaButton}
+                  hitSlop={{ top: 4, bottom: 4 }}
+                  testID="daily-recipe-start-blend"
+                >
+                  <Text style={styles.ctaLabel}>{t('home.startBlend')}</Text>
+                </AuthButton>
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
+
+      {hasSeveral ? (
+        <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {recipes.map((recipe, index) => (
+            <View
+              key={`dot-${recipe.title}-${index}`}
+              style={[styles.dot, index === activeIndex && styles.dotActive]}
+              testID={index === activeIndex ? 'daily-recipes-dot-active' : 'daily-recipes-dot'}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      <DailyRecipeDetailSheet
+        recipe={openRecipe}
+        onClose={handleCloseDetail}
+        onStartBlend={handleDetailStartBlend}
+        onOpenPantry={handleDetailOpenPantry}
+      />
     </View>
   );
 }

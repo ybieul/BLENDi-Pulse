@@ -560,6 +560,7 @@ None.
       "subscriptionExpiresAt": null,
       "subscriptionCancelRequestedAt": null,
       "revenueCatCustomerId": null,
+      "pantryScans": { "scansUsed": 1, "scansLimit": 3, "resetDate": "2026-12-20T00:00:00.000Z" },
       "createdAt": "2026-04-29T12:34:56.000Z",
       "currentStreak": 5,
       "longestStreak": 12,
@@ -583,6 +584,8 @@ None.
 The current implementation also returns compatibility aliases `streakDays` and `totalBlends` with the same numeric values as `currentStreak` and `blendCount`.
 
 `hasProfilePhoto`/`profilePhotoUpdatedAt`, `weightGoal`/`weight`/`height`/`targetWeight`/`activityLevel`/`birthDate`/`biologicalSex` (onboarding body profile), `hasRealBodyProfile` (set once the onboarding body step has really been completed via `PATCH /users/me` with `completingBodyOnboarding: true`, see below), `pushToken`, `notificationPreferences`, `dailyPulseTime`, `dailyFatTarget`, the four `subscription*` fields plus `revenueCatCustomerId` (all `null` for a non-subscriber), `totalXP`, `lastLevelUp`, `currentLevel`, and `levelProgress` (a fraction between 0 and 1 toward the next level) are all real fields of this response that were missing from this document before — confirmed directly against `getMe` (`apps/api/src/controllers/user.controller.ts`).
+
+`pantryScans` (CP-D2) — Pantry Scanner balance for the current monthly cycle, **read-only**: `scansUsed`, `scansLimit` (`FREE_PANTRY_SCANS_PER_MONTH` from `@blendi/shared`) and `resetDate` (ISO). `null` for Pro (no monthly limit) or an account without a cycle. A cycle whose `resetDate` has passed but was not reset in the database yet (the reset is lazy, on the next pantry read) is reported as `scansUsed: 0` with the next `resetDate`, exactly as `POST /pantry-scanner/read` will treat it. Computed by `getPantryScanStatus` (`apps/api/src/utils/pantryScanCycle.utils.ts`); no other cycle field (`scanCount`, `pantryReadCount`, previews) is exposed. The app shows it on the Pantry tab and on the Home fridge card before the first scan of the session.
 
 **Status codes**
 

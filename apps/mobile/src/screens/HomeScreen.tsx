@@ -17,7 +17,8 @@
 //   24                  →  StreakBadge (px 24)
 //   20                  →  título "Quick Start" (px 24)
 //   12                  →  QuickProtocolCards (pl 24, sangra à direita)
-//   24                  →  DailyRecipeCard (px 24)
+//   24                  →  DailyRecipeCard (carrossel, CP-D2; padding próprio)
+//   20                  →  PantryFridgeCard (px 24, CP-D2)
 //   8
 
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -53,6 +54,7 @@ import { usePulseAIStore } from '../store/pulseAi.store';
 import { logWater, getHydrationToday } from '../services/hydration.service';
 import { getTodayLogs, type BlendLogsTodayData } from '../services/blendLog.service';
 import type { AppTabScreenProps } from '../navigation/types';
+import { pantryScannerRoute, pulseAiChatRoute } from '../navigation/pulseAiRoutes';
 import type { DietaryPreference, PulseAiRecipe, UserAllergies, UserGoal } from '@blendi/shared';
 import { readProfileAllergies } from '../utils/allergies.utils';
 
@@ -64,6 +66,9 @@ import { StreakBadge } from '../components/home/StreakBadge';
 import { QuickProtocolCards } from '../components/home/QuickProtocolCards';
 import type { QuickProtocol } from '../components/home/QuickProtocolCards';
 import { DailyRecipeCard } from '../components/home/DailyRecipeCard';
+import { PantryFridgeCard } from '../components/home/PantryFridgeCard';
+import { usePantryScanStatus } from '../hooks/usePantryScanStatus';
+import { getRootNavigation } from '../navigation/navigationAncestors';
 import { HomeGreetingHeader, LEVEL_PROGRESS_BAR_WIDTH } from '../components/home/HomeGreetingHeader';
 import { MissionCard } from '../components/missions/MissionCard';
 import { getDailyMissions } from '../services/dailyMission.service';
@@ -257,6 +262,8 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
 
   // Pro se o modelo for ProPlus ou Steel; Free se for Lite ou indefinido
   const isPro = profile?.isPro ?? authUser?.isPro ?? false;
+  // CP-D2: scans restantes do Pantry (card da geladeira); null = sem contador.
+  const { remaining: pantryScansRemaining } = usePantryScanStatus();
 
   // Filtro da receita do dia (CP-1.1.9). A tela de metas atualiza o usuário
   // local e invalida a query do perfil ao salvar a dieta: a Home re-renderiza
@@ -298,7 +305,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   const handleProtocolSelect = useCallback(
     (protocol: QuickProtocol) => {
       setPendingProtocol(protocol.prompt);
-      navigation.navigate('PulseAI', { screen: 'PulseAIChat' });
+      navigation.navigate('PulseAI', pulseAiChatRoute());
     },
     [navigation, setPendingProtocol],
   );
@@ -312,10 +319,23 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   const handleAskPulseAiForRecipe = useCallback(
     (prompt: string) => {
       setPendingProtocol(prompt);
-      navigation.navigate('PulseAI', { screen: 'PulseAIChat' });
+      navigation.navigate('PulseAI', pulseAiChatRoute());
     },
     [navigation, setPendingProtocol],
   );
+
+  // CP-D2: a aba do Pantry no Pulse AI, com a origem para o screen_viewed.
+  const handleOpenPantryFromCard = useCallback(() => {
+    navigation.navigate('PulseAI', pantryScannerRoute('home_card'));
+  }, [navigation]);
+
+  const handleOpenPantryFromRecipe = useCallback(() => {
+    navigation.navigate('PulseAI', pantryScannerRoute('daily_recipe'));
+  }, [navigation]);
+
+  const handleUpgradeFromPantryCard = useCallback(() => {
+    getRootNavigation(navigation)?.navigate('Upgrade');
+  }, [navigation]);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -524,8 +544,12 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
 
             <View style={styles.spacer24} />
 
-            {/* ── Daily Recipe Card ──────────────────────────────────────── */}
-            <TutorialAnchor id="home.dailyRecipe" style={styles.rowPad}>
+            {/* ── Receitas do dia (CP-D2: carrossel; padding próprio para o
+                próximo card aparecer na borda) ─────────────────────────── */}
+            {/* CP-D2: âncora nova (não home.dailyRecipe): o roteiro vem do
+                servidor também para o app antigo, que pularia a etapa nova
+                em vez de mostrá-la sobre o card antigo de uma receita. */}
+            <TutorialAnchor id="home.dailyRecipes">
               <DailyRecipeCard
                 goal={profile?.goal ?? 'Wellness'}
                 dietaryPreferences={dietaryPreferences}
@@ -533,6 +557,21 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
                 blendiModel={blendiModel}
                 onStartBlend={handleStartBlend}
                 onAskPulseAi={handleAskPulseAiForRecipe}
+                onOpenPantry={handleOpenPantryFromRecipe}
+              />
+            </TutorialAnchor>
+
+            <View style={styles.spacer20} />
+
+            {/* ── CP-D2: "O que tem na sua geladeira?" logo depois das
+                receitas: quem não tem os ingredientes do dia tem o próximo
+                passo ali mesmo ─────────────────────────────────────────── */}
+            <TutorialAnchor id="home.pantryCard" style={styles.rowPad}>
+              <PantryFridgeCard
+                isPro={isPro}
+                scansRemaining={pantryScansRemaining}
+                onOpenPantry={handleOpenPantryFromCard}
+                onUpgrade={handleUpgradeFromPantryCard}
               />
             </TutorialAnchor>
 

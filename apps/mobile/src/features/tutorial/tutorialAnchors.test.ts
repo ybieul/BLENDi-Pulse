@@ -76,4 +76,13 @@ describe('CP-C2 — âncoras e telas do roteiro inicial', () => {
     const screens = new Set((content?.steps ?? []).map((step) => step.screen));
     expect([...screens].sort()).toEqual([...TUTORIAL_SCREEN_NAMES].sort());
   });
+
+  // CP-D2: âncora de elemento que mudou de forma/lugar se aposenta. O roteiro
+  // vem do servidor também para o app antigo; reaproveitar o id faria o app
+  // antigo mostrar o texto novo sobre a tela antiga.
+  it('âncoras aposentadas não voltam (home.dailyRecipe, pulseAi.pantry)', () => {
+    const retired = ['home.dailyRecipe', 'pulseAi.pantry'];
+    expect(TUTORIAL_ANCHOR_IDS.filter((id) => retired.includes(id))).toEqual([]);
+    expect((content?.steps ?? []).filter((step) => step.anchor && retired.includes(step.anchor))).toEqual([]);
+  });
 });

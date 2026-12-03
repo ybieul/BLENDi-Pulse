@@ -159,7 +159,7 @@ export function ConversationHistoryScreen({
 
       try {
         const conversation = await getConversationById(item.id);
-        navigation.navigate('PulseAIChat', { conversation });
+        navigation.navigate('PulseAITabs', { screen: 'PulseAIChat', params: { conversation } });
       } catch {
         showToast(t('common.states.error'));
       } finally {

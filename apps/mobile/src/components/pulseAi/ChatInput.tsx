@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 
 import {
   fonts,
@@ -28,7 +28,7 @@ import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useAuthStore } from '../../store/auth.store';
 import { useNetworkStore } from '../../store/network.store';
-import type { AppTabNavigationProp, RootStackParamList } from '../../navigation/types';
+import { getRootNavigation } from '../../navigation/navigationAncestors';
 
 // ── Posição do campo (teste no build EAS 25-26/11) ─────────────────────────
 // Antes: o campo era absoluto e somava BASE_TAB_BAR_HEIGHT (88) +
@@ -118,7 +118,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   const MICROPHONE_COLOR = colors.overlay.plum[30];
   const OFFLINE_ICON_COLOR = colors.overlay.plum[30];
 
-  const navigation = useNavigation<AppTabNavigationProp<'PulseAI'>>();
+  // CP-D2: o campo vive dentro das abas do Pulse AI; o Upgrade é da pilha
+  // raiz, achada subindo até o topo (sem contar níveis).
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { t } = useAppTranslation();
   const userGoal = useAuthStore((state) => state.user?.goal ?? 'Wellness');
   const isConnected = useNetworkStore((state) => state.isConnected);
@@ -266,9 +268,7 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   };
 
   const handleUpgradePress = () => {
-    const rootNavigation =
-      navigation.getParent()?.getParent<NavigationProp<RootStackParamList>>();
-    rootNavigation?.navigate('Upgrade');
+    getRootNavigation(navigation)?.navigate('Upgrade');
   };
 
   const styles = StyleSheet.create({

@@ -65,7 +65,7 @@ describe('CP-C2a — marcadores no app', () => {
 
   it('números pela fonte única', () => {
     expect(bodyOf('pulseAi.usage', 'metric', 'en')).toContain(`includes ${FREE_PULSE_AI_MESSAGES_PER_DAY} Pulse AI recipes`);
-    expect(bodyOf('pulseAi.pantry', 'metric', 'pt-BR')).toContain(`inclui ${FREE_PANTRY_SCANS_PER_MONTH} leituras`);
+    expect(bodyOf('pulseAi.pantryTab', 'metric', 'pt-BR')).toContain(`inclui ${FREE_PANTRY_SCANS_PER_MONTH} leituras`);
     expect(bodyOf('home.missions', 'metric', 'en').startsWith(`${DAILY_MISSIONS_PER_DAY} new missions`)).toBe(true);
   });
 

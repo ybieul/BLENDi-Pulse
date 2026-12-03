@@ -134,7 +134,7 @@ describe('CP-C2a — marcadores', () => {
 
     const usage = step('pulseAi.usage');
     assert.match(fillTutorialText(usage.text.en.body, METRIC), new RegExp(`includes ${FREE_PULSE_AI_MESSAGES_PER_DAY} Pulse AI`));
-    assert.match(fillTutorialText(step('pulseAi.pantry').text['pt-BR'].body, METRIC), new RegExp(`inclui ${FREE_PANTRY_SCANS_PER_MONTH} leituras`));
+    assert.match(fillTutorialText(step('pulseAi.pantryTab').text['pt-BR'].body, METRIC), new RegExp(`inclui ${FREE_PANTRY_SCANS_PER_MONTH} leituras`));
     assert.match(fillTutorialText(step('home.missions').text.en.body, METRIC), new RegExp(`^${DAILY_MISSIONS_PER_DAY} new missions`));
   });
 
@@ -143,7 +143,7 @@ describe('CP-C2a — marcadores', () => {
       'home.logWater': 'waterGlass',
       'home.missions': 'missionsPerDay',
       'pulseAi.usage': 'freeAiPerDay',
-      'pulseAi.pantry': 'freeScansPerMonth',
+      'pulseAi.pantryTab': 'freeScansPerMonth',
     };
     for (const [id, marker] of Object.entries(expected)) {
       for (const locale of TUTORIAL_LOCALES) {

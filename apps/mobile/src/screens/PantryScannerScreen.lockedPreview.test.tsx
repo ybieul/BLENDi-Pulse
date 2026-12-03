@@ -233,7 +233,7 @@ type Screen = ReturnType<typeof renderScreen>;
 
 async function waitForCapture(utils: Screen) {
   await waitFor(() => {
-    expect(utils.getByLabelText('common.actions.close')).toBeTruthy();
+    expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy();
   });
 }
 
@@ -423,7 +423,8 @@ describe('PantryScannerScreen — "Receitas do seu último scan"', () => {
     await waitForCapture(utils);
 
     expect(utils.queryByTestId('pantry-last-preview')).toBeNull();
-    expect(utils.getAllByRole('button')).toHaveLength(3);
+    // Galeria e captura (CP-D2: o "fechar" saiu; o seletor de abas substitui).
+    expect(utils.getAllByRole('button')).toHaveLength(2);
     expect(readLastPantryPreview('user-1')).not.toBeNull();
   });
 

@@ -173,7 +173,7 @@ async function renderAndRead() {
 
   // Etapa de captura (permissão já concedida).
   await waitFor(() => {
-    expect(utils.getByLabelText('common.actions.close')).toBeTruthy();
+    expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy();
   });
   // CP-C3a: a galeria pelo rótulo (não pela posição entre os botões).
   fireEvent.press(utils.getByLabelText('pantryScanner.galleryA11yLabel'));
@@ -329,7 +329,7 @@ describe('PantryScannerScreen — fluxo em duas etapas (CP-B7)', () => {
     pressGenerate(utils);
 
     await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_expired'));
-    await waitFor(() => expect(utils.getByLabelText('common.actions.close')).toBeTruthy());
+    await waitFor(() => expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy());
   });
 
   it('leitura vencida no aparelho: pede nova foto sem chamar a geração', async () => {
@@ -338,7 +338,7 @@ describe('PantryScannerScreen — fluxo em duas etapas (CP-B7)', () => {
 
     expect(mockGeneratePantry).not.toHaveBeenCalled();
     expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_expired');
-    await waitFor(() => expect(utils.getByLabelText('common.actions.close')).toBeTruthy());
+    await waitFor(() => expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy());
   });
 });
 
@@ -439,7 +439,7 @@ describe('PantryScannerScreen — sem receita (CP-1.1.1d)', () => {
     // "Escanear novamente" continua e volta para a câmera.
     fireEvent.press(utils.getByText('pantryScanner.scanAgain'));
     await waitFor(() => {
-      expect(utils.getByLabelText('common.actions.close')).toBeTruthy();
+      expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy();
     });
     // O contador vem do backend: 3 - 1 (scan devolvido) = 2.
     expect(utils.getByText('pantryScanner.scansRemaining:{"count":2}')).toBeTruthy();
@@ -459,7 +459,7 @@ describe('PantryScannerScreen — sem receita (CP-1.1.1d)', () => {
 describe('PantryScannerScreen — os outros estados continuam com a mensagem própria', () => {
   async function expectBackToCameraWithoutEmptyState(utils: Screen) {
     await waitFor(() => {
-      expect(utils.getByLabelText('common.actions.close')).toBeTruthy();
+      expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy();
     });
     expect(utils.queryByTestId('pantry-no-recipes')).toBeNull();
     expect(utils.queryByText('pantryScanner.noRecipesMessage')).toBeNull();

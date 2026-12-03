@@ -1,4 +1,4 @@
-import type { RouteProp } from '@react-navigation/native';
+import type { CompositeNavigationProp, RouteProp } from '@react-navigation/native';
 import type {
   NativeStackNavigationProp,
   NativeStackScreenProps,
@@ -10,6 +10,7 @@ import type {
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { BlendiOwnership, DietaryPreference, PulseAiRecipe, UserGoal } from '@blendi/shared';
 import type { ConversationDetail } from '../services/conversation.service';
+import type { PulseAITabsNavigationProp } from './PulseAITabNavigator';
 
 export type AuthStackParamList = {
   Login: undefined;
@@ -32,13 +33,29 @@ export type RootStackParamList = {
   ProfileName: undefined;
 };
 
-export type PulseAIStackParamList = {
+/**
+ * CP-D2 — De onde a pessoa abriu o Pantry Scanner (propriedade `source` do
+ * evento pantry_scanner_opened). Nunca dado pessoal.
+ */
+export type PantryScannerOpenSource = 'tab' | 'home_card' | 'daily_recipe' | 'deep_link';
+
+/**
+ * CP-D2 — Abas do topo do Pulse AI ("Pulse AI" | "Pantry Scanner"). As duas
+ * telas ficam montadas ao alternar (estado preservado); o Pantry só monta na
+ * primeira abertura.
+ */
+export type PulseAITabParamList = {
   PulseAIChat:
     | { prefilledMessage: string | null; conversation?: undefined }
     | { prefilledMessage?: undefined; conversation: ConversationDetail }
     | undefined;
+  PantryScanner: { source?: PantryScannerOpenSource } | undefined;
+};
+
+export type PulseAIStackParamList = {
+  /** CP-D2: as abas do topo (chat e Pantry); Favoritos e Histórico abrem por cima. */
+  PulseAITabs: NavigatorScreenParams<PulseAITabParamList> | undefined;
   Favorites: undefined;
-  PantryScanner: undefined;
   ConversationHistory: undefined;
 };
 
@@ -126,6 +143,18 @@ export type PulseAIStackNavigationProp<RouteName extends keyof PulseAIStackParam
 
 export type PulseAIStackScreenProps<RouteName extends keyof PulseAIStackParamList> =
   NativeStackScreenProps<PulseAIStackParamList, RouteName>;
+
+/** CP-D2: tela de uma aba do topo do Pulse AI; navega também na pilha (Favoritos, Histórico). */
+export type PulseAITabNavigationProp<RouteName extends keyof PulseAITabParamList> =
+  CompositeNavigationProp<
+    PulseAITabsNavigationProp<PulseAITabParamList, RouteName>,
+    NativeStackNavigationProp<PulseAIStackParamList>
+  >;
+
+export type PulseAITabScreenProps<RouteName extends keyof PulseAITabParamList> = {
+  navigation: PulseAITabNavigationProp<RouteName>;
+  route: RouteProp<PulseAITabParamList, RouteName>;
+};
 
 export type TrackStackNavigationProp<RouteName extends keyof TrackStackParamList> =
   NativeStackNavigationProp<TrackStackParamList, RouteName>;

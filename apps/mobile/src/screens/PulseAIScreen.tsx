@@ -21,13 +21,10 @@ import {
   type ListRenderItem,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { type NavigationProp } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
   AllergenSelection,
   FavoriteItem,
-  PantryAnalysisResult,
   PulseAiRecipe,
   PulseAiRecipePreview,
   UserGoal,
@@ -36,13 +33,11 @@ import type {
 import {
   PULSE_AI_MESSAGE_MAX,
   borderRadius,
-  colors,
   fontSizes,
   fonts,
   fontWeights,
   spacing,
   FREE_PULSE_AI_MESSAGES_PER_DAY,
-  FREE_PANTRY_SCANS_PER_MONTH,
 } from '@blendi/shared';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAppTranslation } from '../hooks/useAppTranslation';
@@ -74,12 +69,8 @@ import { trackEvent } from '../services/analytics.service';
 import { showToast } from '../utils/toast.events';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { QUERY_KEYS } from '../config/cache.config';
-import type {
-  AppTabParamList,
-  PulseAIStackScreenProps,
-  RootStackParamList,
-} from '../navigation/types';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { PulseAITabScreenProps } from '../navigation/types';
+import { getAppTabsNavigation, getRootNavigation } from '../navigation/navigationAncestors';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -95,7 +86,6 @@ const BADGE_SIZE = 16;
 const BADGE_FONT_SIZE_NORMAL = 10;
 const BADGE_FONT_SIZE_OVERFLOW = 8;
 const HEADER_SIDE_WIDTH = 96;
-const SCANNER_BADGE_BACKGROUND = colors.overlay.warning[90];
 
 const TAKING_LONGER_THRESHOLD_SECONDS = 8;
 const TAKING_LONGER_FADE_DURATION_MS = 300;
@@ -124,8 +114,6 @@ interface ChatMessageItem {
   isFromCache?: boolean;
   lockedPreview?: LockedPreviewState;
 }
-
-type PantryScanStatus = Pick<PantryAnalysisResult, 'scansUsed' | 'scansLimit' | 'resetDate'>;
 
 const GOAL_I18N_KEYS: Record<UserGoal, PulseAiGoalKey> = {
   Muscle: 'muscle',
@@ -156,13 +144,6 @@ function favoriteItemToRecipe(favorite: FavoriteItem): PulseAiRecipe {
     tip: favorite.tip,
     hasSubstitutes: favorite.hasSubstitutes,
   };
-}
-
-function getRemainingPantryScans(scanStatus: PantryScanStatus | null): number {
-  const scansUsed = scanStatus?.scansUsed ?? 0;
-  const scansLimit = scanStatus?.scansLimit ?? FREE_PANTRY_SCANS_PER_MONTH;
-
-  return Math.max(0, scansLimit - scansUsed);
 }
 
 function conversationMessagesToChatItems(
@@ -278,14 +259,13 @@ function WelcomeState({ title, subtitle, suggestions, onSuggestionPress }: Welco
 
 // ─── PulseAIScreen ────────────────────────────────────────────────────────────
 
-export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'PulseAIChat'>) {
+export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'PulseAIChat'>) {
   const colors = useColors();
   const SUGGESTION_BORDER_COLOR = colors.overlay.plum[10];
   const SUGGESTION_BACKGROUND_COLOR = colors.overlay.plum[6];
 
   const { t } = useAppTranslation();
   const queryClient = useQueryClient();
-  const insets = useSafeAreaInsets();
   const { favorites } = useFavorites();
   const pendingProtocol = usePulseAIStore((state) => state.pendingProtocol);
   const clearPendingProtocol = usePulseAIStore((state) => state.clearPendingProtocol);
@@ -305,7 +285,6 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
   const [elapsedLoadingSeconds, setElapsedLoadingSeconds] = useState(0);
   const takingLongerOpacity = useRef(new Animated.Value(0)).current;
   const [usageRemaining, setUsageRemaining] = useState<number | null>(null);
-  const [pantryScanStatus, setPantryScanStatus] = useState<PantryScanStatus | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   // Rastreado para uso futuro (ex.: ações que dependem da conversa ativa) — ainda não lido nesta tela.
   void activeConversationId;
@@ -354,10 +333,6 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
   const suggestions = GOAL_SUGGESTION_FIELDS.map((field) =>
     t(`pulseAi.goals.${goalKey}.${field}`),
   ) as [string, string, string];
-  const remainingPantryScans = useMemo(
-    () => getRemainingPantryScans(pantryScanStatus),
-    [pantryScanStatus],
-  );
   const favoriteIdsByRecipeKey = useMemo<Record<string, string>>(() => {
     const nextFavoriteIdsByRecipeKey: Record<string, string> = {};
 
@@ -367,20 +342,6 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
 
     return nextFavoriteIdsByRecipeKey;
   }, [favorites]);
-
-  useEffect(() => {
-    const syncPantryScanStatus = () => {
-      setPantryScanStatus(
-        queryClient.getQueryData<PantryScanStatus>(QUERY_KEYS.pantryScans) ?? null,
-      );
-    };
-
-    syncPantryScanStatus();
-
-    const unsubscribe = navigation.addListener('focus', syncPantryScanStatus);
-
-    return unsubscribe;
-  }, [navigation, queryClient]);
 
   // ── Auto-scroll ao final quando uma nova mensagem chega ──────────────────
   useEffect(() => {
@@ -761,10 +722,7 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
   // ── Prévia bloqueada: toque abre os planos; virou Pro → desbloqueia ──────
   const handleLockedPreviewPress = useCallback(() => {
     trackEvent('paywall_preview_tapped', { source: PAYWALL_PREVIEW_SOURCE });
-    navigation
-      .getParent()
-      ?.getParent<NavigationProp<RootStackParamList>>()
-      ?.navigate('Upgrade');
+    getRootNavigation(navigation)?.navigate('Upgrade');
   }, [navigation]);
 
   const unlockingPreviewIdsRef = useRef(new Set<string>());
@@ -855,17 +813,11 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
 
   // ── Navegação ─────────────────────────────────────────────────────────────
   const handleStartBlend = useCallback((recipe: PulseAiRecipe) => {
-    navigation
-      .getParent<BottomTabNavigationProp<AppTabParamList>>()
-      ?.navigate('Blend', { recipe });
+    getAppTabsNavigation(navigation)?.navigate('Blend', { recipe });
   }, [navigation]);
 
   const handleFavoritesPress = useCallback(() => {
-    navigation.push('Favorites');
-  }, [navigation]);
-
-  const handlePantryScannerPress = useCallback(() => {
-    navigation.push('PantryScanner');
+    navigation.navigate('Favorites');
   }, [navigation]);
 
   const handleNewConversationPress = useCallback(() => {
@@ -875,7 +827,7 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
   }, []);
 
   const handleHistoryPress = useCallback(() => {
-    navigation.push('ConversationHistory');
+    navigation.navigate('ConversationHistory');
   }, [navigation]);
 
   const styles = StyleSheet.create({
@@ -950,15 +902,6 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
       height: BADGE_SIZE,
       borderRadius: BADGE_SIZE / 2,
       backgroundColor: colors.brand.pulse,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    scanBadge: {
-      width: BADGE_SIZE,
-      height: BADGE_SIZE,
-      marginTop: -8,
-      borderRadius: BADGE_SIZE / 2,
-      backgroundColor: SCANNER_BADGE_BACKGROUND,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -1091,7 +1034,8 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
       <AuroraBackground intensity="reduced" />
 
       {/* ── Header ── */}
-      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
+      {/* CP-D2: o inset do topo fica no seletor de abas, acima desta tela. */}
+      <View style={[styles.header, { paddingTop: spacing.md }]}>
         <View style={[styles.headerSide, styles.headerLeftActions]}>
           <Pressable
             style={styles.headerButton}
@@ -1132,23 +1076,6 @@ export function PulseAIScreen({ navigation, route }: PulseAIStackScreenProps<'Pu
         </View>
 
         <View style={[styles.headerSide, styles.headerRightActions]}>
-          <TutorialAnchor id="pulseAi.pantry" style={styles.headerActionWithBadge}>
-            <Pressable
-              style={styles.headerButton}
-              onPress={handlePantryScannerPress}
-              accessibilityRole="button"
-              accessibilityLabel={t('pantryScanner.permissionTitle')}
-            >
-              <Ionicons name="scan-outline" size={22} color={colors.text.primary} />
-            </Pressable>
-
-            {!isPro ? (
-              <View style={styles.scanBadge}>
-                <Text style={styles.badgeText}>{String(remainingPantryScans)}</Text>
-              </View>
-            ) : null}
-          </TutorialAnchor>
-
           <TutorialAnchor id="pulseAi.favorites" style={styles.headerActionWithBadge}>
             <Pressable
               style={styles.headerButton}

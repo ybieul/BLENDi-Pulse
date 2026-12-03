@@ -17,7 +17,7 @@ import type { AppStateStatus } from 'react-native';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { DefaultTheme, NavigationContainer, type Theme } from '@react-navigation/native';
+import { CommonActions, DefaultTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -37,6 +37,7 @@ import { initMMKVEncryptionKey } from './src/config/storage';
 // Navigation — root switch entre auth e app
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
+import { buildScreenViewedProperties, readPantryOpenSource } from './src/navigation/screenViewTracking';
 import { LevelUpCelebration } from './src/components/gamification/LevelUpCelebration';
 import { MissionCelebrationWatcher } from './src/components/missions/MissionCelebrationWatcher';
 import { ErrorBoundary } from './src/components/ui/ErrorBoundary';
@@ -431,17 +432,30 @@ function AppShell() {
   // ── Analytics: screen_viewed para as rotas em TRACKED_SCREEN_NAMES ──────────
   // getCurrentRoute() já resolve a rota mais profunda, mesmo dentro de navegação
   // aninhada (ex: dentro de um stack de onboarding dentro do root stack).
+  // CP-D2: a abertura do Pantry leva a origem (`source` do param da rota, uso
+  // único — limpo logo depois de registrar). Origem nova com o Pantry já na
+  // tela (ex.: deep link) também conta como abertura.
   const handleNavigationStateChange = () => {
-    const currentRouteName = navigationRef.getCurrentRoute()?.name;
+    const currentRoute = navigationRef.getCurrentRoute();
+    const currentRouteName = currentRoute?.name;
+    const pantryOpenSource = readPantryOpenSource(currentRoute);
 
-    if (!currentRouteName || currentRouteName === lastTrackedScreenName.current) {
+    if (
+      !currentRoute
+      || !currentRouteName
+      || (currentRouteName === lastTrackedScreenName.current && !pantryOpenSource)
+    ) {
       return;
     }
 
     lastTrackedScreenName.current = currentRouteName;
 
     if (TRACKED_SCREEN_NAMES.has(currentRouteName)) {
-      trackEvent('screen_viewed', { screen_name: currentRouteName });
+      trackEvent('screen_viewed', buildScreenViewedProperties(currentRoute));
+    }
+
+    if (pantryOpenSource) {
+      navigationRef.dispatch({ ...CommonActions.setParams({ source: undefined }), source: currentRoute.key });
     }
   };
 

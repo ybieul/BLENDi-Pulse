@@ -27,6 +27,17 @@ import { api } from '../config/api';
 // ─── Tipos de resposta da API ─────────────────────────────────────────────────
 // Espelham a estrutura retornada pelos controllers (apps/api/src/controllers/auth.controller.ts)
 
+/**
+ * CP-D2 — Saldo do Pantry Scanner no ciclo (plano grátis), como GET /users/me
+ * devolve (null no Pro). Ler sempre por usePantryScanStatus, que junta com o
+ * resultado da última leitura da sessão.
+ */
+export interface PantryScanStatus {
+  scansUsed: number;
+  scansLimit: number;
+  resetDate?: string;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -78,6 +89,8 @@ export interface AuthUser {
   subscriptionExpiresAt?: string | null;
   subscriptionCancelRequestedAt?: string | null;
   revenueCatCustomerId?: string | null;
+  /** CP-D2: opcional — usuário salvo antes do campo não tem até o próximo GET /users/me. */
+  pantryScans?: PantryScanStatus | null;
   longestStreak: number;
   totalXP?: number;
   createdAt: string;
@@ -133,6 +146,8 @@ export type CurrentUserProfile = {
   subscriptionExpiresAt?: string | null;
   subscriptionCancelRequestedAt?: string | null;
   revenueCatCustomerId?: string | null;
+  /** CP-D2: ausente em API anterior ao campo. */
+  pantryScans?: PantryScanStatus | null;
   longestStreak: number;
   totalXP: number;
   createdAt: string;
@@ -192,6 +207,7 @@ export function mapCurrentUserProfile(user: CurrentUserProfile): AuthUser {
     subscriptionExpiresAt: user.subscriptionExpiresAt ?? null,
     subscriptionCancelRequestedAt: user.subscriptionCancelRequestedAt ?? null,
     revenueCatCustomerId: user.revenueCatCustomerId ?? null,
+    pantryScans: user.pantryScans ?? null,
     longestStreak: user.longestStreak,
     totalXP: user.totalXP ?? 0,
     createdAt: user.createdAt,

@@ -91,6 +91,8 @@ A schemaVersion 1 nunca foi publicada sem marcadores (CP-C2 e CP-C2a saem juntos
 - Na próxima abertura da Home depois de uma atualização, entram só as etapas com id ainda não visto (**modo novidades**), com a abertura `whatsNewIntro`. Sem etapa nova aplicável, nada aparece.
 - Etapa que aponta para tela ou âncora que a versão instalada não tem (roteiro do servidor mais novo que o app) **não** entra em `seenStepIds`: aparece como novidade quando a pessoa atualizar o app.
 - Mudou só o texto de uma etapa existente: quem já viu não vê de novo (o id é o mesmo). Para mostrar de novo, crie uma etapa com id novo.
+- **Elemento que mudou de forma ou de lugar: âncora nova também, não só id de etapa novo** (CP-D2). O servidor entrega o roteiro novo também para quem ainda está no app antigo; com a âncora antiga, o app antigo acharia o elemento antigo e mostraria o texto novo em cima dele. Com âncora nova, o app antigo pula a etapa sem marcá-la como vista e ela aparece depois da atualização. A âncora antiga sai do catálogo e não volta (`tutorialAnchors.test.ts`, "âncoras aposentadas"). Ex.: `home.dailyRecipe` → `home.dailyRecipes` (carrossel) e `pulseAi.pantry` → `pulseAi.pantryTab` (aba).
+- **Publique a API antes (ou junto) do app** quando o roteiro ganhar etapas para telas novas: com a API antiga, o app novo recebe o roteiro antigo do servidor (o servidor vence a cópia embutida) e as etapas novas só aparecem depois do deploy.
 - "Ver tutorial de novo" (Me) apaga o progresso e começa da primeira etapa.
 
 ## Como testar
