@@ -27,6 +27,9 @@ export * from './utils/homeRecipeCompatibility';
 export * from './utils/textMatching';
 export * from './utils/personName';
 export * from './utils/logRedaction';
+export * from './utils/timezone.utils';
+// CP-N0.3 — datas e "hoje" (dia local, janela de retroativo, semana).
+export * from './dates';
 export type { HistoryQuery, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';
 export type {
   CalculateMacrosInput,

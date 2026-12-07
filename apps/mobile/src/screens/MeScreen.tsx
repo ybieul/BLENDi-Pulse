@@ -60,7 +60,6 @@ import { useColors } from "../hooks/useColors";
 import { api } from "../config/api";
 import { CACHE_CONFIG, QUERY_KEYS } from "../config/cache.config";
 import { PRICING_CONFIG } from "../config/pricing.config";
-import { createAppStorage } from "../config/storage";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import { useDateFormat } from "../hooks/useDateFormat";
 import { useFormatNumbers } from "../hooks/useFormatNumbers";
@@ -146,10 +145,6 @@ const PROFILE_PHOTO_FILE_TYPE = "jpeg" as const;
 const PROFILE_PHOTO_MIME_TYPE = "image/jpeg";
 const WEEKLY_SHARE_DELAY = 240;
 
-const ONBOARDING_KEY = "onboarding_completed";
-
-// Namespace de storage compartilhado com auth.store — mesma instância MMKV.
-const appStorage = createAppStorage("blendi-pulse");
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1112,16 +1107,14 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
           text: t("me.signOut.confirm"),
           style: "destructive",
           onPress: () => {
-            void (async () => {
-              appStorage.delete(ONBOARDING_KEY);
-              queryClient.clear();
-              await logout();
-            })();
+            // CP-N0.3a: logout() limpa cache, marca de onboarding e os demais
+            // dados da conta no aparelho (ponto único, também no forçado).
+            void logout();
           },
         },
       ],
     );
-  }, [t, logout, queryClient]);
+  }, [t, logout]);
 
   const handleDeleteAccount = useCallback(async () => {
     // Erro aqui propaga pra DeleteAccountSheet (não é capturado) — o sheet
@@ -1130,10 +1123,9 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     // nunca pode acontecer nem no estado local.
     await deleteAccount();
 
-    appStorage.delete(ONBOARDING_KEY);
-    queryClient.clear();
+    // CP-N0.3a: deleteAccount() já limpou cache e dados da conta no aparelho.
     showToast(t("me.deleteAccount.successMessage"));
-  }, [deleteAccount, queryClient, t]);
+  }, [deleteAccount, t]);
 
   const handleShareWeekly = useCallback(async () => {
     if (!canShareWeekly || isWeeklyShareLoading) {

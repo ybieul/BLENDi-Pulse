@@ -6,6 +6,7 @@ import i18n from '../locales/i18n';
 import { QUERY_KEYS } from '../config/cache.config';
 import { createBlendLog } from '../services/blendLog.service';
 import { updateItems } from '../services/shoppingList.service';
+import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
 import {
   addPendingBlend,
@@ -63,14 +64,37 @@ function buildRetryAction(
   };
 }
 
+function currentUserId(): string | undefined {
+  return useAuthStore.getState().user?.id;
+}
+
 async function processPendingBlendQueue(): Promise<void> {
+  // CP-N0.3a: a fila é da conta logada agora. Se a conta mudar (logout) no
+  // meio do envio, para sem mexer na fila — o logout já a guardou no nome da
+  // conta anterior, e devolver um item aqui o mandaria pela conta seguinte.
+  const ownerId = currentUserId();
+  if (!ownerId) {
+    return;
+  }
+
   const pendingBlends = getPendingBlends();
 
   for (const pendingBlend of pendingBlends) {
+    if (currentUserId() !== ownerId) {
+      return;
+    }
+
     try {
       await createBlendLog(toCreateBlendLogInput(pendingBlend));
+      if (currentUserId() !== ownerId) {
+        return;
+      }
       removePendingBlend(pendingBlend.localId);
     } catch {
+      if (currentUserId() !== ownerId) {
+        return;
+      }
+
       const nextAttemptCount = pendingBlend.attemptCount + 1;
 
       removePendingBlend(pendingBlend.localId);

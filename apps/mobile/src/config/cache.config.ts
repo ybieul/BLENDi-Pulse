@@ -89,6 +89,23 @@ export const QUERY_KEYS = {
 // `weeklyReportLatest`/`weeklyReport`/`weeklyReportDates` também ficam de fora
 // por decisão explícita: o servidor é a única fonte de verdade do relatório
 // semanal, o cache em memória do React Query já é suficiente.
+// ─── CP-N0.3 — Versão do formato do cache guardado no aparelho ──────────────
+// Vai como `buster` no persistOptions (queryClient.ts): ao abrir o app, o
+// cache salvo com outra versão é DESCARTADO inteiro (o app busca tudo de
+// novo da API) em vez de ser reidratado num formato que o código não espera.
+//
+// SUBA ESTE NÚMERO (+1) sempre que:
+//   • mudar o formato de uma resposta guardada no aparelho (uma query de
+//     PERSISTABLE_QUERY_KEYS) — campo novo obrigatório, campo renomeado ou
+//     removido, tipo trocado (ex.: campos novos de nutrição no bloco 1);
+//   • mudar PERSISTABLE_QUERY_KEYS ou PERSISTED_QUERY_MAX_AGES (o teste
+//     cacheSchemaVersion.test.ts falha até a versão subir).
+// Custo: na primeira abertura depois da atualização, o app começa sem cache
+// (offline, mostra vazio até a rede voltar). Por isso, só quando precisar.
+// A versão 1 (primeiro build com buster) já descarta uma vez o cache antigo,
+// que foi gravado sem versão.
+export const CACHE_SCHEMA_VERSION = 1;
+
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
   'userProfile',

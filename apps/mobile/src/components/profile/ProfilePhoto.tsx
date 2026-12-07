@@ -15,6 +15,7 @@ import { api } from '../../config/api';
 import { createAppStorage } from '../../config/storage';
 import { useColors } from '../../hooks/useColors';
 import { useAuthStore } from '../../store/auth.store';
+import { clearProfilePhotoCache, getProfilePhotoCacheKey } from '../../utils/profilePhotoCache.utils';
 
 const PROFILE_PHOTO_STORAGE = createAppStorage('blendi-pulse');
 const INITIALS_BACKGROUND = colors.overlay.pulse[30];
@@ -46,9 +47,9 @@ export interface ProfilePhotoProps {
   imageStyle?: StyleProp<ImageStyle>;
 }
 
-export function getProfilePhotoCacheKey(userId: string): string {
-  return `profile_photo_${userId}`;
-}
+// CP-N0.3a: chave e limpeza moram em utils/profilePhotoCache.utils.ts (o
+// logout do auth.store usa a limpeza); reexportadas aqui como antes.
+export { getProfilePhotoCacheKey, clearProfilePhotoCache } from '../../utils/profilePhotoCache.utils';
 
 function normalizeProfilePhotoTimestamp(value: string | Date | null | undefined): string | null {
   if (!value) {
@@ -117,9 +118,6 @@ export function cacheProfilePhoto(userId: string, value: CachedProfilePhoto): vo
   PROFILE_PHOTO_STORAGE.set(getProfilePhotoCacheKey(userId), JSON.stringify(value));
 }
 
-export function clearProfilePhotoCache(userId: string): void {
-  PROFILE_PHOTO_STORAGE.delete(getProfilePhotoCacheKey(userId));
-}
 
 export function ProfilePhoto({
   userId,

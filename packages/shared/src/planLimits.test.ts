@@ -9,14 +9,30 @@ import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 
 import {
+  BACKDATE_MAX_DAYS,
   DAILY_MISSIONS_PER_DAY,
   DAILY_RECIPE_OPTIONS_PER_DAY,
+  DATE_RULES,
+  FREE_CLOSE_DAY_SHAKES_PER_WEEK,
+  FREE_DIET_IMPORTS_TOTAL,
+  FREE_DIET_OPTIONS_PER_MEAL,
+  FREE_FOOD_AI_PER_DAY,
+  FREE_HISTORY_DAYS,
+  FREE_MEAL_REMINDERS,
   FREE_PANTRY_PREVIEWS_PER_CYCLE,
   FREE_PANTRY_SCANS_PER_MONTH,
+  FREE_PHOTO_AI_PER_WEEK,
   FREE_PULSE_AI_MESSAGES_PER_DAY,
   FREE_PULSE_AI_PREVIEWS_PER_DAY,
+  FREE_SAVED_MEALS,
+  FREE_STREAK_FREEZES_PER_WEEK,
+  FREE_TEXT_AI_PER_DAY,
+  FREE_USER_FOODS,
+  FUTURE_DATE_SLACK_DAYS,
   PLAN_LIMITS,
+  PRO_STREAK_FREEZES_PER_WEEK,
   QUICK_WATER_GLASS_ML,
+  STREAK_GRACE_HOUR,
 } from './planLimits';
 
 const REPO = join(__dirname, '..', '..', '..');
@@ -61,7 +77,44 @@ describe('CP-C2a — limites do plano', () => {
       dailyMissionsPerDay: 3,
       dailyRecipeOptionsPerDay: 3,
       quickWaterGlassMl: 250,
+      // CP-N0.3 — contador de calorias
+      freeDietOptionsPerMeal: 1,
+      freeUserFoods: 50,
+      freeMealReminders: 2,
+      freeSavedMeals: 5,
+      freeHistoryDays: 30,
+      freeFoodAiPerDay: 5,
+      freeTextAiPerDay: 5,
+      freePhotoAiPerWeek: 3,
+      freeDietImportsTotal: 1,
+      freeCloseDayShakesPerWeek: 1,
+      freeStreakFreezesPerWeek: 1,
+      proStreakFreezesPerWeek: 2,
     });
+    assert.deepEqual(DATE_RULES, {
+      backdateMaxDays: 30,
+      futureDateSlackDays: 1,
+      streakGraceHour: 12,
+    });
+    // Cada constante nomeada é a mesma do objeto (ninguém "desliga" uma só).
+    const named: Array<[number, number]> = [
+      [FREE_DIET_OPTIONS_PER_MEAL, PLAN_LIMITS.freeDietOptionsPerMeal],
+      [FREE_USER_FOODS, PLAN_LIMITS.freeUserFoods],
+      [FREE_MEAL_REMINDERS, PLAN_LIMITS.freeMealReminders],
+      [FREE_SAVED_MEALS, PLAN_LIMITS.freeSavedMeals],
+      [FREE_HISTORY_DAYS, PLAN_LIMITS.freeHistoryDays],
+      [FREE_FOOD_AI_PER_DAY, PLAN_LIMITS.freeFoodAiPerDay],
+      [FREE_TEXT_AI_PER_DAY, PLAN_LIMITS.freeTextAiPerDay],
+      [FREE_PHOTO_AI_PER_WEEK, PLAN_LIMITS.freePhotoAiPerWeek],
+      [FREE_DIET_IMPORTS_TOTAL, PLAN_LIMITS.freeDietImportsTotal],
+      [FREE_CLOSE_DAY_SHAKES_PER_WEEK, PLAN_LIMITS.freeCloseDayShakesPerWeek],
+      [FREE_STREAK_FREEZES_PER_WEEK, PLAN_LIMITS.freeStreakFreezesPerWeek],
+      [PRO_STREAK_FREEZES_PER_WEEK, PLAN_LIMITS.proStreakFreezesPerWeek],
+      [BACKDATE_MAX_DAYS, DATE_RULES.backdateMaxDays],
+      [FUTURE_DATE_SLACK_DAYS, DATE_RULES.futureDateSlackDays],
+      [STREAK_GRACE_HOUR, DATE_RULES.streakGraceHour],
+    ];
+    for (const [constant, inObject] of named) assert.equal(constant, inObject);
     assert.equal(FREE_PULSE_AI_MESSAGES_PER_DAY, PLAN_LIMITS.freePulseAiMessagesPerDay);
     assert.equal(FREE_PULSE_AI_PREVIEWS_PER_DAY, PLAN_LIMITS.freePulseAiPreviewsPerDay);
     assert.equal(FREE_PANTRY_SCANS_PER_MONTH, PLAN_LIMITS.freePantryScansPerMonth);

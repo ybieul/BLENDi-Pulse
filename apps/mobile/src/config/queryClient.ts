@@ -12,6 +12,7 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 
 import {
   CACHE_CONFIG,
+  CACHE_SCHEMA_VERSION,
   PERSISTABLE_QUERY_KEYS,
   PERSISTED_QUERY_MAX_AGES,
   QUERY_KEYS,
@@ -146,6 +147,9 @@ export const queryPersister = createMMKVPersister();
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister: queryPersister,
   maxAge: MAX_PERSISTED_QUERY_AGE,
+  // CP-N0.3: cache gravado com outra versão é descartado ao restaurar
+  // (ver CACHE_SCHEMA_VERSION em cache.config.ts).
+  buster: String(CACHE_SCHEMA_VERSION),
   dehydrateOptions: {
     shouldDehydrateQuery: query =>
       defaultShouldDehydrateQuery(query)

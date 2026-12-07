@@ -2,6 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useIsRestoring, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
+import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
 import { getPendingBlends } from '../utils/pendingBlends.utils';
 import { triggerReconnectSync } from '../utils/reconnectSync.utils';
@@ -30,7 +31,11 @@ export function useNetworkStatus(
     isConnected,
     isInternetReachable,
   });
-  const hasCheckedPendingSyncRef = useRef(false);
+  // CP-N0.3b: a checagem de pendências roda uma vez POR CONTA (antes, uma vez
+  // por processo): ao entrar de novo, a conta recebe de volta a fila de
+  // blends e as listas guardadas no logout, e o envio precisa sair na hora.
+  const checkedPendingSyncForUserRef = useRef<string | null>(null);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const isRestoringQueryCache = useIsRestoring();
 
   useEffect(() => {
@@ -69,15 +74,16 @@ export function useNetworkStatus(
   // puro, getDirtyLists() encontraria a lista suja corretamente (MMKV puro,
   // síncrono), mas syncDirtyShoppingLists() leria queryClient.getQueryData()
   // vazio (cache ainda não restaurado) e pularia a lista silenciosamente,
-  // mesmo com dado pendente de verdade. hasCheckedPendingSyncRef garante que
-  // a checagem rode exatamente uma vez, assim que a restauração terminar —
-  // não a cada re-render em que isRestoringQueryCache continuar false.
+  // mesmo com dado pendente de verdade. checkedPendingSyncForUserRef garante
+  // que a checagem rode uma vez por conta logada, assim que a restauração
+  // terminar — não a cada re-render. Sem conta logada não checa: o envio
+  // sairia sem sessão (e a fila é da conta).
   useEffect(() => {
-    if (isRestoringQueryCache || hasCheckedPendingSyncRef.current) {
+    if (isRestoringQueryCache || userId === null || checkedPendingSyncForUserRef.current === userId) {
       return;
     }
 
-    hasCheckedPendingSyncRef.current = true;
+    checkedPendingSyncForUserRef.current = userId;
 
     const hasPendingShoppingListSync = getDirtyLists().length > 0;
     const hasPendingBlendSync = getPendingBlends().length > 0;
@@ -85,7 +91,7 @@ export function useNetworkStatus(
     if (hasPendingShoppingListSync || hasPendingBlendSync) {
       void triggerReconnectSync(queryClient).catch(() => undefined);
     }
-  }, [isRestoringQueryCache, queryClient]);
+  }, [isRestoringQueryCache, queryClient, userId]);
 
   useEffect(() => {
     const reconnectedAfterOffline =

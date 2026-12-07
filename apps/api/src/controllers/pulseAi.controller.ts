@@ -94,7 +94,7 @@ import {
 } from '../utils/allergyFamilies.utils';
 import { sendErrorResponse } from '../utils/error.utils';
 import { toLastRecipeName } from '../utils/recipeName.utils';
-import { isSameDayInTimezone } from '../utils/timezone.utils';
+import { toLocalDateKey } from '../utils/timezone.utils';
 import {
   buildMacroInconsistencyRetryMessage,
   validateMacroConsistency,
@@ -164,7 +164,11 @@ interface PulseAiUserProfile {
   dailyCarbTarget: number;
   dailyCalorieTarget: number;
   dailyAiUsage: number;
-  aiUsageResetDate: Date;
+  /**
+   * CP-N0.3a: ausente em conta antiga sem o campo (.lean() não aplica o
+   * default). Ausente conta como "outro dia" — o reset zera e grava a data.
+   */
+  aiUsageResetDate?: Date;
   isPro: boolean;
   /** CP-B5: 21+ (data de nascimento real ou confirmação), menor, ou sem resposta. */
   alcoholAge: AlcoholAgeStatus;
@@ -444,24 +448,46 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
     dailyCarbTarget: user.dailyCarbTarget ?? 200,
     dailyCalorieTarget: user.dailyCalorieTarget,
     dailyAiUsage: user.dailyAiUsage ?? 0,
-    aiUsageResetDate: user.aiUsageResetDate ?? new Date(),
+    // CP-N0.3a: antes virava `new Date()` — parecia "hoje" para sempre, o
+    // reset nunca rodava e a cota diária nunca zerava.
+    ...(user.aiUsageResetDate ? { aiUsageResetDate: user.aiUsageResetDate } : {}),
     isPro: user.isPro ?? false,
     alcoholAge: resolveAlcoholAge(user),
     allergies: readUserAllergies(user.allergies),
   };
 }
 
-async function resetDailyAiUsageIfNeeded(user: PulseAiUserProfile): Promise<void> {
-  const now = new Date();
+/**
+ * CP-N0.3a (achado A4 do CP-N0.3): o uso diário (mensagens e prévia) é de
+ * hoje só se houver data de reset E ela cair no mesmo dia local da conta.
+ * Data ausente ou nula = "outro dia".
+ */
+export function isAiUsageFromToday(
+  aiUsageResetDate: Date | null | undefined,
+  now: Date,
+  timezone: string
+): boolean {
+  if (!aiUsageResetDate) {
+    return false;
+  }
 
-  if (isSameDayInTimezone(user.aiUsageResetDate, now, user.timezone)) {
+  return toLocalDateKey(aiUsageResetDate, timezone) === toLocalDateKey(now, timezone);
+}
+
+export async function resetDailyAiUsageIfNeeded(
+  user: PulseAiUserProfile,
+  now: Date = new Date()
+): Promise<void> {
+  if (isAiUsageFromToday(user.aiUsageResetDate, now, user.timezone)) {
     return;
   }
 
   await UserModel.updateOne(
     {
       _id: user.id,
-      aiUsageResetDate: user.aiUsageResetDate,
+      // Mesma trava otimista de antes (só um pedido concorrente zera). Sem
+      // data gravada, `null` casa com o campo ausente ou nulo no MongoDB.
+      aiUsageResetDate: user.aiUsageResetDate ?? null,
     },
     {
       $set: {

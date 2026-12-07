@@ -104,6 +104,7 @@ import {
 } from '../utils/allergyFamilies.utils';
 import { markWaterNotInPhoto } from '../utils/recipeWater.utils';
 import { sendErrorResponse } from '../utils/error.utils';
+import { addMonths } from 'date-fns';
 import { getNextScanResetDate } from '../utils/pantryScanCycle.utils';
 import {
   buildBlenderLimitRetryMessage,
@@ -192,6 +193,13 @@ interface PantryScannerUserProfile {
   dailyCalorieTarget: number;
   scanCount: number;
   scanResetDate: Date;
+  /**
+   * CP-N0.3a: conta antiga sem scanResetDate gravado (.lean() não aplica o
+   * default). `scanResetDate` vira "agora" só para exibição; o reset trata
+   * a conta como ciclo vencido e grava a data (antes nunca gravava e o
+   * grátis ficava preso no limite).
+   */
+  scanResetDateMissing?: true;
   /** CP-1.1.4b: prévias usadas no ciclo. */
   monthlyScanPreviewUsage: number;
   isPro: boolean;
@@ -814,6 +822,7 @@ async function findPantryScannerUserProfile(
     dailyCalorieTarget: user.dailyCalorieTarget,
     scanCount: user.scanCount ?? 0,
     scanResetDate: user.scanResetDate ?? new Date(),
+    ...(user.scanResetDate ? {} : { scanResetDateMissing: true as const }),
     monthlyScanPreviewUsage: user.monthlyScanPreviewUsage ?? 0,
     isPro: user.isPro ?? false,
     alcoholAge: resolveAlcoholAge(user),
@@ -822,20 +831,26 @@ async function findPantryScannerUserProfile(
   };
 }
 
-async function resetScanCycleIfNeeded(
-  user: PantryScannerUserProfile
+export async function resetScanCycleIfNeeded(
+  user: PantryScannerUserProfile,
+  now: Date = new Date()
 ): Promise<PantryScannerUserProfile> {
-  if (user.isPro || Date.now() <= user.scanResetDate.getTime()) {
+  if (user.isPro || (!user.scanResetDateMissing && now.getTime() <= user.scanResetDate.getTime())) {
     return user;
   }
 
-  const nextScanResetDate = getNextScanResetDate(user.scanResetDate);
+  // CP-N0.3a: sem data gravada, o ciclo novo começa agora e vence em 1 mês —
+  // a mesma regra do cadastro (google/apple.controller: addMonths(new Date(), 1)).
+  const nextScanResetDate = user.scanResetDateMissing
+    ? addMonths(now, 1)
+    : getNextScanResetDate(user.scanResetDate, now);
 
   await UserModel.updateOne(
     {
       _id: user.id,
       isPro: false,
-      scanResetDate: user.scanResetDate,
+      // Trava otimista; sem data gravada, `null` casa com o campo ausente/nulo.
+      scanResetDate: user.scanResetDateMissing ? null : user.scanResetDate,
     },
     {
       $set: {
@@ -849,8 +864,10 @@ async function resetScanCycleIfNeeded(
     }
   ).exec();
 
+  const { scanResetDateMissing: _wasMissing, ...rest } = user;
+
   return {
-    ...user,
+    ...rest,
     scanCount: 0,
     monthlyScanPreviewUsage: 0,
     scanResetDate: nextScanResetDate,

@@ -15,6 +15,22 @@
 // • Nunca use `new Date(year, month, day, ...)` — o construtor multiparâmetro
 //   usa o timezone LOCAL DO PROCESSO, que pode ser qualquer coisa no servidor.
 //   Use sempre as funções deste arquivo para operações timezone-aware.
+//
+// ── CP-N0.3 ──────────────────────────────────────────────────────────────────
+// Código NOVO deve usar o módulo de datas do shared (@blendi/shared:
+// toLocalDate → LocalDate 'YYYY-MM-DD', startOfLocalDayUtc,
+// endOfLocalDayUtcExclusive, addDays, isWithinBackdateWindow...). Este arquivo
+// fica para os usos existentes até cada bloco migrar. Atenção:
+// getMidnightUTC/toUTC/getNextOccurrenceUTC erram em dias de troca de horário
+// de verão em fusos como Pacific/Auckland e Australia/Sydney (relatório em
+// docs/fixes/cp-n0-3-base-datas-limites-cache.md); startOfLocalDayUtc não.
+
+import {
+  isValidIanaTimezone,
+  toLocalDate as sharedToLocalDate,
+  todayLocalDate as sharedTodayLocalDate,
+  type LocalDate,
+} from '@blendi/shared';
 
 import type { ApiError } from './error.utils';
 
@@ -121,25 +137,12 @@ function buildInvalidTimezoneError(timezone: unknown): ApiError {
  * desconhecido — nunca faz fallback silencioso, porque mascarar um timezone
  * corrompido no banco torna o problema invisível e mais difícil de diagnosticar.
  *
- * Usa `Intl.supportedValuesOf('timeZone')` (Node 18+) quando disponível;
- * caso contrário, tenta construir um `Intl.DateTimeFormat` como fallback.
+ * CP-N0.3: a checagem em si é a do shared (`isValidIanaTimezone`, mesma
+ * técnica: lista do Intl como atalho, construtor do Intl como verdade final),
+ * a mesma usada pelos schemas Zod e pelo módulo de datas do shared.
  */
 function validateTimezone(timezone: string): void {
-  if (!timezone) {
-    throw buildInvalidTimezoneError(timezone);
-  }
-
-  // Intl.supportedValuesOf('timeZone') só lista os nomes canônicos da IANA —
-  // 'UTC', 'GMT' e formas como 'Etc/GMT+5' são timezones válidos aceitos pelo
-  // Intl.DateTimeFormat mas NÃO aparecem nessa lista. Por isso ela é usada só
-  // como atalho rápido; o construtor é sempre a fonte de verdade final.
-  if (typeof Intl.supportedValuesOf === 'function' && Intl.supportedValuesOf('timeZone').includes(timezone)) {
-    return;
-  }
-
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
-  } catch {
+  if (!isValidIanaTimezone(timezone)) {
     throw buildInvalidTimezoneError(timezone);
   }
 }
@@ -305,4 +308,25 @@ export function getNextOccurrenceUTC(hour: number, minute: number, timezone: str
   const { year: ty, month: tm, day: td } = getParts(tomorrow, timezone);
 
   return buildUTCFromLocal(ty, tm, td, hour, minute, 0, timezone);
+}
+
+/**
+ * CP-N0.3a — Dia de calendário ('YYYY-MM-DD') do instante no fuso, pelo
+ * módulo de datas do shared (toLocalDate). Valida o fuso ANTES com o erro da
+ * API (400 `timezone/invalid`), para um fuso corrompido no banco continuar
+ * dando o mesmo erro de sempre em vez de um 500 (o shared lança
+ * InvalidTimeZoneError, que o errorHandler não conhece).
+ *
+ * Compare dias assim: `toLocalDateKey(a, tz) === toLocalDateKey(b, tz)`;
+ * "hoje" é `toLocalDateKey(now, tz)`.
+ */
+export function toLocalDateKey(instant: Date, timezone: string): LocalDate {
+  validateTimezone(timezone);
+  return sharedToLocalDate(instant, timezone);
+}
+
+/** CP-N0.3a — "Hoje" ('YYYY-MM-DD') no fuso (todayLocalDate do shared), com o erro de fuso da API. */
+export function todayLocalDateKey(timezone: string, now: Date): LocalDate {
+  validateTimezone(timezone);
+  return sharedTodayLocalDate(timezone, now);
 }

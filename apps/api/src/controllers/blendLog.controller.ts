@@ -1,16 +1,15 @@
 import mongoose from 'mongoose';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { XP_EVENTS, createBlendLogSchema, historyQuerySchema } from '@blendi/shared';
+import { XP_EVENTS, createBlendLogSchema, diffDays, historyQuerySchema } from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
 import { UserModel, type UserGoal } from '../models/User';
 import { awardXP, type AwardXPResult } from '../services/xp.service';
 import { updateMissionProgress } from '../services/missionProgress.service';
 import {
   getMidnightUTC,
-  isSameDayInTimezone,
+  toLocalDateKey,
   toUTC,
-  toLocalDate,
 } from '../utils/timezone.utils';
 import {
   sendErrorResponse,
@@ -159,13 +158,16 @@ function roundToTwoDecimals(value: number): number {
   return Number(value.toFixed(2));
 }
 
-function isPreviousDayInTimezone(previousDate: Date, currentDate: Date, timezone: string): boolean {
-  const currentLocalDate = toLocalDate(currentDate, timezone);
-  const previousLocalDay = new Date(currentLocalDate);
+// CP-N0.3a (achado A1 do CP-N0.3): a versão anterior tirava 1 dia de uma
+// "data local codificada em UTC" e a tratava como instante, convertendo o
+// fuso duas vezes — em SP, blend entre 00:00 e 02:59 zerava o streak e blend
+// de anteontem contava como seguido. Agora compara os dias de calendário.
+export function isPreviousDayInTimezone(previousDate: Date, currentDate: Date, timezone: string): boolean {
+  return diffDays(toLocalDateKey(previousDate, timezone), toLocalDateKey(currentDate, timezone)) === 1;
+}
 
-  previousLocalDay.setUTCDate(currentLocalDate.getUTCDate() - 1);
-
-  return isSameDayInTimezone(previousDate, previousLocalDay, timezone);
+export function isSameLocalDayInTimezone(dateA: Date, dateB: Date, timezone: string): boolean {
+  return toLocalDateKey(dateA, timezone) === toLocalDateKey(dateB, timezone);
 }
 
 async function getBlendUserContext(userId: string): Promise<BlendUserContext | null> {
@@ -255,7 +257,7 @@ async function awardDailyBlendGoalXP(
   };
 }
 
-async function updateCurrentStreak(
+export async function updateCurrentStreak(
   userId: string,
   currentCreatedAt: Date,
   timezone: string
@@ -269,7 +271,7 @@ async function updateCurrentStreak(
     .lean();
 
   const isSameDay = previousLog
-    ? isSameDayInTimezone(previousLog.createdAt, currentCreatedAt, timezone)
+    ? isSameLocalDayInTimezone(previousLog.createdAt, currentCreatedAt, timezone)
     : false;
   const isPreviousDay = previousLog
     ? isPreviousDayInTimezone(previousLog.createdAt, currentCreatedAt, timezone)

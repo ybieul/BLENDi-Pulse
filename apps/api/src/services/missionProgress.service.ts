@@ -4,7 +4,7 @@ import { UserModel } from '../models/User';
 import { FavoriteModel } from '../models/Favorite';
 import { awardXP } from './xp.service';
 import { MISSION_DEFINITIONS, MISSION_POOLS, FALLBACK_MISSION_TYPES } from '../config/missionDefinitions';
-import { toLocalDate } from '../utils/timezone.utils';
+import { todayLocalDateKey } from '../utils/timezone.utils';
 
 const MISSION_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_RESULT = {
@@ -27,13 +27,10 @@ function isDuplicateKeyError(err: unknown): err is { code: number } {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
 }
 
-function formatMissionDate(timezone: string): string {
-  const localNow = toLocalDate(new Date(), timezone);
-  const year = localNow.getUTCFullYear();
-  const month = String(localNow.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(localNow.getUTCDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
+// CP-N0.3a: dia local de `now` pelo módulo de datas do shared (mesmo
+// formato 'YYYY-MM-DD' de antes). Fica igual à chave do XP (xp.service).
+export function formatMissionDate(timezone: string, now: Date = new Date()): string {
+  return todayLocalDateKey(timezone, now);
 }
 
 function shuffleInPlace(values: string[]): void {

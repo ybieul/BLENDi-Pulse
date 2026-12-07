@@ -41,6 +41,25 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { api } from '../config/api';
 import { createAppStorage } from '../config/storage';
 import { clearLastPantryPreview } from '../utils/pantryLastPreview.utils';
+import { queryClient, queryPersister } from '../config/queryClient';
+import { clearProfilePhotoCache } from '../utils/profilePhotoCache.utils';
+import {
+  clearAllPendingBlends,
+  discardPendingBlendsForUser,
+  restorePendingBlendsForUser,
+  stashPendingBlendsForUser,
+} from '../utils/pendingBlends.utils';
+import {
+  clearAllDirtyFlags,
+  discardShoppingListsForUser,
+  stashDirtyShoppingListsForUser,
+  takeStashedShoppingListsForUser,
+} from '../utils/shoppingListSync.utils';
+import { QUERY_KEYS } from '../config/cache.config';
+import type { ShoppingListDetail } from '@blendi/shared';
+import { useBlendStore } from './blend.store';
+import { useOnboardingStore } from './onboarding.store';
+import { usePulseAIStore } from './pulseAi.store';
 import { useGamificationStore } from './gamification.store';
 import * as AuthService from '../services/auth.service';
 import {
@@ -59,7 +78,15 @@ import type { RegisterInput, LoginInput } from '@blendi/shared';
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
 const REFRESH_TOKEN_KEY = 'blendi_refresh_token';
-const ONBOARDING_COMPLETED_KEY = 'onboarding_completed';
+// CP-N0.3b: a marca de onboarding é guardada POR CONTA
+// (`onboarding_completed:<id>`) e sobrevive ao logout, para a conta retomar o
+// onboarding pendente quando entrar de novo; só a exclusão apaga. A chave
+// antiga, global, é migrada para a conta da sessão (ver hasPendingOnboarding).
+const LEGACY_ONBOARDING_COMPLETED_KEY = 'onboarding_completed';
+const ONBOARDING_COMPLETED_KEY_PREFIX = 'onboarding_completed:';
+// Conta da sessão guardada no aparelho: a restauração de sessão decide o
+// onboarding antes de o perfil chegar (offline, ele pode nem chegar).
+const SESSION_USER_ID_KEY = 'session_user_id';
 const authStorage = createAppStorage('blendi-pulse');
 
 /** Opções de segurança máxima disponíveis no Expo Secure Store. */
@@ -111,12 +138,43 @@ async function hydrateAuthenticatedUserAndPayments(fallbackUser: AuthUser): Prom
   return nextUser;
 }
 
-function hasPendingOnboarding(): boolean {
-  return authStorage.getString(ONBOARDING_COMPLETED_KEY) === 'false';
+function onboardingKey(userId: string): string {
+  return `${ONBOARDING_COMPLETED_KEY_PREFIX}${userId}`;
 }
 
-function persistOnboardingCompletion(isCompleted: boolean): void {
-  authStorage.set(ONBOARDING_COMPLETED_KEY, isCompleted);
+function readSessionUserId(): string | undefined {
+  return authStorage.getString(SESSION_USER_ID_KEY) || undefined;
+}
+
+/** A marca global (antes do CP-N0.3b) passa a ser da conta `userId`, se ela ainda não tiver a sua. */
+function migrateLegacyOnboarding(userId: string): void {
+  const legacy = authStorage.getString(LEGACY_ONBOARDING_COMPLETED_KEY);
+  if (legacy === undefined) return;
+  if (authStorage.getString(onboardingKey(userId)) === undefined) {
+    authStorage.set(onboardingKey(userId), legacy);
+  }
+  authStorage.delete(LEGACY_ONBOARDING_COMPLETED_KEY);
+}
+
+/**
+ * Onboarding pendente da conta `userId` (ou, sem ela, da conta da sessão
+ * guardada). Sem conta nenhuma conhecida, vale a marca global antiga — só
+ * existe num aparelho que ainda não abriu esta versão com a sessão dele.
+ */
+function hasPendingOnboarding(userId?: string): boolean {
+  const id = userId ?? readSessionUserId();
+  if (!id) return authStorage.getString(LEGACY_ONBOARDING_COMPLETED_KEY) === 'false';
+  migrateLegacyOnboarding(id);
+  return authStorage.getString(onboardingKey(id)) === 'false';
+}
+
+function persistOnboardingCompletion(isCompleted: boolean, userId: string | undefined): void {
+  if (!userId) {
+    authStorage.set(LEGACY_ONBOARDING_COMPLETED_KEY, isCompleted);
+    return;
+  }
+  authStorage.set(onboardingKey(userId), isCompleted);
+  authStorage.delete(LEGACY_ONBOARDING_COMPLETED_KEY);
 }
 
 /**
@@ -193,15 +251,76 @@ async function deleteRefreshToken(): Promise<void> {
 
 // CP-1.1.4b: dados locais ligados à conta que não podem sobrar para a próxima
 // sessão no aparelho (hoje, a última prévia do Pantry Scanner).
-function clearUserDeviceData(userId: string | undefined): void {
-  if (!userId) {
-    return;
-  }
-
+/** Executa uma limpeza de logout sem deixar uma falha bloquear as demais. */
+function bestEffort(step: () => void): void {
   try {
-    clearLastPantryPreview(userId);
+    step();
   } catch {
     // Melhor esforço: não bloqueia sair da conta.
+  }
+}
+
+/**
+ * CP-N0.3a (achado A6 do CP-N0.3) — Dados da conta guardados no aparelho fora
+ * do React Query. Chamado por logout() e deleteAccount(), DEPOIS de tirar a
+ * sessão. Limpa o que é da conta; fica o que é do aparelho (tema, idioma,
+ * duração do timer, roteiro do tutorial em cache) e o que já é guardado por
+ * conta e só lido para ela (progresso do tutorial — retomado no próximo
+ * login, decisão do CP-C2a; a exclusão apaga à parte).
+ */
+function clearAccountDeviceData(userId: string | undefined, options: { accountDeleted?: boolean } = {}): void {
+  if (userId) {
+    bestEffort(() => clearLastPantryPreview(userId));
+    bestEffort(() => clearProfilePhotoCache(userId));
+    // Fila offline de blends: guardada no nome da conta (volta no próximo
+    // login dela), nunca enviada pela conta seguinte. Conta excluída: descarta.
+    bestEffort(() =>
+      options.accountDeleted ? discardPendingBlendsForUser(userId) : stashPendingBlendsForUser(userId)
+    );
+    // CP-N0.3b: listas de compras com edição não enviada (a edição mora no
+    // cache, apagado logo depois): guardadas no nome da conta, como a fila.
+    bestEffort(() =>
+      options.accountDeleted
+        ? discardShoppingListsForUser(userId)
+        : stashDirtyShoppingListsForUser(userId, listId =>
+            queryClient.getQueryData<ShoppingListDetail>([...QUERY_KEYS.shoppingListDetail, listId])
+          )
+    );
+    // CP-N0.3b: a marca de onboarding é por conta e fica para retomar; só a
+    // exclusão apaga.
+    if (options.accountDeleted) bestEffort(() => authStorage.delete(onboardingKey(userId)));
+  } else {
+    // Sem saber de quem é a fila, ela não pode ir para a próxima conta.
+    bestEffort(() => clearAllPendingBlends());
+    // As marcas sem a edição (que vai embora com o cache) não servem para nada.
+    bestEffort(() => clearAllDirtyFlags());
+  }
+  // A conta desta sessão deixa de ser a do aparelho; a marca global antiga,
+  // se ainda existir, não tem mais dono.
+  bestEffort(() => authStorage.delete(SESSION_USER_ID_KEY));
+  bestEffort(() => authStorage.delete(LEGACY_ONBOARDING_COMPLETED_KEY));
+  bestEffort(() => useBlendStore.getState().resetForSignOut());
+  bestEffort(() => usePulseAIStore.getState().clearPendingProtocol());
+  bestEffort(() => useOnboardingStore.getState().resetOnboarding());
+}
+
+/**
+ * CP-N0.3a — Apaga o cache do React Query da conta: em memória (queries e
+ * mutations) e o guardado no aparelho. Chamado depois de tirar a sessão
+ * (accessToken null), para nenhuma busca nova sair com o token antigo; as
+ * buscas em andamento são canceladas antes.
+ */
+async function clearAccountQueryCache(): Promise<void> {
+  try {
+    await queryClient.cancelQueries();
+  } catch {
+    // Melhor esforço.
+  }
+  bestEffort(() => queryClient.clear());
+  try {
+    await queryPersister.removeClient();
+  } catch {
+    // Melhor esforço: o cache em memória já foi limpo.
   }
 }
 
@@ -295,6 +414,23 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
 
   setUser: (user) => {
     syncGamificationTotalXP(user);
+    if (user) {
+      // CP-N0.3b: conta desta sessão (a restauração lê antes do perfil chegar).
+      bestEffort(() => {
+        migrateLegacyOnboarding(user.id);
+        authStorage.set(SESSION_USER_ID_KEY, user.id);
+      });
+      // CP-N0.3a: blends offline guardados no logout desta conta voltam à fila.
+      bestEffort(() => restorePendingBlendsForUser(user.id));
+      // CP-N0.3b: listas com edição não enviada voltam ao cache, sujas. O
+      // dado entra "fresco" (sem nova busca por staleTime) e o envio roda
+      // quando a conta muda (useNetworkStatus).
+      bestEffort(() => {
+        for (const { listId, detail } of takeStashedShoppingListsForUser(user.id)) {
+          queryClient.setQueryData([...QUERY_KEYS.shoppingListDetail, listId], detail);
+        }
+      });
+    }
     set({ user });
   },
 
@@ -319,7 +455,7 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       get().setUser(hydratedUser);
       trackEvent('sign_up', { method: 'email' });
 
-      persistOnboardingCompletion(false);
+      persistOnboardingCompletion(false, hydratedUser.id);
     } finally {
       set({ isLoading: false });
     }
@@ -339,7 +475,7 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
         accessToken: data.accessToken,
         isAuthenticated: true,
         isSessionPending: false,
-        isNewUser: hasPendingOnboarding(),
+        isNewUser: hasPendingOnboarding(data.user.id),
       });
 
       const hydratedUser = await hydrateAuthenticatedUserAndPayments(data.user);
@@ -376,7 +512,8 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     // Remove do Secure Store (melhor esforço — não bloqueia o logout se falhar)
     await deleteRefreshToken();
 
-    clearUserDeviceData(get().user?.id);
+    // Sessão pendente sem perfil carregado: a conta é a da sessão guardada.
+    const loggedOutUserId = get().user?.id ?? readSessionUserId();
     get().setUser(null);
 
     resetSessionRecovery();
@@ -386,6 +523,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       isSessionPending: false,
       isNewUser: false,
     });
+
+    // CP-N0.3a: ponto único de limpeza para "Sair", logout forçado (token
+    // recusado) e exclusão — sempre depois de tirar a sessão.
+    clearAccountDeviceData(loggedOutUserId);
+    await clearAccountQueryCache();
 
     await logoutPurchasesUser();
     resetAnalyticsUser();
@@ -405,8 +547,7 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     // estado de "deslogado" que um logout normal.
     await deleteRefreshToken();
 
-    const deletedUserId = get().user?.id;
-    clearUserDeviceData(deletedUserId);
+    const deletedUserId = get().user?.id ?? readSessionUserId();
     // CP-C2a: só na exclusão (no logout o progresso fica para retomar).
     if (deletedUserId) clearTutorialLocalState(deletedUserId);
     get().setUser(null);
@@ -418,6 +559,10 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       isSessionPending: false,
       isNewUser: false,
     });
+
+    // CP-N0.3a: mesma limpeza do logout().
+    clearAccountDeviceData(deletedUserId, { accountDeleted: true });
+    await clearAccountQueryCache();
 
     await logoutPurchasesUser();
     resetAnalyticsUser();
@@ -438,7 +583,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       }
 
       if (!storedRefreshToken) {
-        // Nenhuma sessão prévia — usuário precisa fazer login
+        // Nenhuma sessão prévia — usuário precisa fazer login. CP-N0.3b: sem
+        // sessão, a marca global antiga e a conta da sessão não têm dono
+        // (sobra de um logout de versão anterior) — não podem ir para a
+        // próxima conta.
+        authStorage.delete(LEGACY_ONBOARDING_COMPLETED_KEY);
+        authStorage.delete(SESSION_USER_ID_KEY);
         return;
       }
 
@@ -486,12 +636,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   // ── _setSession ───────────────────────────────────────────────────────────
 
   _setSession: async (data, signUpMethod = 'google') => {
-    const shouldShowOnboarding = data.isNewUser === true || hasPendingOnboarding();
+    const shouldShowOnboarding = data.isNewUser === true || hasPendingOnboarding(data.user.id);
 
     await setRefreshToken(data.refreshToken);
 
     if (data.isNewUser === true) {
-      persistOnboardingCompletion(false);
+      persistOnboardingCompletion(false, data.user.id);
       trackEvent('sign_up', { method: signUpMethod });
     }
 
@@ -531,7 +681,7 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   // ── completeOnboarding ───────────────────────────────────────────────────
 
   completeOnboarding: () => {
-    persistOnboardingCompletion(true);
+    persistOnboardingCompletion(true, get().user?.id ?? readSessionUserId());
     set({ isNewUser: false });
     return Promise.resolve();
   },

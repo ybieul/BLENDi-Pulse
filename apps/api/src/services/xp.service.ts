@@ -2,7 +2,7 @@ import { XP_EVENTS, calculateLevel, type XPEventType } from '@blendi/shared';
 import { XPLogModel } from '../models/XPLog';
 import { UserModel, type UserLocale } from '../models/User';
 import { cleanInvalidTokens, sendNotificationBatch } from './pushNotification.service';
-import { getMidnightUTC } from '../utils/timezone.utils';
+import { todayLocalDateKey } from '../utils/timezone.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
@@ -32,18 +32,13 @@ function isDuplicateKeyError(err: unknown): err is { code: number } {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
 }
 
-function formatLocalDateKey(timezone: string): string {
-  const midnightUTC = getMidnightUTC(timezone);
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(midnightUTC);
-
-  const getPart = (type: 'year' | 'month' | 'day') => parts.find(part => part.type === type)?.value ?? '00';
-
-  return `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
+// CP-N0.3a (achado A2 do CP-N0.3): a chave vinha de getMidnightUTC, que no
+// dia de início do horário de verão em fusos como Auckland/Sydney/Beirute
+// caía às 23:00 de ONTEM — o XP do dia era gravado com a data de ontem e
+// perdido no índice único (userId, xpType, logDate). Agora é o dia local de
+// `now` (mesmo formato 'YYYY-MM-DD', mesma chave nos dias comuns).
+export function formatLocalDateKey(timezone: string, now: Date = new Date()): string {
+  return todayLocalDateKey(timezone, now);
 }
 
 function buildLogDate(xpType: XPEventType, timezone: string): string {

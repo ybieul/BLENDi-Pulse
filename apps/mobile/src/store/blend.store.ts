@@ -50,6 +50,8 @@ interface BlendActions {
   stopTimer: () => void;
   completeBlend: () => void;
   resetToFree: () => void;
+  /** CP-N0.3a: logout — esquece receita ativa, último blend e timer da conta (mantém a duração escolhida). */
+  resetForSignOut: () => void;
 }
 
 const initialState: BlendState = {
@@ -118,6 +120,16 @@ export const useBlendStore = create<BlendState & BlendActions>()(
 
       resetToFree: () => {
         set({ activeRecipe: null, activeFavoriteId: null });
+      },
+
+      resetForSignOut: () => {
+        set({
+          activeRecipe: null,
+          activeFavoriteId: null,
+          timerStartedAt: null,
+          isTimerRunning: false,
+          lastBlend: null,
+        });
       },
     }),
     {
