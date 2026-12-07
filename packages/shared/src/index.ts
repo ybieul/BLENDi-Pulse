@@ -10,6 +10,8 @@ export * from './planLimits';
 // CP-N0.4 — features de IA (custo), cotas do contador e catálogo de eventos.
 export * from './aiFeatures';
 export * from './usageQuota';
+// CP-N0.4a — listas do domínio do contador de calorias.
+export * from './calorieCounter';
 export * from './analytics/events';
 export * from './recipeContent';
 

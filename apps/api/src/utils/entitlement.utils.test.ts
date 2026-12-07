@@ -7,7 +7,14 @@ import { join, relative } from 'node:path';
 import { before, beforeEach, describe, it, mock } from 'node:test';
 import type { NextFunction, Request, Response } from 'express';
 
-import { ENTITLEMENT_PROJECTION, PRO_REQUIRED_CODE, getEntitlement } from './entitlement.utils';
+import {
+  ENTITLEMENT_PROJECTION,
+  FREE_PLAN_QUERY_FILTER,
+  PRO_PLAN_QUERY_FILTER,
+  PRO_REQUIRED_CODE,
+  getEntitlement,
+  type EntitlementSource,
+} from './entitlement.utils';
 
 let storedUser: Record<string, unknown> | null = null;
 const selects: unknown[] = [];
@@ -144,5 +151,113 @@ describe('CP-N0.4 — guarda: Pro só por getEntitlement', () => {
       if (/\bisPro:\s*1\b/.test(readFileSync(path, 'utf8'))) offenders.push(file);
     }
     assert.deepEqual(offenders, []);
+  });
+});
+
+// ─── CP-N0.4a: o plano como filtro de consulta ───────────────────────────────
+
+/**
+ * Casamento de igualdade do Mongo para um campo escalar: `{ campo: valor }`
+ * casa só se o documento TEM o campo com esse valor. Campo ausente ou null
+ * não casa com `false` nem com `true`.
+ */
+function mongoEqualityMatches(doc: Record<string, unknown>, filter: Readonly<Record<string, unknown>>): boolean {
+  return Object.entries(filter).every(([key, value]) => Object.prototype.hasOwnProperty.call(doc, key) && doc[key] === value);
+}
+
+const PLAN_DOCS: Array<[string, Record<string, unknown>]> = [
+  ['isPro true', { isPro: true }],
+  ['isPro false', { isPro: false }],
+  ['sem o campo', {}],
+  ['isPro null', { isPro: null }],
+];
+
+describe('CP-N0.4a — filtro de consulta do plano', () => {
+  it('filtro final idêntico ao que estava escrito à mão', () => {
+    assert.deepEqual({ ...FREE_PLAN_QUERY_FILTER }, { isPro: false });
+    assert.deepEqual({ ...PRO_PLAN_QUERY_FILTER }, { isPro: true });
+    assert.ok(Object.isFrozen(FREE_PLAN_QUERY_FILTER) && Object.isFrozen(PRO_PLAN_QUERY_FILTER));
+  });
+
+  it('seguro para espalhar: nenhum operador ($or, $and...) no topo do filtro', () => {
+    for (const filter of [FREE_PLAN_QUERY_FILTER, PRO_PLAN_QUERY_FILTER]) {
+      for (const key of Object.keys(filter)) assert.ok(!key.startsWith('$'), key);
+    }
+  });
+
+  it('Pro: filtro ⇔ getEntitlement(doc).isPro === true, em todos os casos', () => {
+    for (const [label, doc] of PLAN_DOCS) {
+      assert.equal(mongoEqualityMatches(doc, PRO_PLAN_QUERY_FILTER), getEntitlement(doc as EntitlementSource).isPro, label);
+    }
+  });
+
+  it('grátis: filtro ⇔ getEntitlement(doc).isPro === false quando o campo existe (true/false)', () => {
+    for (const [label, doc] of PLAN_DOCS.slice(0, 2)) {
+      assert.equal(mongoEqualityMatches(doc, FREE_PLAN_QUERY_FILTER), !getEntitlement(doc as EntitlementSource).isPro, label);
+    }
+  });
+
+  it('divergência conhecida (mantida de propósito): conta sem o campo ou com null é grátis no código, mas NÃO casa com o filtro', () => {
+    // Comportamento de antes do CP-N0.4a, preservado. O schema grava
+    // isPro: false na criação; ver docs/fixes/cp-n0-4a-filtro-plano-eventos.md.
+    for (const [label, doc] of PLAN_DOCS.slice(2)) {
+      assert.equal(getEntitlement(doc as EntitlementSource).isPro, false, label);
+      assert.equal(mongoEqualityMatches(doc, FREE_PLAN_QUERY_FILTER), false, label);
+    }
+  });
+});
+
+/**
+ * Objeto que envolve a posição `index`: volta até a `{` que abre o objeto e
+ * devolve o que vem antes dela (ex.: '$set: ').
+ */
+function enclosingObjectPrefix(code: string, index: number): string {
+  let depth = 0;
+  for (let i = index; i >= 0; i -= 1) {
+    const char = code[i];
+    if (char === '}') depth += 1;
+    else if (char === '{') {
+      if (depth === 0) return code.slice(Math.max(0, i - 40), i);
+      depth -= 1;
+    }
+  }
+  return '';
+}
+
+describe('CP-N0.4a — guarda: plano escrito à mão em consulta', () => {
+  it('fora de entitlement.utils e do modelo, `isPro: false|true|{` só dentro de $set (escrita do webhook/compra)', () => {
+    const offenders: string[] = [];
+    let writes = 0;
+    for (const path of listSourceFiles(SRC)) {
+      const file = relative(SRC, path);
+      if (ALLOWED.has(file)) continue;
+      const code = readFileSync(path, 'utf8').replace(/\/\/.*$/gm, match => ' '.repeat(match.length));
+      for (const match of code.matchAll(/['"]?isPro['"]?\s*:\s*(false|true|\{)/g)) {
+        const index = match.index ?? 0;
+        if (/\$set\s*:\s*$/.test(enclosingObjectPrefix(code, index - 1))) {
+          writes += 1;
+          continue;
+        }
+        offenders.push(`${file}:${code.slice(0, index).split('\n').length}`);
+      }
+    }
+    assert.deepEqual(offenders, [], `use FREE_PLAN_QUERY_FILTER / PRO_PLAN_QUERY_FILTER: ${offenders.join(', ')}`);
+    // As 3 escritas de hoje: webhook (ativa e expira) e verificação de compra.
+    assert.equal(writes, 3);
+  });
+
+  it('o próprio guarda pega um filtro escrito à mão (inclusive variantes)', () => {
+    for (const sample of [
+      'Model.updateOne({ _id: id, isPro: false, n: 1 })',
+      "Model.find({ 'isPro': true })",
+      'Model.find({ isPro: { $ne: true } })',
+    ]) {
+      const match = /['"]?isPro['"]?\s*:\s*(false|true|\{)/.exec(sample);
+      assert.ok(match, sample);
+      assert.doesNotMatch(enclosingObjectPrefix(sample, (match?.index ?? 0) - 1), /\$set\s*:\s*$/, sample);
+    }
+    const write = 'Model.updateOne({ _id }, { $set: { isPro: false } })';
+    const index = write.indexOf('isPro');
+    assert.match(enclosingObjectPrefix(write, index - 1), /\$set\s*:\s*$/);
   });
 });

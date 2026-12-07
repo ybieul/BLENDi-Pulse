@@ -30,6 +30,7 @@ import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 import { runScheduledJob } from '../utils/scheduledJob.utils';
 
+import { PRO_PLAN_QUERY_FILTER } from '../utils/entitlement.utils';
 const DAILY_PULSE_CRON_EXPRESSION = '*/5 * * * *';
 const HALF_HOUR_CRON_EXPRESSION = '*/30 * * * *';
 const WEEKLY_REPORT_CRON_EXPRESSION = '0 * * * *';
@@ -597,7 +598,7 @@ async function runWeeklyReportJob(): Promise<void> {
   // (checado individualmente mais abaixo, mesmo padrão dos outros jobs deste
   // arquivo), nunca se o WeeklyReportModel chega a ser criado.
   const users = await UserModel.find({
-    isPro: true,
+    ...PRO_PLAN_QUERY_FILTER,
   })
     .select({
       pushToken: 1,

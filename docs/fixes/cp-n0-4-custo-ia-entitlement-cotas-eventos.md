@@ -11,7 +11,7 @@
 
 Para o usuário, nada mudou: os limites, as cotas atuais, as mensagens, os textos, a IA, os pagamentos e os nomes dos eventos são os mesmos. Nenhuma biblioteca nova.
 
-> O plano mestre (`claude/contador-calorias-plano-mestre.md`) **não está no repositório**. Segui o que o prompt descreve. Por isso, alguns valores de propriedade dos eventos novos ficaram "a decidir" (seção 6.2).
+> O plano mestre (`claude/contador-calorias-plano-mestre.md`) **não está no repositório**. Segui o que o prompt descreve. Por isso, alguns valores de propriedade dos eventos novos ficaram "a decidir" (seção 6.2). **Resolvido no CP-N0.4a:** as listas foram preenchidas (`docs/fixes/cp-n0-4a-filtro-plano-eventos.md`).
 
 ---
 
@@ -233,7 +233,7 @@ Testes a mais:
   - `PRO_REQUIRED_CODE`;
   - espaço comentado para `source` e `expiresAt`.
 - **`middlewares/requirePro.ts`:** lê o plano do banco. Responde 401 sem login, 404 com conta inexistente e **403 `plan/pro-required`** para conta grátis. Não está aplicado em nenhuma rota, e um teste confere isso. Ficou separado de `entitlement.utils` para os utils puros não passarem a importar o model `User`.
-- **Projeção única:** as 8 consultas que buscavam `{ isPro: 1 }` agora usam `...ENTITLEMENT_PROJECTION`. Quando `expiresAt` entrar, basta mudar a projeção e a função.
+- **Projeção única:** as 8 consultas que buscavam `{ isPro: 1 }` agora usam `...ENTITLEMENT_PROJECTION`. Quando `expiresAt` entrar, basta mudar a projeção, a função e os dois filtros de consulta (CP-N0.4a).
 - **Teste-guarda:** fora de `entitlement.utils.ts` e `models/User.ts`, nenhum arquivo lê `.isPro` nem escreve `isPro: 1` numa consulta. Ficou **mais estrito** que o prompt pedia: o webhook e a compra também não leem o campo direto. Eles só o escrevem, com `$set { isPro: true/false }`, o que continua igual.
 
 ### Os 25 pontos trocados
@@ -347,23 +347,23 @@ Todas viraram `getEntitlement(x).isPro`, com o mesmo resultado, porque o campo �
 | `subscription_renewed` / `subscription_cancel_requested` / `subscription_expired` | API | `product_id`: token · `store`: APP_STORE, PLAY_STORE… |
 | *Novos, só definição (sem uso):* | | |
 | `onboarding_diet_answer` | app | — |
-| `diet_created` | app | `format`, `source`: **a decidir** |
+| `diet_created` | app | `format`: goals_only \| meal_totals \| foods \| mixed · `source`: manual \| import *(N0.4a)* |
 | `diet_import_started` / `_succeeded` / `_failed` | app | — |
-| `meal_marked` | app | `option`: **a decidir** · `on_time`: booleano |
+| `meal_marked` | app | `option`: a \| b \| c \| other *(N0.4a)* · `on_time`: booleano |
 | `meal_skipped`, `log_undone` | app | — |
-| `meal_logged` | app | `source`: **a decidir** |
+| `meal_logged` | app | `source`: diet_plan \| manual \| user_food \| photo_ai \| text_ai \| blend \| saved_meal \| copy *(N0.4a)* |
 | `ai_quota_shown` / `ai_quota_exhausted` | app | `feature`: lista de features de IA |
 | `ai_value_edited` | app | `delta_bucket`: lt_10 \| 10_25 \| 25_50 \| gt_50 |
-| `paywall_viewed` | app | `trigger`: **a decidir** |
+| `paywall_viewed` | app | `trigger`: onboarding_info \| first_value \| quota_exhausted \| pro_feature \| history_locked \| settings \| trial_reminder *(N0.4a)* |
 | `paywall_dismissed`, `trial_started`, `trial_converted`, `trial_cancelled`, `streak_freeze_used`, `history_locked_viewed` | app | — |
 | `streak_broken` | app | `length_bucket`: 1 \| 2_6 \| 7_29 \| 30_99 \| 100_plus |
 | `mission_completed` | app | `id`: token |
 | `notification_sent` / `notification_suppressed_by_cap` | API | `type`: tipos do NotificationLog |
 | `notification_opened` / `notifications_disabled` | app | `type` |
-| `share_card_created` / `share_card_shared` | app | `type`: **a decidir** |
+| `share_card_created` / `share_card_shared` | app | `type`: streak \| achievement \| level \| recipe \| week \| day_complete \| protein_goal *(N0.4a)* |
 | `weekly_report_opened` | app | `tier`: free \| pro |
 
-**"A decidir"** é um enum com lista vazia. O TypeScript não aceita nenhum valor, e o filtro descarta a propriedade até o CP que passar a usar o evento preencher a lista com os valores do plano mestre. Preferi isso a inventar valores. As faixas de `delta_bucket` e `length_bucket` são propostas minhas: confira antes de usar.
+~~**"A decidir"** é um enum com lista vazia…~~ **Resolvido no CP-N0.4a:** nenhum enum está mais vazio. As listas moram em `packages/shared/src/calorieCounter.ts` (`DIET_FORMATS`, `DIET_SOURCES`, `MEAL_OPTIONS`, `FOOD_LOG_SOURCES`, `PAYWALL_TRIGGERS`, `SHARE_CARD_TYPES`), e um teste-guarda falha se algum enum do catálogo ficar vazio. As faixas de `delta_bucket` e `length_bucket` foram aprovadas como estão.
 
 ---
 
@@ -385,7 +385,7 @@ Todas viraram `getEntitlement(x).isPro`, com o mesmo resultado, porque o campo �
 
 ### 7.2 Não corrigidos (registro para decidir)
 
-1. **10 filtros de cota no banco ainda testam `isPro: false`.** Estão em `pulseAi.controller.ts` (4) e `pantryScanner.controller.ts` (6): reservas e devoluções atômicas. São o mesmo teste de plano escrito como consulta, então hoje são equivalentes. Se o `getEntitlement` passar a considerar `expiresAt` ou um teste grátis, esses filtros **divergem**: um Pro vencido passaria pelo Pro no código e seria recusado no filtro, ou o contrário. Antes de mudar a regra do plano, troque esses filtros por uma função de filtro em `entitlement.utils`. Está anotado no cabeçalho do arquivo.
+1. ✅ **Resolvido no CP-N0.4a** (`docs/fixes/cp-n0-4a-filtro-plano-eventos.md`): os 11 filtros (9 grátis + 2 Pro) usam `FREE_PLAN_QUERY_FILTER` / `PRO_PLAN_QUERY_FILTER`, e um guarda impede filtro de plano escrito à mão. Texto original: ~~**10 filtros de cota no banco ainda testam `isPro: false`.** Estão em `pulseAi.controller.ts` (4) e `pantryScanner.controller.ts` (6): reservas e devoluções atômicas. São o mesmo teste de plano escrito como consulta, então hoje são equivalentes. Se o `getEntitlement` passar a considerar `expiresAt` ou um teste grátis, esses filtros **divergem**: um Pro vencido passaria pelo Pro no código e seria recusado no filtro, ou o contrário. Antes de mudar a regra do plano, troque esses filtros por uma função de filtro em `entitlement.utils`. Está anotado no cabeçalho do arquivo.~~
 2. **Exclusão de conta durante uma chamada de IA em andamento:** a linha `AiUsage` é gravada em segundo plano e pode chegar *depois* da transação de exclusão. Fica uma linha órfã com o `userId` antigo, sem conteúdo, que o TTL apaga em 13 meses. Se quiser fechar isso, existem duas saídas: um job de limpeza que apaga `AiUsage` cujo `userId` não existe mais, ou conferir a conta antes de gravar, ao custo de 1 leitura por chamada. O mesmo vale para o `UsageCounter` quando ele for usado.
 3. **O teto é por dia UTC, e as cotas do usuário são por dia local.** O teto renova às 21:00 em São Paulo. É coerente para custo, mas atenção ao ler o gráfico do dia.
 4. **O teto global bloqueia todo mundo junto.** Se o valor for baixo, um único usuário abusivo esgota a IA de todos até a virada UTC, e a mensagem é a mesma de "IA indisponível". O relatório já mostra os 10 mais caros. Com o custo real medido, avalie um teto **por usuário** (o `UsageCounter` serve para isso) como primeira barreira, deixando o global só como trava de segurança.

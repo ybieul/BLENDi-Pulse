@@ -16,9 +16,8 @@
 // Regras:
 //   • Nenhum evento existente muda de nome nem de propriedade (o histórico do
 //     PostHog depende deles). Para mudar, crie um evento novo.
-//   • Enum com lista VAZIA = valores ainda não decididos: o TypeScript não
-//     aceita nenhum valor e o filtro descarta a propriedade até alguém
-//     preencher a lista (no CP que passar a usar o evento).
+//   • Nenhum enum vazio (teste-guarda). As listas do contador de calorias
+//     moram em calorieCounter.ts (fonte única para os blocos seguintes).
 //   • Eventos novos do contador de calorias (plano mestre, seção 12) estão
 //     aqui só como definição: nada os envia ainda.
 //
@@ -26,6 +25,14 @@
 // lança) — usado pelo trackEvent do app e pelo captureServerEvent da API.
 
 import { AI_FEATURES } from '../aiFeatures';
+import {
+  DIET_FORMATS,
+  DIET_SOURCES,
+  FOOD_LOG_SOURCES,
+  MEAL_OPTIONS,
+  PAYWALL_TRIGGERS,
+  SHARE_CARD_TYPES,
+} from '../calorieCounter';
 import { TUTORIAL_STEP_ID_PATTERN } from '../schemas/tutorial';
 
 // ─── Tipos de propriedade ────────────────────────────────────────────────────
@@ -71,8 +78,6 @@ const enumOf = <const V extends string>(values: readonly V[]): EnumPropertySpec<
 const token = (pattern?: RegExp): TokenPropertySpec => (pattern ? { type: 'token', pattern } : { type: 'token' });
 const num: NumberPropertySpec = { type: 'number' };
 const bool: BooleanPropertySpec = { type: 'boolean' };
-/** Valores ainda não decididos (ver cabeçalho). */
-const undecided = enumOf<never>([]);
 
 // Listas de valores reaproveitadas.
 const PAYWALL_PREVIEW_SOURCES = ['pulse_ai', 'pantry_scanner'] as const;
@@ -180,18 +185,22 @@ export const ANALYTICS_EVENTS = {
 
   // ── Contador de calorias (plano mestre, seção 12): só definição ──
   onboarding_diet_answer: { source: 'app', planned: true, properties: {} },
-  diet_created: { source: 'app', planned: true, properties: { format: undecided, source: undecided } },
+  diet_created: {
+    source: 'app',
+    planned: true,
+    properties: { format: enumOf(DIET_FORMATS), source: enumOf(DIET_SOURCES) },
+  },
   diet_import_started: { source: 'app', planned: true, properties: {} },
   diet_import_succeeded: { source: 'app', planned: true, properties: {} },
   diet_import_failed: { source: 'app', planned: true, properties: {} },
-  meal_marked: { source: 'app', planned: true, properties: { option: undecided, on_time: bool } },
+  meal_marked: { source: 'app', planned: true, properties: { option: enumOf(MEAL_OPTIONS), on_time: bool } },
   meal_skipped: { source: 'app', planned: true, properties: {} },
-  meal_logged: { source: 'app', planned: true, properties: { source: undecided } },
+  meal_logged: { source: 'app', planned: true, properties: { source: enumOf(FOOD_LOG_SOURCES) } },
   log_undone: { source: 'app', planned: true, properties: {} },
   ai_quota_shown: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
   ai_quota_exhausted: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
   ai_value_edited: { source: 'app', planned: true, properties: { delta_bucket: enumOf(DELTA_BUCKETS) } },
-  paywall_viewed: { source: 'app', planned: true, properties: { trigger: undecided } },
+  paywall_viewed: { source: 'app', planned: true, properties: { trigger: enumOf(PAYWALL_TRIGGERS) } },
   paywall_dismissed: { source: 'app', planned: true, properties: {} },
   trial_started: { source: 'app', planned: true, properties: {} },
   trial_converted: { source: 'app', planned: true, properties: {} },
@@ -207,8 +216,8 @@ export const ANALYTICS_EVENTS = {
     properties: { type: enumOf(NOTIFICATION_TYPES) },
   },
   notifications_disabled: { source: 'app', planned: true, properties: { type: enumOf(NOTIFICATION_TYPES) } },
-  share_card_created: { source: 'app', planned: true, properties: { type: undecided } },
-  share_card_shared: { source: 'app', planned: true, properties: { type: undecided } },
+  share_card_created: { source: 'app', planned: true, properties: { type: enumOf(SHARE_CARD_TYPES) } },
+  share_card_shared: { source: 'app', planned: true, properties: { type: enumOf(SHARE_CARD_TYPES) } },
   history_locked_viewed: { source: 'app', planned: true, properties: {} },
   weekly_report_opened: { source: 'app', planned: true, properties: { tier: enumOf(['free', 'pro']) } },
 } as const satisfies Record<string, AnalyticsEventSpec>;

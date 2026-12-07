@@ -4,6 +4,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { AI_FEATURES } from '../aiFeatures';
+import {
+  DIET_FORMATS,
+  DIET_SOURCES,
+  FOOD_LOG_SOURCES,
+  MEAL_OPTIONS,
+  PAYWALL_TRIGGERS,
+  SHARE_CARD_TYPES,
+} from '../calorieCounter';
 import { TUTORIAL_CONTENT } from '../tutorial/tutorial.content';
 import { isSensitiveFieldName } from '../utils/logRedaction';
 import {
@@ -160,12 +168,71 @@ describe('CP-N0.4 — sanitizeAnalyticsEvent', () => {
     assert.deepEqual(sanitizeAnalyticsEvent('purchase_completed', { priceString: 'a@b.com' })?.properties, {});
   });
 
-  it('enum vazio (valores ainda não decididos) descarta qualquer valor', () => {
-    assert.deepEqual(sanitizeAnalyticsEvent('meal_logged', { source: 'photo' })?.properties, {});
-  });
-
   it('nunca lança', () => {
     const hostile = new Proxy({}, { ownKeys: () => { throw new Error('boom'); } });
     assert.equal(sanitizeAnalyticsEvent('sign_up', hostile), null);
+  });
+});
+
+// ─── CP-N0.4a: enums do contador de calorias preenchidos ─────────────────────
+
+const FILLED_ENUMS: Array<[string, string, readonly string[]]> = [
+  ['diet_created', 'format', ['goals_only', 'meal_totals', 'foods', 'mixed']],
+  ['diet_created', 'source', ['manual', 'import']],
+  ['meal_marked', 'option', ['a', 'b', 'c', 'other']],
+  ['meal_logged', 'source', ['diet_plan', 'manual', 'user_food', 'photo_ai', 'text_ai', 'blend', 'saved_meal', 'copy']],
+  ['paywall_viewed', 'trigger', [
+    'onboarding_info', 'first_value', 'quota_exhausted', 'pro_feature', 'history_locked', 'settings', 'trial_reminder',
+  ]],
+  ['share_card_created', 'type', ['streak', 'achievement', 'level', 'recipe', 'week', 'day_complete', 'protein_goal']],
+  ['share_card_shared', 'type', ['streak', 'achievement', 'level', 'recipe', 'week', 'day_complete', 'protein_goal']],
+];
+
+describe('CP-N0.4a — enums do contador de calorias', () => {
+  it('as listas são exatamente as combinadas (e as constantes exportadas batem)', () => {
+    const constants: Record<string, readonly string[]> = {
+      'diet_created.format': DIET_FORMATS,
+      'diet_created.source': DIET_SOURCES,
+      'meal_marked.option': MEAL_OPTIONS,
+      'meal_logged.source': FOOD_LOG_SOURCES,
+      'paywall_viewed.trigger': PAYWALL_TRIGGERS,
+      'share_card_created.type': SHARE_CARD_TYPES,
+      'share_card_shared.type': SHARE_CARD_TYPES,
+    };
+    for (const [event, property, values] of FILLED_ENUMS) {
+      const spec = ANALYTICS_EVENTS[event as keyof typeof ANALYTICS_EVENTS].properties as Record<string, AnalyticsPropertySpec>;
+      const propertySpec = spec[property];
+      assert.equal(propertySpec.type, 'enum', `${event}.${property}`);
+      assert.deepEqual([...(propertySpec as { values: readonly string[] }).values], [...values], `${event}.${property}`);
+      assert.deepEqual([...constants[`${event}.${property}`]], [...values], `${event}.${property}`);
+    }
+  });
+
+  it('todo valor listado passa no sanitizeAnalyticsEvent', () => {
+    for (const [event, property, values] of FILLED_ENUMS) {
+      for (const value of values) {
+        assert.deepEqual(sanitizeAnalyticsEvent(event, { [property]: value })?.properties, { [property]: value }, `${event}.${property}=${value}`);
+      }
+    }
+  });
+
+  it('valor fora da lista é descartado (inclusive caixa diferente e texto livre)', () => {
+    for (const [event, property] of FILLED_ENUMS) {
+      for (const value of ['photo', 'MANUAL', 'Streak', 'comi 2 bananas', '', 1]) {
+        const result = sanitizeAnalyticsEvent(event, { [property]: value });
+        assert.deepEqual(result?.properties, {}, `${event}.${property}=${String(value)}`);
+        assert.deepEqual(result?.dropped, [property], `${event}.${property}=${String(value)}`);
+      }
+    }
+  });
+
+  it('guarda: nenhum enum do catálogo está vazio', () => {
+    const empty: string[] = [];
+    for (const [event, spec] of entries) {
+      for (const [property, propertySpec] of Object.entries(spec.properties)) {
+        if (propertySpec.type === 'enum' && propertySpec.values.length === 0) empty.push(`${event}.${property}`);
+      }
+    }
+    assert.deepEqual(empty, [], `enum sem valores: ${empty.join(', ')}`);
   });
 });

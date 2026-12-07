@@ -124,7 +124,7 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
-import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
+import { ENTITLEMENT_PROJECTION, FREE_PLAN_QUERY_FILTER, PRO_PLAN_QUERY_FILTER, getEntitlement } from '../utils/entitlement.utils';
 // CP-1.1.4b: prévias bloqueadas por ciclo mensal, depois dos scans grátis.
 const LOCKED_PREVIEW_KIND = 'pantry_scanner';
 const PREVIEW_NOT_FOUND_CODE = 'scanner/preview-not-found';
@@ -849,7 +849,7 @@ export async function resetScanCycleIfNeeded(
   await UserModel.updateOne(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       // Trava otimista; sem data gravada, `null` casa com o campo ausente/nulo.
       scanResetDate: user.scanResetDateMissing ? null : user.scanResetDate,
     },
@@ -908,7 +908,7 @@ async function incrementPantryScanCount(
   const updatedUser = await UserModel.findOneAndUpdate(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       scanCount: { $lt: FREE_PANTRY_SCANS_PER_MONTH },
     },
     {
@@ -978,7 +978,7 @@ async function reservePantryScanPreview(user: PantryScannerUserProfile): Promise
   const updatedUser = await UserModel.findOneAndUpdate(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       scanCount: { $gte: FREE_PANTRY_SCANS_PER_MONTH },
       $or: [
         { monthlyScanPreviewUsage: { $lt: FREE_PANTRY_PREVIEWS_PER_CYCLE } },
@@ -1007,7 +1007,7 @@ async function rollbackPantryScanPreview(userId: string): Promise<void> {
   await UserModel.updateOne(
     {
       _id: userId,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       monthlyScanPreviewUsage: { $gt: 0 },
     },
     {
@@ -1553,7 +1553,7 @@ async function reserveFreePantryRead(user: PantryScannerUserProfile): Promise<Pa
   const updatedUser = await UserModel.findOneAndUpdate(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       $and: [
         { $or: [{ pantryReadCount: { $lt: FREE_CYCLE_READ_LIMIT } }, { pantryReadCount: { $exists: false } }] },
         {
@@ -1617,7 +1617,7 @@ async function reserveProPantryRead(user: PantryScannerUserProfile): Promise<Pan
   const updatedUser = await UserModel.findOneAndUpdate(
     {
       _id: user.id,
-      isPro: true,
+      ...PRO_PLAN_QUERY_FILTER,
       $and: [
         { $or: [{ pantryReadDayCount: { $lt: PANTRY_PRO_READ_DAILY_LIMIT } }, { pantryReadDayCount: { $exists: false } }] },
         { $or: [{ [oldestIndex]: { $exists: false } }, { 'pantryReadRecent.0': { $lte: windowStart } }] },

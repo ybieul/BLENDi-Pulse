@@ -115,7 +115,7 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
-import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
+import { ENTITLEMENT_PROJECTION, FREE_PLAN_QUERY_FILTER, getEntitlement } from '../utils/entitlement.utils';
 // CP-B7: a resolução da idade foi para alcoholAge.utils.ts (também usada
 // pelo Pantry Scanner); reexportada aqui para quem já importava daqui.
 export { resolveAlcoholAge };
@@ -274,7 +274,7 @@ async function reservePulseAiUsage(
   const updatedUser = await UserModel.findOneAndUpdate(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       dailyAiUsage: { $lt: FREE_PULSE_AI_MESSAGES_PER_DAY },
     },
     {
@@ -311,7 +311,7 @@ async function rollbackPulseAiUsageReservation(user: PulseAiUserProfile): Promis
   await UserModel.updateOne(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       dailyAiUsage: { $gt: 0 },
     },
     {
@@ -333,7 +333,7 @@ async function reservePulseAiPreview(user: PulseAiUserProfile): Promise<boolean>
   const updatedUser = await UserModel.findOneAndUpdate(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       $or: [
         { dailyAiPreviewUsage: { $lt: FREE_PULSE_AI_PREVIEWS_PER_DAY } },
         { dailyAiPreviewUsage: { $exists: false } },
@@ -359,7 +359,7 @@ async function rollbackPulseAiPreviewReservation(user: PulseAiUserProfile): Prom
   await UserModel.updateOne(
     {
       _id: user.id,
-      isPro: false,
+      ...FREE_PLAN_QUERY_FILTER,
       dailyAiPreviewUsage: { $gt: 0 },
     },
     {
