@@ -36,7 +36,7 @@ jest.mock('../services/purchase.service', () => ({
 import { AxiosError, type AxiosAdapter } from 'axios';
 
 import { api } from '../config/api';
-import { setupAxiosInterceptors, useAuthStore } from './auth.store';
+import { resetSessionRecovery, setupAxiosInterceptors, useAuthStore } from './auth.store';
 
 const SAFETY_CAP = 25;
 
@@ -65,6 +65,12 @@ beforeAll(() => {
 
 beforeEach(() => {
   mockReportAppError.mockReset();
+  resetSessionRecovery();
+  useAuthStore.setState({ accessToken: null, isAuthenticated: false, isSessionPending: false });
+});
+
+afterAll(() => {
+  resetSessionRecovery();
 });
 
 it('refresh recusado (401) no restoreSession: UMA chamada, sessão limpa, restore termina, sem erro no PostHog', async () => {
@@ -79,16 +85,20 @@ it('refresh recusado (401) no restoreSession: UMA chamada, sessão limpa, restor
   expect(mockReportAppError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ area: 'auth' }));
 });
 
-it('refresh que falha por 5xx desloga como antes, mas fica registrado (área auth)', async () => {
+// CP-N0.1a: 5xx não desloga mais (a sessão fica pendente e o refresh tenta
+// de novo depois) — continua UMA chamada e registrada no PostHog.
+it('refresh que falha por 5xx: UMA chamada, NÃO desloga e fica registrado (área auth)', async () => {
   const counter = { refresh: 0 };
   api.defaults.adapter = adapterWithRefreshStatus(503, counter);
 
   await useAuthStore.getState().restoreSession();
 
   expect(counter.refresh).toBe(1);
-  expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  expect(useAuthStore.getState().isSessionPending).toBe(true);
+  expect(useAuthStore.getState().isRestoringSession).toBe(false);
   expect(mockReportAppError).toHaveBeenCalledWith(
     expect.anything(),
-    expect.objectContaining({ area: 'auth', operation: 'restore-session-then-logout', status: 503 })
+    expect.objectContaining({ area: 'auth', operation: 'refresh-transient:restore', status: 503 })
   );
 });

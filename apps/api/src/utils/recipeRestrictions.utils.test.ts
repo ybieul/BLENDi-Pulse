@@ -595,13 +595,22 @@ describe('validateRecipeRestrictions — onde confere', () => {
     assert.equal(result.compliant, false);
     if (result.compliant) return;
     assert.deepEqual(
-      summarizeRestrictionViolations(result.violations),
+      result.violations.map(({ restriction, term, field }) => ({ restriction, term, field })),
       [
         { restriction: 'nut_free', term: 'almond', field: 'ingredient' },
         { restriction: 'vegan', term: 'honey', field: 'ingredient' },
         { restriction: 'no_added_sugar', term: 'honey', field: 'ingredient' },
         { restriction: 'lite_no_ice', term: 'ice', field: 'ingredient' },
       ]
+    );
+    assert.deepEqual(
+      summarizeRestrictionViolations(result.violations),
+      // CP-N0.1a: sem o nome da dieta e sem o termo (só grupo e campo).
+      { restrictionCount: 4, kinds: ['diet', 'blender'], fields: ['ingredient'] }
+    );
+    assert.doesNotMatch(
+      JSON.stringify(summarizeRestrictionViolations(result.violations)),
+      /vegan|nut_free|no_added_sugar|dairy_free|lite_no_ice|almond|honey|"ice"/
     );
   });
 });

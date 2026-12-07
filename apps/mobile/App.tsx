@@ -44,6 +44,7 @@ import { ErrorBoundary } from './src/components/ui/ErrorBoundary';
 import { OfflineBanner } from './src/components/ui/OfflineBanner';
 import { showToast, ToastViewport } from './src/utils/toast.utils';
 import { useNetworkStatus } from './src/hooks/useNetworkStatus';
+import { useSessionRecovery } from './src/hooks/useSessionRecovery';
 
 // Timezone — sincronização silenciosa ao voltar ao foreground
 import {
@@ -149,10 +150,16 @@ function AppShell() {
   // Inicia a assinatura de conectividade antes da lógica de auth/navegação,
   // usando a mesma instância de queryClient provida para o restante do app.
   useNetworkStatus({ netInfoClient: NetInfo, queryClient });
+  // CP-N0.1a: sessão pendente (sem rede no refresh) — nova tentativa ao
+  // voltar ao primeiro plano e quando a rede volta; perfil do cache.
+  useSessionRecovery(queryClient);
 
   const restoreSession = useAuthStore((s) => s.restoreSession);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isRestoringSession = useAuthStore((s) => s.isRestoringSession);
+  // CP-N0.1a: com a sessão pendente (sem rede no refresh) isAuthenticated é
+  // true sem token; o que precisa da API espera o token voltar.
+  const hasAccessToken = useAuthStore((s) => s.accessToken !== null);
   const restoredUserTotalXP = useAuthStore((s) => s.user?.totalXP);
   const userPushToken = useAuthStore((s) => s.user?.pushToken ?? null);
   const updateUserProfile = useAuthStore((s) => s.updateUserProfile);
@@ -235,12 +242,12 @@ function AppShell() {
 
   // ── Timezone inicial após o término do restore da sessão ───────────────────
   useEffect(() => {
-    if (isRestoringSession || !isAuthenticated) {
+    if (isRestoringSession || !isAuthenticated || !hasAccessToken) {
       return;
     }
 
     void syncTimezoneIfNeeded().catch(() => undefined);
-  }, [isAuthenticated, isRestoringSession]);
+  }, [hasAccessToken, isAuthenticated, isRestoringSession]);
 
   useEffect(() => {
     if (isRestoringSession) {
@@ -359,7 +366,8 @@ function AppShell() {
       navigateFromNotificationResponse(response, { clearLastResponse: true });
     });
 
-    pushTokenTimeoutId = setTimeout(() => {
+    // CP-N0.1a: o registro precisa da API — espera a sessão pendente voltar.
+    pushTokenTimeoutId = !hasAccessToken ? null : setTimeout(() => {
       void (async () => {
         try {
           const nextPushToken = await requestPermissionsAndGetToken();
@@ -403,7 +411,7 @@ function AppShell() {
       receivedSubscription.remove();
       responseSubscription.remove();
     };
-  }, [isAuthenticated, updateUserProfile]);
+  }, [hasAccessToken, isAuthenticated, updateUserProfile]);
 
   // ── AppState: sincronização de timezone ao voltar ao foreground ──────────────
   // Cobre o caso de uso principal: usuário viaja entre países, o SO ajusta o

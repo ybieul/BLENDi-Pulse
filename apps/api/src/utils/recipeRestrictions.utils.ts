@@ -1695,17 +1695,47 @@ export function isIceTerm(term: string): boolean {
   return (LITE_ICE_TERMS.en as readonly string[]).includes(term) || (LITE_ICE_TERMS.pt as readonly string[]).includes(term);
 }
 
+/** CP-N0.1a: grupo da restrição no log — nunca o nome da dieta. */
+export type RestrictionLogKind = 'diet' | 'allergy' | 'blender' | 'alcohol';
+
+export interface RestrictionViolationLogSummary {
+  /** Quantas violações a checagem achou (com repetição). */
+  restrictionCount: number;
+  /** Grupos violados, sem repetição e em ordem fixa. */
+  kinds: RestrictionLogKind[];
+  /** Onde na receita (ingrediente, passo...), sem repetição e em ordem fixa. */
+  fields: RecipeRestrictionField[];
+}
+
+const RESTRICTION_LOG_KIND_ORDER: readonly RestrictionLogKind[] = ['diet', 'allergy', 'blender', 'alcohol'];
+const RESTRICTION_FIELD_LOG_ORDER: readonly RecipeRestrictionField[] = [
+  'ingredient', 'step', 'blendInstruction', 'tip', 'title', 'alcoholGrams',
+];
+
+function restrictionLogKind(restriction: RecipeRestrictionViolation['restriction']): RestrictionLogKind {
+  if (restriction === ALLERGY_RESTRICTION) return 'allergy';
+  if (restriction === LITE_NO_ICE_RESTRICTION) return 'blender';
+  if (restriction === NO_ALCOHOL_RESTRICTION || restriction === ALCOHOL_LIMIT_RESTRICTION) return 'alcohol';
+  return 'diet';
+}
+
 /**
- * Versão para log: só restrição, termo e campo — sem texto da receita nem
- * usuário. CP-B6: violação de alergia sai SEM o termo e sem o alérgeno (dado
- * de saúde): só 'allergy' e o campo.
+ * Versão para log (CP-N0.1a): só quantas violações, de que grupo e em que
+ * parte da receita. Sem o nome da dieta (vegan, dairy_free, nut_free,
+ * no_added_sugar revelam a dieta do usuário), sem termo de alimento, sem
+ * alérgeno, sem texto da receita. O grupo 'alcohol' junta no_alcohol e
+ * alcohol_limit, para não indicar a faixa de idade.
  */
 export function summarizeRestrictionViolations(
   violations: readonly RecipeRestrictionViolation[]
-): Array<{ restriction: RecipeRestrictionViolation['restriction']; term?: string; field: RecipeRestrictionField }> {
-  return violations.map(({ restriction, term, field }) => (
-    restriction === ALLERGY_RESTRICTION ? { restriction, field } : { restriction, term, field }
-  ));
+): RestrictionViolationLogSummary {
+  const kinds = new Set(violations.map(violation => restrictionLogKind(violation.restriction)));
+  const fields = new Set(violations.map(violation => violation.field));
+  return {
+    restrictionCount: violations.length,
+    kinds: RESTRICTION_LOG_KIND_ORDER.filter(kind => kinds.has(kind)),
+    fields: RESTRICTION_FIELD_LOG_ORDER.filter(field => fields.has(field)),
+  };
 }
 
 const RESTRICTION_LABELS: Record<RecipeRestriction, string> = {

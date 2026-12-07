@@ -21,14 +21,19 @@
 //    do estado Zustand via getState(), sem closures desatualizados.
 //    Deve ser chamado uma única vez na inicialização do app (App.tsx).
 //
-// 4. RETRY 401 com flag _isRetry.
-//    O interceptor de response detecta 401, tenta refresh uma única vez.
-//    Se o refresh falhar, chama logout() e navega para login.
-//    A flag evita loops infinitos de retry.
+// 4. RETRY 401 com flag _isRetry e UM refresh por vez (CP-N0.1a).
+//    O interceptor de response detecta 401, tenta refresh uma única vez por
+//    requisição. Vários 401 ao mesmo tempo esperam o MESMO POST /auth/refresh
+//    (single-flight) e são refeitos com o token novo — a API rotaciona o
+//    refresh token, e dois refresh com o mesmo token disputariam a rotação.
+//    Só desloga quando o servidor RECUSA o token (classifyRefreshFailure);
+//    sem internet, timeout, 5xx ou 429 a sessão continua e o refresh tenta
+//    de novo depois.
 //
-// 5. isAuthenticated é DERIVADO do accessToken — nunca armazenado como boolean
-//    separado para evitar estados inconsistentes (ex: token presente mas
-//    isAuthenticated = false por bug de sincronização).
+// 5. isAuthenticated = accessToken presente OU sessão pendente
+//    (isSessionPending): sessão salva no aparelho cujo refresh ainda não
+//    conseguiu falar com o servidor (ex.: app aberto em modo avião). Antes
+//    era só o accessToken, e a falta de rede no boot deslogava o usuário.
 
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
@@ -48,6 +53,7 @@ import { identifyAnalyticsUser, resetAnalyticsUser, trackEvent } from '../servic
 import { identifyPurchasesUser, logoutPurchasesUser } from '../services/purchase.service';
 import { clearTutorialLocalState } from '../features/tutorial/tutorialStorage';
 import { reportAppError } from '../services/errorReporting';
+import { useNetworkStore } from './network.store';
 import type { RegisterInput, LoginInput } from '@blendi/shared';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -139,7 +145,29 @@ async function setRefreshToken(token: string): Promise<void> {
   }
 }
 
-async function getRefreshToken(): Promise<string | null> {
+/**
+ * CP-N0.1a: falha ao LER o SecureStore não é o mesmo que "não há sessão".
+ * O Keychain pode estar indisponível por um instante (ex.: logo após o
+ * boot) — a sessão continua guardada e não pode ser descartada por isso.
+ */
+class RefreshTokenReadError extends Error {
+  constructor(cause: unknown) {
+    super('Refresh token could not be read from SecureStore');
+    this.name = 'RefreshTokenReadError';
+    this.cause = cause;
+  }
+}
+
+/** Nenhum refresh token guardado: não há sessão para renovar. */
+class MissingRefreshTokenError extends Error {
+  constructor() {
+    super('No refresh token available');
+    this.name = 'MissingRefreshTokenError';
+  }
+}
+
+/** Lê o refresh token. `null` = não há; lança RefreshTokenReadError se o SecureStore falhar. */
+async function readRefreshToken(): Promise<string | null> {
   try {
     return await SecureStore.getItemAsync(
       REFRESH_TOKEN_KEY,
@@ -148,7 +176,7 @@ async function getRefreshToken(): Promise<string | null> {
   } catch (error) {
     console.warn('[auth.store] Falha ao ler o refresh token do SecureStore.', error);
     reportAppError(error, { area: 'storage', operation: 'securestore-read-session' });
-    return null;
+    throw new RefreshTokenReadError(error);
   }
 }
 
@@ -199,6 +227,14 @@ interface AuthState {
    * Começa como true para evitar flicker do fluxo público antes do refresh.
    */
   isRestoringSession: boolean;
+  /**
+   * CP-N0.1a: sessão salva no aparelho, ainda sem accessToken porque o
+   * refresh não conseguiu falar com o servidor (sem internet, timeout, 5xx,
+   * 429, SecureStore indisponível). O usuário continua logado; o refresh é
+   * refeito na próxima chamada à API, ao voltar ao primeiro plano, quando a
+   * rede volta e por um timer com backoff.
+   */
+  isSessionPending: boolean;
 }
 
 interface AuthActions {
@@ -255,6 +291,7 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   isNewUser: false,
   isLoading: false,
   isRestoringSession: true,
+  isSessionPending: false,
 
   setUser: (user) => {
     syncGamificationTotalXP(user);
@@ -269,10 +306,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       const data = await AuthService.register(input);
 
       await setRefreshToken(data.refreshToken);
+      resetSessionRecovery();
 
       set({
         accessToken: data.accessToken,
         isAuthenticated: true,
+        isSessionPending: false,
         isNewUser: true,
       });
 
@@ -294,10 +333,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       const data = await AuthService.login(input);
 
       await setRefreshToken(data.refreshToken);
+      resetSessionRecovery();
 
       set({
         accessToken: data.accessToken,
         isAuthenticated: true,
+        isSessionPending: false,
         isNewUser: hasPendingOnboarding(),
       });
 
@@ -338,9 +379,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     clearUserDeviceData(get().user?.id);
     get().setUser(null);
 
+    resetSessionRecovery();
     set({
       accessToken: null,
       isAuthenticated: false,
+      isSessionPending: false,
       isNewUser: false,
     });
 
@@ -368,9 +411,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     if (deletedUserId) clearTutorialLocalState(deletedUserId);
     get().setUser(null);
 
+    resetSessionRecovery();
     set({
       accessToken: null,
       isAuthenticated: false,
+      isSessionPending: false,
       isNewUser: false,
     });
 
@@ -383,40 +428,45 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   restoreSession: async () => {
     set({ isLoading: true, isRestoringSession: true });
     try {
-      const storedRefreshToken = await getRefreshToken();
+      let storedRefreshToken: string | null;
+      try {
+        storedRefreshToken = await readRefreshToken();
+      } catch (readError) {
+        // CP-N0.1a: SecureStore indisponível agora — a sessão pode estar lá.
+        markSessionPending(readError, 'restore');
+        return;
+      }
 
       if (!storedRefreshToken) {
         // Nenhuma sessão prévia — usuário precisa fazer login
         return;
       }
 
-      // Tenta obter um novo par de tokens com o refresh token persistido
-      const tokens = await AuthService.refreshTokens(storedRefreshToken);
+      // Um refresh por vez; recusa do servidor já desloga lá dentro.
+      const outcome = await refreshSession('restore');
 
-      // Persiste o novo refresh token (rotação)
-      await setRefreshToken(tokens.refreshToken);
+      if (outcome.status === 'transient') {
+        // CP-N0.1a: sem internet / API fora. Continua logado (perfil do
+        // cache persistido via useSessionRecovery) e tenta de novo depois.
+        set({ isNewUser: hasPendingOnboarding() });
+        return;
+      }
+
+      if (outcome.status === 'rejected') {
+        return;
+      }
 
       get().setUser(null);
-
-      set({
-        accessToken: tokens.accessToken,
-        isAuthenticated: true,
-        isNewUser: hasPendingOnboarding(),
-      });
-
-      try {
-        const user = await fetchCurrentUserProfile();
-        const normalizedUser = normalizeAuthUser(user);
-        get().setUser(normalizedUser);
-        await identifyPurchasesUser(normalizedUser.id);
-        identifyAnalyticsUser(normalizedUser.id);
-      } catch {
-        // Preserva a sessão restaurada mesmo se o perfil não puder ser hidratado agora.
-      }
+      set({ isNewUser: hasPendingOnboarding() });
+      await hydrateRestoredSession();
     } catch (error) {
-      // Refresh token inválido/expirado — limpa sessão silenciosamente
-      reportRefreshFailure(error, 'restore-session-then-logout');
-      await get().logout();
+      // Erro inesperado (não do refresh): mesmo critério — só desloga se for
+      // recusa do servidor; senão a sessão fica pendente.
+      if (classifyRefreshFailure(error) === 'rejected') {
+        await get().logout();
+      } else {
+        markSessionPending(error, 'restore');
+      }
     } finally {
       set({ isLoading: false, isRestoringSession: false });
     }
@@ -425,10 +475,12 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   // ── _setAccessToken ───────────────────────────────────────────────────────
 
   _setAccessToken: (token) => {
-    set({
+    set((state) => ({
       accessToken: token,
-      isAuthenticated: token !== null,
-    });
+      // Token novo encerra a pendência; null não derruba uma sessão pendente.
+      isSessionPending: token !== null ? false : state.isSessionPending,
+      isAuthenticated: token !== null || state.isSessionPending,
+    }));
   },
 
   // ── _setSession ───────────────────────────────────────────────────────────
@@ -443,9 +495,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       trackEvent('sign_up', { method: signUpMethod });
     }
 
+    resetSessionRecovery();
     set({
       accessToken: data.accessToken,
       isAuthenticated: true,
+      isSessionPending: false,
       isNewUser: shouldShowOnboarding,
     });
 
@@ -507,20 +561,223 @@ function isRefreshRequest(config: { url?: string } | undefined): boolean {
   return typeof config?.url === 'string' && config.url.split('?', 1)[0]?.endsWith(REFRESH_ROUTE) === true;
 }
 
+// ─── CP-N0.1a: quando a falha do refresh desloga ─────────────────────────────
+
+export type RefreshFailureKind = 'rejected' | 'transient';
+
 /**
- * CP-N0.1: falha de refresh que NÃO é recusa do token (rede, timeout, 5xx,
- * SecureStore) desloga o usuário do mesmo jeito — registra no PostHog para
- * medir quantas sessões caem por instabilidade, não por token inválido.
+ * Regra única de "o refresh falhou: desloga ou não?".
+ *
+ * - 'rejected' (desloga): o servidor respondeu e recusou o token — 401/403
+ *   (expirado, revogado por logout/troca de senha, conta desativada) — ou
+ *   não há refresh token guardado. Outros 4xx (400, 404, 409, 422...) também
+ *   contam como recusa: o servidor leu o pedido e disse não; repetir o mesmo
+ *   token daria a mesma resposta para sempre e o app ficaria preso numa
+ *   sessão que nunca volta.
+ * - 'transient' (NÃO desloga): sem resposta (sem internet, DNS, timeout,
+ *   cancelamento), 5xx, 429 (limite de requisições — passa sozinho) e falha
+ *   ao LER o SecureStore. Também qualquer erro inesperado que não seja
+ *   resposta do servidor: deslogar por um bug do app seria pior.
  */
+export function classifyRefreshFailure(error: unknown): RefreshFailureKind {
+  if (error instanceof MissingRefreshTokenError) return 'rejected';
+  if (error instanceof RefreshTokenReadError) return 'transient';
+  if (!axios.isAxiosError(error)) return 'transient';
+  const status = error.response?.status;
+  if (status === undefined) return 'transient';
+  if (status === 429 || status >= 500) return 'transient';
+  if (status >= 400) return 'rejected';
+  return 'transient';
+}
+
+/** CP-N0.1: registra no PostHog só as falhas transitórias (a recusa do token é esperada). */
 function reportRefreshFailure(error: unknown, operation: string): void {
+  if (classifyRefreshFailure(error) !== 'transient') return;
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-  if (status !== undefined && status >= 400 && status < 500) return; // token recusado: esperado
-  reportAppError(error, { area: 'auth', operation, status });
+  // Só nome, mensagem e stack: o erro do axios carrega o config da
+  // requisição, cujo corpo é o próprio refresh token.
+  const safeError = new Error(error instanceof Error ? error.message : 'Refresh failed');
+  safeError.name = error instanceof Error ? error.name : 'RefreshError';
+  if (error instanceof Error && error.stack) safeError.stack = error.stack;
+  reportAppError(safeError, { area: 'auth', operation, status });
+}
+
+// ─── CP-N0.1a: um refresh por vez + nova tentativa com backoff ───────────────
+
+type RefreshSource = 'restore' | 'interceptor' | 'recovery';
+
+export type RefreshOutcome =
+  | { status: 'ok'; accessToken: string }
+  | { status: 'rejected'; error: unknown }
+  | { status: 'transient'; error: unknown };
+
+/** Espera entre tentativas automáticas depois de cada falha transitória seguida. */
+export const SESSION_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
+/** Volta ao primeiro plano / volta da rede: no mínimo isto desde a última tentativa. */
+const SESSION_RETRY_MIN_GAP_MS = SESSION_RETRY_DELAYS_MS[0];
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+let sessionExpiredHandler: (() => void) | null = null;
+// Sessão restaurada sem rede: perfil, RevenueCat e PostHog ficam para
+// depois do primeiro refresh bem-sucedido.
+let needsRestoreHydration = false;
+
+const recovery: {
+  failures: number;
+  lastAttemptAt: number;
+  nextAttemptAt: number;
+  lastError: unknown;
+  timer: ReturnType<typeof setTimeout> | null;
+} = { failures: 0, lastAttemptAt: 0, nextAttemptAt: 0, lastError: null, timer: null };
+
+function clearRecoveryTimer(): void {
+  if (recovery.timer !== null) {
+    clearTimeout(recovery.timer);
+    recovery.timer = null;
+  }
+}
+
+/** Zera o backoff (login, logout, refresh bem-sucedido). Exportado para testes. */
+export function resetSessionRecovery(): void {
+  clearRecoveryTimer();
+  recovery.failures = 0;
+  recovery.lastAttemptAt = 0;
+  recovery.nextAttemptAt = 0;
+  recovery.lastError = null;
+  needsRestoreHydration = false;
+}
+
+function isOffline(): boolean {
+  const { isConnected, isInternetReachable } = useNetworkStore.getState();
+  return !isConnected || !isInternetReachable;
+}
+
+function scheduleRecoveryTimer(delayMs: number): void {
+  clearRecoveryTimer();
+  recovery.timer = setTimeout(() => {
+    recovery.timer = null;
+    retryPendingSession('timer');
+  }, delayMs);
+}
+
+function recordTransientFailure(error: unknown): void {
+  recovery.failures += 1;
+  recovery.lastError = error;
+  const delay =
+    SESSION_RETRY_DELAYS_MS[Math.min(recovery.failures, SESSION_RETRY_DELAYS_MS.length) - 1] ??
+    SESSION_RETRY_DELAYS_MS[SESSION_RETRY_DELAYS_MS.length - 1];
+  recovery.nextAttemptAt = Date.now() + delay;
+  // Sem rede, o timer não adianta: a volta da rede dispara a tentativa.
+  if (!isOffline()) scheduleRecoveryTimer(delay);
+  else clearRecoveryTimer();
+}
+
+/** Sessão continua (isAuthenticated), aguardando um refresh que funcione. */
+function markSessionPending(error: unknown, source: RefreshSource): void {
+  reportRefreshFailure(error, `refresh-transient:${source}`);
+  if (source === 'restore') needsRestoreHydration = true;
+  recordTransientFailure(error);
+  useAuthStore.setState({ isSessionPending: true, isAuthenticated: true });
+}
+
+/** Perfil, RevenueCat e PostHog da sessão restaurada (melhor esforço). */
+async function hydrateRestoredSession(): Promise<void> {
+  needsRestoreHydration = false;
+  try {
+    const user = await fetchCurrentUserProfile();
+    const normalizedUser = normalizeAuthUser(user);
+    useAuthStore.getState().setUser(normalizedUser);
+    await identifyPurchasesUser(normalizedUser.id);
+    identifyAnalyticsUser(normalizedUser.id);
+  } catch {
+    // Preserva a sessão restaurada mesmo se o perfil não puder ser hidratado agora.
+  }
+}
+
+async function performRefresh(): Promise<string> {
+  const storedRefreshToken = await readRefreshToken();
+  if (!storedRefreshToken) throw new MissingRefreshTokenError();
+  const tokens = await AuthService.refreshTokens(storedRefreshToken);
+  // Persiste o novo refresh token (rotação)
+  await setRefreshToken(tokens.refreshToken);
+  return tokens.accessToken;
+}
+
+async function runRefresh(source: RefreshSource): Promise<RefreshOutcome> {
+  recovery.lastAttemptAt = Date.now();
+  try {
+    const accessToken = await performRefresh();
+    const shouldHydrate = needsRestoreHydration;
+    resetSessionRecovery();
+    useAuthStore.getState()._setAccessToken(accessToken);
+    if (shouldHydrate) void hydrateRestoredSession();
+    return { status: 'ok', accessToken };
+  } catch (error) {
+    if (classifyRefreshFailure(error) === 'transient') {
+      markSessionPending(error, source);
+      return { status: 'transient', error };
+    }
+
+    // Token recusado pelo servidor: desloga UMA vez, aqui dentro (os 401
+    // que esperavam este mesmo refresh só recebem o erro). O accessToken
+    // sai ANTES do logout(): com ele, o POST /auth/logout iria com o token
+    // vencido, levaria 401 e pediria outro refresh — que esperaria este
+    // aqui, para sempre. Não há o que revogar: o servidor já recusou.
+    useAuthStore.setState({ accessToken: null, isSessionPending: false });
+    try {
+      await useAuthStore.getState().logout();
+    } catch {
+      // logout() é melhor esforço.
+    }
+    if (source !== 'restore') sessionExpiredHandler?.();
+    return { status: 'rejected', error };
+  }
+}
+
+/**
+ * Um único POST /auth/refresh por vez: quem chamar durante um refresh em
+ * andamento recebe o mesmo resultado.
+ */
+export function refreshSession(source: RefreshSource): Promise<RefreshOutcome> {
+  if (!refreshInFlight) {
+    refreshInFlight = runRefresh(source).finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+export type SessionRetryTrigger = 'foreground' | 'network' | 'timer';
+
+/**
+ * Nova tentativa de uma sessão pendente. Volta ao primeiro plano e volta da
+ * rede tentam na hora (respeitando um intervalo mínimo desde a última
+ * tentativa); o timer respeita o backoff e não tenta sem rede.
+ */
+export function retryPendingSession(trigger: SessionRetryTrigger): void {
+  if (!useAuthStore.getState().isSessionPending || refreshInFlight) return;
+  const now = Date.now();
+  if (trigger === 'timer') {
+    if (isOffline()) return;
+    if (now < recovery.nextAttemptAt) {
+      scheduleRecoveryTimer(recovery.nextAttemptAt - now);
+      return;
+    }
+  } else if (now - recovery.lastAttemptAt < SESSION_RETRY_MIN_GAP_MS) {
+    return;
+  }
+  void refreshSession('recovery');
+}
+
+function readAuthorizationHeader(config: InternalAxiosRequestConfig): string | undefined {
+  const value: unknown = (config.headers as Record<string, unknown> | undefined)?.['Authorization'];
+  return typeof value === 'string' ? value : undefined;
 }
 
 export function setupAxiosInterceptors(
   onSessionExpired: () => void
 ): void {
+  sessionExpiredHandler = onSessionExpired;
   // Guard: não registra duas vezes (ex: React StrictMode monta duas vezes em dev)
   if (interceptorsRegistered) return;
   interceptorsRegistered = true;
@@ -551,33 +808,38 @@ export function setupAxiosInterceptors(
       // Marca a requisição como retentada para evitar loop infinito
       originalRequest._isRetry = true;
 
-      try {
-        // Lê o refresh token do Secure Store
-        const storedRefreshToken = await getRefreshToken();
-
-        if (!storedRefreshToken) {
-          throw new Error('No refresh token available');
-        }
-
-        // Obtém novo par de tokens
-        const tokens = await AuthService.refreshTokens(storedRefreshToken);
-
-        // Persiste novo refresh token (rotação)
-        await setRefreshToken(tokens.refreshToken);
-
-        // Atualiza access token no store
-        useAuthStore.getState()._setAccessToken(tokens.accessToken);
-
-        // Refaz a requisição original com o novo token
-        originalRequest.headers['Authorization'] = `Bearer ${tokens.accessToken}`;
+      // Outro refresh já trocou o token enquanto esta requisição estava no
+      // ar: só refaz com o token atual, sem pedir outro refresh.
+      const currentToken = useAuthStore.getState().accessToken;
+      if (currentToken && readAuthorizationHeader(originalRequest) !== `Bearer ${currentToken}`) {
+        originalRequest.headers['Authorization'] = `Bearer ${currentToken}`;
         return api(originalRequest);
-      } catch (refreshError) {
-        // Refresh falhou — sessão expirada, redireciona para login
-        reportRefreshFailure(refreshError, 'refresh-then-logout');
-        await useAuthStore.getState().logout();
-        onSessionExpired();
-        return Promise.reject(error);
       }
+
+      // Sessão pendente ainda no backoff (sem refresh em andamento): devolve
+      // o último erro de rede/servidor, sem martelar /auth/refresh.
+      if (
+        !refreshInFlight &&
+        useAuthStore.getState().isSessionPending &&
+        Date.now() < recovery.nextAttemptAt
+      ) {
+        // O erro original do refresh (pode não ser um Error: só repassa).
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+        return Promise.reject(recovery.lastError ?? error);
+      }
+
+      const outcome = await refreshSession('interceptor');
+
+      if (outcome.status === 'ok') {
+        // Refaz a requisição original com o novo token
+        originalRequest.headers['Authorization'] = `Bearer ${outcome.accessToken}`;
+        return api(originalRequest);
+      }
+
+      // Transitória: o erro de rede/servidor do refresh (a tela mostra o
+      // erro de sempre) e a sessão continua. Recusa: o logout já aconteceu.
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      return Promise.reject(outcome.status === 'transient' ? outcome.error : error);
     }
   );
 }

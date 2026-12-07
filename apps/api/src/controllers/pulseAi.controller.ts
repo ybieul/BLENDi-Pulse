@@ -724,7 +724,11 @@ async function ensureDrinkDefiningIngredients(
     return recipe;
   }
 
-  const summarize = (items: typeof missing) => items.map(item => ({ drink: item.drink, missing: item.missing }));
+  // CP-N0.1a: só contagens — o nome do drink e os ingredientes vêm do pedido do usuário.
+  const summarize = (items: typeof missing) => ({
+    drinkCount: items.length,
+    missingCount: items.reduce((total, item) => total + item.missing.length, 0),
+  });
 
   logger.info('ai/recipe-retry', '[pulseAi.controller] drink defining ingredient missing, retrying', {
     missing: summarize(missing),
@@ -1243,7 +1247,7 @@ async function runPulseAiChat(params: {
       logger.info('ai/recipe-retry', '[pulseAi.controller] cached recipe violates restrictions or blender limits, regenerating', {
         violations: cachedRestrictionCheck && !cachedRestrictionCheck.compliant
           ? summarizeRestrictionViolations(cachedRestrictionCheck.violations)
-          : [],
+          : summarizeRestrictionViolations([]),
         withinBlenderLimits: cachedWithinBlenderLimits,
       });
 
@@ -1465,7 +1469,8 @@ async function runPulseAiChat(params: {
       decision: alcoholDecision,
       aiFlag: aiAlcoholRequested,
       alcoholRequested,
-      alcoholAge: currentUser.alcoholAge,
+      // CP-N0.1a: só se a idade é conhecida — a faixa não vai para o log.
+      ageKnown: currentUser.alcoholAge !== 'unknown',
     });
 
     // CP-B5: pedido de álcool sem idade conhecida. Nada é entregue nem

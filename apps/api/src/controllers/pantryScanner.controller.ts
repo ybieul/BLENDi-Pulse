@@ -2027,11 +2027,13 @@ async function generatePantryWithinBudget(
       unselected: unselected.length,
       added: added.length,
       hasRequest: request !== undefined,
-      liquid: liquid ?? 'unset',
+      // CP-N0.1a: só se há líquido — leite × vegetal é escolha de ingrediente.
+      liquid: liquid === undefined ? 'unset' : liquid === 'none' ? 'none' : 'chosen',
       hasLiquid: read.hasLiquid,
       alcoholDecision: requestDecision,
       alcoholRequested,
-      alcoholAge: currentUser.alcoholAge,
+      // CP-N0.1a: só se a idade é conhecida — a faixa não vai para o log.
+      ageKnown: currentUser.alcoholAge !== 'unknown',
     });
 
     if (alcoholRequested && currentUser.alcoholAge === 'unknown') {

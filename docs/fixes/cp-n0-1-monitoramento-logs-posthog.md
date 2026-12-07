@@ -240,7 +240,7 @@ new PostHog(apiKey, {
 | Falha ao criar ou ler a chave de criptografia do MMKV | `config/storage.ts` | `storage` / `mmkv-encryption-key` |
 | Cache do React Query corrompido (o RQ já descartava; segue igual) | `config/queryClient.ts` | `storage` / `query-cache-restore` |
 | SecureStore do token de sessão (ler, gravar, apagar) | `store/auth.store.ts` | `storage` / `securestore-*-session` |
-| Refresh que falha por rede ou 5xx e desloga (401/4xx não) | `store/auth.store.ts` | `auth` / `refresh-then-logout`·`restore-session-then-logout` |
+| Refresh com falha transitória — rede, timeout, 5xx, 429, SecureStore (recusa do token não). *CP-N0.1a: não desloga mais* | `store/auth.store.ts` | `auth` / `refresh-transient:restore`·`:interceptor`·`:recovery` |
 | Canal de notificação do Android | `App.tsx` | `notifications` / `android-channel` |
 | Registro do push token | `App.tsx` | `notifications` / `push-token-register` |
 | Carregar planos, comprar, restaurar (sem cancelamento, pendente ou offline) | `services/purchase.service.ts` | `purchases` / `load-plans`·`purchase`·`restore` |
@@ -326,7 +326,10 @@ logger) e pelo app (`captureAppError` e `before_send`):
 
 ### 5.2 Não corrigidos: precisam da sua decisão
 
-1. **Conflito entre dois requisitos deste prompt.** "Migre mantendo o que cada
+1. ✅ **Resolvido no CP-N0.1a** (`cp-n0-1a-logs-sem-dieta-sessao-offline.md`):
+   os logs gravam só `{ restrictionCount, kinds, fields }` e `ageKnown`,
+   com teste-guarda. Texto original:
+   **Conflito entre dois requisitos deste prompt.** "Migre mantendo o que cada
    um registra hoje" conflita com "nenhum dado de saúde no Railway". Logs que
    já existiam, como `ai/recipe-retry` / `ai/request-check` do Pulse AI e do
    Pantry, gravam `violations: [{ restriction: 'vegan', term: 'milk', … }]`
@@ -342,7 +345,11 @@ logger) e pelo app (`captureAppError` e `before_send`):
 3. **Crash nativo (Java/ObjC) não é capturado.** Isso exige o
    `@posthog/react-native-plugin`, que é biblioteca nova e está fora do escopo.
    Hoje só os erros de JS são capturados.
-4. **Falha de rede no refresh desloga o usuário.** O comportamento é o mesmo de
+4. ✅ **Resolvido no CP-N0.1a:** só desloga com o token recusado pelo
+   servidor; rede, timeout, 5xx e 429 deixam a sessão pendente e o refresh
+   tenta de novo (um por vez). Registro agora em `auth`/`refresh-transient:*`.
+   Texto original:
+   **Falha de rede no refresh desloga o usuário.** O comportamento é o mesmo de
    antes. Agora fica medido (`auth`/`*-then-logout`, `status` vazio ou 5xx). Se
    o número for relevante, vale tratar rede e 5xx no refresh sem deslogar.
 5. **Refresh sem detecção de reuso (segurança, fora do tema).** A rotação não

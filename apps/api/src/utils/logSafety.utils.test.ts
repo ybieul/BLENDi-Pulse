@@ -9,6 +9,18 @@ import { describe, it } from 'node:test';
 
 import { describeErrorForLog, redactForLog } from './logSafety.utils';
 import { LOG_EVENTS } from './logger';
+import {
+  ALCOHOL_LIMIT_RESTRICTION,
+  ALLERGY_RESTRICTION,
+  LITE_NO_ICE_RESTRICTION,
+  NO_ALCOHOL_RESTRICTION,
+  summarizeRestrictionViolations,
+  type RecipeRestrictionViolation,
+} from './recipeRestrictions.utils';
+
+// CP-N0.1a: nomes de dieta (revelam a dieta do usuário) e faixas de idade.
+const DIET_VALUES = ['vegan', 'dairy_free', 'nut_free', 'no_added_sugar'] as const;
+const AGE_BANDS = ['of-age', 'under-age'] as const;
 
 const EMAIL = 'pessoa.real@exemplo.com';
 const USER_ID = '665f1b2c3d4e5f6a7b8c9d0e';
@@ -129,5 +141,50 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       })
       .map(({ path, args }) => `${path}: ${args.slice(0, 80)}`);
     assert.deepEqual(hits, []);
+  });
+
+  it('CP-N0.1a: nenhum log leva restrição, termo, faixa de idade, dieta, alergia ou dado do corpo', () => {
+    const hits = calls
+      .filter(({ args }) => {
+        const code = args.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, "''");
+        // Como campo do log (`{ restriction: ...}`, `{ term }`, `alcoholAge,`)...
+        const forbiddenKey =
+          /(?:^|[,{]\s*)(?:restrictions?|terms?|alcoholAge|allergens?|allergies|dietaryPreferences|diet|goal|weight|height|birthDate|age)\s*[:,}]/m;
+        // ...ou como valor vindo do perfil (`x: user.alcoholAge,`).
+        const forbiddenValue =
+          /\.(?:alcoholAge|dietaryPreferences|allergies|goal|weight|height|birthDate)\s*(?:$|[,})])/m;
+        // Nomes de dieta e faixas de idade escritos no código do log.
+        const forbiddenLiteral = new RegExp(`['"\`](?:${[...DIET_VALUES, ...AGE_BANDS].join('|')})['"\`]`);
+        return forbiddenKey.test(code) || forbiddenValue.test(code) || forbiddenLiteral.test(args);
+      })
+      .map(({ path, args }) => `${path}: ${args.slice(0, 120)}`);
+    assert.deepEqual(hits, []);
+  });
+
+  it('CP-N0.1a: o resumo de violações para log não leva dieta, termo nem alérgeno', () => {
+    const restrictions: Array<RecipeRestrictionViolation['restriction']> = [
+      ...DIET_VALUES,
+      LITE_NO_ICE_RESTRICTION,
+      NO_ALCOHOL_RESTRICTION,
+      ALCOHOL_LIMIT_RESTRICTION,
+      ALLERGY_RESTRICTION,
+    ];
+    const violations: RecipeRestrictionViolation[] = restrictions.map((restriction, index) => ({
+      restriction,
+      term: `termo-secreto-${index}`,
+      field: index % 2 === 0 ? 'ingredient' : 'step',
+      index,
+      ...(restriction === ALLERGY_RESTRICTION ? { allergen: 'peanut' } : {}),
+    }));
+    const summary = summarizeRestrictionViolations(violations);
+    assert.deepEqual(summary, {
+      restrictionCount: restrictions.length,
+      kinds: ['diet', 'allergy', 'blender', 'alcohol'],
+      fields: ['ingredient', 'step'],
+    });
+    const serialized = JSON.stringify(summary);
+    for (const forbidden of [...DIET_VALUES, ...AGE_BANDS, 'termo-secreto', 'peanut', 'lite_no_ice', 'no_alcohol', 'alcohol_limit']) {
+      assert.ok(!serialized.includes(forbidden), forbidden);
+    }
   });
 });
