@@ -15,6 +15,7 @@ import {
 } from '../services/revenueCat.service';
 import { sendErrorResponse } from '../utils/error.utils';
 import { authorizeRevenueCatWebhook } from '../utils/revenueCatWebhookAuth';
+import { hashUserIdForLog, logger } from '../utils/logger';
 
 const revenueCatWebhookSchema = z.object({
   api_version: z.string(),
@@ -116,8 +117,7 @@ export async function handleInitialPurchaseOrRenewal(
 
     if (err instanceof RevenueCatInvalidPurchaseError) {
       // Sem subscription_renewed: nada foi renovado no nosso banco.
-      console.warn(
-        '[revenueCatWebhook.controller] purchase/renewal without an active subscription on RevenueCat — not retrying.',
+      logger.warn('payments/webhook', '[revenueCatWebhook.controller] purchase/renewal without an active subscription on RevenueCat — not retrying.',
         errorInfo
       );
       return 'invalid-purchase';
@@ -125,8 +125,7 @@ export async function handleInitialPurchaseOrRenewal(
 
     // Sem subscription_renewed aqui: o evento só sai quando a sincronização
     // de fato acontecer (na tentativa reenviada), para não duplicar.
-    console.error(
-      '[revenueCatWebhook.controller] purchase/renewal sync failed — asking RevenueCat to retry.',
+    logger.error('payments/webhook', '[revenueCatWebhook.controller] purchase/renewal sync failed — asking RevenueCat to retry.',
       errorInfo
     );
     return 'retry';
@@ -149,9 +148,11 @@ export async function markCancellationRequested(
   const currentUser = await UserModel.findById(userId).select({ isPro: 1 }).lean();
 
   if (!currentUser || !currentUser.isPro) {
-    console.info(
-      '[revenueCatWebhook.controller] CANCELLATION received after EXPIRATION, ignoring — subscription is already inactive.',
-      { userId, eventId: event.id }
+    // CP-N0.1: o userId cru saía neste log (console.info não passava pelo
+    // guarda do CP-L1). Agora só o hash com sal, como na linha da requisição.
+    const userHash = hashUserIdForLog(userId);
+    logger.info('payments/webhook', '[revenueCatWebhook.controller] CANCELLATION received after EXPIRATION, ignoring — subscription is already inactive.',
+      { userHash, eventId: event.id }
     );
     return;
   }
@@ -269,8 +270,7 @@ export async function handleRevenueCatWebhook(
     const { event } = parsed.data;
 
     if (!isRevenueCatAppIdAccepted(event.app_id, revenueCatAppIds)) {
-      console.warn(
-        `[revenuecat-webhook] Evento ignorado: app_id ${event.app_id} nao esta em REVENUECAT_APP_IDS.`
+      logger.warn('payments/webhook', `[revenuecat-webhook] Evento ignorado: app_id ${event.app_id} nao esta em REVENUECAT_APP_IDS.`
       );
       sendWebhookIgnored(res, 'RevenueCat app_id does not match this backend configuration.');
       return;

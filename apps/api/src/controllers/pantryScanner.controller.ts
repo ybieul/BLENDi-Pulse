@@ -121,6 +121,7 @@ import {
   type RecipeRestrictionOptions,
 } from '../utils/recipeRestrictions.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 // CP-1.1.4b: prévias bloqueadas por ciclo mensal, depois dos scans grátis.
 const LOCKED_PREVIEW_KIND = 'pantry_scanner';
@@ -342,7 +343,7 @@ async function triggerPantryScannerXP(userId: string, timezone: string): Promise
 function triggerPantryScannerMissionProgress(userId: string, timezone: string): void {
   Promise.resolve()
     .then(() => updateMissionProgress(userId, 'scanPantry', timezone))
-    .catch(err => console.error('Mission update failed:', describeErrorForLog(err)));
+    .catch(err => logger.error('background/task-failed', 'Mission update failed:', describeErrorForLog(err)));
 }
 
 function buildPantryAnalysisResult(params: {
@@ -485,11 +486,11 @@ function logPantryRecipesParse(
   };
 
   if (result.status === 'ok' && result.invalidCount === 0) {
-    console.info('[pantryScanner] recipe generation parsed', details);
+    logger.info('pantry/recipe-parse', '[pantryScanner] recipe generation parsed', details);
     return;
   }
 
-  console.warn('[pantryScanner] recipe generation parsed with issues', details);
+  logger.warn('pantry/recipe-parse', '[pantryScanner] recipe generation parsed with issues', details);
 }
 
 type PantryRecipeParseResult =
@@ -583,7 +584,7 @@ async function ensurePantryRecipeBlenderLimits(
     return { recipe };
   }
 
-  console.info('[pantryScanner] blender limit exceeded, retrying', {
+  logger.info('ai/recipe-retry', '[pantryScanner] blender limit exceeded, retrying', {
     blendiModel,
     violation: summarizeBlenderLimitViolation(initialCheck.violation),
   });
@@ -602,8 +603,7 @@ async function ensurePantryRecipeBlenderLimits(
     const retryParse = parsePantryRecipe(retryResponse.content);
 
     if (retryParse.status !== 'ok') {
-      console.warn(
-        '[pantryScanner] blender limit retry returned an invalid recipe, discarding',
+      logger.warn('ai/recipe-retry', '[pantryScanner] blender limit retry returned an invalid recipe, discarding',
         describeRetryParseFailure(retryResponse.content, retryParse)
       );
       return { recipe: null, failure: 'unmet' };
@@ -614,7 +614,7 @@ async function ensurePantryRecipeBlenderLimits(
     const retriedCheck = validateBlenderLimits(retriedRecipe, blendiModel);
 
     if (!retriedCheck.withinLimits) {
-      console.warn('[pantryScanner] blender limit still exceeded after retry, discarding', {
+      logger.warn('ai/recipe-retry', '[pantryScanner] blender limit still exceeded after retry, discarding', {
         blendiModel,
         violation: summarizeBlenderLimitViolation(retriedCheck.violation),
       });
@@ -623,7 +623,7 @@ async function ensurePantryRecipeBlenderLimits(
 
     return { recipe: retriedRecipe };
   } catch (error) {
-    console.error('[pantryScanner] blender limit retry failed, discarding', {
+    logger.error('ai/recipe-retry-failed', '[pantryScanner] blender limit retry failed, discarding', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -648,7 +648,7 @@ async function ensurePantryRecipeMacroConsistency(
     return { ...recipe, macrosValidated: true };
   }
 
-  console.info('[pantryScanner] macro inconsistency detected, retrying', {
+  logger.info('ai/recipe-retry', '[pantryScanner] macro inconsistency detected, retrying', {
     discrepancy: initialConsistency.discrepancy,
   });
 
@@ -665,8 +665,7 @@ async function ensurePantryRecipeMacroConsistency(
     const retryParse = parsePantryRecipe(retryResponse.content);
 
     if (retryParse.status !== 'ok') {
-      console.warn(
-        '[pantryScanner] macro consistency retry returned an invalid recipe, keeping the original',
+      logger.warn('ai/recipe-retry', '[pantryScanner] macro consistency retry returned an invalid recipe, keeping the original',
         describeRetryParseFailure(retryResponse.content, retryParse)
       );
       return { ...recipe, macrosValidated: false };
@@ -675,7 +674,7 @@ async function ensurePantryRecipeMacroConsistency(
     const retriedConsistency = validateMacroConsistency(retryParse.recipe);
     return { ...retryParse.recipe, macrosValidated: retriedConsistency.macrosValidated };
   } catch (error) {
-    console.error('[pantryScanner] macro consistency retry failed', {
+    logger.error('ai/recipe-retry-failed', '[pantryScanner] macro consistency retry failed', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -708,7 +707,7 @@ async function ensurePantryRecipeRestrictions(
     };
   }
 
-  console.info('[pantryScanner] recipe restriction violated, retrying', {
+  logger.info('ai/recipe-retry', '[pantryScanner] recipe restriction violated, retrying', {
     violations: summarizeRestrictionViolations(initialCheck.violations),
   });
 
@@ -725,8 +724,7 @@ async function ensurePantryRecipeRestrictions(
     const retryParse = parsePantryRecipe(retryResponse.content);
 
     if (retryParse.status !== 'ok') {
-      console.warn(
-        '[pantryScanner] recipe restriction retry returned an invalid recipe, discarding',
+      logger.warn('ai/recipe-retry', '[pantryScanner] recipe restriction retry returned an invalid recipe, discarding',
         describeRetryParseFailure(retryResponse.content, retryParse)
       );
       return { recipe: null, failure: 'unmet' };
@@ -742,7 +740,7 @@ async function ensurePantryRecipeRestrictions(
     );
 
     if (!retriedCheck.compliant) {
-      console.warn('[pantryScanner] recipe restriction still violated after retry, discarding', {
+      logger.warn('ai/recipe-retry', '[pantryScanner] recipe restriction still violated after retry, discarding', {
         violations: summarizeRestrictionViolations(retriedCheck.violations),
       });
       return { recipe: null, failure: 'unmet' };
@@ -757,7 +755,7 @@ async function ensurePantryRecipeRestrictions(
       allergyOverrideKeys: retriedCheck.allergyOverrideKeys ?? [],
     };
   } catch (error) {
-    console.error('[pantryScanner] recipe restriction retry failed, discarding', {
+    logger.error('ai/recipe-retry-failed', '[pantryScanner] recipe restriction retry failed, discarding', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -1042,7 +1040,7 @@ async function deliverPantryLockedPreview(params: {
     await LockedPreviewModel.deleteOne({ _id: preview._id })
       .exec()
       .catch(cleanupError => {
-        console.error('[pantryScanner] failed to delete orphan locked preview', {
+        logger.error('background/task-failed', '[pantryScanner] failed to delete orphan locked preview', {
           errorName: cleanupError instanceof Error ? cleanupError.name : 'UnknownError',
         });
       });
@@ -1227,7 +1225,7 @@ async function ensurePantryUserChoices(
 
   while (hasChoiceGaps(gaps) && attempts < REQUESTED_ITEM_MAX_RETRIES && (attempts === 0 || gaps.missingAdded.length > 0)) {
     attempts += 1;
-    console.info('[pantryScanner] user choices not followed, retrying', { ...summarizeChoiceGaps(gaps), attempt: attempts });
+    logger.info('ai/recipe-retry', '[pantryScanner] user choices not followed, retrying', { ...summarizeChoiceGaps(gaps), attempt: attempts });
 
     try {
       const retryResponse = await callAi({
@@ -1238,8 +1236,7 @@ async function ensurePantryUserChoices(
       const retryParse = parsePantryRecipe(retryResponse.content);
 
       if (retryParse.status !== 'ok') {
-        console.warn(
-          '[pantryScanner] user choices retry returned an invalid recipe',
+        logger.warn('ai/recipe-retry', '[pantryScanner] user choices retry returned an invalid recipe',
           describeRetryParseFailure(retryResponse.content, retryParse)
         );
         return gaps.unselectedUsed.length > 0 ? { recipe: null, failure: 'selection' } : { recipe: current, attempts };
@@ -1248,7 +1245,7 @@ async function ensurePantryUserChoices(
       current = retryParse.recipe;
       gaps = findPantryChoiceGaps(current, choices);
     } catch (error) {
-      console.error('[pantryScanner] user choices retry failed', {
+      logger.error('ai/recipe-retry-failed', '[pantryScanner] user choices retry failed', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
         errorMessage: error instanceof Error ? error.message : 'Unknown error',
       });
@@ -1258,7 +1255,7 @@ async function ensurePantryUserChoices(
   }
 
   if (gaps.unselectedUsed.length > 0) {
-    console.warn('[pantryScanner] unchecked item still used after retry, discarding', summarizeChoiceGaps(gaps));
+    logger.warn('ai/recipe-retry', '[pantryScanner] unchecked item still used after retry, discarding', summarizeChoiceGaps(gaps));
     return { recipe: null, failure: 'selection' };
   }
 
@@ -1289,7 +1286,7 @@ async function ensurePantryRequestedTargets(
     if (unmet.length === 0) break;
 
     attempts += 1;
-    console.info('[pantryScanner] requested target unmet, retrying', {
+    logger.info('ai/recipe-retry', '[pantryScanner] requested target unmet, retrying', {
       nutrients: unmet.map(item => item.nutrient),
       attempt: attempts,
     });
@@ -1311,8 +1308,7 @@ async function ensurePantryRequestedTargets(
       const retryParse = parsePantryRecipe(retryResponse.content);
 
       if (retryParse.status !== 'ok') {
-        console.warn(
-          '[pantryScanner] requested target retry returned an invalid recipe, keeping the last one',
+        logger.warn('ai/recipe-retry', '[pantryScanner] requested target retry returned an invalid recipe, keeping the last one',
           describeRetryParseFailure(retryResponse.content, retryParse)
         );
         break;
@@ -1320,7 +1316,7 @@ async function ensurePantryRequestedTargets(
 
       current = retryParse.recipe;
     } catch (error) {
-      console.error('[pantryScanner] requested target retry failed, keeping the last one', {
+      logger.error('ai/recipe-retry-failed', '[pantryScanner] requested target retry failed, keeping the last one', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       break;
@@ -1373,18 +1369,18 @@ async function checkPantryRecipe(
   // Conferência final: os retries de macros e de restrições refazem a
   // receita e podem passar do limite físico de novo.
   if (!validateBlenderLimits(restricted.recipe, user.blendiModel).withinLimits) {
-    console.warn('[pantryScanner] blender limit exceeded after later retries, discarding');
+    logger.warn('ai/request-check', '[pantryScanner] blender limit exceeded after later retries, discarding');
     return { recipe: null, discardedBy: 'blenderLimit' };
   }
 
   // CP-B7: conferência final das escolhas (os retries refazem a receita).
   const finalGaps = findPantryChoiceGaps(restricted.recipe, choices);
   if (finalGaps.unselectedUsed.length > 0) {
-    console.warn('[pantryScanner] unchecked item used after later retries, discarding', summarizeChoiceGaps(finalGaps));
+    logger.warn('ai/request-check', '[pantryScanner] unchecked item used after later retries, discarding', summarizeChoiceGaps(finalGaps));
     return { recipe: null, discardedBy: 'selection' };
   }
   if (hasChoiceGaps(finalGaps)) {
-    console.warn('[pantryScanner] user choices still not followed, delivering', summarizeChoiceGaps(finalGaps));
+    logger.warn('ai/request-check', '[pantryScanner] user choices still not followed, delivering', summarizeChoiceGaps(finalGaps));
   }
 
   // CP-B7a/CP-B7: pedido explícito nunca some em silêncio — item adicionado
@@ -1477,7 +1473,7 @@ async function generatePantryRecipes(
       logPantryRecipesParse(2, retryResponse.content, parseResult);
 
       if (parseResult.status === 'invalid-json' || parseResult.status === 'invalid-schema') {
-        console.error('[pantryScanner] recipe generation invalid after retry, responding as unavailable', {
+        logger.error('pantry/recipe-parse', '[pantryScanner] recipe generation invalid after retry, responding as unavailable', {
           reason: parseResult.status,
         });
         return { kind: 'aiUnavailable' };
@@ -1499,7 +1495,7 @@ async function generatePantryRecipes(
       checkedRecipes.filter(check => check.discardedBy === reason).length;
 
     if (compliantRecipes.length < recipes.length) {
-      console.info('[pantryScanner] recipes discarded by restriction check', {
+      logger.info('ai/request-check', '[pantryScanner] recipes discarded by restriction check', {
         generated: recipes.length,
         delivered: compliantRecipes.length,
       });
@@ -1518,7 +1514,7 @@ async function generatePantryRecipes(
     // CP-B1: falha do provedor na geração (ou na nova tentativa de formato)
     // é "IA indisponível" — antes virava 200 com recipes: [] e o app dizia
     // que não dava para montar receitas com esses ingredientes.
-    console.error('[pantryScanner] recipe generation failed', {
+    logger.error('ai/provider-failure', '[pantryScanner] recipe generation failed', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -1730,7 +1726,7 @@ async function readPantryWithinBudget(req: Request, res: Response, next: NextFun
       return;
     }
 
-    console.info('[pantryScanner] read request', {
+    logger.info('pantry/request', '[pantryScanner] read request', {
       mimeType,
       imageSizeKb: calculateImageSizeKb(imageBase64),
     });
@@ -2007,7 +2003,7 @@ async function generatePantryWithinBudget(
 
     if (!isEmptySelection(allergy.unresolved)) {
       // Sem o alérgeno no log (dado de saúde).
-      console.info('[pantryScanner] allergen chosen or requested without confirmation, asking');
+      logger.info('ai/request-check', '[pantryScanner] allergen chosen or requested without confirmation, asking');
       sendErrorResponse(res, {
         statusCode: 428,
         code: PANTRY_ALLERGY_CONFIRMATION_REQUIRED_CODE,
@@ -2026,7 +2022,7 @@ async function generatePantryWithinBudget(
     const alcoholRequested =
       requestDecision === 'yes' || alcoholicSelected.length > 0 || alcoholicAdded.length > 0;
 
-    console.info('[pantryScanner] generate request', {
+    logger.info('pantry/request', '[pantryScanner] generate request', {
       selected: selectedRead.length,
       unselected: unselected.length,
       added: added.length,
@@ -2221,12 +2217,12 @@ async function generatePantryWithinBudget(
     // Erro inesperado com a prévia ou a leitura ainda presas: devolve antes
     // de seguir para o handler de erro.
     await releasePreview().catch(rollbackError => {
-      console.error('[pantryScanner] failed to roll back the scan preview', {
+      logger.error('background/task-failed', '[pantryScanner] failed to roll back the scan preview', {
         errorName: rollbackError instanceof Error ? rollbackError.name : 'UnknownError',
       });
     });
     await releaseRead().catch(rollbackError => {
-      console.error('[pantryScanner] failed to release the photo read', {
+      logger.error('background/task-failed', '[pantryScanner] failed to release the photo read', {
         errorName: rollbackError instanceof Error ? rollbackError.name : 'UnknownError',
       });
     });
@@ -2459,7 +2455,7 @@ export async function unlockPantryPreview(
     const parsedContext = pantryLockedPreviewContextSchema.safeParse(preview.context);
 
     if (!parsedContent.success || !parsedContext.success) {
-      console.error('[pantryScanner] locked preview with invalid content', { previewId });
+      logger.error('data/inconsistency', '[pantryScanner] locked preview with invalid content', { previewId });
       sendPreviewNotFound(res);
       return;
     }

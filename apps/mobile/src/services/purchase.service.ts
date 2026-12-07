@@ -15,6 +15,7 @@ import { api } from '../config/api';
 import { normalizeProductId, PRICING_CONFIG } from '../config/pricing.config';
 import { getRevenueCatApiKey, isRevenueCatNativePlatform } from '../config/revenuecat.config';
 import { trackEvent } from './analytics.service';
+import { reportAppError } from './errorReporting';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
 import type { TranslationKey } from '../locales/i18n';
 
@@ -277,6 +278,35 @@ function toPurchaseServiceError(error: unknown): PurchaseServiceError {
   );
 }
 
+// ─── CP-N0.1: falhas de compra no PostHog ────────────────────────────────────
+// Esperado (usuário cancelou, pagamento pendente, sem compra para restaurar,
+// sem internet, plataforma sem loja) não vira erro. O resto vai com a
+// operação e o código — nunca preço, recibo, e-mail ou id da loja.
+const EXPECTED_PURCHASE_ERROR_CODES = new Set<string>([
+  'purchases/restore-not-found',
+  'purchases/platform-unavailable',
+  String(PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR),
+  String(PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR),
+  String(PURCHASES_ERROR_CODE.NETWORK_ERROR),
+  String(PURCHASES_ERROR_CODE.OFFLINE_CONNECTION_ERROR),
+]);
+
+function reportPurchaseFailure(
+  original: unknown,
+  serviceError: PurchaseServiceError,
+  operation: string,
+  options: { always?: boolean } = {}
+): void {
+  if (!options.always && (serviceError.isUserCancelled || EXPECTED_PURCHASE_ERROR_CODES.has(serviceError.code ?? ''))) {
+    return;
+  }
+  reportAppError(original instanceof Error ? original : serviceError, {
+    area: 'purchases',
+    operation,
+    code: serviceError.code,
+  });
+}
+
 async function verifySubscriptionOnBackend(productId?: string): Promise<PurchaseVerifiedUser> {
   const platform = getCurrentPurchasePlatform();
 
@@ -320,8 +350,10 @@ export async function initializePurchases(): Promise<boolean> {
 export async function identifyPurchasesUser(appUserId: string): Promise<void> {
   try {
     await ensureRevenueCatConfigured(appUserId);
-  } catch {
+  } catch (error) {
     // Melhor esforço: auth não deve falhar por causa de pagamentos.
+    // CP-N0.1: mas um logIn que falha deixa a compra sem dono — registra.
+    reportAppError(error, { area: 'purchases', operation: 'revenuecat-identify' });
   }
 }
 
@@ -337,8 +369,9 @@ export async function logoutPurchasesUser(): Promise<void> {
 
   try {
     await Purchases.logOut();
-  } catch {
+  } catch (error) {
     // Melhor esforço: logout principal nao depende disso.
+    reportAppError(error, { area: 'purchases', operation: 'revenuecat-logout' });
   }
 }
 
@@ -385,7 +418,9 @@ export async function getAvailablePurchasePlans(): Promise<PurchasePlan[]> {
       toPurchasePlan('annual', annualPackage),
     ];
   } catch (error) {
-    throw toPurchaseServiceError(error);
+    const serviceError = toPurchaseServiceError(error);
+    reportPurchaseFailure(error, serviceError, 'load-plans');
+    throw serviceError;
   }
 }
 
@@ -411,6 +446,9 @@ async function getRequiredPackage(planId: PurchasePlanId): Promise<PurchasesPack
 }
 
 export async function purchasePlan(planId: PurchasePlanId): Promise<PurchaseSyncResult> {
+  // CP-N0.1: a loja já cobrou e só a ativação no backend falhou — o caso mais
+  // grave (pagou e não virou Pro). Registrado sempre, qualquer que seja o código.
+  let storePurchaseCompleted = false;
   try {
     if (!isRevenueCatNativePlatform()) {
       throw getPlatformSupportError();
@@ -423,6 +461,7 @@ export async function purchasePlan(planId: PurchasePlanId): Promise<PurchaseSync
 
     const targetPackage = await getRequiredPackage(planId);
     const purchaseResult = await Purchases.purchasePackage(targetPackage);
+    storePurchaseCompleted = true;
     const user = await verifySubscriptionOnBackend(purchaseResult.productIdentifier);
 
     trackEvent('purchase_completed', {
@@ -438,7 +477,11 @@ export async function purchasePlan(planId: PurchasePlanId): Promise<PurchaseSync
       productIdentifier: purchaseResult.productIdentifier,
     };
   } catch (error) {
-    throw toPurchaseServiceError(error);
+    const serviceError = toPurchaseServiceError(error);
+    reportPurchaseFailure(error, serviceError, storePurchaseCompleted ? 'purchase-verify-after-store' : 'purchase', {
+      always: storePurchaseCompleted,
+    });
+    throw serviceError;
   }
 }
 
@@ -478,6 +521,8 @@ export async function restorePurchaseHistory(): Promise<PurchaseSyncResult> {
       productIdentifier,
     };
   } catch (error) {
-    throw toPurchaseServiceError(error);
+    const serviceError = toPurchaseServiceError(error);
+    reportPurchaseFailure(error, serviceError, 'restore');
+    throw serviceError;
   }
 }

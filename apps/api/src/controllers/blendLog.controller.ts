@@ -23,6 +23,7 @@ import {
   type CalorieGoalXpRange,
 } from '../utils/weightLossGoal.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 interface BlendUserContext {
   timezone: string;
@@ -373,7 +374,7 @@ export async function createBlendLog(
       // remove o documento órfão antes de responder 404, já que ele nunca
       // poderia ser exibido a ninguém.
       await BlendLogModel.deleteOne({ _id: log._id }).catch(err => {
-        console.error('[blendLog.controller] failed to remove orphaned blend log', {
+        logger.error('background/task-failed', '[blendLog.controller] failed to remove orphaned blend log', {
           logId: String(log._id),
           ...describeErrorForLog(err),
         });
@@ -443,7 +444,7 @@ export async function createBlendLog(
     // requisição esperar por todas as cadeias de findOrCreate+increment+
     // reconcile de bônus só pra cobrir os casos menos comuns.
     await updateMissionProgress(userId, 'makeBlend', user.timezone).catch(err => {
-      console.error('[blendLog.controller] updateMissionProgress failed for makeBlend', describeErrorForLog(err));
+      logger.error('background/task-failed', '[blendLog.controller] updateMissionProgress failed for makeBlend', describeErrorForLog(err));
     });
 
     const backgroundMissionTypesToUpdate: string[] = [
@@ -454,7 +455,7 @@ export async function createBlendLog(
 
     for (const missionType of backgroundMissionTypesToUpdate) {
       void updateMissionProgress(userId, missionType, user.timezone).catch(err => {
-        console.error('[blendLog.controller] updateMissionProgress failed in background', {
+        logger.error('background/task-failed', '[blendLog.controller] updateMissionProgress failed in background', {
           missionType,
           ...describeErrorForLog(err),
         });

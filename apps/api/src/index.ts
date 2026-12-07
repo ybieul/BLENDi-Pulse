@@ -11,12 +11,13 @@
 import type { Server } from 'node:http';
 import { env, paymentsConfig } from './config/env';
 import { connectDatabase } from './config/database';
-import express from 'express';
+import express, { type IRouter } from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
 import compression from 'compression';
 import helmet from 'helmet';
-import { requestLogger } from './middlewares/requestLogger';
+import { requestContext } from './middlewares/requestContext';
+import { rememberRouteBase, requestLogger } from './middlewares/requestLogger';
 import { authenticatedLimiter } from './middlewares/rateLimiter';
 import { errorHandler } from './middlewares/errorHandler';
 import { rejectDeeplyNestedBody, sanitizeRequest } from './middlewares/requestSanitization';
@@ -39,7 +40,16 @@ import { tutorialRouter } from './routes/tutorial';
 import { webhooksRouter } from './routes/webhooks';
 import { sendErrorResponse, type ApiError } from './utils/error.utils';
 import { initializeNotificationJobs } from './jobs/notifications.jobs';
-import { describeErrorForLog, redactForLog } from './utils/logSafety.utils';
+import { describeErrorForLog } from './utils/logSafety.utils';
+import { configureLogger, logger } from './utils/logger';
+
+// CP-N0.1: JSON de uma linha em produção/staging (Railway), texto legível em
+// development; debug (ex.: /ping e /health) só em development.
+configureLogger({
+  format: env.NODE_ENV === 'development' ? 'pretty' : 'json',
+  minLevel: env.NODE_ENV === 'development' ? 'debug' : 'info',
+  userHashSalt: env.LOG_USER_HASH_SALT || undefined,
+});
 
 const app = express();
 const configuredOrigins = new Set(env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean));
@@ -77,6 +87,14 @@ const largeJsonParser = express.json({ limit: '4mb' });
 
 // ─── Middlewares globais (ordem importa) ─────────────────────────────────────
 
+// 0. CP-N0.1: requestId (X-Request-Id) + contexto de log — antes de tudo, para
+// que até o erro de CORS e o webhook saiam com o id. E o log da requisição
+// logo em seguida: assim ele vê também as respostas que o CORS, o webhook e
+// o parser de JSON encerram antes das rotas (antes ficava no passo 7 e só
+// existia em development).
+app.use(requestContext);
+app.use(requestLogger);
+
 // 1. Helmet — headers de segurança HTTP (HSTS, X-Content-Type-Options,
 // X-Frame-Options, remove X-Powered-By, etc.). Defaults do pacote são
 // adequados aqui: a API serve exclusivamente JSON para o app mobile, sem
@@ -104,7 +122,7 @@ app.use(compression());
 
 // Webhooks do RevenueCat: autenticados pelo header Authorization (ver
 // utils/revenueCatWebhookAuth.ts); o controller le o corpo bruto (Buffer) e faz o parse do JSON.
-app.use('/webhooks', express.raw({ type: 'application/json', limit: '1mb' }), webhooksRouter);
+app.use('/webhooks', rememberRouteBase, express.raw({ type: 'application/json', limit: '1mb' }), webhooksRouter);
 
 // 4. Parsing de JSON — 50 KB por padrão (defesa em profundidade contra
 // abuso de banda/memória em rotas que não precisam de payload grande, ex:
@@ -128,8 +146,7 @@ app.use(express.urlencoded({ extended: true, limit: '4mb' }));
 app.use(rejectDeeplyNestedBody);
 app.use(sanitizeRequest);
 
-// 7. Logger de requisições (apenas em development)
-app.use(requestLogger);
+// 7. (CP-N0.1: o logger de requisições subiu para o passo 0.)
 
 // 8. Rate limiting global para requisições autenticadas (120/min por usuário).
 // /auth/*, /webhooks/* e /ping já têm seus próprios limites (ou não
@@ -139,22 +156,31 @@ app.use(authenticatedLimiter);
 
 // ─── Rotas ────────────────────────────────────────────────────────────────────
 
-app.use('/', pingRouter);
-app.use('/auth', authRouter);
-app.use('/users', usersRouter);
-app.use('/blend-logs', blendLogsRouter);
-app.use('/hydration-logs', hydrationLogsRouter);
-app.use('/supplement-stack', supplementStackRouter);
-app.use('/supplement-logs', supplementLogsRouter);
-app.use('/favorites', favoritesRouter);
-app.use('/pantry-scanner', pantryScannerRouter);
-app.use('/pulse-ai', pulseAiRouter);
-app.use('/conversations', conversationsRouter);
-app.use('/daily-missions', dailyMissionsRouter);
-app.use('/shopping-lists', shoppingListRouter);
-app.use('/weekly-reports', weeklyReportsRouter);
-app.use('/purchases', purchasesRouter);
-app.use('/tutorial', tutorialRouter);
+// CP-N0.1: rememberRouteBase guarda a base de cada router para a linha de log
+// sair com a rota no padrão ('/blend-logs/:id') mesmo quando o handler passa
+// um erro adiante — ver middlewares/requestLogger.ts.
+const ROUTERS: ReadonlyArray<readonly [string, IRouter]> = [
+  ['/', pingRouter],
+  ['/auth', authRouter],
+  ['/users', usersRouter],
+  ['/blend-logs', blendLogsRouter],
+  ['/hydration-logs', hydrationLogsRouter],
+  ['/supplement-stack', supplementStackRouter],
+  ['/supplement-logs', supplementLogsRouter],
+  ['/favorites', favoritesRouter],
+  ['/pantry-scanner', pantryScannerRouter],
+  ['/pulse-ai', pulseAiRouter],
+  ['/conversations', conversationsRouter],
+  ['/daily-missions', dailyMissionsRouter],
+  ['/shopping-lists', shoppingListRouter],
+  ['/weekly-reports', weeklyReportsRouter],
+  ['/purchases', purchasesRouter],
+  ['/tutorial', tutorialRouter],
+];
+
+for (const [path, router] of ROUTERS) {
+  app.use(path, rememberRouteBase, router);
+}
 // Próximas rotas serão registradas aqui conforme os checkpoints avançam:
 // app.use('/api/v1/recipes', recipesRouter);
 
@@ -190,11 +216,11 @@ function setupProcessHandlers(server: Server): void {
   // efetivamente crashar por outro motivo).
   process.on('unhandledRejection', (reason, _promise) => {
     // CP-L1: nome/código/mensagem e stack com e-mail e token mascarados,
-    // nunca o objeto bruto (pode carregar dado da conta).
-    console.error('[UnhandledRejection]', {
+    // nunca o objeto bruto (pode carregar dado da conta). CP-N0.1: pelo
+    // logger — se a promise nasceu dentro de uma requisição, sai com o requestId.
+    logger.error('process/unhandled-rejection', 'Unhandled promise rejection', {
       ...describeErrorForLog(reason, { includeMessage: true }),
-      stack: reason instanceof Error && reason.stack ? redactForLog(reason.stack) : undefined,
-      timestamp: new Date().toISOString(),
+      stack: reason instanceof Error ? reason.stack : undefined,
     });
   });
 
@@ -202,11 +228,10 @@ function setupProcessHandlers(server: Server): void {
   // encerra o mais rápido possível, mas de forma estruturada (para de aceitar
   // conexões novas, fecha a conexão com o Mongo, então sai).
   process.on('uncaughtException', (err, origin) => {
-    console.error('[UncaughtException]', {
+    logger.error('process/uncaught-exception', 'Uncaught exception — shutting down', {
       ...describeErrorForLog(err, { includeMessage: true }),
-      stack: err.stack ? redactForLog(err.stack) : undefined,
+      stack: err.stack,
       origin,
-      timestamp: new Date().toISOString(),
     });
 
     const forceExitTimeout = setTimeout(() => {
@@ -225,9 +250,7 @@ function setupProcessHandlers(server: Server): void {
   // gracioso idêntico — para de aceitar conexões novas, dá tempo das
   // requisições em andamento terminarem, fecha o Mongo, então sai com 0.
   function gracefulShutdown(signal: string): void {
-    console.log(`[${signal}] Shutdown gracioso iniciado.`, {
-      timestamp: new Date().toISOString(),
-    });
+    logger.info('process/shutdown', 'Graceful shutdown started', { signal });
 
     const forceExitTimeout = setTimeout(() => {
       process.exit(0);
@@ -253,15 +276,17 @@ async function bootstrap(): Promise<void> {
   initializeNotificationJobs();
 
   const server = app.listen(env.PORT, () => {
-    console.log(`\n🚀  BLENDi Pulse API`);
-    console.log(`   Ambiente : ${env.NODE_ENV}`);
-    console.log(`   Versão   : v${env.API_VERSION}`);
-    console.log(`   Porta    : ${env.PORT}`);
-    console.log(`   Health   : http://localhost:${env.PORT}/ping\n`);
+    logger.info('process/startup', 'BLENDi Pulse API listening', {
+      environment: env.NODE_ENV,
+      version: env.API_VERSION,
+      port: env.PORT,
+      userHashEnabled: Boolean(env.LOG_USER_HASH_SALT),
+    });
 
     if (!paymentsConfig.isConfigured) {
-      console.warn(
-        '⚠️  Sistema de pagamento ainda nao configurado — funcionalidades de assinatura estarao indisponiveis ate que as chaves sejam preenchidas.'
+      logger.warn(
+        'config/warning',
+        'Payments not configured — subscription features unavailable until the RevenueCat keys are set.'
       );
     }
   });

@@ -13,6 +13,7 @@ import {
   type TutorialProgress,
   type UpdateTutorialProgressInput,
 } from '@blendi/shared';
+import { logger } from '../utils/logger';
 
 export interface LoadedTutorialContent {
   content: TutorialContent;
@@ -27,7 +28,9 @@ export function loadTutorialContent(raw: unknown = TUTORIAL_CONTENT): LoadedTuto
   const parsed = tutorialContentSchema.safeParse(raw);
   if (!parsed.success) {
     // Só o caminho dos campos com problema, nunca o conteúdo.
-    console.error('[tutorial] roteiro inválido', parsed.error.issues.map(issue => issue.path.join('.')));
+    logger.error('tutorial/invalid-content', '[tutorial] roteiro inválido', {
+      issuePaths: parsed.error.issues.map(issue => issue.path.join('.')),
+    });
     return null;
   }
 

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { toLegacyLogArgs } from '../utils/logCaptureTestUtils';
 
 class FakeGoogleFetchError extends Error {
   constructor(public readonly status: number) {
@@ -101,7 +102,8 @@ beforeEach(() => {
     fakeNow += ms;
   });
   for (const level of ['info', 'warn', 'error'] as const) {
-    mock.method(console, level, (text: unknown, payload: unknown) => {
+    mock.method(console, level, (...args: unknown[]) => {
+      const [text, payload] = toLegacyLogArgs(args);
       logLines.push({ text, payload });
     });
   }

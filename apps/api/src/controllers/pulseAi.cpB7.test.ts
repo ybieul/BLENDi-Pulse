@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { before, beforeEach, describe, it, mock } from 'node:test';
 import type { NextFunction, Request, Response } from 'express';
+import { toLegacyLogArgs } from '../utils/logCaptureTestUtils';
 
 // ─── Fakes ───────────────────────────────────────────────────────────────────
 
@@ -301,7 +302,7 @@ function retryCallsWith(marker: string) {
 async function captureWarnings(run: () => Promise<void>): Promise<unknown[][]> {
   const logs: unknown[][] = [];
   const warn = mock.method(console, 'warn', (...args: unknown[]) => {
-    logs.push(args);
+    logs.push(toLegacyLogArgs(args));
   });
   try {
     await run();
@@ -377,7 +378,7 @@ describe('CP-B7 — alimento pedido na mensagem atual', () => {
     const event = logs.find(args => args[0] === '[requestCheck] requested item unmet');
     assert.ok(event, 'evento de log ausente');
     assert.deepEqual(event[1], {
-      event: 'requested_item_unmet',
+      check: 'requested_item_unmet', // CP-N0.1: era `event` (agora o campo do logger)
       origin: 'pulse_ai',
       type: 'ingredient',
       count: 1,
@@ -589,7 +590,7 @@ describe('CP-B7 — valor pedido na mensagem atual', () => {
     const event = logs.find(args => args[0] === '[requestCheck] requested target unmet');
     assert.ok(event);
     assert.deepEqual(event[1], {
-      event: 'requested_target_unmet',
+      check: 'requested_target_unmet', // CP-N0.1: era `event` (agora o campo do logger)
       origin: 'pulse_ai',
       type: 'target',
       nutrient: 'protein',
@@ -682,7 +683,7 @@ describe('CP-B8a — capacityNotice conferido pelo volume', () => {
     const event = logs.find(args => args[0] === '[requestCheck] capacity notice discarded');
     assert.ok(event);
     assert.deepEqual(event[1], {
-      event: 'capacity_notice_discarded',
+      check: 'capacity_notice_discarded', // CP-N0.1: era `event` (agora o campo do logger)
       origin: 'pulse_ai',
       volumePercent: 50,
       unmeasured: 0,

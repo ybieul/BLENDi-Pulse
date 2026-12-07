@@ -17,6 +17,7 @@ import {
   QUERY_KEYS,
 } from './cache.config';
 import { createAppStorage } from './storage';
+import { reportAppError } from '../services/errorReporting';
 
 const QUERY_CACHE_STORAGE_ID = 'blendi-pulse';
 const QUERY_CACHE_STORAGE_KEY = 'blendi_query_cache';
@@ -127,7 +128,16 @@ export function createMMKVPersister() {
     },
     key: QUERY_CACHE_STORAGE_KEY,
     serialize: persistedClient => JSON.stringify(pruneExpiredPersistedQueries(persistedClient)),
-    deserialize: value => pruneExpiredPersistedQueries(JSON.parse(value) as PersistedClient),
+    // CP-N0.1: cache persistido corrompido. O React Query já descarta o cache
+    // e segue (comportamento de antes); agora o PostHog fica sabendo.
+    deserialize: value => {
+      try {
+        return pruneExpiredPersistedQueries(JSON.parse(value) as PersistedClient);
+      } catch (error) {
+        reportAppError(error, { area: 'storage', operation: 'query-cache-restore' });
+        throw error;
+      }
+    },
   });
 }
 

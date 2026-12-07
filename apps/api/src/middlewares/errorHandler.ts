@@ -9,7 +9,9 @@ import {
   DEFAULT_ERROR_MESSAGE,
   type ApiError,
 } from '../utils/error.utils';
-import { redactForLog } from '../utils/logSafety.utils';
+import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
+import { resolveRoutePattern } from './requestLogger';
 
 /**
  * Mensagem genérica para erros não tratados explicitamente em produção.
@@ -39,6 +41,13 @@ const BODY_PARSER_ERRORS: Record<string, { statusCode: number; code: string; mes
   },
 };
 
+/** Código nosso, no formato 'domínio/erro' (ex.: 'timezone/invalid', 'shoppingList/not-found'). */
+const DELIBERATE_ERROR_CODE = /^[A-Za-z][A-Za-z0-9-]*\/[a-z0-9-]+$/;
+
+export function isDeliberateErrorCode(code: unknown): code is string {
+  return typeof code === 'string' && DELIBERATE_ERROR_CODE.test(code);
+}
+
 export function errorHandler(
   err: ApiError,
   req: Request,
@@ -50,6 +59,7 @@ export function errorHandler(
 
   const bodyParserError = typeof err.type === 'string' ? BODY_PARSER_ERRORS[err.type] : undefined;
   if (bodyParserError) {
+    res.locals.errorCode = bodyParserError.code;
     res.status(bodyParserError.statusCode).json({
       success: false,
       code: bodyParserError.code,
@@ -69,34 +79,44 @@ export function errorHandler(
   // `.statusCode = 400`, mas não é um erro nosso) — usar `statusCode` como
   // critério classificaria esse caso como "deliberado" e vazaria a mensagem
   // crua da biblioteca mesmo em produção, exatamente o problema que esta
-  // tarefa resolve. `code`, por outro lado, só é setado por código nosso
-  // (nenhuma dependência do projeto usa essa convenção de nomenclatura).
+  // tarefa resolve.
+  // CP-N0.1: e não basta ter `code`: MongoServerError (`code: 11000`, com o
+  // valor da chave duplicada — ex.: e-mail — na mensagem), erros do Node
+  // (`ECONNRESET`), do jose (`ERR_JWT_...`) e do axios (`ERR_BAD_RESPONSE`)
+  // também têm. Antes eles passavam por "deliberados": a mensagem crua ia na
+  // resposta em produção e nada ia para o log. Agora só conta o formato
+  // nosso, 'domínio/erro' (DELIBERATE_ERROR_CODE).
   // Erro "não deliberado": exceção genérica não tratada por um controller
   // (erro de biblioteca, bug de código, falha de conexão do Mongoose) — a
   // mensagem original pode conter detalhe interno e só deve vazar em
   // desenvolvimento, para facilitar debug.
-  const isDeliberate = err.code !== undefined;
+  const isDeliberate = isDeliberateErrorCode(err.code);
 
   // Antes só o app recebia o 'unexpected-error': em produção a causa não ia
-  // para lugar nenhum (o requestLogger só roda em development) e o log do
-  // Railway ficava sem rastro da exceção. Só o que NÃO é deliberado entra
-  // aqui (os 4xx de negócio seguem silenciosos). Nome, mensagem e stack vão
-  // para o log do servidor, nunca para a resposta; sem corpo nem query da
-  // requisição.
+  // para lugar nenhum. Só o que NÃO é deliberado entra aqui (os 4xx de
+  // negócio seguem fora do nível error: o `code` deles já sai na linha
+  // http/request do requestLogger, sem mensagem livre). Nome, mensagem e
+  // stack vão para o log do servidor, nunca para a resposta; sem corpo nem
+  // query da requisição.
+  //
+  // CP-N0.1: logger estruturado (requestId vem do contexto) e a rota no
+  // PADRÃO, não `req.path` — o caminho real tem ids e, no webhook do
+  // RevenueCat, o próprio segredo da URL.
   if (!isDeliberate) {
-    console.error('[errorHandler] unhandled error', {
+    logger.error('http/error', 'unhandled error', {
       method: req.method,
-      path: req.path,
+      route: resolveRoutePattern(req, res),
       statusCode,
+      // CP-L1: mensagem e stack mascaradas pelo logger (e-mail, token,
+      // base64, query; ex.: chave duplicada do Mongo traz o valor na mensagem).
+      ...describeErrorForLog(err, { includeMessage: true }),
       errorName: err instanceof Error ? err.name : 'UnknownError',
-      // CP-L1: mensagem e stack com e-mail/token mascarados (ex.: chave
-      // duplicada do Mongo traz o valor da chave na mensagem).
-      errorMessage: redactForLog(err instanceof Error ? err.message : String(err)),
-      stack: err instanceof Error && err.stack ? redactForLog(err.stack) : undefined,
+      stack: err instanceof Error ? err.stack : undefined,
     });
   }
 
-  const code = isDeliberate ? (err.code ?? DEFAULT_ERROR_CODE) : isDev ? DEFAULT_ERROR_CODE : UNEXPECTED_ERROR_CODE;
+  const code = isDeliberate ? err.code ?? DEFAULT_ERROR_CODE : isDev ? DEFAULT_ERROR_CODE : UNEXPECTED_ERROR_CODE;
+  res.locals.errorCode = code;
   const message = isDeliberate || isDev
     ? err.message || DEFAULT_ERROR_MESSAGE
     : UNEXPECTED_ERROR_MESSAGE;

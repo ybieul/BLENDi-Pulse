@@ -12,6 +12,7 @@ import { createFakePantryReadModel, readAndGenerate } from './pantryScannerTestF
 
 import { INVALID_JSON_RETRY_INSTRUCTION } from '../utils/aiResponseRetry.utils';
 import { getAiRequestRemainingMs } from '../services/aiRequestBudget.service';
+import { toLegacyLogArgs } from '../utils/logCaptureTestUtils';
 
 function chain(resolvedValue: unknown) {
   const query: Record<string, unknown> = {};
@@ -221,7 +222,7 @@ beforeEach(() => {
   logCalls = [];
   for (const level of ['info', 'warn', 'error'] as const) {
     mock.method(console, level, (...args: unknown[]) => {
-      logCalls.push({ level, args });
+      logCalls.push({ level, args: toLegacyLogArgs(args) });
     });
   }
   for (const fn of [

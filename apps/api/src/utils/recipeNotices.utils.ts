@@ -16,6 +16,7 @@ import { BLENDER_LIMITS } from '@blendi/shared';
 
 import type { BlendiModel } from '../models/User';
 import { estimateRecipeVolumeMl } from './recipeVolume.utils';
+import { logger } from './logger';
 
 export function withRequestNotices(
   recipe: PulseAiRecipe,
@@ -90,8 +91,8 @@ interface RequestUnmetLogContext {
  * produção se a IA ainda erra (docs/gemini-costs.md).
  */
 export function logRequestedItemUnmet(context: RequestUnmetLogContext & { count: number }): void {
-  console.warn('[requestCheck] requested item unmet', {
-    event: 'requested_item_unmet',
+  logger.warn('ai/request-check', '[requestCheck] requested item unmet', {
+    check: 'requested_item_unmet',
     origin: context.origin,
     type: 'ingredient',
     count: context.count,
@@ -104,8 +105,8 @@ export function logRequestedItemUnmet(context: RequestUnmetLogContext & { count:
 /** Evento de log "requested target unmet": um por nutriente não atingido. Mesmas regras do de cima. */
 export function logRequestedTargetUnmet(context: RequestUnmetLogContext & { nutrients: readonly RecipeTargetNutrient[] }): void {
   for (const nutrient of context.nutrients) {
-    console.warn('[requestCheck] requested target unmet', {
-      event: 'requested_target_unmet',
+    logger.warn('ai/request-check', '[requestCheck] requested target unmet', {
+      check: 'requested_target_unmet',
       origin: context.origin,
       type: 'target',
       nutrient,
@@ -190,8 +191,8 @@ export function withVerifiedCapacityNotice(
   const check = checkCapacityNotice(recipe, blendiModel);
   if (check.legitimate) return recipe;
 
-  console.warn('[requestCheck] capacity notice discarded', {
-    event: 'capacity_notice_discarded',
+  logger.warn('ai/request-check', '[requestCheck] capacity notice discarded', {
+    check: 'capacity_notice_discarded',
     origin: meta.origin,
     volumePercent: check.volumePercent,
     unmeasured: check.unmeasured,

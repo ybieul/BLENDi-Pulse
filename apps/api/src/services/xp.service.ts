@@ -4,6 +4,7 @@ import { UserModel, type UserLocale } from '../models/User';
 import { cleanInvalidTokens, sendNotificationBatch } from './pushNotification.service';
 import { getMidnightUTC } from '../utils/timezone.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 const MULTI_OCCURRENCE_XP_TYPES = new Set<XPEventType>([
   'blend',
@@ -191,7 +192,7 @@ export async function awardXP(
     ])
       .then(notificationResult => cleanInvalidTokens(notificationResult.invalidTokens))
       .catch(err => {
-        console.error('[xp.service] level-up push notification failed', describeErrorForLog(err));
+        logger.error('background/task-failed', '[xp.service] level-up push notification failed', describeErrorForLog(err));
       });
   }
 

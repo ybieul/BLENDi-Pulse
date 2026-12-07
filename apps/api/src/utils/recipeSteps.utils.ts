@@ -12,6 +12,7 @@ import type { PulseAiRecipe } from '@blendi/shared';
 
 import type { BlendiModel } from '../models/User';
 import { mentionsIceOrFrozen } from './recipeRestrictions.utils';
+import { logger } from './logger';
 
 // Sem acento e em minúsculas (ver normalizeForInvertCheck).
 const INVERT_CUP_PATTERNS: readonly RegExp[] = [
@@ -81,13 +82,13 @@ export function applyRecipeStepCheck(
   const { recipe: checked, report } = checkRecipeSteps(recipe, blendiModel);
 
   if (report.removedPulseCounts > 0) {
-    console.info(`${logPrefix} pulseCount removed from steps without ice or frozen ingredients`, {
+    logger.info('ai/request-check', `${logPrefix} pulseCount removed from steps without ice or frozen ingredients`, {
       removedPulseCounts: report.removedPulseCounts,
     });
   }
 
   if (report.invertMentions.length > 0) {
-    console.warn(`${logPrefix} recipe mentions inverting the cup outside the Steel`, {
+    logger.warn('ai/request-check', `${logPrefix} recipe mentions inverting the cup outside the Steel`, {
       blendiModel,
       locations: report.invertMentions,
     });

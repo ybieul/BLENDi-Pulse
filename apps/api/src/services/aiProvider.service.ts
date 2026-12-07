@@ -9,6 +9,7 @@ import OpenAI from 'openai';
 
 import { env } from '../config/env';
 import { getAiRequestRemainingMs } from './aiRequestBudget.service';
+import { logger } from '../utils/logger';
 
 const AI_PROVIDER_TIMEOUT_MS = 30_000;
 const VISION_PROVIDER_TIMEOUT_MS = 45_000;
@@ -281,7 +282,7 @@ async function generateGoogleContent(
         const response = await primary.model.generateContent(request, { signal: controller.signal });
 
         if (attempt > 1) {
-          console.info('[aiProvider] google succeeded after retry', {
+          logger.info('ai/provider-retry', '[aiProvider] google succeeded after retry', {
             model: primary.name,
             attempt,
           });
@@ -298,7 +299,7 @@ async function generateGoogleContent(
         const retryDelayMs = getGoogleRetryDelayMs(attempt);
 
         if (!fitsInWindow(retryDelayMs)) {
-          console.warn('[aiProvider] google retry skipped, not enough time left', {
+          logger.warn('ai/provider-retry', '[aiProvider] google retry skipped, not enough time left', {
             model: primary.name,
             attempt,
             status: getGoogleErrorStatus(error),
@@ -307,7 +308,7 @@ async function generateGoogleContent(
           break;
         }
 
-        console.warn('[aiProvider] google transient error, retrying', {
+        logger.warn('ai/provider-retry', '[aiProvider] google transient error, retrying', {
           model: primary.name,
           attempt,
           status: getGoogleErrorStatus(error),
@@ -319,7 +320,7 @@ async function generateGoogleContent(
     }
 
     if (fallback && isGoogleFallbackEligibleError(lastError) && fitsInWindow(0)) {
-      console.warn('[aiProvider] google primary model unavailable, trying fallback model', {
+      logger.warn('ai/provider-retry', '[aiProvider] google primary model unavailable, trying fallback model', {
         model: primary.name,
         fallbackModel: fallback.name,
         status: getGoogleErrorStatus(lastError),
@@ -595,7 +596,7 @@ export async function callVisionAi(
 
     const processingTimeMs = Date.now() - startedAt;
 
-    console.info('[aiProvider] vision request completed', {
+    logger.info('ai/vision-request', '[aiProvider] vision request completed', {
       provider,
       model,
       imageSizeKb,
@@ -609,7 +610,7 @@ export async function callVisionAi(
   } catch (error) {
     const code = classifyAiFailure(error);
 
-    console.error('[aiProvider] vision request failed', {
+    logger.error('ai/provider-failure', '[aiProvider] vision request failed', {
       provider,
       model,
       code,
@@ -628,7 +629,7 @@ export async function callAi(request: AiProviderRequest): Promise<AiProviderResp
   const model = env.AI_MODEL;
   const startedAt = Date.now();
 
-  console.info(`[aiProvider] provider=${provider} model=${model}`);
+  logger.info('ai/request', `[aiProvider] provider=${provider} model=${model}`);
 
   try {
     const timeoutMs = resolveCallTimeoutMs(AI_PROVIDER_TIMEOUT_MS);
@@ -646,7 +647,7 @@ export async function callAi(request: AiProviderRequest): Promise<AiProviderResp
   } catch (error) {
     const code = classifyAiFailure(error);
 
-    console.error('[aiProvider] request failed', {
+    logger.error('ai/provider-failure', '[aiProvider] request failed', {
       provider,
       model,
       code,

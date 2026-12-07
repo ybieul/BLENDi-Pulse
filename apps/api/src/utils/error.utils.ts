@@ -25,6 +25,10 @@ export function sendErrorResponse(
   res: Response,
   { statusCode, code, message, errors, data }: SendErrorResponseOptions
 ): void {
+  // CP-N0.1: o código (nosso, sem texto livre) entra na linha da requisição
+  // do requestLogger — busca no Railway por @code:"pantry/..." sem uma linha
+  // de log a mais por erro de negócio.
+  if (res.locals) res.locals.errorCode = code;
   res.status(statusCode).json({
     success: false,
     code,

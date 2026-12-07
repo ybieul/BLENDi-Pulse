@@ -8,6 +8,7 @@ import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { describeErrorForLog, redactForLog } from './logSafety.utils';
+import { LOG_EVENTS } from './logger';
 
 const EMAIL = 'pessoa.real@exemplo.com';
 const USER_ID = '665f1b2c3d4e5f6a7b8c9d0e';
@@ -69,21 +70,45 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe('CP-L1 — guarda dos logs de erro da API', () => {
+describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logger)', () => {
   const SRC = join(__dirname, '..');
   const calls = sourceFiles(SRC).flatMap(path => {
     const code = readFileSync(path, 'utf8');
-    return [...code.matchAll(/console\.(?:error|warn)\(([\s\S]*?)\);/g)].map(match => ({
+    return [
+      ...code.matchAll(/(?:console\.(?:error|warn)|logger\.(?:error|warn|info|debug))\(([\s\S]*?)\);/g),
+    ].map(match => ({
       path: relative(SRC, path),
       args: match[1] ?? '',
     }));
   });
+  const loggerCalls = sourceFiles(SRC).flatMap(path =>
+    [...readFileSync(path, 'utf8').matchAll(/logger\.(?:error|warn|info|debug)\(\s*'([^']*)'/g)].map(match => ({
+      path: relative(SRC, path),
+      event: match[1] ?? '',
+    }))
+  );
 
   it('o guarda enxerga os logs', () => {
-    assert.ok(calls.length > 50, String(calls.length));
+    assert.ok(calls.length > 100, String(calls.length));
+    assert.ok(loggerCalls.length > 100, String(loggerCalls.length));
   });
 
-  it('nenhum log de erro leva userId, e-mail, sub, id do usuário ou token', () => {
+  it('CP-N0.1: erro e aviso da API saem pelo logger (console.error/warn só no logger e no boot do env)', () => {
+    const allowed = new Set(['utils/logger.ts', 'config/env.ts']);
+    const hits = sourceFiles(SRC)
+      .map(path => ({ path: relative(SRC, path), code: readFileSync(path, 'utf8') }))
+      .filter(({ path, code }) => !allowed.has(path) && /console\.(?:error|warn|info)\(/.test(code))
+      .map(({ path }) => path);
+    assert.deepEqual(hits, []);
+  });
+
+  it('CP-N0.1: todo logger.x(...) usa um evento da lista LOG_EVENTS', () => {
+    const known = new Set<string>(LOG_EVENTS);
+    const unknown = loggerCalls.filter(({ event }) => !known.has(event)).map(({ path, event }) => `${path}: ${event}`);
+    assert.deepEqual(unknown, []);
+  });
+
+  it('nenhum log leva userId, e-mail, sub, id do usuário ou token', () => {
     const hits = calls
       .filter(({ args }) =>
         /\buserId\b|\bemail\b|\bsub\b|user\._id|\bpushToken\b|refreshToken|identityToken\s*[,}]/.test(
@@ -94,7 +119,7 @@ describe('CP-L1 — guarda dos logs de erro da API', () => {
     assert.deepEqual(hits, []);
   });
 
-  it('nenhum log de erro leva o objeto de erro bruto (err/error/reason)', () => {
+  it('nenhum log leva o objeto de erro bruto (err/error/reason)', () => {
     const hits = calls
       .filter(({ args }) => {
         // Só conta o objeto como VALOR (argumento solto ou campo do log):

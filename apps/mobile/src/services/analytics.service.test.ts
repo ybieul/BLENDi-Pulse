@@ -9,10 +9,12 @@
 const mockIdentify = jest.fn();
 const mockReset = jest.fn();
 const mockCapture = jest.fn();
+const mockCaptureException = jest.fn();
 const mockPostHogConstructor = jest.fn().mockImplementation(() => ({
   identify: mockIdentify,
   reset: mockReset,
   capture: mockCapture,
+  captureException: mockCaptureException,
 }));
 
 jest.mock('posthog-react-native', () => ({
@@ -40,6 +42,7 @@ beforeEach(() => {
   mockIdentify.mockReset();
   mockReset.mockReset();
   mockCapture.mockReset();
+  mockCaptureException.mockReset();
   mockPostHogConstructor.mockClear();
   mockGetPostHogApiKey.mockReset();
 });
@@ -74,7 +77,7 @@ describe('analytics.service (mobile)', () => {
       await initializeAnalytics();
 
       expect(mockPostHogConstructor).toHaveBeenCalledTimes(1);
-      expect(mockPostHogConstructor).toHaveBeenCalledWith('phc_valid_key');
+      expect(mockPostHogConstructor).toHaveBeenCalledWith('phc_valid_key', expect.any(Object));
     });
 
     it('identifyAnalyticsUser chama client.identify com o userId', async () => {
@@ -141,3 +144,168 @@ describe('analytics.service (mobile)', () => {
     });
   });
 });
+
+// ─── CP-N0.1 ─────────────────────────────────────────────────────────────────
+
+const EMAIL = 'pessoa.real@exemplo.com';
+const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJh';
+const BASE64 = 'iVBORw0KGgoAAAANSUhEUgAA'.repeat(10);
+const FORBIDDEN = [EMAIL, 'eyJhbGci', 'c2lnbmF0dXJh', BASE64.slice(0, 40), 'amendoim', 'vegano', 'from=2026', 'Tenho alergia'];
+
+function expectClean(value: unknown): void {
+  const text = JSON.stringify(value, (_key, v: unknown) => (v instanceof Error ? { name: v.name, message: v.message, stack: v.stack } : v));
+  for (const secret of FORBIDDEN) {
+    expect(text).not.toContain(secret);
+  }
+}
+
+/** Erro falso como os que o axios produz: mensagem/stack com dado e config/response com corpo e cabeçalho. */
+function buildDirtyError(): Error {
+  const error = new Error(`Falha para ${EMAIL} em GET /blend-logs?from=2026-01-01 Bearer ${JWT} data:image/jpeg;base64,${BASE64}`);
+  error.stack = `Error: ${error.message}\n    at save (app.bundle:1:2)`;
+  return Object.assign(error, {
+    config: { headers: { Authorization: `Bearer ${JWT}` }, data: JSON.stringify({ allergies: ['amendoim'], diet: 'vegano' }) },
+    response: { data: { message: 'Tenho alergia a amendoim', email: EMAIL } },
+    cause: { imageBase64: BASE64 },
+  });
+}
+
+describe('CP-N0.1 — inicialização do PostHog', () => {
+  it('liga o autocapture de exceções e promises rejeitadas, sem console, sem session replay, com before_send', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+    const { initializeAnalytics } = loadAnalyticsService();
+    await initializeAnalytics();
+
+    const options = (mockPostHogConstructor.mock.calls[0] as unknown[] | undefined)?.[1] as Record<string, unknown>;
+    expect(options).toMatchObject({
+      captureAppLifecycleEvents: true,
+      enableSessionReplay: false,
+      errorTracking: { autocapture: { uncaughtExceptions: true, unhandledRejections: true, console: false } },
+    });
+    expect(typeof options.before_send).toBe('function');
+    expect(options).not.toHaveProperty('autocapture');
+  });
+});
+
+describe('CP-N0.1 — captureAppError', () => {
+  it('sem chave do PostHog: nada é enviado e nada quebra', async () => {
+    mockGetPostHogApiKey.mockReturnValue(null);
+    const { initializeAnalytics, captureAppError } = loadAnalyticsService();
+    captureAppError(buildDirtyError(), { area: 'api' });
+    await initializeAnalytics();
+    expect(() => captureAppError(buildDirtyError(), { area: 'render' })).not.toThrow();
+    expect(mockPostHogConstructor).not.toHaveBeenCalled();
+    expect(mockCaptureException).not.toHaveBeenCalled();
+  });
+
+  it('erro com e-mail, token, corpo com alergia/dieta, base64 e query: nada disso sai', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+    const { initializeAnalytics, captureAppError, setAnalyticsScreen } = loadAnalyticsService();
+    await initializeAnalytics();
+    setAnalyticsScreen('PantryScanner');
+
+    // Campo fora da lista fechada (body): nunca sai.
+    const contextWithExtra = {
+      area: 'api' as const,
+      method: 'GET',
+      route: '/blend-logs/:id',
+      status: 503,
+      requestId: 'app-abc-123',
+      body: { allergies: ['amendoim'] },
+    };
+    captureAppError(buildDirtyError(), contextWithExtra);
+
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    const [sentError, properties] = mockCaptureException.mock.calls[0] as [Error, Record<string, unknown>];
+    expectClean([sentError, properties]);
+    expect(sentError).toBeInstanceOf(Error);
+    expect(sentError).not.toHaveProperty('config');
+    expect(sentError).not.toHaveProperty('response');
+    expect(sentError.message).toContain('[email]');
+    expect(properties).toMatchObject({
+      area: 'api',
+      method: 'GET',
+      route: '/blend-logs/:id',
+      status: 503,
+      requestId: 'app-abc-123',
+      screen: 'PantryScanner',
+    });
+    expect(properties).toHaveProperty('platform');
+    expect(properties).not.toHaveProperty('body');
+  });
+
+  it('erro repetido em rajada sai uma vez só (proteção da cota)', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+    const { initializeAnalytics, captureAppError } = loadAnalyticsService();
+    await initializeAnalytics();
+    for (let i = 0; i < 20; i += 1) {
+      captureAppError(new Error('MMKV write failed'), { area: 'storage', operation: 'mmkv-write:x' });
+    }
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('erro antes da inicialização espera na fila e sai quando o PostHog sobe', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+    const { initializeAnalytics, captureAppError } = loadAnalyticsService();
+    captureAppError(new Error('chave do MMKV'), { area: 'storage', operation: 'mmkv-encryption-key' });
+    expect(mockCaptureException).not.toHaveBeenCalled();
+    await initializeAnalytics();
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('não-Error e falha do SDK não quebram quem chama', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+    mockCaptureException.mockImplementation(() => {
+      throw new Error('SDK caiu');
+    });
+    const { initializeAnalytics, captureAppError } = loadAnalyticsService();
+    await initializeAnalytics();
+    expect(() => captureAppError({ email: EMAIL }, { area: 'camera' })).not.toThrow();
+    expect(() => captureAppError(`texto ${EMAIL}`, { area: 'ai' })).not.toThrow();
+    expectClean(mockCaptureException.mock.calls);
+  });
+});
+
+describe('CP-N0.1 — before_send (redactAnalyticsEvent)', () => {
+  it('exceção automática: mensagem, stack e propriedades passam pelo redator; vars e código do frame saem', () => {
+    const { redactAnalyticsEvent } = loadAnalyticsService();
+    const event = {
+      event: '$exception',
+      properties: {
+        token: 'phc_projeto',
+        distinct_id: 'user-1',
+        $exception_list: [
+          {
+            type: 'TypeError',
+            value: `Cannot read x of ${EMAIL} at /pantry?email=${EMAIL}`,
+            stacktrace: {
+              type: 'raw',
+              frames: [{ filename: 'app.bundle', function: 'save', lineno: 1, vars: { diet: 'vegano' }, context_line: `const allergies = ['amendoim']` }],
+            },
+          },
+        ],
+        $exception_steps: [{ $message: `abriu chat ${EMAIL}`, message: 'Tenho alergia a amendoim' }],
+        extra: { imageBase64: BASE64, allergies: ['amendoim'] },
+      },
+    };
+
+    const result = redactAnalyticsEvent(event);
+    expect(result).not.toBeNull();
+    expectClean(result);
+    const properties = (result as { properties: Record<string, unknown> }).properties;
+    expect(properties.token).toBe('phc_projeto');
+    const [exception] = properties.$exception_list as Array<Record<string, unknown>>;
+    expect(exception?.type).toBe('TypeError');
+    const [frame] = (exception?.stacktrace as { frames: Array<Record<string, unknown>> }).frames;
+    expect(frame).toMatchObject({ filename: 'app.bundle', function: 'save', lineno: 1 });
+    expect(frame).not.toHaveProperty('vars');
+    expect(frame).not.toHaveProperty('context_line');
+  });
+
+  it('evento comum de analytics segue igual quando não tem dado sensível', () => {
+    const { redactAnalyticsEvent } = loadAnalyticsService();
+    const event = { event: 'screen_viewed', properties: { token: 'phc_projeto', screen_name: 'Blend', source: 'home_card' } };
+    expect(redactAnalyticsEvent(event as never)).toEqual(event);
+  });
+});
+

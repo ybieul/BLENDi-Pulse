@@ -8,6 +8,7 @@ import { updateMissionProgress } from '../services/missionProgress.service';
 import { awardXP } from '../services/xp.service';
 import { sendErrorResponse, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 type FavoriteRecord = IFavorite & {
   _id: mongoose.Types.ObjectId | string;
@@ -183,7 +184,7 @@ export async function addFavorite(
 
       Promise.resolve()
         .then(() => updateMissionProgress(userId, 'favoriteRecipe', user.timezone))
-        .catch(err => console.error('Mission update failed:', describeErrorForLog(err)));
+        .catch(err => logger.error('background/task-failed', 'Mission update failed:', describeErrorForLog(err)));
 
       res.status(201).json({
         success: true,

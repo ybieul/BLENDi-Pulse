@@ -219,6 +219,12 @@ const envSchema = z.object({
 
   // PostHog (analytics). Opcional: ausente, os eventos de servidor simplesmente nao sao enviados.
   POSTHOG_API_KEY: optionalString(),
+
+  // CP-N0.1: sal do hash do usuário nos logs (userHash = SHA-256 de sal + userId).
+  // Opcional: ausente, as linhas de log não identificam o usuário de forma
+  // nenhuma. Gerar com: openssl rand -hex 32. Trocar o valor "desliga" a
+  // ligação com hashes antigos (é o esperado).
+  LOG_USER_HASH_SALT: optionalSecret('LOG_USER_HASH_SALT', 16),
 });
 
 // Valida sincronamente — se falhar, lança erro e mata o processo

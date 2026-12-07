@@ -18,6 +18,7 @@ import {
 import mongoose from 'mongoose';
 
 import { createFakePantryReadModel, invokeHandler, TEST_JPEG_BASE64 } from './pantryScannerTestFakes';
+import { toLegacyLogArgs } from '../utils/logCaptureTestUtils';
 
 // ─── User falso ──────────────────────────────────────────────────────────────
 
@@ -626,7 +627,7 @@ describe('CP-B7 — confirmação com efeito real', () => {
     const id = await readId();
     const logs: unknown[][] = [];
     const warn = mock.method(console, 'warn', (...args: unknown[]) => {
-      logs.push(args);
+      logs.push(toLegacyLogArgs(args));
     });
     aiHandler = () => [recipe('No whey', [['Banana', '1'], ['Oats', '30 g'], ['Water', '200 ml']])];
 

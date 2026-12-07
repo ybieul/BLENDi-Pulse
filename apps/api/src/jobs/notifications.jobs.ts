@@ -27,6 +27,8 @@ import {
 } from '../services/pushNotification.service';
 import { getMidnightUTC, getNextOccurrenceUTC, toLocalDate } from '../utils/timezone.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
+import { runScheduledJob } from '../utils/scheduledJob.utils';
 
 const DAILY_PULSE_CRON_EXPRESSION = '*/5 * * * *';
 const HALF_HOUR_CRON_EXPRESSION = '*/30 * * * *';
@@ -206,8 +208,7 @@ async function reserveDeliveredNotifications(
       .filter((entry): entry is PendingNotificationReservation => entry !== undefined)
       .map(entry =>
         reserveNotificationLog(entry.userId, entry.type, entry.notificationDate).catch(err => {
-          console.error(
-            `[NotificationJob:${jobName}] Failed to reserve notification log after successful delivery`,
+          logger.error('job/item-failed', `[NotificationJob:${jobName}] Failed to reserve notification log after successful delivery`,
             { type: entry.type, ...describeErrorForLog(err) }
           );
         })
@@ -237,7 +238,7 @@ async function runDailyPulseJob(): Promise<void> {
       .lean<DailyPulseUserCandidate[]>()
       .exec();
   } catch (err) {
-    console.error('[NotificationJob:runDailyPulseJob] Failed to load candidate users — aborting this tick', describeErrorForLog(err));
+    logger.error('job/failed', '[NotificationJob:runDailyPulseJob] Failed to load candidate users — aborting this tick', describeErrorForLog(err));
     return;
   }
 
@@ -274,7 +275,7 @@ async function runDailyPulseJob(): Promise<void> {
         notificationDate,
       });
     } catch (err) {
-      console.error('[NotificationJob:runDailyPulseJob] Failed to process a user', describeErrorForLog(err));
+      logger.error('job/item-failed', '[NotificationJob:runDailyPulseJob] Failed to process a user', describeErrorForLog(err));
     }
   }
 
@@ -282,7 +283,7 @@ async function runDailyPulseJob(): Promise<void> {
     const { successfulTokens } = await dispatchNotifications(notifications);
     await reserveDeliveredNotifications('runDailyPulseJob', successfulTokens, pendingReservations);
   } catch (err) {
-    console.error('[NotificationJob:runDailyPulseJob] Failed to dispatch notifications batch', describeErrorForLog(err));
+    logger.error('job/failed', '[NotificationJob:runDailyPulseJob] Failed to dispatch notifications batch', describeErrorForLog(err));
   }
 }
 
@@ -308,7 +309,7 @@ async function runStreakReminderJob(): Promise<void> {
       .lean<StreakReminderUserCandidate[]>()
       .exec();
   } catch (err) {
-    console.error('[NotificationJob:runStreakReminderJob] Failed to load candidate users — aborting this tick', describeErrorForLog(err));
+    logger.error('job/failed', '[NotificationJob:runStreakReminderJob] Failed to load candidate users — aborting this tick', describeErrorForLog(err));
     return;
   }
 
@@ -350,7 +351,7 @@ async function runStreakReminderJob(): Promise<void> {
         notificationDate,
       });
     } catch (err) {
-      console.error('[NotificationJob:runStreakReminderJob] Failed to process a user', describeErrorForLog(err));
+      logger.error('job/item-failed', '[NotificationJob:runStreakReminderJob] Failed to process a user', describeErrorForLog(err));
     }
   }
 
@@ -358,7 +359,7 @@ async function runStreakReminderJob(): Promise<void> {
     const { successfulTokens } = await dispatchNotifications(notifications);
     await reserveDeliveredNotifications('runStreakReminderJob', successfulTokens, pendingReservations);
   } catch (err) {
-    console.error('[NotificationJob:runStreakReminderJob] Failed to dispatch notifications batch', describeErrorForLog(err));
+    logger.error('job/failed', '[NotificationJob:runStreakReminderJob] Failed to dispatch notifications batch', describeErrorForLog(err));
   }
 }
 
@@ -384,8 +385,7 @@ async function runSupplementReminderJob(): Promise<void> {
       .lean<SupplementReminderUserCandidate[]>()
       .exec();
   } catch (err) {
-    console.error(
-      '[NotificationJob:runSupplementReminderJob] Failed to load candidate users — aborting this tick',
+    logger.error('job/failed', '[NotificationJob:runSupplementReminderJob] Failed to load candidate users — aborting this tick',
       describeErrorForLog(err)
     );
     return;
@@ -442,7 +442,7 @@ async function runSupplementReminderJob(): Promise<void> {
         notificationDate,
       });
     } catch (err) {
-      console.error('[NotificationJob:runSupplementReminderJob] Failed to process a user', describeErrorForLog(err));
+      logger.error('job/item-failed', '[NotificationJob:runSupplementReminderJob] Failed to process a user', describeErrorForLog(err));
     }
   }
 
@@ -450,7 +450,7 @@ async function runSupplementReminderJob(): Promise<void> {
     const { successfulTokens } = await dispatchNotifications(notifications);
     await reserveDeliveredNotifications('runSupplementReminderJob', successfulTokens, pendingReservations);
   } catch (err) {
-    console.error('[NotificationJob:runSupplementReminderJob] Failed to dispatch notifications batch', describeErrorForLog(err));
+    logger.error('job/failed', '[NotificationJob:runSupplementReminderJob] Failed to dispatch notifications batch', describeErrorForLog(err));
   }
 }
 
@@ -476,8 +476,7 @@ async function runHydrationReminderJob(): Promise<void> {
       .lean<HydrationReminderUserCandidate[]>()
       .exec();
   } catch (err) {
-    console.error(
-      '[NotificationJob:runHydrationReminderJob] Failed to load candidate users — aborting this tick',
+    logger.error('job/failed', '[NotificationJob:runHydrationReminderJob] Failed to load candidate users — aborting this tick',
       describeErrorForLog(err)
     );
     return;
@@ -532,7 +531,7 @@ async function runHydrationReminderJob(): Promise<void> {
         notificationDate,
       });
     } catch (err) {
-      console.error('[NotificationJob:runHydrationReminderJob] Failed to process a user', describeErrorForLog(err));
+      logger.error('job/item-failed', '[NotificationJob:runHydrationReminderJob] Failed to process a user', describeErrorForLog(err));
     }
   }
 
@@ -540,7 +539,7 @@ async function runHydrationReminderJob(): Promise<void> {
     const { successfulTokens } = await dispatchNotifications(notifications);
     await reserveDeliveredNotifications('runHydrationReminderJob', successfulTokens, pendingReservations);
   } catch (err) {
-    console.error('[NotificationJob:runHydrationReminderJob] Failed to dispatch notifications batch', describeErrorForLog(err));
+    logger.error('job/failed', '[NotificationJob:runHydrationReminderJob] Failed to dispatch notifications batch', describeErrorForLog(err));
   }
 }
 
@@ -658,7 +657,7 @@ async function runWeeklyReportJob(): Promise<void> {
         continue;
       }
 
-      console.error('[notifications.jobs] Weekly Report generation failed for a user', describeErrorForLog(err));
+      logger.error('job/item-failed', '[notifications.jobs] Weekly Report generation failed for a user', describeErrorForLog(err));
     }
   }
 
@@ -672,56 +671,15 @@ export function initializeNotificationJobs(): void {
   // Atlas M0 quando um tick demora mais que o próprio intervalo do cron —
   // a idempotência dos dados (índices únicos de NotificationLog/WeeklyReport)
   // já protegia contra duplicata mesmo sem isso, mas overlap ainda gerava
-  // trabalho repetido desnecessário.
-  cron.schedule(
-    DAILY_PULSE_CRON_EXPRESSION,
-    () => {
-      void runDailyPulseJob().catch(err => {
-        console.error('[notifications.jobs] Daily Pulse job failed:', describeErrorForLog(err));
-      });
-    },
-    { noOverlap: true }
-  );
+  // trabalho repetido desnecessário. CP-N0.1: só funciona porque o callback
+  // devolve a promise (ver runScheduledJob).
+  cron.schedule(DAILY_PULSE_CRON_EXPRESSION, () => runScheduledJob('daily-pulse', runDailyPulseJob), { noOverlap: true });
+  cron.schedule(HALF_HOUR_CRON_EXPRESSION, () => runScheduledJob('streak-reminder', runStreakReminderJob), { noOverlap: true });
+  cron.schedule(HALF_HOUR_CRON_EXPRESSION, () => runScheduledJob('supplement-reminder', runSupplementReminderJob), { noOverlap: true });
+  cron.schedule(HALF_HOUR_CRON_EXPRESSION, () => runScheduledJob('hydration-reminder', runHydrationReminderJob), { noOverlap: true });
+  cron.schedule(WEEKLY_REPORT_CRON_EXPRESSION, () => runScheduledJob('weekly-report', runWeeklyReportJob), { noOverlap: true });
 
-  cron.schedule(
-    HALF_HOUR_CRON_EXPRESSION,
-    () => {
-      void runStreakReminderJob().catch(err => {
-        console.error('[notifications.jobs] Streak Reminder job failed:', describeErrorForLog(err));
-      });
-    },
-    { noOverlap: true }
-  );
-
-  cron.schedule(
-    HALF_HOUR_CRON_EXPRESSION,
-    () => {
-      void runSupplementReminderJob().catch(err => {
-        console.error('[notifications.jobs] Supplement Reminder job failed:', describeErrorForLog(err));
-      });
-    },
-    { noOverlap: true }
-  );
-
-  cron.schedule(
-    HALF_HOUR_CRON_EXPRESSION,
-    () => {
-      void runHydrationReminderJob().catch(err => {
-        console.error('[notifications.jobs] Hydration Reminder job failed:', describeErrorForLog(err));
-      });
-    },
-    { noOverlap: true }
-  );
-
-  cron.schedule(
-    WEEKLY_REPORT_CRON_EXPRESSION,
-    () => {
-      void runWeeklyReportJob().catch(err => {
-        console.error('[notifications.jobs] Weekly Report job failed:', describeErrorForLog(err));
-      });
-    },
-    { noOverlap: true }
-  );
-
-  console.log('✅ Notification cron jobs registered successfully.');
+  logger.info('job/registered', 'Notification cron jobs registered', {
+    jobs: ['daily-pulse', 'streak-reminder', 'supplement-reminder', 'hydration-reminder', 'weekly-report'],
+  });
 }

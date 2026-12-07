@@ -10,6 +10,7 @@ import { before, beforeEach, describe, it, mock } from 'node:test';
 import mongoose from 'mongoose';
 
 import { createFakePantryReadModel, invokeHandler, TEST_JPEG_BASE64 } from './pantryScannerTestFakes';
+import { toLegacyLogArgs } from '../utils/logCaptureTestUtils';
 
 // ─── User falso ──────────────────────────────────────────────────────────────
 
@@ -410,7 +411,7 @@ describe('CP-B7 — valor e alimento do "Algum pedido?"', () => {
     aiHandler = () => [withProtein('Low', 19.8, [['Banana', '1'], ['Greek yogurt', '150 g']])];
     const logs: unknown[][] = [];
     const warn = mock.method(console, 'warn', (...args: unknown[]) => {
-      logs.push(args);
+      logs.push(toLegacyLogArgs(args));
     });
 
     try {

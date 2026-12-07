@@ -8,6 +8,8 @@
 // nunca userId, e-mail, nome ou token. A mensagem só entra quando quem chama
 // sabe que ela é montada sem valores da conta (`includeMessage`).
 
+import { redactSensitiveText } from '@blendi/shared';
+
 export interface ErrorLogInfo {
   errorName: string;
   errorCode?: string | number;
@@ -15,20 +17,14 @@ export interface ErrorLogInfo {
   errorMessage?: string;
 }
 
-const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-// JWT (eyJ...) e tokens longos (push da Expo, refresh tokens, chaves).
-const JWT_PATTERN = /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g;
-const EXPO_PUSH_TOKEN_PATTERN = /Expo(nent)?PushToken\[[^\]]+\]/g;
-// Usuário e senha em URI de conexão (mongodb+srv://user:pass@host).
-const URI_CREDENTIALS_PATTERN = /\/\/[^/\s:@]+:[^@\s/]+@/g;
+// CP-N0.1: os padrões moram no redator único do @blendi/shared (mesmo usado
+// pelo app antes de enviar erro ao PostHog). Além de e-mail, JWT, token de
+// push e credencial de URI, agora também Bearer, base64, query string e
+// "password=/token=/api_key=" soltos na mensagem.
 
-/** Mascara credenciais de URI, e-mail, JWT e token de push num texto que vai para o log. */
-export function redactForLog(text: string): string {
-  return text
-    .replace(URI_CREDENTIALS_PATTERN, '//[credentials]@')
-    .replace(EMAIL_PATTERN, '[email]')
-    .replace(JWT_PATTERN, '[token]')
-    .replace(EXPO_PUSH_TOKEN_PATTERN, '[push-token]');
+/** Mascara credenciais, e-mail, tokens, base64 e query string num texto que vai para o log. */
+export function redactForLog(text: string, options: { maxLength?: number } = {}): string {
+  return redactSensitiveText(text, options);
 }
 
 function readNumber(value: unknown): number | undefined {

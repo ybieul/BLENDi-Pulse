@@ -113,6 +113,7 @@ import {
   type RecipeRestrictionOptions,
 } from '../utils/recipeRestrictions.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 // CP-B7: a resolução da idade foi para alcoholAge.utils.ts (também usada
 // pelo Pantry Scanner); reexportada aqui para quem já importava daqui.
@@ -226,7 +227,7 @@ async function triggerPulseAiXP(userId: string, timezone: string): Promise<Award
 function triggerPulseAiMissionProgress(userId: string, timezone: string): void {
   Promise.resolve()
     .then(() => updateMissionProgress(userId, 'usePulseAI', timezone))
-    .catch(err => console.error('Mission update failed:', describeErrorForLog(err)));
+    .catch(err => logger.error('background/task-failed', 'Mission update failed:', describeErrorForLog(err)));
 }
 
 function normalizeMessageForCache(message: string): string {
@@ -532,7 +533,7 @@ async function ensureBlenderGuardrail(
     return { ok: true, recipe };
   }
 
-  console.info('[pulseAi.controller] blender limit exceeded, retrying', {
+  logger.info('ai/recipe-retry', '[pulseAi.controller] blender limit exceeded, retrying', {
     blendiModel,
     violation: summarizeBlenderLimitViolation(initialCheck.violation),
   });
@@ -549,14 +550,14 @@ async function ensureBlenderGuardrail(
     ]);
 
     if (!retried.recipe) {
-      console.warn('[pulseAi.controller] blender limit retry returned an invalid recipe');
+      logger.warn('ai/recipe-retry', '[pulseAi.controller] blender limit retry returned an invalid recipe');
       return { ok: false, failure: 'unmet' };
     }
 
     const retriedCheck = validateBlenderLimits(retried.recipe, blendiModel);
 
     if (!retriedCheck.withinLimits) {
-      console.warn('[pulseAi.controller] blender limit still exceeded after retry', {
+      logger.warn('ai/recipe-retry', '[pulseAi.controller] blender limit still exceeded after retry', {
         blendiModel,
         violation: summarizeBlenderLimitViolation(retriedCheck.violation),
       });
@@ -565,7 +566,7 @@ async function ensureBlenderGuardrail(
 
     return { ok: true, recipe: retried.recipe };
   } catch (error) {
-    console.error('[pulseAi.controller] blender limit retry failed', {
+    logger.error('ai/recipe-retry-failed', '[pulseAi.controller] blender limit retry failed', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -584,7 +585,7 @@ async function ensureMacroConsistency(
     return { ...recipe, macrosValidated: true };
   }
 
-  console.info('[pulseAi.controller] macro inconsistency detected, retrying', {
+  logger.info('ai/recipe-retry', '[pulseAi.controller] macro inconsistency detected, retrying', {
     discrepancy: initialConsistency.discrepancy,
   });
 
@@ -606,7 +607,7 @@ async function ensureMacroConsistency(
     const retriedConsistency = validateMacroConsistency(retried.recipe);
     return { ...retried.recipe, macrosValidated: retriedConsistency.macrosValidated };
   } catch (error) {
-    console.error('[pulseAi.controller] macro consistency retry failed', {
+    logger.error('ai/recipe-retry-failed', '[pulseAi.controller] macro consistency retry failed', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -646,7 +647,7 @@ async function ensureRecipeRestrictions(
     };
   }
 
-  console.info('[pulseAi.controller] recipe restriction violated, retrying', {
+  logger.info('ai/recipe-retry', '[pulseAi.controller] recipe restriction violated, retrying', {
     violations: summarizeRestrictionViolations(initialCheck.violations),
   });
 
@@ -662,7 +663,7 @@ async function ensureRecipeRestrictions(
     ]);
 
     if (!retried.recipe) {
-      console.warn('[pulseAi.controller] recipe restriction retry returned an invalid recipe');
+      logger.warn('ai/recipe-retry', '[pulseAi.controller] recipe restriction retry returned an invalid recipe');
       return { ok: false, failure: 'unmet' };
     }
 
@@ -674,7 +675,7 @@ async function ensureRecipeRestrictions(
     );
 
     if (!retriedCheck.compliant) {
-      console.warn('[pulseAi.controller] recipe restriction still violated after retry', {
+      logger.warn('ai/recipe-retry', '[pulseAi.controller] recipe restriction still violated after retry', {
         violations: summarizeRestrictionViolations(retriedCheck.violations),
       });
       return { ok: false, failure: 'unmet' };
@@ -690,7 +691,7 @@ async function ensureRecipeRestrictions(
       allergyOverrideKeys: retriedCheck.allergyOverrideKeys ?? [],
     };
   } catch (error) {
-    console.error('[pulseAi.controller] recipe restriction retry failed', {
+    logger.error('ai/recipe-retry-failed', '[pulseAi.controller] recipe restriction retry failed', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
@@ -725,7 +726,7 @@ async function ensureDrinkDefiningIngredients(
 
   const summarize = (items: typeof missing) => items.map(item => ({ drink: item.drink, missing: item.missing }));
 
-  console.info('[pulseAi.controller] drink defining ingredient missing, retrying', {
+  logger.info('ai/recipe-retry', '[pulseAi.controller] drink defining ingredient missing, retrying', {
     missing: summarize(missing),
   });
 
@@ -737,7 +738,7 @@ async function ensureDrinkDefiningIngredients(
     ]);
 
     if (!retried.recipe) {
-      console.warn('[pulseAi.controller] drink defining ingredient retry returned an invalid recipe, delivering the first one');
+      logger.warn('ai/recipe-retry', '[pulseAi.controller] drink defining ingredient retry returned an invalid recipe, delivering the first one');
       return recipe;
     }
 
@@ -748,14 +749,14 @@ async function ensureDrinkDefiningIngredients(
     );
 
     if (stillMissing.length > 0) {
-      console.warn('[pulseAi.controller] drink defining ingredient still missing after retry, delivering', {
+      logger.warn('ai/recipe-retry', '[pulseAi.controller] drink defining ingredient still missing after retry, delivering', {
         missing: summarize(stillMissing),
       });
     }
 
     return retried.recipe;
   } catch (error) {
-    console.error('[pulseAi.controller] drink defining ingredient retry failed, delivering the first one', {
+    logger.error('ai/recipe-retry-failed', '[pulseAi.controller] drink defining ingredient retry failed, delivering the first one', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
     });
 
@@ -822,7 +823,7 @@ async function ensureRequestedFoods(
 
     attempts += 1;
     // Só contagens no log: o nome do item é dado da pessoa.
-    console.info('[pulseAi.controller] requested ingredient missing, retrying', { missing: missing.length, attempt: attempts });
+    logger.info('ai/recipe-retry', '[pulseAi.controller] requested ingredient missing, retrying', { missing: missing.length, attempt: attempts });
 
     try {
       const retried = await generatePulseAiRecipe(prompt.systemPrompt, [
@@ -832,13 +833,13 @@ async function ensureRequestedFoods(
       ]);
 
       if (!retried.recipe) {
-        console.warn('[pulseAi.controller] requested ingredient retry returned an invalid recipe, keeping the last one');
+        logger.warn('ai/recipe-retry', '[pulseAi.controller] requested ingredient retry returned an invalid recipe, keeping the last one');
         break;
       }
 
       current = retried.recipe;
     } catch (error) {
-      console.error('[pulseAi.controller] requested ingredient retry failed, keeping the last one', {
+      logger.error('ai/recipe-retry-failed', '[pulseAi.controller] requested ingredient retry failed, keeping the last one', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       break;
@@ -868,7 +869,7 @@ async function ensureRequestedTargets(
     if (unmet.length === 0) break;
 
     attempts += 1;
-    console.info('[pulseAi.controller] requested target unmet, retrying', {
+    logger.info('ai/recipe-retry', '[pulseAi.controller] requested target unmet, retrying', {
       nutrients: unmet.map(item => item.nutrient),
       attempt: attempts,
     });
@@ -888,13 +889,13 @@ async function ensureRequestedTargets(
       ]);
 
       if (!retried.recipe) {
-        console.warn('[pulseAi.controller] requested target retry returned an invalid recipe, keeping the last one');
+        logger.warn('ai/recipe-retry', '[pulseAi.controller] requested target retry returned an invalid recipe, keeping the last one');
         break;
       }
 
       current = retried.recipe;
     } catch (error) {
-      console.error('[pulseAi.controller] requested target retry failed, keeping the last one', {
+      logger.error('ai/recipe-retry-failed', '[pulseAi.controller] requested target retry failed, keeping the last one', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
       });
       break;
@@ -1057,8 +1058,7 @@ async function persistConversationTurn(params: {
   ).exec();
 
   if (result.matchedCount === 0) {
-    console.warn(
-      '[pulseAi.controller] persistConversationTurn: conversation not found (provavelmente expirada pelo TTL) — a resposta da IA já havia sido enviada ao usuário.',
+    logger.warn('data/inconsistency', '[pulseAi.controller] persistConversationTurn: conversation not found (provavelmente expirada pelo TTL) — a resposta da IA já havia sido enviada ao usuário.',
       { conversationId: String(params.conversationId) }
     );
   }
@@ -1099,7 +1099,7 @@ async function deliverLockedPreview(params: {
     await LockedPreviewModel.deleteOne({ _id: preview._id })
       .exec()
       .catch(cleanupError => {
-        console.error('[pulseAi.controller] failed to delete orphan locked preview', {
+        logger.error('background/task-failed', '[pulseAi.controller] failed to delete orphan locked preview', {
           errorName: cleanupError instanceof Error ? cleanupError.name : 'UnknownError',
         });
       });
@@ -1159,7 +1159,7 @@ async function runPulseAiChat(params: {
 
   if (!isEmptySelection(allergy.unresolved)) {
     // Sem o alérgeno no log (dado de saúde).
-    console.info('[pulseAi.controller] allergen named without confirmation, asking');
+    logger.info('ai/request-check', '[pulseAi.controller] allergen named without confirmation, asking');
     return errorOutcome(
       428,
       PULSE_AI_ALLERGY_CONFIRMATION_REQUIRED_CODE,
@@ -1172,7 +1172,7 @@ async function runPulseAiChat(params: {
   const alcoholDecision = detectAlcoholRequest(message, effectiveLanguage);
 
   if (alcoholDecision === 'yes' && currentUser.alcoholAge === 'unknown') {
-    console.info('[pulseAi.controller] alcohol requested without a known age, asking for confirmation', {
+    logger.info('ai/request-check', '[pulseAi.controller] alcohol requested without a known age, asking for confirmation', {
       decidedBy: 'code',
     });
     return errorOutcome(428, AGE_CONFIRMATION_REQUIRED_CODE, 'Age confirmation is required for this request.');
@@ -1240,7 +1240,7 @@ async function runPulseAiChat(params: {
       (cachedRestrictionCheck && !cachedRestrictionCheck.compliant) ||
       (parsedCachedResponse.success && !cachedWithinBlenderLimits)
     ) {
-      console.info('[pulseAi.controller] cached recipe violates restrictions or blender limits, regenerating', {
+      logger.info('ai/recipe-retry', '[pulseAi.controller] cached recipe violates restrictions or blender limits, regenerating', {
         violations: cachedRestrictionCheck && !cachedRestrictionCheck.compliant
           ? summarizeRestrictionViolations(cachedRestrictionCheck.violations)
           : [],
@@ -1251,7 +1251,7 @@ async function runPulseAiChat(params: {
         await deleteFromCache(cacheKey);
       } catch (error) {
         // Não bloqueia a regeneração: o setInCache abaixo sobrescreve a entrada.
-        console.error('[pulseAi.controller] failed to delete violating cache entry', {
+        logger.error('background/task-failed', '[pulseAi.controller] failed to delete violating cache entry', {
           errorName: error instanceof Error ? error.name : 'UnknownError',
         });
       }
@@ -1461,7 +1461,7 @@ async function runPulseAiChat(params: {
     const alcoholRequested = resolveAlcoholRequested(alcoholDecision, aiAlcoholRequested);
 
     // CP-B5.2: só enums e booleanos (sem texto da mensagem nem da receita).
-    console.info('[pulseAi.controller] alcohol request resolved', {
+    logger.info('ai/request-check', '[pulseAi.controller] alcohol request resolved', {
       decision: alcoholDecision,
       aiFlag: aiAlcoholRequested,
       alcoholRequested,
@@ -1477,7 +1477,7 @@ async function runPulseAiChat(params: {
         shouldRollbackUsage = false;
       }
 
-      console.info('[pulseAi.controller] alcohol requested without a known age, asking for confirmation');
+      logger.info('ai/request-check', '[pulseAi.controller] alcohol requested without a known age, asking for confirmation');
       return errorOutcome(428, AGE_CONFIRMATION_REQUIRED_CODE, 'Age confirmation is required for this request.');
     }
 
@@ -1544,7 +1544,7 @@ async function runPulseAiChat(params: {
     // Conferência final do limite físico (CP-1.1.9): os retries de macros e de
     // restrições refazem a receita e podem passar do limite de novo.
     if (!validateBlenderLimits(recipe, currentUser.blendiModel).withinLimits) {
-      console.warn('[pulseAi.controller] blender limit exceeded after later retries');
+      logger.warn('ai/request-check', '[pulseAi.controller] blender limit exceeded after later retries');
       return sendBlenderLimitUnmet();
     }
 
@@ -1853,7 +1853,7 @@ async function persistUnlockedConversationTurn(params: {
   const parsedContext = lockedPreviewContextSchema.safeParse(params.context);
 
   if (!parsedContext.success) {
-    console.warn('[pulseAi.controller] locked preview without a valid conversation context', {
+    logger.warn('data/inconsistency', '[pulseAi.controller] locked preview without a valid conversation context', {
       previewId: String(params.previewId),
     });
     return null;
@@ -1978,7 +1978,7 @@ export async function unlockPreview(
     const parsedRecipe = pulseAiRecipeSchema.safeParse(preview.content);
 
     if (!parsedRecipe.success) {
-      console.error('[pulseAi.controller] locked preview with an invalid recipe', { previewId });
+      logger.error('data/inconsistency', '[pulseAi.controller] locked preview with an invalid recipe', { previewId });
       sendPreviewNotFound(res);
       return;
     }

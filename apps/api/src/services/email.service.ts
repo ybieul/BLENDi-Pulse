@@ -25,6 +25,7 @@ import { PasswordResetEmail } from './email-templates/passwordResetEmail';
 import emailEn from '../locales/email-en.json';
 import emailPtBr from '../locales/email-pt-br.json';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 type EmailLocale = typeof emailEn;
 
@@ -152,8 +153,7 @@ export class EmailService implements IEmailService {
 
       const transporter = getSmtpTransporter();
       if (!transporter) {
-        console.warn(
-          `[EmailService] Email provider not configured — welcome email NOT sent (recipient omitted from logs)`
+        logger.warn('email/not-configured', `[EmailService] Email provider not configured — welcome email NOT sent (recipient omitted from logs)`
         );
         return;
       }
@@ -170,7 +170,7 @@ export class EmailService implements IEmailService {
       });
     } catch (err) {
       // Falha silenciosa: o usuário já foi criado. Não propagar erro para o controller.
-      console.error('[EmailService] Failed to send welcome email:', describeErrorForLog(err));
+      logger.error('email/send-failed', '[EmailService] Failed to send welcome email:', describeErrorForLog(err));
     }
   }
 
@@ -195,11 +195,10 @@ export class EmailService implements IEmailService {
       // Phase 4 placeholder:
       // const resend = new Resend(env.RESEND_API_KEY);
       // await resend.emails.send({ from: 'noreply@blendipulse.com', to: email, ... });
-      console.warn(
-        `[EmailService] Email provider not configured — verification email NOT sent (recipient omitted from logs)`
+      logger.warn('email/not-configured', `[EmailService] Email provider not configured — verification email NOT sent (recipient omitted from logs)`
       );
     } catch (err) {
-      console.error('[EmailService] Failed to send verification email:', describeErrorForLog(err));
+      logger.error('email/send-failed', '[EmailService] Failed to send verification email:', describeErrorForLog(err));
     }
   }
 
@@ -246,8 +245,7 @@ export class EmailService implements IEmailService {
 
       const transporter = getSmtpTransporter();
       if (!transporter) {
-        console.warn(
-          `[EmailService] Email provider not configured — password reset email NOT sent (recipient omitted from logs)`
+        logger.warn('email/not-configured', `[EmailService] Email provider not configured — password reset email NOT sent (recipient omitted from logs)`
         );
         return;
       }
@@ -267,7 +265,7 @@ export class EmailService implements IEmailService {
       });
     } catch (err) {
       // Falha silenciosa: o cliente já recebeu 200. Não vazar detalhes internos.
-      console.error('[EmailService] Failed to send password reset email:', describeErrorForLog(err));
+      logger.error('email/send-failed', '[EmailService] Failed to send password reset email:', describeErrorForLog(err));
     }
   }
 }

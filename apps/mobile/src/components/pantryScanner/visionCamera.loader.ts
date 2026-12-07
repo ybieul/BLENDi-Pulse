@@ -9,6 +9,8 @@
 
 import type * as VisionCameraModule from 'react-native-vision-camera';
 
+import { reportAppError } from '../../services/errorReporting';
+
 export type VisionCamera = typeof VisionCameraModule;
 
 let cached: VisionCamera | null | undefined;
@@ -20,6 +22,13 @@ export function getVisionCamera(): VisionCamera | null {
     cached = require('react-native-vision-camera') as VisionCamera;
   } catch {
     cached = null;
+    // CP-N0.1: no Expo Go é esperado; num build de loja é bug (câmera sumiu).
+    if (!__DEV__) {
+      reportAppError(new Error('react-native-vision-camera native module unavailable'), {
+        area: 'camera',
+        operation: 'native-module-missing',
+      });
+    }
   }
   return cached;
 }

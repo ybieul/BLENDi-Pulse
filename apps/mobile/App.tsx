@@ -53,7 +53,8 @@ import {
   updatePushToken,
   type NotificationData,
 } from './src/services/notifications.service';
-import { initializeAnalytics, trackEvent } from './src/services/analytics.service';
+import { initializeAnalytics, setAnalyticsScreen, trackEvent } from './src/services/analytics.service';
+import { reportAppError } from './src/services/errorReporting';
 import { initializePurchases } from './src/services/purchase.service';
 import { syncTimezoneIfNeeded } from './src/services/timezone.service';
 
@@ -347,7 +348,9 @@ function AppShell() {
       navigateFromNotificationResponse(response);
     });
 
-    void setupNotificationChannel().catch(() => undefined);
+    void setupNotificationChannel().catch((error: unknown) => {
+      reportAppError(error, { area: 'notifications', operation: 'android-channel' });
+    });
     void Notifications.getLastNotificationResponseAsync().then((response) => {
       if (isCancelled || !response) {
         return;
@@ -378,8 +381,10 @@ function AppShell() {
           const resolvedPushToken = persistedPushToken ?? nextPushToken;
           lastKnownPushToken.current = resolvedPushToken;
           updateUserProfile({ pushToken: resolvedPushToken });
-        } catch {
+        } catch (error) {
           // Registro do push token e best-effort: falhas nao devem afetar o app.
+          // CP-N0.1: mas aparecem no PostHog (sem o token).
+          reportAppError(error, { area: 'notifications', operation: 'push-token-register' });
         }
       })();
     }, 3000);
@@ -449,6 +454,8 @@ function AppShell() {
     }
 
     lastTrackedScreenName.current = currentRouteName;
+    // CP-N0.1: tela atual no contexto dos erros enviados ao PostHog.
+    setAnalyticsScreen(currentRouteName);
 
     if (TRACKED_SCREEN_NAMES.has(currentRouteName)) {
       trackEvent('screen_viewed', buildScreenViewedProperties(currentRoute));

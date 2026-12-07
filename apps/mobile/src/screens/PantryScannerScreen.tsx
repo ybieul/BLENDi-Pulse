@@ -97,6 +97,7 @@ import type { PulseAITabScreenProps } from '../navigation/types';
 import { getAppTabsNavigation, getRootNavigation } from '../navigation/navigationAncestors';
 import { usePulseAITabsSceneTop } from '../navigation/pulseAiTabsLayout';
 import { usePantryScanStatus } from '../hooks/usePantryScanStatus';
+import { reportAppError } from '../services/errorReporting';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -650,7 +651,9 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
           discardCameraPhoto(photoUri);
         }
       }
-    } catch {
+    } catch (error) {
+      // CP-N0.1: falha da câmera (ou da compressão) no PostHog — só o erro, nunca a foto.
+      reportAppError(error, { area: 'camera', operation: 'take-photo' });
       showToast(t('errors.network_internal_server_error'));
     } finally {
       isCapturingRef.current = false;
@@ -667,7 +670,8 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
         quality: 1,
         allowsEditing: false,
       });
-    } catch {
+    } catch (error) {
+      reportAppError(error, { area: 'camera', operation: 'open-gallery' });
       showToast(t('errors.network_internal_server_error'));
       return;
     }

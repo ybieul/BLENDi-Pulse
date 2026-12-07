@@ -5,6 +5,7 @@
 import mongoose from 'mongoose';
 import { env } from './env';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 export async function connectDatabase(): Promise<void> {
   try {
@@ -14,22 +15,22 @@ export async function connectDatabase(): Promise<void> {
       socketTimeoutMS: 45_000,          // 45s para operações
     });
 
-    console.log(`✅  MongoDB conectado: ${conn.connection.name} (${conn.connection.host})`);
+    logger.info('db/connection', `✅  MongoDB conectado: ${conn.connection.name} (${conn.connection.host})`);
   } catch (error) {
-    console.error('❌  Falha ao conectar com o MongoDB:', describeErrorForLog(error, { includeMessage: true }));
+    logger.error('db/connection', '❌  Falha ao conectar com o MongoDB:', describeErrorForLog(error, { includeMessage: true }));
     process.exit(1);
   }
 
   // Eventos de conexão — úteis para monitorar drops em produção
   mongoose.connection.on('disconnected', () => {
-    console.warn('⚠️   MongoDB desconectado. Reconectando…');
+    logger.warn('db/connection', '⚠️   MongoDB desconectado. Reconectando…');
   });
 
   mongoose.connection.on('reconnected', () => {
-    console.log('✅  MongoDB reconectado.');
+    logger.info('db/connection', '✅  MongoDB reconectado.');
   });
 
   mongoose.connection.on('error', err => {
-    console.error('❌  Erro na conexão MongoDB:', describeErrorForLog(err, { includeMessage: true }));
+    logger.error('db/connection', '❌  Erro na conexão MongoDB:', describeErrorForLog(err, { includeMessage: true }));
   });
 }

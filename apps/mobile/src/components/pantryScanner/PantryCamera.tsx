@@ -52,6 +52,7 @@ import {
   type LensStop,
 } from '../../utils/cameraZoom.utils';
 import { getVisionCamera, type VisionCamera } from './visionCamera.loader';
+import { reportAppError } from '../../services/errorReporting';
 
 // Overlay da câmera sempre escuro e com ícones/textos brancos (CP-C1).
 const PREVIEW_BG = colors.overlay.black[100];
@@ -159,7 +160,13 @@ export const PantryCamera = forwardRef<PantryCameraHandle, PantryCameraProps>(fu
   }, []);
 
   const handleError = useCallback((error: CameraRuntimeError) => {
-    // Sem log: o erro pode trazer detalhes do aparelho; só decide se a câmera fecha.
+    // Sem log da mensagem: o erro pode trazer detalhes do aparelho; só decide se a câmera fecha.
+    // CP-N0.1: no PostHog vai só o código do erro (ex.: 'device/...'), sem mensagem.
+    reportAppError(new Error(`Camera runtime error: ${error.code}`), {
+      area: 'camera',
+      operation: 'runtime-error',
+      code: error.code,
+    });
     if (isFatalCameraError(error.code)) {
       isReadyRef.current = false;
       setHasFatalError(true);

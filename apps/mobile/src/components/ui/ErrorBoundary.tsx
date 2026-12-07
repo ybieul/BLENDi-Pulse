@@ -9,7 +9,9 @@
 // Error Boundary. Erros em handlers de evento, Promises, e timers NÃO são
 // capturados aqui — esses já são tratados pelo sistema de toast e pelo
 // onError das mutations (Área 3). Este componente não substitui esse
-// tratamento, só cobre a lacuna que ele nunca cobriu.
+// tratamento, só cobre a lacuna que ele nunca cobriu. (CP-N0.1: exceções
+// não tratadas e promises rejeitadas fora daqui vão ao PostHog pelo
+// autocapture do SDK — ver services/analytics.service.ts.)
 
 import { Component, type ErrorInfo, type PropsWithChildren, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -18,6 +20,7 @@ import { fonts, fontSizes, fontWeights, spacing, type Colors } from '@blendi/sha
 import { AuthButton } from './AuthButton';
 import { useAppTranslation, type UseAppTranslationReturn } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { reportAppError } from '../../services/errorReporting';
 
 interface ErrorBoundaryClassProps extends PropsWithChildren {
   t: UseAppTranslationReturn['t'];
@@ -38,10 +41,15 @@ class ErrorBoundaryClass extends Component<ErrorBoundaryClassProps, ErrorBoundar
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // Sem Sentry/crash reporting configurado ainda (integração prevista para
-    // a Fase 4) — console.error é a solução temporária, inclusive em
-    // produção, pra não perder o sinal de que um crash aconteceu.
+    // CP-N0.1: o crash de render vai para o PostHog (Error tracking), com a
+    // pilha de componentes (só nomes) e o filtro de privacidade do
+    // analytics.service. O console.error fica para o desenvolvimento.
     console.error('[ErrorBoundary] Uncaught render error:', error, errorInfo);
+    reportAppError(error, {
+      area: 'render',
+      operation: 'error-boundary',
+      componentStack: errorInfo.componentStack ?? undefined,
+    });
   }
 
   handleRetry = (): void => {

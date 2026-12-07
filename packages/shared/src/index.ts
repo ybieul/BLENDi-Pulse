@@ -26,6 +26,7 @@ export * from './utils/level.utils';
 export * from './utils/homeRecipeCompatibility';
 export * from './utils/textMatching';
 export * from './utils/personName';
+export * from './utils/logRedaction';
 export type { HistoryQuery, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';
 export type {
   CalculateMacrosInput,

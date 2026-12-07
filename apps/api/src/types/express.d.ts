@@ -13,6 +13,11 @@ declare global {
        * Presente apenas após o middleware `authenticate` ser executado.
        */
       user?: AccessTokenPayload;
+      /**
+       * CP-N0.1: id da requisição (X-Request-Id), preenchido pelo
+       * middleware requestContext — o primeiro da cadeia.
+       */
+      requestId?: string;
     }
   }
 }

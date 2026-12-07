@@ -2,6 +2,8 @@ import { MMKV } from 'react-native-mmkv';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 
+import { reportAppError } from '../services/errorReporting';
+
 export interface AppStorage {
   getString: (key: string) => string | undefined;
   set: (key: string, value: string | number | boolean) => void;
@@ -70,6 +72,9 @@ export async function initMMKVEncryptionKey(): Promise<string | undefined> {
       '[storage] Falha ao inicializar a chave de criptografia do MMKV — instâncias criadas a partir de agora ficarão sem criptografia.',
       error
     );
+    // CP-N0.1: antes só o console (invisível em produção). Sai antes do
+    // PostHog subir: fica na fila do analytics.service até a inicialização.
+    reportAppError(error, { area: 'storage', operation: 'mmkv-encryption-key' });
     return undefined;
   }
 }
@@ -97,6 +102,12 @@ function warnUnencrypted(namespace: string): void {
   console.warn(
     `[storage] MMKV '${namespace}' inicializado SEM encryptionKey — a chave ainda não estava disponível neste ponto do boot (ver initMMKVEncryptionKey em App.tsx).`
   );
+  // CP-N0.1: dado do app (perfil, cache, em breve refeições) gravado sem
+  // criptografia em disco — tem que aparecer no monitoramento.
+  reportAppError(new Error('MMKV opened without encryption key'), {
+    area: 'storage',
+    operation: `mmkv-unencrypted:${namespace}`,
+  });
 }
 
 function openMMKVInstance(namespace: string): AppStorage {
@@ -114,6 +125,7 @@ function openMMKVInstance(namespace: string): AppStorage {
         `[storage] MMKV indisponivel para '${namespace}'. Usando fallback em memoria.`,
         error
       );
+      reportAppError(error, { area: 'storage', operation: `mmkv-open:${namespace}` });
     }
 
     return createMemoryStorage(namespace);
@@ -136,9 +148,21 @@ export function createAppStorage(namespace: string): AppStorage {
     return instance;
   }
 
+  // CP-N0.1: falha de leitura/gravação no MMKV vai para o PostHog (área
+  // 'storage', só o namespace e a operação — nunca a chave ou o valor) e o
+  // erro segue para quem chamou exatamente como antes.
+  function monitored<T>(operation: 'read' | 'write' | 'delete', run: () => T): T {
+    try {
+      return run();
+    } catch (error) {
+      reportAppError(error, { area: 'storage', operation: `mmkv-${operation}:${namespace}` });
+      throw error;
+    }
+  }
+
   return {
-    getString: key => getInstance().getString(key),
-    set: (key, value) => getInstance().set(key, value),
-    delete: key => getInstance().delete(key),
+    getString: key => monitored('read', () => getInstance().getString(key)),
+    set: (key, value) => monitored('write', () => getInstance().set(key, value)),
+    delete: key => monitored('delete', () => getInstance().delete(key)),
   };
 }

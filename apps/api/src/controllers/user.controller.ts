@@ -55,6 +55,7 @@ import {
   serializeUserProfile,
 } from '../utils/userProfile.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
 
 const MAX_PROFILE_PHOTO_BASE64_LENGTH = 530_000;
 
@@ -493,14 +494,14 @@ export async function deleteAccount(
       appleRefreshToken = userWithAppleToken?.appleRefreshToken;
     } catch (err) {
       // CP-L1: sem userId nem objeto bruto (só nome/código do erro).
-      console.error('[user.controller] failed to read appleRefreshToken before deletion', describeErrorForLog(err));
+      logger.error('background/task-failed', '[user.controller] failed to read appleRefreshToken before deletion', describeErrorForLog(err));
     }
 
     if (appleRefreshToken) {
       void revokeAppleRefreshToken(appleRefreshToken).catch(err => {
         // CP-L1: só o motivo (a mensagem é montada em apple.service com o
         // código de erro da Apple ou o status HTTP; sem token, e-mail ou corpo).
-        console.error('[user.controller] Apple token revocation failed', describeErrorForLog(err, { includeMessage: true }));
+        logger.error('auth/provider-failure', '[user.controller] Apple token revocation failed', describeErrorForLog(err, { includeMessage: true }));
       });
     }
 

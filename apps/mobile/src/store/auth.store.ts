@@ -32,7 +32,7 @@
 
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
-import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { api } from '../config/api';
 import { createAppStorage } from '../config/storage';
 import { clearLastPantryPreview } from '../utils/pantryLastPreview.utils';
@@ -47,6 +47,7 @@ import {
 import { identifyAnalyticsUser, resetAnalyticsUser, trackEvent } from '../services/analytics.service';
 import { identifyPurchasesUser, logoutPurchasesUser } from '../services/purchase.service';
 import { clearTutorialLocalState } from '../features/tutorial/tutorialStorage';
+import { reportAppError } from '../services/errorReporting';
 import type { RegisterInput, LoginInput } from '@blendi/shared';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -133,6 +134,8 @@ async function setRefreshToken(token: string): Promise<void> {
       '[auth.store] Falha ao persistir o refresh token no SecureStore — a sessão não será mantida entre aberturas do app.',
       error
     );
+    // CP-N0.1: sem o valor do token, só a operação.
+    reportAppError(error, { area: 'storage', operation: 'securestore-write-session' });
   }
 }
 
@@ -144,6 +147,7 @@ async function getRefreshToken(): Promise<string | null> {
     );
   } catch (error) {
     console.warn('[auth.store] Falha ao ler o refresh token do SecureStore.', error);
+    reportAppError(error, { area: 'storage', operation: 'securestore-read-session' });
     return null;
   }
 }
@@ -155,6 +159,7 @@ async function deleteRefreshToken(): Promise<void> {
     // Não relança — o objetivo (limpar a sessão local) deve ser considerado
     // alcançado mesmo se o SecureStore falhar, para o logout sempre funcionar.
     console.warn('[auth.store] Falha ao remover o refresh token do SecureStore.', error);
+    reportAppError(error, { area: 'storage', operation: 'securestore-delete-session' });
   }
 }
 
@@ -408,8 +413,9 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       } catch {
         // Preserva a sessão restaurada mesmo se o perfil não puder ser hidratado agora.
       }
-    } catch {
+    } catch (error) {
       // Refresh token inválido/expirado — limpa sessão silenciosamente
+      reportRefreshFailure(error, 'restore-session-then-logout');
       await get().logout();
     } finally {
       set({ isLoading: false, isRestoringSession: false });
@@ -488,6 +494,30 @@ interface RetryableRequest extends InternalAxiosRequestConfig {
 
 let interceptorsRegistered = false;
 
+// CP-N0.1: a rota de refresh nunca dispara outro refresh. Antes, o 401 do
+// próprio POST /auth/refresh (token expirado, revogado por logout/troca de
+// senha, conta desativada) entrava neste interceptor como qualquer outra
+// requisição e pedia um refresh novo com o mesmo token — em loop, sem fim
+// (/auth/refresh não tem rate limit): o restoreSession nunca terminava e o
+// aparelho martelava a API. Agora o 401 do refresh segue direto para quem
+// chamou, que limpa a sessão como sempre foi a intenção.
+const REFRESH_ROUTE = '/auth/refresh';
+
+function isRefreshRequest(config: { url?: string } | undefined): boolean {
+  return typeof config?.url === 'string' && config.url.split('?', 1)[0]?.endsWith(REFRESH_ROUTE) === true;
+}
+
+/**
+ * CP-N0.1: falha de refresh que NÃO é recusa do token (rede, timeout, 5xx,
+ * SecureStore) desloga o usuário do mesmo jeito — registra no PostHog para
+ * medir quantas sessões caem por instabilidade, não por token inválido.
+ */
+function reportRefreshFailure(error: unknown, operation: string): void {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  if (status !== undefined && status >= 400 && status < 500) return; // token recusado: esperado
+  reportAppError(error, { area: 'auth', operation, status });
+}
+
 export function setupAxiosInterceptors(
   onSessionExpired: () => void
 ): void {
@@ -514,7 +544,7 @@ export function setupAxiosInterceptors(
       const is401 = error.response?.status === 401;
       const alreadyRetried = originalRequest?._isRetry === true;
 
-      if (!is401 || alreadyRetried || !originalRequest) {
+      if (!is401 || alreadyRetried || !originalRequest || isRefreshRequest(originalRequest)) {
         return Promise.reject(error);
       }
 
@@ -541,8 +571,9 @@ export function setupAxiosInterceptors(
         // Refaz a requisição original com o novo token
         originalRequest.headers['Authorization'] = `Bearer ${tokens.accessToken}`;
         return api(originalRequest);
-      } catch {
+      } catch (refreshError) {
         // Refresh falhou — sessão expirada, redireciona para login
+        reportRefreshFailure(refreshError, 'refresh-then-logout');
         await useAuthStore.getState().logout();
         onSessionExpired();
         return Promise.reject(error);

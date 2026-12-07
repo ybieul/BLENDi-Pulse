@@ -10,6 +10,7 @@ import {
   authorizeRevenueCatWebhook,
   isWebhookAuthorizationValid,
 } from './revenueCatWebhookAuth';
+import { toLegacyLogArgs } from './logCaptureTestUtils';
 
 const SECRET = 'whsec_test_0123456789abcdef0123456789abcdef';
 const BEARER_SECRET = `Bearer ${SECRET}`;
@@ -101,7 +102,7 @@ describe('authorizeRevenueCatWebhook', () => {
   beforeEach(() => {
     warnings = [];
     mock.method(console, 'warn', (...args: unknown[]) => {
-      warnings.push(args.map(String).join(' '));
+      warnings.push(toLegacyLogArgs(args).map(String).join(' '));
     });
   });
 

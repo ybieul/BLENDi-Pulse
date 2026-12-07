@@ -11,11 +11,14 @@ import express from 'express';
 const envMock = { NODE_ENV: 'production' };
 mock.module('../config/env', { namedExports: { env: envMock } });
 
+const WEBHOOK_SECRET = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0';
+
 let server: Server;
 let baseUrl: string;
 
 before(async () => {
   const { errorHandler } = await import('./errorHandler.js');
+  const { rememberRouteBase } = await import('./requestLogger.js');
   const app = express();
   app.post('/raw', express.raw({ type: 'application/json', limit: '1mb' }), (_req, res) => {
     res.json({ success: true });
@@ -27,6 +30,17 @@ before(async () => {
   app.get('/boom', () => {
     throw new Error('segredo interno do banco');
   });
+  app.get('/mongo-duplicate', () => {
+    throw Object.assign(new Error('E11000 duplicate key error dup key: { email: "pessoa@exemplo.com" }'), {
+      name: 'MongoServerError',
+      code: 11000,
+    });
+  });
+  const webhooks = express.Router();
+  webhooks.post(`/revenuecat/${WEBHOOK_SECRET}`, () => {
+    throw new Error('falha no webhook');
+  });
+  app.use('/webhooks', rememberRouteBase, webhooks);
   app.get('/deliberate', () => {
     throw Object.assign(new Error('Fuso inválido.'), { statusCode: 400, code: 'timezone/invalid' });
   });
@@ -125,9 +139,17 @@ describe('errorHandler — erro não tratado continua igual', () => {
 });
 
 describe('errorHandler — log do erro não tratado', () => {
-  it('em produção: registra nome, mensagem e stack no log, sem vazar na resposta', async () => {
-    envMock.NODE_ENV = 'production';
+  function captureErrorLines(): { lines: () => Array<Record<string, unknown>>; restore: () => void } {
     const errorLog = mock.method(console, 'error', () => undefined);
+    return {
+      lines: () => errorLog.mock.calls.map(call => JSON.parse(String(call.arguments[0])) as Record<string, unknown>),
+      restore: () => errorLog.mock.restore(),
+    };
+  }
+
+  it('em produção: uma linha JSON http/error com rota no padrão, nome, mensagem e stack — sem vazar na resposta', async () => {
+    envMock.NODE_ENV = 'production';
+    const capture = captureErrorLines();
 
     try {
       const res = await fetch(`${baseUrl}/boom`);
@@ -135,32 +157,71 @@ describe('errorHandler — log do erro não tratado', () => {
 
       assert.equal(res.status, 500);
       assert.equal(body.message, 'An unexpected error occurred.');
-      assert.equal(errorLog.mock.callCount(), 1);
+      const lines = capture.lines();
+      assert.equal(lines.length, 1);
 
-      const [label, details] = errorLog.mock.calls[0].arguments as [string, Record<string, unknown>];
-      assert.equal(label, '[errorHandler] unhandled error');
-      assert.equal(details.method, 'GET');
-      assert.equal(details.path, '/boom');
-      assert.equal(details.statusCode, 500);
-      assert.equal(details.errorName, 'Error');
-      assert.equal(details.errorMessage, 'segredo interno do banco');
-      assert.match(String(details.stack), /segredo interno do banco/);
+      const [line] = lines;
+      assert.equal(line?.level, 'error');
+      assert.equal(line?.event, 'http/error');
+      assert.equal(line?.method, 'GET');
+      assert.equal(line?.route, '/boom');
+      assert.equal(line?.statusCode, 500);
+      assert.equal(line?.errorName, 'Error');
+      assert.equal(line?.errorMessage, 'segredo interno do banco');
+      assert.match(String(line?.stack), /segredo interno do banco/);
+      assert.equal('path' in (line ?? {}), false);
     } finally {
-      errorLog.mock.restore();
+      capture.restore();
     }
   });
 
-  it('erro deliberado (4xx de negócio) e erro do body-parser não entram no log', async () => {
+  it('erro deliberado (4xx de negócio) e erro do body-parser não entram no log de erro', async () => {
     envMock.NODE_ENV = 'production';
-    const errorLog = mock.method(console, 'error', () => undefined);
+    const capture = captureErrorLines();
 
     try {
       await fetch(`${baseUrl}/deliberate`);
       await post('/json', '{"productId": ');
 
-      assert.equal(errorLog.mock.callCount(), 0);
+      assert.equal(capture.lines().length, 0);
     } finally {
-      errorLog.mock.restore();
+      capture.restore();
+    }
+  });
+
+  it('CP-N0.1: erro de biblioteca com `code` (ex.: Mongo 11000) não passa por deliberado — resposta genérica e log', async () => {
+    envMock.NODE_ENV = 'production';
+    const capture = captureErrorLines();
+
+    try {
+      const res = await fetch(`${baseUrl}/mongo-duplicate`);
+      const body = (await res.json()) as Record<string, unknown>;
+
+      assert.equal(res.status, 500);
+      assert.equal(body.code, 'unexpected-error');
+      assert.equal(JSON.stringify(body).includes('pessoa@exemplo.com'), false);
+
+      const [line] = capture.lines();
+      assert.equal(line?.event, 'http/error');
+      assert.equal(line?.errorCode, 11000);
+      assert.equal(JSON.stringify(line).includes('pessoa@exemplo.com'), false);
+    } finally {
+      capture.restore();
+    }
+  });
+
+  it('CP-N0.1: rota com segredo no caminho (webhook) sai mascarada no log', async () => {
+    envMock.NODE_ENV = 'production';
+    const capture = captureErrorLines();
+
+    try {
+      await fetch(`${baseUrl}/webhooks/revenuecat/${WEBHOOK_SECRET}`, { method: 'POST' });
+
+      const [line] = capture.lines();
+      assert.equal(line?.route, '/webhooks/revenuecat/:secret');
+      assert.equal(JSON.stringify(capture.lines()).includes(WEBHOOK_SECRET), false);
+    } finally {
+      capture.restore();
     }
   });
 });

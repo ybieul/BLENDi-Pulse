@@ -19,6 +19,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 
 import { sendErrorResponse } from './error.utils';
+import { logger } from './logger';
 
 export const WEBHOOK_AUTHORIZATION_HEADER = 'authorization';
 
@@ -66,7 +67,7 @@ export function authorizeRevenueCatWebhook(req: Request, res: Response, secret: 
       )}; secret com prefixo "Bearer ": ${String(BEARER_PREFIX_PATTERN.test(secret))})`
     : 'header Authorization ausente';
 
-  console.warn(`[revenuecat-webhook] Requisicao rejeitada com 401: ${reason}.`);
+  logger.warn('payments/webhook', `[revenuecat-webhook] Requisicao rejeitada com 401: ${reason}.`);
 
   sendErrorResponse(res, {
     statusCode: 401,

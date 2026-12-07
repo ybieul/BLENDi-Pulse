@@ -11,6 +11,8 @@
 
 import axios from 'axios';
 
+import { installApiMonitoring } from '../services/apiMonitoring';
+
 const API_URL: string | undefined = process.env['EXPO_PUBLIC_API_URL'] as string | undefined;
 
 if (!API_URL) {
@@ -33,3 +35,8 @@ export const api = axios.create({
     Accept: 'application/json',
   },
 });
+
+// CP-N0.1: X-Request-Id em toda requisição e 5xx/timeout/falha de rede no
+// PostHog (services/apiMonitoring.ts). Não troca o erro de quem chamou e não
+// mexe nos interceptors de autenticação (auth.store.ts).
+installApiMonitoring(api);
