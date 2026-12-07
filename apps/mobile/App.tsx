@@ -465,8 +465,11 @@ function AppShell() {
     // CP-N0.1: tela atual no contexto dos erros enviados ao PostHog.
     setAnalyticsScreen(currentRouteName);
 
-    if (TRACKED_SCREEN_NAMES.has(currentRouteName)) {
-      trackEvent('screen_viewed', buildScreenViewedProperties(currentRoute));
+    const screenViewedProperties = TRACKED_SCREEN_NAMES.has(currentRouteName)
+      ? buildScreenViewedProperties(currentRoute)
+      : null;
+    if (screenViewedProperties) {
+      trackEvent('screen_viewed', screenViewedProperties);
     }
 
     if (pantryOpenSource) {

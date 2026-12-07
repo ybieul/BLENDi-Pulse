@@ -60,7 +60,7 @@ describe('analytics.service (mobile)', () => {
 
       expect(() => identifyAnalyticsUser('user-1')).not.toThrow();
       expect(() => resetAnalyticsUser()).not.toThrow();
-      expect(() => trackEvent('event')).not.toThrow();
+      expect(() => trackEvent('pantry_scan_completed')).not.toThrow();
 
       expect(mockIdentify).not.toHaveBeenCalled();
       expect(mockReset).not.toHaveBeenCalled();
@@ -105,9 +105,34 @@ describe('analytics.service (mobile)', () => {
       const { initializeAnalytics, trackEvent } = loadAnalyticsService();
       await initializeAnalytics();
 
-      trackEvent('screen_viewed', { screen: 'Home' });
+      trackEvent('screen_viewed', { screen_name: 'Blend' });
 
-      expect(mockCapture).toHaveBeenCalledWith('screen_viewed', { screen: 'Home' });
+      expect(mockCapture).toHaveBeenCalledWith('screen_viewed', { screen_name: 'Blend' });
+    });
+
+    // CP-N0.4 — catálogo fechado de eventos (@blendi/shared, analytics/events.ts).
+    it('trackEvent descarta propriedade fora do catálogo e valor de tipo errado', async () => {
+      mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+      const { initializeAnalytics, trackEvent } = loadAnalyticsService();
+      await initializeAnalytics();
+      const untyped = trackEvent as unknown as (name: string, props?: Record<string, unknown>) => void;
+
+      untyped('blend_completed', { blendiModel: 'ProPlus', durationSeconds: 40, calories: 320, foodName: 'banana' });
+      untyped('ai_message_sent', { fromCache: 'sim' });
+
+      expect(mockCapture).toHaveBeenNthCalledWith(1, 'blend_completed', { blendiModel: 'ProPlus', durationSeconds: 40 });
+      expect(mockCapture).toHaveBeenNthCalledWith(2, 'ai_message_sent', {});
+    });
+
+    it('trackEvent não envia evento fora do catálogo', async () => {
+      mockGetPostHogApiKey.mockReturnValue('phc_valid_key');
+      const { initializeAnalytics, trackEvent } = loadAnalyticsService();
+      await initializeAnalytics();
+      const untyped = trackEvent as unknown as (name: string, props?: Record<string, unknown>) => void;
+
+      untyped('meal_calories_logged', { calories: 500 });
+
+      expect(mockCapture).not.toHaveBeenCalled();
     });
 
     it('identifyAnalyticsUser nao propaga erro lancado pelo client', async () => {
@@ -140,7 +165,7 @@ describe('analytics.service (mobile)', () => {
       const { initializeAnalytics, trackEvent } = loadAnalyticsService();
       await initializeAnalytics();
 
-      expect(() => trackEvent('event')).not.toThrow();
+      expect(() => trackEvent('pantry_scan_completed')).not.toThrow();
     });
   });
 });

@@ -115,6 +115,7 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
+import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
 // CP-B7: a resolução da idade foi para alcoholAge.utils.ts (também usada
 // pelo Pantry Scanner); reexportada aqui para quem já importava daqui.
 export { resolveAlcoholAge };
@@ -263,7 +264,7 @@ type PulseAiUsageReservationResult =
 async function reservePulseAiUsage(
   user: PulseAiUserProfile
 ): Promise<PulseAiUsageReservationResult> {
-  if (user.isPro) {
+  if (getEntitlement(user).isPro) {
     return {
       ok: true,
       usageRemaining: null,
@@ -285,7 +286,7 @@ async function reservePulseAiUsage(
       new: true,
     }
   )
-    .select({ dailyAiUsage: 1, isPro: 1 })
+    .select({ dailyAiUsage: 1, ...ENTITLEMENT_PROJECTION })
     .lean()
     .exec();
 
@@ -297,13 +298,13 @@ async function reservePulseAiUsage(
     ok: true,
     usageRemaining: getUsageRemaining(
       updatedUser.dailyAiUsage ?? FREE_PULSE_AI_MESSAGES_PER_DAY,
-      updatedUser.isPro ?? false,
+      getEntitlement(updatedUser).isPro,
     ),
   };
 }
 
 async function rollbackPulseAiUsageReservation(user: PulseAiUserProfile): Promise<void> {
-  if (user.isPro) {
+  if (getEntitlement(user).isPro) {
     return;
   }
 
@@ -325,7 +326,7 @@ async function rollbackPulseAiUsageReservation(user: PulseAiUserProfile): Promis
 // quem garante o limite, então duas requisições simultâneas não passam juntas.
 // Conta antiga sem o campo conta como 0 ($inc cria o campo com 1).
 async function reservePulseAiPreview(user: PulseAiUserProfile): Promise<boolean> {
-  if (user.isPro) {
+  if (getEntitlement(user).isPro) {
     return false;
   }
 
@@ -423,7 +424,7 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
       dailyCalorieTarget: 1,
       dailyAiUsage: 1,
       aiUsageResetDate: 1,
-      isPro: 1,
+      ...ENTITLEMENT_PROJECTION,
     })
     .lean()
     .exec();
@@ -451,7 +452,7 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
     // CP-N0.3a: antes virava `new Date()` — parecia "hoje" para sempre, o
     // reset nunca rodava e a cota diária nunca zerava.
     ...(user.aiUsageResetDate ? { aiUsageResetDate: user.aiUsageResetDate } : {}),
-    isPro: user.isPro ?? false,
+    isPro: getEntitlement(user).isPro,
     alcoholAge: resolveAlcoholAge(user),
     allergies: readUserAllergies(user.allergies),
   };
@@ -1407,7 +1408,7 @@ async function runPulseAiChat(params: {
     return errorOutcome(429, 'pulseai/daily-limit-reached', 'Daily Pulse AI limit reached.');
   }
 
-  let shouldRollbackUsage = !currentUser.isPro;
+  let shouldRollbackUsage = !getEntitlement(currentUser).isPro;
 
   let recipe: PulseAiRecipe | null = null;
   let aiResponse: AiProviderResponse | null = null;
@@ -1712,16 +1713,20 @@ export async function chat(req: Request, res: Response, next: NextFunction): Pro
       // CP-B1: teto de tempo de IA da requisição (todas as chamadas e novas
       // tentativas somadas); estourado, a chamada seguinte falha como IA
       // indisponível (503) e o uso volta pelos caminhos de hoje.
-      requestPromise = runWithAiRequestBudget(AI_REQUEST_BUDGET_MS.pulseAiChat, () =>
-        runPulseAiChat({
-          userId,
-          message,
-          normalizedMessage,
-          normalizedMessageHash,
-          requestedLanguage,
-          allergyOverride,
-          allergyDeclined,
-        })
+      requestPromise = runWithAiRequestBudget(
+        AI_REQUEST_BUDGET_MS.pulseAiChat,
+        () =>
+          runPulseAiChat({
+            userId,
+            message,
+            normalizedMessage,
+            normalizedMessageHash,
+            requestedLanguage,
+            allergyOverride,
+            allergyDeclined,
+          }),
+        // CP-N0.4: feature e conta de cada linha de custo da IA (AiUsage).
+        { feature: 'pulse_chat', userId }
       ).finally(() => {
         inFlightRequests.delete(inFlightKey);
       });
@@ -1767,7 +1772,7 @@ export async function getUsage(
       success: true,
       data: {
         dailyAiUsage: currentUser.dailyAiUsage,
-        isPro: currentUser.isPro,
+        isPro: getEntitlement(currentUser).isPro,
       },
     });
   } catch (error) {
@@ -1990,14 +1995,14 @@ export async function unlockPreview(
     }
 
     // isPro lido do banco agora — nada vindo do app decide o desbloqueio.
-    const user = await UserModel.findById(userId).select({ isPro: 1 }).lean().exec();
+    const user = await UserModel.findById(userId).select({ ...ENTITLEMENT_PROJECTION }).lean().exec();
 
     if (!user) {
       sendUserNotFound(res);
       return;
     }
 
-    if (user.isPro !== true) {
+    if (!getEntitlement(user).isPro) {
       sendErrorResponse(res, {
         statusCode: 403,
         code: PREVIEW_LOCKED_CODE,

@@ -6,7 +6,9 @@
 // dieta. Mesma montagem de pantryScanner.controller.test.ts.
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
-import { before, beforeEach, describe, it, mock } from 'node:test';
+import { after, before, beforeEach, describe, it, mock } from 'node:test';
+
+import { createAiAttributionProbe } from './aiAttributionProbe';
 import { createFakePantryReadModel, readAndGenerate } from './pantryScannerTestFakes';
 
 function chain(resolvedValue: unknown) {
@@ -99,11 +101,13 @@ const callVisionAiMock = mock.fn(async () => ({
   model: 'm',
 }));
 
+// CP-N0.4: confere a feature/conta de cada chamada de IA (ver o fim do arquivo).
+const aiProbe = createAiAttributionProbe();
 mock.module('../services/aiProvider.service', {
   namedExports: {
     AiProviderRequestError: FakeAiProviderRequestError,
-    callAi: callAiMock,
-    callVisionAi: callVisionAiMock,
+    callAi: aiProbe.wrap('callAi', callAiMock),
+    callVisionAi: aiProbe.wrap('callVisionAi', callVisionAiMock),
   },
 });
 
@@ -353,4 +357,9 @@ describe('Pantry Scanner — limite físico do BLENDi (CP-1.1.9)', () => {
     assert.equal(res.statusCode, 200);
     assert.equal(callAiMock.mock.callCount(), 1);
   });
+});
+
+// CP-N0.4: toda chamada de IA feita acima saiu com a feature e a conta.
+after(() => {
+  aiProbe.assertAttributed({ callAi: 'pantry_generate', callVisionAi: 'pantry_read' });
 });

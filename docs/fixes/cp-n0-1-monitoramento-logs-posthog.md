@@ -111,6 +111,9 @@ cabeçalhos, IP ou user-agent.
 | `auth/provider-failure` | error | Sign in with Apple |
 | `payments/webhook` | info/warn/error | webhook do RevenueCat |
 | `analytics/capture-failed` · `tutorial/invalid-content` | warn/error | — |
+| `ai/usage-unattributed` · `ai/usage-write-failed` · `ai/price-missing` | warn | CP-N0.4: chamada de IA sem feature, falha ao gravar o custo, modelo sem preço |
+| `ai/budget-warning` · `ai/budget-exceeded` · `ai/budget-read-failed` | warn/error | CP-N0.4: teto diário global (80%, bloqueio, falha ao ler o gasto) |
+| `analytics/event-dropped` | warn | CP-N0.4: evento/propriedade fora do catálogo descartado no servidor |
 
 A lista mora em `LOG_EVENTS` (`utils/logger.ts`). O tipo do TypeScript e um teste
 (`logSafety.utils.test.ts`) barram evento fora dela.

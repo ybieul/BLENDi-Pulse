@@ -7,7 +7,9 @@
 // findOneAndUpdate) são avaliadas no exec(), como o Mongo faria.
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
-import { before, beforeEach, describe, it, mock } from 'node:test';
+import { after, before, beforeEach, describe, it, mock } from 'node:test';
+
+import { createAiAttributionProbe } from './aiAttributionProbe';
 import {
   PANTRY_PRO_READ_BURST_LIMIT,
   PANTRY_PRO_READ_BURST_WINDOW_MS,
@@ -177,11 +179,13 @@ const callVisionAiMock = mock.fn(async () => {
   };
 });
 
+// CP-N0.4: confere a feature/conta de cada chamada de IA (ver o fim do arquivo).
+const aiProbe = createAiAttributionProbe();
 mock.module('../services/aiProvider.service', {
   namedExports: {
     AiProviderRequestError: FakeAiProviderRequestError,
-    callAi: callAiMock,
-    callVisionAi: callVisionAiMock,
+    callAi: aiProbe.wrap('callAi', callAiMock),
+    callVisionAi: aiProbe.wrap('callVisionAi', callVisionAiMock),
   },
 });
 
@@ -809,6 +813,35 @@ describe('CP-B7a — item adicionado em qualquer idioma', () => {
   });
 });
 
+// CP-N0.4: o retry de consistência de macros do Pantry não tinha cenário —
+// era a única das 9 chamadas de IA sem teste (a guarda de feature/conta no fim
+// do arquivo precisa passar por ela).
+describe('CP-N0.4 — Pantry: nova tentativa por macros inconsistentes', () => {
+  it('kcal declarada fora da conta dos macros: uma nova tentativa só dela, e a corrigida é entregue', async () => {
+    const id = await readId();
+    aiHandler = ({ messages }) => {
+      const last = messages.at(-1)?.content ?? '';
+      if (last.includes('Your previous response had inconsistent macros.')) {
+        return [recipe('Banana Oat Blend', [['Banana', '1'], ['Oats', '30 g'], ['Water', '200 ml']])];
+      }
+      return [
+        recipe('Banana Oat Blend', [['Banana', '1'], ['Oats', '30 g'], ['Water', '200 ml']], {
+          macros: { protein: 10, carbs: 40, fat: 5, calories: 900 },
+        }),
+        recipe('Yogurt Banana', [['Banana', '1'], ['Greek yogurt', '150 g']]),
+      ];
+    };
+
+    const res = await generate({ readId: id, selected: ['Banana', 'Oats', 'Greek yogurt'], added: [] });
+
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.equal(retryCalls('Your previous response had inconsistent macros.').length, 1);
+    const recipes = deliveredRecipes(res);
+    assert.equal((recipes[0].macros as Doc).calories, 245);
+    assert.equal(recipes[0].macrosValidated, true);
+  });
+});
+
 describe('CP-B7 — álcool no Pantry (só na geração)', () => {
   const WITH_RUM = [
     { name: 'Pineapple', confidence: 'high' },
@@ -941,4 +974,9 @@ describe('CP-B7 — álcool no Pantry (só na geração)', () => {
     assert.ok(!names(deliveredRecipes(res)[0]).some(n => n.includes('wine')));
     assert.equal(deliveredRecipes(res)[0].alcoholFreeVersion, undefined);
   });
+});
+
+// CP-N0.4: toda chamada de IA feita acima saiu com a feature e a conta.
+after(() => {
+  aiProbe.assertAttributed({ callAi: 'pantry_generate', callVisionAi: 'pantry_read' });
 });

@@ -7,7 +7,9 @@
 // pantryScanner.controller.test.ts.
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
-import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
+
+import { createAiAttributionProbe } from './aiAttributionProbe';
 import { createFakePantryReadModel, readAndGenerate } from './pantryScannerTestFakes';
 
 import { INVALID_JSON_RETRY_INSTRUCTION } from '../utils/aiResponseRetry.utils';
@@ -103,11 +105,13 @@ const callVisionAiMock = mock.fn(async () => ({
   model: 'm',
 }));
 
+// CP-N0.4: confere a feature/conta de cada chamada de IA (ver o fim do arquivo).
+const aiProbe = createAiAttributionProbe();
 mock.module('../services/aiProvider.service', {
   namedExports: {
     AiProviderRequestError: FakeAiProviderRequestError,
-    callAi: callAiMock,
-    callVisionAi: callVisionAiMock,
+    callAi: aiProbe.wrap('callAi', callAiMock),
+    callVisionAi: aiProbe.wrap('callVisionAi', callVisionAiMock),
   },
 });
 
@@ -422,4 +426,9 @@ describe('Pantry Scanner — logs sem conteúdo (CP-B1)', () => {
     assert.ok(!logged.includes('Peanut'));
     assert.ok(!logged.includes('Blend on high'));
   });
+});
+
+// CP-N0.4: toda chamada de IA feita acima saiu com a feature e a conta.
+after(() => {
+  aiProbe.assertAttributed({ callAi: 'pantry_generate', callVisionAi: 'pantry_read' });
 });

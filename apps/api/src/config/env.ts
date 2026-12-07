@@ -192,6 +192,20 @@ const envSchema = z.object({
   // Definido: depois de esgotar as tentativas no AI_MODEL por sobrecarga
   // (429/500/503), 1 tentativa nele (fromFallback: true). Não vale para a visão.
   AI_FALLBACK_MODEL: optionalString(),
+  // CP-N0.4: teto diário GLOBAL de gasto com IA, em US$ por dia UTC (soma de
+  // todas as contas e features). OPCIONAL e sem valor padrão: ausente ou vazio
+  // = sem teto (decisão do Gabriel, 07/12 — o valor será definido com o custo
+  // real medido). Definido: ao chegar no teto, as chamadas de IA falham como
+  // "IA indisponível" (503, uso/scan devolvido) até a virada do dia UTC.
+  // Ver services/aiUsage.service.ts.
+  AI_DAILY_BUDGET_USD: z.preprocess(
+    value => (typeof value === 'string' && value.trim().length > 0 ? Number(value.trim()) : undefined),
+    z
+      .number({ invalid_type_error: 'AI_DAILY_BUDGET_USD deve ser um número (US$ por dia)' })
+      .finite('AI_DAILY_BUDGET_USD deve ser um número (US$ por dia)')
+      .positive('AI_DAILY_BUDGET_USD deve ser maior que 0 (ou vazio para sem teto)')
+      .optional()
+  ),
 
   // Vision AI Provider
   VISION_PROVIDER: providerEnum('VISION_PROVIDER'),

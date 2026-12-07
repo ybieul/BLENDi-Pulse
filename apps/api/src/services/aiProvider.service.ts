@@ -7,8 +7,11 @@ import {
 } from '@google/generative-ai';
 import OpenAI from 'openai';
 
+import type { AiTokenUsage } from '../config/aiPricing.config';
 import { env } from '../config/env';
+import type { AiUsageKind, AiUsageOutcome } from '../models/AiUsage';
 import { getAiRequestRemainingMs } from './aiRequestBudget.service';
+import { checkAiDailyBudget, recordAiProviderCall } from './aiUsage.service';
 import { logger } from '../utils/logger';
 
 const AI_PROVIDER_TIMEOUT_MS = 30_000;
@@ -144,7 +147,121 @@ function ensureTextContent(content: string | null | undefined, provider: string)
   return normalizedContent;
 }
 
-async function callOpenAI(request: AiProviderRequest): Promise<AiProviderResponse> {
+// ─── CP-N0.4: custo de cada chamada real ao provedor ────────────────────────
+//
+// Toda tentativa ao provedor passa por runProviderAttempt: mede a latência,
+// lê os tokens da resposta e grava UMA linha de uso (aiUsage.service.ts) —
+// com sucesso ou falha, inclusive novas tentativas e modelo reserva. A
+// leitura do conteúdo (`parse`) roda dentro da tentativa: resposta vazia ou
+// bloqueada também foi cobrada, e a linha leva os tokens com outcome 'error'.
+// Nada de prompt, resposta ou imagem vai para a linha.
+
+interface ProviderAttemptMeta {
+  kind: AiUsageKind;
+  provider: string;
+  model: string;
+  fromFallback: boolean;
+  /** Tentativa no mesmo modelo (só o Google repete por conta própria). */
+  attempt?: number;
+  /** Sinal de cancelamento da janela da chamada (abortado = timeout). */
+  signal?: AbortSignal;
+}
+
+function finiteCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** Gemini: usageMetadata (thoughtsTokenCount não é tipado no SDK 0.24, mas vem na resposta). */
+function readGoogleUsage(result: Awaited<ReturnType<GenerativeModel['generateContent']>>): AiTokenUsage {
+  const metadata = result.response.usageMetadata as
+    | { promptTokenCount?: unknown; candidatesTokenCount?: unknown; thoughtsTokenCount?: unknown }
+    | undefined;
+  return {
+    inputTokens: finiteCount(metadata?.promptTokenCount),
+    outputTokens: finiteCount(metadata?.candidatesTokenCount),
+    reasoningTokens: finiteCount(metadata?.thoughtsTokenCount),
+  };
+}
+
+/** OpenAI: completion_tokens JÁ inclui o raciocínio — separado aqui para não contar duas vezes. */
+function readOpenAiUsage(response: { usage?: OpenAI.Completions.CompletionUsage | null }): AiTokenUsage {
+  const usage = response.usage;
+  const completion = finiteCount(usage?.completion_tokens);
+  const reasoning = finiteCount(usage?.completion_tokens_details?.reasoning_tokens);
+  return {
+    inputTokens: finiteCount(usage?.prompt_tokens),
+    outputTokens: completion === null ? null : Math.max(0, completion - (reasoning ?? 0)),
+    reasoningTokens: reasoning,
+  };
+}
+
+/** Anthropic: output_tokens já inclui o raciocínio (thinking). */
+function readAnthropicUsage(response: { usage?: { input_tokens?: unknown; output_tokens?: unknown } }): AiTokenUsage {
+  return {
+    inputTokens: finiteCount(response.usage?.input_tokens),
+    outputTokens: finiteCount(response.usage?.output_tokens),
+    reasoningTokens: null,
+  };
+}
+
+function classifyAttemptOutcome(error: unknown, signal?: AbortSignal): AiUsageOutcome {
+  if (signal?.aborted) return 'timeout';
+  if (classifyAiFailure(error) === AI_QUOTA_EXCEEDED_CODE) return 'provider_quota';
+  const name = error instanceof Error ? error.name : '';
+  return /timeout|abort/i.test(name) ? 'timeout' : 'error';
+}
+
+async function runProviderAttempt<Raw, T>(
+  meta: ProviderAttemptMeta,
+  call: () => Promise<Raw>,
+  readUsage: (raw: Raw) => AiTokenUsage,
+  parse: (raw: Raw) => T
+): Promise<T> {
+  const startedAt = aiProviderTiming.now();
+  const { signal, ...recordMeta } = meta;
+  let raw: Raw;
+
+  try {
+    raw = await call();
+  } catch (error) {
+    recordAiProviderCall({
+      ...recordMeta,
+      usage: null,
+      latencyMs: aiProviderTiming.now() - startedAt,
+      outcome: classifyAttemptOutcome(error, signal),
+    });
+    throw error;
+  }
+
+  let usage: AiTokenUsage | null = null;
+  try {
+    usage = readUsage(raw);
+  } catch {
+    // Melhor esforço: sem tokens, a linha sai com null.
+  }
+
+  try {
+    const result = parse(raw);
+    recordAiProviderCall({ ...recordMeta, usage, latencyMs: aiProviderTiming.now() - startedAt, outcome: 'ok' });
+    return result;
+  } catch (error) {
+    recordAiProviderCall({ ...recordMeta, usage, latencyMs: aiProviderTiming.now() - startedAt, outcome: 'error' });
+    throw error;
+  }
+}
+
+/**
+ * CP-N0.4: cancelamento real na janela da chamada para OpenAI e Anthropic.
+ * Antes, o withTimeout só desistia de esperar: a requisição seguia no
+ * provedor (e era cobrada) depois do 503. O Google já tinha o seu.
+ */
+function createCallAbort(timeoutMs: number): { signal: AbortSignal; clear: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
+
+async function callOpenAI(request: AiProviderRequest, timeoutMs: number): Promise<AiProviderResponse> {
   const client = new OpenAI({ apiKey: env.AI_API_KEY });
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     {
@@ -157,45 +274,77 @@ async function callOpenAI(request: AiProviderRequest): Promise<AiProviderRespons
     })),
   ];
 
-  const response = await client.chat.completions.create({
-    model: env.AI_MODEL,
-    max_tokens: getMaxTokens(request.maxTokens),
-    response_format: { type: 'json_object' },
-    messages,
-  });
+  const abort = createCallAbort(timeoutMs);
 
-  return {
-    content: ensureTextContent(response.choices[0]?.message?.content, 'openai'),
-    model: env.AI_MODEL,
-    provider: env.AI_PROVIDER,
-    fromFallback: false,
-  };
+  try {
+    const content = await runProviderAttempt(
+      { kind: 'text', provider: env.AI_PROVIDER, model: env.AI_MODEL, fromFallback: false, signal: abort.signal },
+      () =>
+        client.chat.completions.create(
+          {
+            model: env.AI_MODEL,
+            max_tokens: getMaxTokens(request.maxTokens),
+            response_format: { type: 'json_object' },
+            messages,
+          },
+          { signal: abort.signal }
+        ),
+      readOpenAiUsage,
+      response => ensureTextContent(response.choices[0]?.message?.content, 'openai')
+    );
+
+    return {
+      content,
+      model: env.AI_MODEL,
+      provider: env.AI_PROVIDER,
+      fromFallback: false,
+    };
+  } finally {
+    abort.clear();
+  }
 }
 
-async function callAnthropic(request: AiProviderRequest): Promise<AiProviderResponse> {
+async function callAnthropic(request: AiProviderRequest, timeoutMs: number): Promise<AiProviderResponse> {
   const client = new Anthropic({ apiKey: env.AI_API_KEY });
-  const response = await client.messages.create({
-    model: env.AI_MODEL,
-    max_tokens: getMaxTokens(request.maxTokens),
-    system: `${request.systemPrompt}\n\n${ANTHROPIC_JSON_INSTRUCTION}`,
-    messages: request.messages.map(message => ({
-      role: message.role,
-      content: message.content,
-    })),
-  });
+  const abort = createCallAbort(timeoutMs);
 
-  const firstContentBlock = response.content[0];
+  try {
+    const content = await runProviderAttempt(
+      { kind: 'text', provider: env.AI_PROVIDER, model: env.AI_MODEL, fromFallback: false, signal: abort.signal },
+      () =>
+        client.messages.create(
+          {
+            model: env.AI_MODEL,
+            max_tokens: getMaxTokens(request.maxTokens),
+            system: `${request.systemPrompt}\n\n${ANTHROPIC_JSON_INSTRUCTION}`,
+            messages: request.messages.map(message => ({
+              role: message.role,
+              content: message.content,
+            })),
+          },
+          { signal: abort.signal }
+        ),
+      readAnthropicUsage,
+      response => {
+        const firstContentBlock = response.content[0];
 
-  if (!firstContentBlock || firstContentBlock.type !== 'text') {
-    throw new Error('[aiProvider] anthropic returned non-text content.');
+        if (!firstContentBlock || firstContentBlock.type !== 'text') {
+          throw new Error('[aiProvider] anthropic returned non-text content.');
+        }
+
+        return ensureTextContent(firstContentBlock.text, 'anthropic');
+      }
+    );
+
+    return {
+      content,
+      model: env.AI_MODEL,
+      provider: env.AI_PROVIDER,
+      fromFallback: false,
+    };
+  } finally {
+    abort.clear();
   }
-
-  return {
-    content: ensureTextContent(firstContentBlock.text, 'anthropic'),
-    model: env.AI_MODEL,
-    provider: env.AI_PROVIDER,
-    fromFallback: false,
-  };
 }
 
 function getGoogleErrorStatus(error: unknown): number | undefined {
@@ -242,9 +391,19 @@ interface GoogleModelCandidate {
 }
 
 interface GoogleGenerationResult {
-  response: Awaited<ReturnType<GenerativeModel['generateContent']>>;
+  /** Texto já lido e conferido (parse) dentro da tentativa. */
+  content: string;
   modelName: string;
   fromFallback: boolean;
+}
+
+type GoogleRawResult = Awaited<ReturnType<GenerativeModel['generateContent']>>;
+
+interface GoogleCallOptions {
+  kind: AiUsageKind;
+  provider: string;
+  /** Lê o texto da resposta; erro aqui conta como falha da tentativa (sem nova tentativa). */
+  parse: (result: GoogleRawResult) => string;
 }
 
 /**
@@ -265,6 +424,7 @@ async function generateGoogleContent(
   primary: GoogleModelCandidate,
   request: GenerateContentRequest,
   timeoutMs: number,
+  options: GoogleCallOptions,
   fallback?: GoogleModelCandidate
 ): Promise<GoogleGenerationResult> {
   const startedAt = aiProviderTiming.now();
@@ -279,7 +439,19 @@ async function generateGoogleContent(
 
     for (let attempt = 1; attempt <= GOOGLE_TRANSIENT_MAX_ATTEMPTS; attempt += 1) {
       try {
-        const response = await primary.model.generateContent(request, { signal: controller.signal });
+        const content = await runProviderAttempt(
+          {
+            kind: options.kind,
+            provider: options.provider,
+            model: primary.name,
+            fromFallback: false,
+            attempt,
+            signal: controller.signal,
+          },
+          () => primary.model.generateContent(request, { signal: controller.signal }),
+          readGoogleUsage,
+          options.parse
+        );
 
         if (attempt > 1) {
           logger.info('ai/provider-retry', '[aiProvider] google succeeded after retry', {
@@ -288,7 +460,7 @@ async function generateGoogleContent(
           });
         }
 
-        return { response, modelName: primary.name, fromFallback: false };
+        return { content, modelName: primary.name, fromFallback: false };
       } catch (error) {
         lastError = error;
 
@@ -326,9 +498,21 @@ async function generateGoogleContent(
         status: getGoogleErrorStatus(lastError),
       });
 
-      const response = await fallback.model.generateContent(request, { signal: controller.signal });
+      const content = await runProviderAttempt(
+        {
+          kind: options.kind,
+          provider: options.provider,
+          model: fallback.name,
+          fromFallback: true,
+          attempt: 1,
+          signal: controller.signal,
+        },
+        () => fallback.model.generateContent(request, { signal: controller.signal }),
+        readGoogleUsage,
+        options.parse
+      );
 
-      return { response, modelName: fallback.name, fromFallback: true };
+      return { content, modelName: fallback.name, fromFallback: true };
     }
 
     throw lastError;
@@ -365,18 +549,23 @@ async function callGoogle(
       })),
     },
     timeoutMs,
+    {
+      kind: 'text',
+      provider: env.AI_PROVIDER,
+      parse: raw => ensureTextContent(raw.response.text(), 'google'),
+    },
     fallbackModelName && fallbackModelName !== env.AI_MODEL ? getModel(fallbackModelName, true) : undefined
   );
 
   return {
-    content: ensureTextContent(result.response.response.text(), 'google'),
+    content: result.content,
     model: result.modelName,
     provider: env.AI_PROVIDER,
     fromFallback: result.fromFallback,
   };
 }
 
-async function callOpenAIVision(request: VisionProviderRequest): Promise<VisionProviderResult> {
+async function callOpenAIVision(request: VisionProviderRequest, timeoutMs: number): Promise<VisionProviderResult> {
   const client = new OpenAI({ apiKey: env.VISION_API_KEY });
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     {
@@ -396,57 +585,89 @@ async function callOpenAIVision(request: VisionProviderRequest): Promise<VisionP
     },
   ];
 
-  const response = await client.chat.completions.create({
-    model: env.VISION_MODEL,
-    max_tokens: getMaxTokens(request.maxTokens, DEFAULT_VISION_MAX_TOKENS),
-    response_format: { type: 'json_object' },
-    messages,
-  });
+  const abort = createCallAbort(timeoutMs);
 
-  return {
-    content: ensureTextContent(response.choices[0]?.message?.content, 'openai vision'),
-    model: env.VISION_MODEL,
-    provider: env.VISION_PROVIDER,
-  };
+  try {
+    const content = await runProviderAttempt(
+      { kind: 'vision', provider: env.VISION_PROVIDER, model: env.VISION_MODEL, fromFallback: false, signal: abort.signal },
+      () =>
+        client.chat.completions.create(
+          {
+            model: env.VISION_MODEL,
+            max_tokens: getMaxTokens(request.maxTokens, DEFAULT_VISION_MAX_TOKENS),
+            response_format: { type: 'json_object' },
+            messages,
+          },
+          { signal: abort.signal }
+        ),
+      readOpenAiUsage,
+      response => ensureTextContent(response.choices[0]?.message?.content, 'openai vision')
+    );
+
+    return {
+      content,
+      model: env.VISION_MODEL,
+      provider: env.VISION_PROVIDER,
+    };
+  } finally {
+    abort.clear();
+  }
 }
 
-async function callAnthropicVision(request: VisionProviderRequest): Promise<VisionProviderResult> {
+async function callAnthropicVision(request: VisionProviderRequest, timeoutMs: number): Promise<VisionProviderResult> {
   const client = new Anthropic({ apiKey: env.VISION_API_KEY });
-  const response = await client.messages.create({
-    model: env.VISION_MODEL,
-    max_tokens: getMaxTokens(request.maxTokens, DEFAULT_VISION_MAX_TOKENS),
-    messages: [
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'image',
-            source: {
-              type: 'base64',
-              media_type: request.mimeType as 'image/jpeg' | 'image/png',
-              data: request.imageBase64,
-            },
-          },
-          {
-            type: 'text',
-            text: `${request.prompt}\n\n${ANTHROPIC_VISION_JSON_INSTRUCTION}`,
-          },
-        ],
-      },
-    ],
-  });
+  const abort = createCallAbort(timeoutMs);
 
-  const firstTextBlock = response.content.find(contentBlock => contentBlock.type === 'text');
+  try {
+    const content = await runProviderAttempt(
+      { kind: 'vision', provider: env.VISION_PROVIDER, model: env.VISION_MODEL, fromFallback: false, signal: abort.signal },
+      () =>
+        client.messages.create(
+          {
+            model: env.VISION_MODEL,
+            max_tokens: getMaxTokens(request.maxTokens, DEFAULT_VISION_MAX_TOKENS),
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'image',
+                    source: {
+                      type: 'base64',
+                      media_type: request.mimeType as 'image/jpeg' | 'image/png',
+                      data: request.imageBase64,
+                    },
+                  },
+                  {
+                    type: 'text',
+                    text: `${request.prompt}\n\n${ANTHROPIC_VISION_JSON_INSTRUCTION}`,
+                  },
+                ],
+              },
+            ],
+          },
+          { signal: abort.signal }
+        ),
+      readAnthropicUsage,
+      response => {
+        const firstTextBlock = response.content.find(contentBlock => contentBlock.type === 'text');
 
-  if (!firstTextBlock) {
-    throw new Error('[aiProvider] anthropic vision returned non-text content.');
+        if (!firstTextBlock) {
+          throw new Error('[aiProvider] anthropic vision returned non-text content.');
+        }
+
+        return ensureTextContent(firstTextBlock.text, 'anthropic vision');
+      }
+    );
+
+    return {
+      content,
+      model: env.VISION_MODEL,
+      provider: env.VISION_PROVIDER,
+    };
+  } finally {
+    abort.clear();
   }
-
-  return {
-    content: ensureTextContent(firstTextBlock.text, 'anthropic vision'),
-    model: env.VISION_MODEL,
-    provider: env.VISION_PROVIDER,
-  };
 }
 
 async function callGoogleVision(
@@ -484,11 +705,16 @@ async function callGoogleVision(
         },
       ],
     },
-    timeoutMs
+    timeoutMs,
+    {
+      kind: 'vision',
+      provider: env.VISION_PROVIDER,
+      parse: raw => ensureTextContent(raw.response.text(), 'google vision'),
+    }
   );
 
   return {
-    content: ensureTextContent(result.response.response.text(), 'google vision'),
+    content: result.content,
     model: env.VISION_MODEL,
     provider: env.VISION_PROVIDER,
   };
@@ -550,6 +776,28 @@ function resolveCallTimeoutMs(defaultTimeoutMs: number): number {
   return Math.min(defaultTimeoutMs, remainingMs);
 }
 
+/**
+ * CP-N0.4: teto diário global (AI_DAILY_BUDGET_USD; aiUsage.service.ts). No
+ * teto, a chamada nem começa: grava a linha 'budget_blocked' (custo 0) e
+ * falha com o MESMO erro de IA indisponível — os controllers seguem o
+ * caminho de sempre (503, uso/scan devolvido). O log do bloqueio é o
+ * ai/budget-exceeded (uma vez por dia por processo), não o provider-failure.
+ */
+async function assertWithinDailyBudget(kind: AiUsageKind, provider: string, model: string): Promise<void> {
+  if ((await checkAiDailyBudget()) === 'allowed') return;
+
+  recordAiProviderCall({
+    kind,
+    provider,
+    model,
+    fromFallback: false,
+    usage: null,
+    latencyMs: 0,
+    outcome: 'budget_blocked',
+  });
+  throw new AiProviderRequestError('AI daily budget reached.', AI_UNAVAILABLE_CODE);
+}
+
 export async function callVisionAi(
   request: VisionProviderRequest
 ): Promise<VisionProviderResponse> {
@@ -558,6 +806,8 @@ export async function callVisionAi(
   const imageSizeKb = getImageSizeKb(request.imageBase64);
   const startedAt = Date.now();
 
+  await assertWithinDailyBudget('vision', provider, model);
+
   try {
     const timeoutMs = resolveCallTimeoutMs(VISION_PROVIDER_TIMEOUT_MS);
     let response: VisionProviderResult;
@@ -565,7 +815,7 @@ export async function callVisionAi(
     switch (provider) {
       case 'openai':
         response = await withTimeout(
-          callOpenAIVision(request),
+          callOpenAIVision(request, timeoutMs),
           provider,
           model,
           timeoutMs,
@@ -574,7 +824,7 @@ export async function callVisionAi(
         break;
       case 'anthropic':
         response = await withTimeout(
-          callAnthropicVision(request),
+          callAnthropicVision(request, timeoutMs),
           provider,
           model,
           timeoutMs,
@@ -631,14 +881,16 @@ export async function callAi(request: AiProviderRequest): Promise<AiProviderResp
 
   logger.info('ai/request', `[aiProvider] provider=${provider} model=${model}`);
 
+  await assertWithinDailyBudget('text', provider, model);
+
   try {
     const timeoutMs = resolveCallTimeoutMs(AI_PROVIDER_TIMEOUT_MS);
 
     switch (provider) {
       case 'openai':
-        return await withTimeout(callOpenAI(request), provider, model, timeoutMs);
+        return await withTimeout(callOpenAI(request, timeoutMs), provider, model, timeoutMs);
       case 'anthropic':
-        return await withTimeout(callAnthropic(request), provider, model, timeoutMs);
+        return await withTimeout(callAnthropic(request, timeoutMs), provider, model, timeoutMs);
       case 'google':
         return await withTimeout(callGoogle(request, timeoutMs), provider, model, timeoutMs);
       default:

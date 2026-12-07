@@ -1,7 +1,13 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import PostHog from 'posthog-react-native';
-import { redactSensitiveFields, redactSensitiveText } from '@blendi/shared';
+import {
+  redactSensitiveFields,
+  redactSensitiveText,
+  sanitizeAnalyticsEvent,
+  type AnalyticsEventProperties,
+  type AppAnalyticsEventName,
+} from '@blendi/shared';
 
 import { getPostHogApiKey } from '../config/analytics.config';
 
@@ -151,11 +157,29 @@ export function resetAnalyticsUser(): void {
   }
 }
 
-export function trackEvent(eventName: string, properties?: Record<string, unknown>): void {
+/**
+ * Evento de produto para o PostHog. CP-N0.4: só nomes do catálogo fechado
+ * (@blendi/shared, analytics/events.ts) — o tipo obriga — e só as
+ * propriedades listadas para o evento, com valor do tipo certo; o resto é
+ * descartado também em tempo de execução (o before_send ainda passa o
+ * redator por cima). Sem texto livre: não há onde caber dado de saúde.
+ */
+export function trackEvent<E extends AppAnalyticsEventName>(
+  eventName: E,
+  properties?: AnalyticsEventProperties<E>,
+): void {
   if (!client) return;
 
   try {
-    client.capture(eventName, properties as CaptureProperties);
+    const sanitized = sanitizeAnalyticsEvent(eventName, properties);
+    if (!sanitized) {
+      if (__DEV__) console.warn(`[analytics] evento fora do catálogo descartado: ${String(eventName)}`);
+      return;
+    }
+    if (__DEV__ && sanitized.dropped.length > 0) {
+      console.warn(`[analytics] ${eventName}: propriedades fora do catálogo descartadas: ${sanitized.dropped.join(', ')}`);
+    }
+    client.capture(sanitized.name, sanitized.properties);
   } catch {
     // Melhor esforço: analytics não deve afetar nenhum fluxo principal.
   }

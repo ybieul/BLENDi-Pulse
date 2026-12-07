@@ -8,7 +8,9 @@
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { before, beforeEach, describe, it, mock } from 'node:test';
+import { after, before, beforeEach, describe, it, mock } from 'node:test';
+
+import { createAiAttributionProbe } from './aiAttributionProbe';
 import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 
@@ -251,8 +253,10 @@ const callAiMock = mock.fn(async (_input: CallAiInput) => {
   return { content: JSON.stringify(next), provider: 'google', model: 'gemini-test' };
 });
 
+// CP-N0.4: confere a feature/conta de cada chamada de IA (ver o fim do arquivo).
+const aiProbe = createAiAttributionProbe();
 mock.module('../services/aiProvider.service', {
-  namedExports: { AiProviderRequestError: FakeAiProviderRequestError, callAi: callAiMock },
+  namedExports: { AiProviderRequestError: FakeAiProviderRequestError, callAi: aiProbe.wrap('callAi', callAiMock) },
 });
 
 let cachedValue: unknown = null;
@@ -773,4 +777,9 @@ describe('Pulse AI — desbloqueio da prévia', () => {
       assert.equal(res.body?.code, 'pulseai/preview-not-found');
     }
   });
+});
+
+// CP-N0.4: toda chamada de IA feita acima saiu com a feature e a conta.
+after(() => {
+  aiProbe.assertAttributed({ callAi: 'pulse_chat' });
 });

@@ -7,6 +7,10 @@ export * from './tokens';
 export * from './blenderLimits';
 export * from './aiRequestBudget';
 export * from './planLimits';
+// CP-N0.4 — features de IA (custo), cotas do contador e catálogo de eventos.
+export * from './aiFeatures';
+export * from './usageQuota';
+export * from './analytics/events';
 export * from './recipeContent';
 
 // Schemas Zod + tipos inferidos (backend e mobile)

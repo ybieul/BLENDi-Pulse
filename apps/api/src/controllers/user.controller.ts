@@ -27,6 +27,8 @@ import { LockedPreviewModel } from '../models/LockedPreview';
 import { OtpModel } from '../models/Otp';
 import { PantryReadModel } from '../models/PantryRead';
 import { TutorialProgressModel } from '../models/TutorialProgress';
+import { AiUsageModel } from '../models/AiUsage';
+import { UsageCounterModel } from '../models/UsageCounter';
 import { invalidateUserCache } from '../services/cache.service';
 import { revokeAppleRefreshToken } from '../services/apple.service';
 import {
@@ -57,6 +59,7 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
+import { getEntitlement } from '../utils/entitlement.utils';
 const MAX_PROFILE_PHOTO_BASE64_LENGTH = 530_000;
 
 const POUNDS_PER_KILOGRAM = 2.205;
@@ -538,6 +541,10 @@ export async function deleteAccount(
           PantryReadModel.deleteMany({ userId }, { session }),
           // CP-C2: progresso do tutorial guiado (1 documento por usuário).
           TutorialProgressModel.deleteMany({ userId }, { session }),
+          // CP-N0.4: linhas de custo da IA (guardam userId; sem conteúdo) e
+          // contadores de cota do contador de calorias.
+          AiUsageModel.deleteMany({ userId }, { session }),
+          UsageCounterModel.deleteMany({ userId }, { session }),
           ...(owner?.email ? [OtpModel.deleteMany({ email: owner.email }, { session })] : []),
           invalidateUserCache(userId, session),
         ]);
@@ -1207,7 +1214,7 @@ export async function updateMe(
           dailyFatTarget:
             user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
           dailyHydrationTarget: user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET,
-          isPro: user.isPro ?? false,
+          isPro: getEntitlement(user).isPro,
           longestStreak: user.longestStreak ?? 0,
           weight: user.weight,
           height: user.height,

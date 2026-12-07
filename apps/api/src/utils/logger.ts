@@ -58,6 +58,13 @@ export const LOG_EVENTS = [
   'ai/recipe-retry',
   'ai/recipe-retry-failed',
   'ai/request-check',
+  // CP-N0.4 — custo e teto diário da IA
+  'ai/usage-unattributed',
+  'ai/usage-write-failed',
+  'ai/price-missing',
+  'ai/budget-warning',
+  'ai/budget-exceeded',
+  'ai/budget-read-failed',
   'pantry/request',
   'pantry/recipe-parse',
   // Demais
@@ -68,6 +75,7 @@ export const LOG_EVENTS = [
   'auth/provider-failure',
   'payments/webhook',
   'analytics/capture-failed',
+  'analytics/event-dropped',
   'tutorial/invalid-content',
 ] as const;
 

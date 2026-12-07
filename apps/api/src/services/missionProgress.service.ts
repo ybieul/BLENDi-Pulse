@@ -6,6 +6,7 @@ import { awardXP } from './xp.service';
 import { MISSION_DEFINITIONS, MISSION_POOLS, FALLBACK_MISSION_TYPES } from '../config/missionDefinitions';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 
+import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
 const MISSION_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_RESULT = {
   missionUpdated: false,
@@ -137,7 +138,7 @@ async function generateDailyMissions(
     ? user.supplementStack.filter(item => item?.isActive === true).length
     : 0;
   const favoriteCount = await FavoriteModel.countDocuments({ userId: userIdFromGenerationUser(user) });
-  const shouldRemoveScanPantry = !user.isPro && (user.scanCount ?? 0) >= FREE_PANTRY_SCANS_PER_MONTH;
+  const shouldRemoveScanPantry = !getEntitlement(user).isPro && (user.scanCount ?? 0) >= FREE_PANTRY_SCANS_PER_MONTH;
 
   const filteredPool = goalPool.filter(entry => {
     if (entry.type === 'completeSuppStack' && activeSupplementCount === 0) {
@@ -231,7 +232,7 @@ async function findOrCreateDailyMission(userId: string, missionDate: string): Pr
     goal: 1,
     supplementStack: 1,
     scanCount: 1,
-    isPro: 1,
+    ...ENTITLEMENT_PROJECTION,
   });
 
   if (!user) {

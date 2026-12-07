@@ -124,6 +124,7 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
+import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
 // CP-1.1.4b: prévias bloqueadas por ciclo mensal, depois dos scans grátis.
 const LOCKED_PREVIEW_KIND = 'pantry_scanner';
 const PREVIEW_NOT_FOUND_CODE = 'scanner/preview-not-found';
@@ -791,7 +792,7 @@ async function findPantryScannerUserProfile(
       scanCount: 1,
       scanResetDate: 1,
       monthlyScanPreviewUsage: 1,
-      isPro: 1,
+      ...ENTITLEMENT_PROJECTION,
       birthDate: 1,
       hasRealBodyProfile: 1,
       alcoholAgeConfirmed: 1,
@@ -824,7 +825,7 @@ async function findPantryScannerUserProfile(
     scanResetDate: user.scanResetDate ?? new Date(),
     ...(user.scanResetDate ? {} : { scanResetDateMissing: true as const }),
     monthlyScanPreviewUsage: user.monthlyScanPreviewUsage ?? 0,
-    isPro: user.isPro ?? false,
+    isPro: getEntitlement(user).isPro,
     alcoholAge: resolveAlcoholAge(user),
     ...(user.pantryReadDayResetDate ? { pantryReadDayResetDate: user.pantryReadDayResetDate } : {}),
     allergies: readUserAllergies(user.allergies),
@@ -835,7 +836,7 @@ export async function resetScanCycleIfNeeded(
   user: PantryScannerUserProfile,
   now: Date = new Date()
 ): Promise<PantryScannerUserProfile> {
-  if (user.isPro || (!user.scanResetDateMissing && now.getTime() <= user.scanResetDate.getTime())) {
+  if (getEntitlement(user).isPro || (!user.scanResetDateMissing && now.getTime() <= user.scanResetDate.getTime())) {
     return user;
   }
 
@@ -877,7 +878,7 @@ export async function resetScanCycleIfNeeded(
 async function incrementPantryScanCount(
   user: PantryScannerUserProfile
 ): Promise<PantryScanIncrementResult> {
-  if (user.isPro) {
+  if (getEntitlement(user).isPro) {
     const updatedUser = await UserModel.findByIdAndUpdate(
       user.id,
       {
@@ -970,7 +971,7 @@ async function rollbackPantryScanCount(user: PantryScannerUserProfile): Promise<
 // livre — duas requisições simultâneas não passam juntas. Conta antiga sem o
 // campo conta como 0 ($inc cria o campo com 1). Não toca em scanCount.
 async function reservePantryScanPreview(user: PantryScannerUserProfile): Promise<boolean> {
-  if (user.isPro) {
+  if (getEntitlement(user).isPro) {
     return false;
   }
 
@@ -1653,7 +1654,7 @@ async function reserveProPantryRead(user: PantryScannerUserProfile): Promise<Pan
 }
 
 function reservePantryRead(user: PantryScannerUserProfile): Promise<PantryReadReservation> {
-  return user.isPro ? reserveProPantryRead(user) : reserveFreePantryRead(user);
+  return getEntitlement(user).isPro ? reserveProPantryRead(user) : reserveFreePantryRead(user);
 }
 
 function sendReadLimit(res: Response, reservation: Extract<PantryReadReservation, { ok: false }>): void {
@@ -1666,7 +1667,7 @@ function sendReadLimit(res: Response, reservation: Extract<PantryReadReservation
 }
 
 function isNextGenerationPreview(user: PantryScannerUserProfile): boolean {
-  return !user.isPro && user.scanCount >= FREE_PANTRY_SCANS_PER_MONTH;
+  return !getEntitlement(user).isPro && user.scanCount >= FREE_PANTRY_SCANS_PER_MONTH;
 }
 
 function buildPantryReadResult(params: {
@@ -1715,8 +1716,11 @@ function buildPantryReadResult(params: {
  * limite do plano; falha do provedor devolve a leitura.
  */
 export function readPantry(req: Request, res: Response, next: NextFunction): Promise<void> {
-  return runWithAiRequestBudget(AI_REQUEST_BUDGET_MS.pantryScannerRead, () =>
-    readPantryWithinBudget(req, res, next)
+  return runWithAiRequestBudget(
+    AI_REQUEST_BUDGET_MS.pantryScannerRead,
+    () => readPantryWithinBudget(req, res, next),
+    // CP-N0.4: feature e conta de cada linha de custo da IA (AiUsage).
+    { feature: 'pantry_read', userId: req.user?.sub }
   );
 }
 
@@ -1890,8 +1894,11 @@ function dedupeItems(items: readonly string[]): string[] {
 }
 
 export function generatePantry(req: Request, res: Response, next: NextFunction): Promise<void> {
-  return runWithAiRequestBudget(AI_REQUEST_BUDGET_MS.pantryScannerGenerate, () =>
-    generatePantryWithinBudget(req, res, next)
+  return runWithAiRequestBudget(
+    AI_REQUEST_BUDGET_MS.pantryScannerGenerate,
+    () => generatePantryWithinBudget(req, res, next),
+    // CP-N0.4: feature e conta de cada linha de custo da IA (AiUsage).
+    { feature: 'pantry_generate', userId: req.user?.sub }
   );
 }
 
@@ -2454,14 +2461,14 @@ export async function unlockPantryPreview(
     }
 
     // isPro lido do banco agora — nada vindo do app decide o desbloqueio.
-    const user = await UserModel.findById(userId).select({ isPro: 1 }).lean().exec();
+    const user = await UserModel.findById(userId).select({ ...ENTITLEMENT_PROJECTION }).lean().exec();
 
     if (!user) {
       sendUserNotFound(res);
       return;
     }
 
-    if (user.isPro !== true) {
+    if (!getEntitlement(user).isPro) {
       sendErrorResponse(res, {
         statusCode: 403,
         code: PREVIEW_LOCKED_CODE,

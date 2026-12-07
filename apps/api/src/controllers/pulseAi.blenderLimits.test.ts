@@ -8,7 +8,9 @@
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { before, beforeEach, describe, it, mock } from 'node:test';
+import { after, before, beforeEach, describe, it, mock } from 'node:test';
+
+import { createAiAttributionProbe } from './aiAttributionProbe';
 import type { NextFunction, Request, Response } from 'express';
 
 // ─── Fakes ───────────────────────────────────────────────────────────────────
@@ -100,10 +102,12 @@ const callAiMock = mock.fn(async (_input: CallAiInput) => {
   return { content: JSON.stringify(next), provider: 'google', model: 'gemini-test' };
 });
 
+// CP-N0.4: confere a feature/conta de cada chamada de IA (ver o fim do arquivo).
+const aiProbe = createAiAttributionProbe();
 mock.module('../services/aiProvider.service', {
   namedExports: {
     AiProviderRequestError: FakeAiProviderRequestError,
-    callAi: callAiMock,
+    callAi: aiProbe.wrap('callAi', callAiMock),
   },
 });
 
@@ -437,4 +441,9 @@ describe('Pulse AI — limite físico do BLENDi bloqueia (CP-1.1.9; CP-B2: só v
     assert.equal(res.statusCode, 200);
     assert.equal(callAiMock.mock.callCount(), 1);
   });
+});
+
+// CP-N0.4: toda chamada de IA feita acima saiu com a feature e a conta.
+after(() => {
+  aiProbe.assertAttributed({ callAi: 'pulse_chat' });
 });

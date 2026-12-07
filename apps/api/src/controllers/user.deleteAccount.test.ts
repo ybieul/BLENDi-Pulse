@@ -82,9 +82,9 @@ describe('CP-B8a — DELETE /users/me apaga todos os dados do usuário', () => {
     const withUserId = mongoose.modelNames().filter(name => mongoose.model(name).schema.path('userId') !== undefined);
     // Lista explícita, para o relatório e para notar um modelo novo.
     assert.deepEqual([...withUserId].sort(), [
-      'AiCache', 'BlendLog', 'Conversation', 'DailyMission', 'Favorite', 'GoogleAuthCode', 'HydrationLog',
+      'AiCache', 'AiUsage', 'BlendLog', 'Conversation', 'DailyMission', 'Favorite', 'GoogleAuthCode', 'HydrationLog',
       'LockedPreview', 'NotificationLog', 'PantryRead', 'ShoppingList', 'SupplementLog', 'TutorialProgress',
-      'UserPhoto', 'WeeklyReport', 'XPLog',
+      'UsageCounter', 'UserPhoto', 'WeeklyReport', 'XPLog',
     ]);
     for (const name of withUserId) {
       const calls = deleteCalls.get(name) ?? [];
@@ -95,10 +95,11 @@ describe('CP-B8a — DELETE /users/me apaga todos os dados do usuário', () => {
     }
 
     assert.deepEqual(deleteCalls.get('Otp'), [{ email: EMAIL }]);
-    // Os únicos modelos sem userId são o próprio User e o Otp.
+    // Os únicos modelos sem userId são o próprio User, o Otp e (CP-N0.4) o
+    // AiDailySpend — só o total de gasto de IA do dia, sem dado de ninguém.
     assert.deepEqual(
       mongoose.modelNames().filter(name => !withUserId.includes(name)).sort(),
-      ['Otp', 'User']
+      ['AiDailySpend', 'Otp', 'User']
     );
   });
 });

@@ -1,0 +1,309 @@
+// packages/shared/src/analytics/events.ts
+// CP-N0.4 — Catálogo FECHADO dos eventos de analytics (PostHog), do app e da
+// API. Um evento só sai se o nome estiver aqui, e só com as propriedades
+// listadas para ele, cada uma de um tipo simples:
+//   • enum    — texto de uma lista fechada de valores;
+//   • token   — identificador curto de formato fechado (id de produto da
+//               loja, id de etapa do tutorial...): sem espaço livre, sem
+//               texto digitado pelo usuário;
+//   • number  — número finito (contagem, duração, posição);
+//   • boolean.
+// Não existe tipo "texto livre": não há onde encaixar alimento, refeição,
+// mensagem do Pulse AI ou qualquer dado de saúde. O teste events.test.ts
+// recusa propriedade com nome pessoal/de saúde (redator único do CP-N0.1) e
+// qualquer nome com valor nutricional (calorias, macros...).
+//
+// Regras:
+//   • Nenhum evento existente muda de nome nem de propriedade (o histórico do
+//     PostHog depende deles). Para mudar, crie um evento novo.
+//   • Enum com lista VAZIA = valores ainda não decididos: o TypeScript não
+//     aceita nenhum valor e o filtro descarta a propriedade até alguém
+//     preencher a lista (no CP que passar a usar o evento).
+//   • Eventos novos do contador de calorias (plano mestre, seção 12) estão
+//     aqui só como definição: nada os envia ainda.
+//
+// Filtro em tempo de execução: sanitizeAnalyticsEvent (melhor esforço, nunca
+// lança) — usado pelo trackEvent do app e pelo captureServerEvent da API.
+
+import { AI_FEATURES } from '../aiFeatures';
+import { TUTORIAL_STEP_ID_PATTERN } from '../schemas/tutorial';
+
+// ─── Tipos de propriedade ────────────────────────────────────────────────────
+
+export interface EnumPropertySpec<V extends string = string> {
+  readonly type: 'enum';
+  readonly values: readonly V[];
+}
+
+export interface TokenPropertySpec {
+  readonly type: 'token';
+  /** Formato aceito (padrão: TOKEN_PATTERN). */
+  readonly pattern?: RegExp;
+}
+
+export interface NumberPropertySpec {
+  readonly type: 'number';
+}
+
+export interface BooleanPropertySpec {
+  readonly type: 'boolean';
+}
+
+export type AnalyticsPropertySpec =
+  | EnumPropertySpec
+  | TokenPropertySpec
+  | NumberPropertySpec
+  | BooleanPropertySpec;
+
+export interface AnalyticsEventSpec {
+  /** Quem envia: app, API ou os dois. */
+  readonly source: 'app' | 'server';
+  /** true = definido para o contador de calorias, ainda sem uso. */
+  readonly planned?: true;
+  readonly properties: Readonly<Record<string, AnalyticsPropertySpec>>;
+}
+
+/** Identificador curto: letras, dígitos e . _ : - (até 64). */
+export const TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const MAX_TOKEN_LENGTH = 64;
+
+const enumOf = <const V extends string>(values: readonly V[]): EnumPropertySpec<V> => ({ type: 'enum', values });
+const token = (pattern?: RegExp): TokenPropertySpec => (pattern ? { type: 'token', pattern } : { type: 'token' });
+const num: NumberPropertySpec = { type: 'number' };
+const bool: BooleanPropertySpec = { type: 'boolean' };
+/** Valores ainda não decididos (ver cabeçalho). */
+const undecided = enumOf<never>([]);
+
+// Listas de valores reaproveitadas.
+const PAYWALL_PREVIEW_SOURCES = ['pulse_ai', 'pantry_scanner'] as const;
+/** Telas do screen_viewed (TRACKED_SCREEN_NAMES do App.tsx; o teste do app confere). */
+export const ANALYTICS_SCREEN_NAMES = [
+  'OnboardingModel',
+  'OnboardingGoal',
+  'OnboardingDiet',
+  'OnboardingBody',
+  'OnboardingMacros',
+  'OnboardingBuildingPlan',
+  'Upgrade',
+  'Blend',
+  'PantryScanner',
+] as const;
+const PANTRY_OPEN_SOURCES = ['tab', 'home_card', 'daily_recipe', 'deep_link'] as const;
+const TUTORIAL_MODES = ['full', 'whatsNew', 'review'] as const;
+const TUTORIAL_UNAVAILABLE_REASONS = [
+  'condition',
+  'route',
+  'anchorUnknown',
+  'anchorTimeout',
+  'duplicate',
+  'invalidText',
+] as const;
+// Mesmos tipos do NotificationLog da API; tipos novos entram aqui junto.
+const NOTIFICATION_TYPES = [
+  'dailyPulse',
+  'streakReminder',
+  'supplementReminder',
+  'hydrationReminder',
+  'levelUp',
+  'weeklyReport',
+] as const;
+// Faixas, nunca o valor: a diferença percentual que o usuário corrigiu na
+// estimativa da IA e o tamanho do streak perdido.
+const DELTA_BUCKETS = ['lt_10', '10_25', '25_50', 'gt_50'] as const;
+const STREAK_LENGTH_BUCKETS = ['1', '2_6', '7_29', '30_99', '100_plus'] as const;
+
+// Loja do RevenueCat (APP_STORE, PLAY_STORE, ...): só maiúsculas e "_".
+const STORE_PATTERN = /^[A-Z_]{1,32}$/;
+// Preço formatado pela loja ("R$ 19,90", "$4.99", "19,90 €"): símbolo de
+// moeda, letras do código, dígitos, separadores e espaço — até 24.
+const PRICE_STRING_PATTERN = /^[\p{Sc}\p{L}\d.,'\s]{1,24}$/u; // \s já cobre o espaço inseparável
+const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
+// Id de etapa do tutorial (mesmo formato do roteiro, 'home.welcome'), ou
+// 'none' (pular sem etapa na tela).
+const TUTORIAL_STEP_PATTERN = new RegExp(`^(?:none|${TUTORIAL_STEP_ID_PATTERN.source.replace(/^\^|\$$/g, '')})$`);
+
+// ─── Catálogo ────────────────────────────────────────────────────────────────
+
+export const ANALYTICS_EVENTS = {
+  // ── App: eventos existentes (nomes e propriedades de antes do CP-N0.4) ──
+  sign_up: { source: 'app', properties: { method: enumOf(['email', 'google', 'apple']) } },
+  blend_completed: {
+    source: 'app',
+    properties: { blendiModel: enumOf(['Lite', 'ProPlus', 'Steel']), durationSeconds: num },
+  },
+  ai_message_sent: { source: 'app', properties: { fromCache: bool } },
+  pantry_scan_completed: { source: 'app', properties: {} },
+  paywall_preview_shown: { source: 'app', properties: { source: enumOf(PAYWALL_PREVIEW_SOURCES) } },
+  paywall_preview_tapped: { source: 'app', properties: { source: enumOf(PAYWALL_PREVIEW_SOURCES) } },
+  purchase_completed: {
+    source: 'app',
+    properties: {
+      planId: enumOf(['monthly', 'annual']),
+      productIdentifier: token(),
+      priceString: token(PRICE_STRING_PATTERN),
+      currencyCode: token(CURRENCY_CODE_PATTERN),
+    },
+  },
+  screen_viewed: {
+    source: 'app',
+    properties: { screen_name: enumOf(ANALYTICS_SCREEN_NAMES), source: enumOf(PANTRY_OPEN_SOURCES) },
+  },
+  // Tutorial guiado (features/tutorial/TutorialController.ts)
+  tutorial_started: { source: 'app', properties: { mode: enumOf(TUTORIAL_MODES), steps: num } },
+  tutorial_step_viewed: {
+    source: 'app',
+    properties: { step_id: token(TUTORIAL_STEP_PATTERN), index: num, total: num },
+  },
+  tutorial_skipped: {
+    source: 'app',
+    properties: { step_id: token(TUTORIAL_STEP_PATTERN), mode: enumOf(TUTORIAL_MODES) },
+  },
+  tutorial_completed: { source: 'app', properties: { mode: enumOf(TUTORIAL_MODES) } },
+  tutorial_step_unavailable: {
+    source: 'app',
+    properties: { step_id: token(TUTORIAL_STEP_PATTERN), reason: enumOf(TUTORIAL_UNAVAILABLE_REASONS) },
+  },
+
+  // ── API: eventos existentes (webhook do RevenueCat) ──
+  subscription_renewed: {
+    source: 'server',
+    properties: { product_id: token(), store: token(STORE_PATTERN) },
+  },
+  subscription_cancel_requested: {
+    source: 'server',
+    properties: { product_id: token(), store: token(STORE_PATTERN) },
+  },
+  subscription_expired: {
+    source: 'server',
+    properties: { product_id: token(), store: token(STORE_PATTERN) },
+  },
+
+  // ── Contador de calorias (plano mestre, seção 12): só definição ──
+  onboarding_diet_answer: { source: 'app', planned: true, properties: {} },
+  diet_created: { source: 'app', planned: true, properties: { format: undecided, source: undecided } },
+  diet_import_started: { source: 'app', planned: true, properties: {} },
+  diet_import_succeeded: { source: 'app', planned: true, properties: {} },
+  diet_import_failed: { source: 'app', planned: true, properties: {} },
+  meal_marked: { source: 'app', planned: true, properties: { option: undecided, on_time: bool } },
+  meal_skipped: { source: 'app', planned: true, properties: {} },
+  meal_logged: { source: 'app', planned: true, properties: { source: undecided } },
+  log_undone: { source: 'app', planned: true, properties: {} },
+  ai_quota_shown: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
+  ai_quota_exhausted: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
+  ai_value_edited: { source: 'app', planned: true, properties: { delta_bucket: enumOf(DELTA_BUCKETS) } },
+  paywall_viewed: { source: 'app', planned: true, properties: { trigger: undecided } },
+  paywall_dismissed: { source: 'app', planned: true, properties: {} },
+  trial_started: { source: 'app', planned: true, properties: {} },
+  trial_converted: { source: 'app', planned: true, properties: {} },
+  trial_cancelled: { source: 'app', planned: true, properties: {} },
+  streak_freeze_used: { source: 'app', planned: true, properties: {} },
+  streak_broken: { source: 'app', planned: true, properties: { length_bucket: enumOf(STREAK_LENGTH_BUCKETS) } },
+  mission_completed: { source: 'app', planned: true, properties: { id: token() } },
+  notification_sent: { source: 'server', planned: true, properties: { type: enumOf(NOTIFICATION_TYPES) } },
+  notification_opened: { source: 'app', planned: true, properties: { type: enumOf(NOTIFICATION_TYPES) } },
+  notification_suppressed_by_cap: {
+    source: 'server',
+    planned: true,
+    properties: { type: enumOf(NOTIFICATION_TYPES) },
+  },
+  notifications_disabled: { source: 'app', planned: true, properties: { type: enumOf(NOTIFICATION_TYPES) } },
+  share_card_created: { source: 'app', planned: true, properties: { type: undecided } },
+  share_card_shared: { source: 'app', planned: true, properties: { type: undecided } },
+  history_locked_viewed: { source: 'app', planned: true, properties: {} },
+  weekly_report_opened: { source: 'app', planned: true, properties: { tier: enumOf(['free', 'pro']) } },
+} as const satisfies Record<string, AnalyticsEventSpec>;
+
+// ─── Tipos derivados ─────────────────────────────────────────────────────────
+
+type Catalog = typeof ANALYTICS_EVENTS;
+
+export type AnalyticsEventName = keyof Catalog;
+
+/** Eventos que a API envia (captureServerEvent). */
+export type ServerAnalyticsEventName = {
+  [E in AnalyticsEventName]: Catalog[E]['source'] extends 'server' ? E : never;
+}[AnalyticsEventName];
+
+/** Eventos que o app envia (trackEvent). */
+export type AppAnalyticsEventName = Exclude<AnalyticsEventName, ServerAnalyticsEventName>;
+
+type PropertyValue<S> = S extends EnumPropertySpec<infer V>
+  ? V
+  : S extends NumberPropertySpec
+    ? number
+    : S extends BooleanPropertySpec
+      ? boolean
+      : string;
+
+/** Propriedades aceitas pelo evento E (todas opcionais). */
+export type AnalyticsEventProperties<E extends AnalyticsEventName> =
+  keyof Catalog[E]['properties'] extends never
+    ? Record<string, never>
+    : { [K in keyof Catalog[E]['properties']]?: PropertyValue<Catalog[E]['properties'][K]> };
+
+export type AnalyticsScreenName = (typeof ANALYTICS_SCREEN_NAMES)[number];
+
+export function isAnalyticsScreenName(value: unknown): value is AnalyticsScreenName {
+  return typeof value === 'string' && (ANALYTICS_SCREEN_NAMES as readonly string[]).includes(value);
+}
+
+// ─── Filtro em tempo de execução ─────────────────────────────────────────────
+
+export function isAnalyticsEventName(value: unknown): value is AnalyticsEventName {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ANALYTICS_EVENTS, value);
+}
+
+function acceptsValue(spec: AnalyticsPropertySpec, value: unknown): boolean {
+  switch (spec.type) {
+    case 'enum':
+      return typeof value === 'string' && spec.values.includes(value);
+    case 'token':
+      return (
+        typeof value === 'string'
+        && value.length <= MAX_TOKEN_LENGTH
+        && (spec.pattern ?? TOKEN_PATTERN).test(value)
+      );
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    case 'boolean':
+      return typeof value === 'boolean';
+    default:
+      return false;
+  }
+}
+
+export interface SanitizedAnalyticsEvent {
+  name: AnalyticsEventName;
+  properties: Record<string, string | number | boolean>;
+  /** Nomes das propriedades descartadas (fora da lista ou com valor inválido). */
+  dropped: string[];
+}
+
+/**
+ * Devolve o evento só com as propriedades do catálogo e de valor válido;
+ * null se o nome não está no catálogo. Nunca lança (melhor esforço).
+ */
+export function sanitizeAnalyticsEvent(name: unknown, properties?: unknown): SanitizedAnalyticsEvent | null {
+  try {
+    if (!isAnalyticsEventName(name)) return null;
+    const specs = ANALYTICS_EVENTS[name].properties as Readonly<Record<string, AnalyticsPropertySpec>>;
+    const output: Record<string, string | number | boolean> = {};
+    const dropped: string[] = [];
+
+    if (properties && typeof properties === 'object' && !Array.isArray(properties)) {
+      for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
+        if (value === undefined) continue;
+        const spec = Object.prototype.hasOwnProperty.call(specs, key) ? specs[key] : undefined;
+        if (spec && acceptsValue(spec, value)) {
+          output[key] = value as string | number | boolean;
+        } else {
+          dropped.push(key);
+        }
+      }
+    }
+
+    return { name, properties: output, dropped };
+  } catch {
+    return null;
+  }
+}

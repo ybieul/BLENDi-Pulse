@@ -17,6 +17,7 @@ import { sendErrorResponse } from '../utils/error.utils';
 import { authorizeRevenueCatWebhook } from '../utils/revenueCatWebhookAuth';
 import { hashUserIdForLog, logger } from '../utils/logger';
 
+import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
 const revenueCatWebhookSchema = z.object({
   api_version: z.string(),
   event: z.object({
@@ -145,9 +146,9 @@ export async function markCancellationRequested(
   userId: string,
   event: RevenueCatWebhookPayload['event']
 ): Promise<void> {
-  const currentUser = await UserModel.findById(userId).select({ isPro: 1 }).lean();
+  const currentUser = await UserModel.findById(userId).select({ ...ENTITLEMENT_PROJECTION }).lean();
 
-  if (!currentUser || !currentUser.isPro) {
+  if (!currentUser || !getEntitlement(currentUser).isPro) {
     // CP-N0.1: o userId cru saía neste log (console.info não passava pelo
     // guarda do CP-L1). Agora só o hash com sal, como na linha da requisição.
     const userHash = hashUserIdForLog(userId);

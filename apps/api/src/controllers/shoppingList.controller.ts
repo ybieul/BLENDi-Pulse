@@ -18,6 +18,7 @@ import {
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
 
+import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
 type ShoppingListRecord = IShoppingList & {
   _id: mongoose.Types.ObjectId | string;
 };
@@ -140,14 +141,14 @@ function serializeDetail(list: ShoppingListRecord): ShoppingListDetail {
 }
 
 async function getUserPlanContext(userId: string): Promise<{ isPro: boolean } | null> {
-  const user = await UserModel.findById(userId).select({ isPro: 1 }).lean();
+  const user = await UserModel.findById(userId).select({ ...ENTITLEMENT_PROJECTION }).lean();
 
   if (!user) {
     return null;
   }
 
   return {
-    isPro: user.isPro ?? false,
+    isPro: getEntitlement(user).isPro,
   };
 }
 
@@ -227,7 +228,7 @@ export async function getLists(
       success: true,
       data: {
         lists: activeLists.map(list => serializeSummary(list as ShoppingListRecord)),
-        canCreateMore: user.isPro || activeLists.length < 1,
+        canCreateMore: getEntitlement(user).isPro || activeLists.length < 1,
       },
     });
   } catch (err) {
@@ -335,7 +336,7 @@ export async function createList(
       return;
     }
 
-    if (!user.isPro) {
+    if (!getEntitlement(user).isPro) {
       const activeCount = await ShoppingListModel.countDocuments({
         userId,
         isArchived: false,
@@ -407,7 +408,7 @@ export async function updateList(
         return;
       }
 
-      if (!user.isPro) {
+      if (!getEntitlement(user).isPro) {
         const activeCount = await ShoppingListModel.countDocuments({
           userId,
           isArchived: false,

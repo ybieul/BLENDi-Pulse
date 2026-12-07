@@ -1,0 +1,171 @@
+// CP-N0.4 — Catálogo fechado de eventos: guarda de privacidade e filtro.
+// Rodar com: pnpm --filter @blendi/shared test
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { AI_FEATURES } from '../aiFeatures';
+import { TUTORIAL_CONTENT } from '../tutorial/tutorial.content';
+import { isSensitiveFieldName } from '../utils/logRedaction';
+import {
+  ANALYTICS_EVENTS,
+  type AnalyticsPropertySpec,
+  isAnalyticsEventName,
+  sanitizeAnalyticsEvent,
+} from './events';
+
+// Valor nutricional em nome de evento ou de propriedade (além do redator).
+const NUTRITION_PATTERN =
+  /(calor|kcal|protein|carb|fat|fiber|fibre|sugar|sodium|macro|nutri|gram|portion|serving|weight|bmi|bodyfat)/i;
+
+const entries = Object.entries(ANALYTICS_EVENTS) as Array<
+  [string, { source: string; planned?: true; properties: Record<string, AnalyticsPropertySpec> }]
+>;
+
+describe('CP-N0.4 — catálogo de eventos: privacidade', () => {
+  it('nenhuma propriedade com nome pessoal ou de saúde (lista do redator único)', () => {
+    for (const [event, spec] of entries) {
+      for (const property of Object.keys(spec.properties)) {
+        assert.equal(isSensitiveFieldName(property), false, `${event}.${property} tem nome sensível`);
+      }
+    }
+  });
+
+  it('nenhum evento nem propriedade com valor nutricional', () => {
+    for (const [event, spec] of entries) {
+      assert.doesNotMatch(event, NUTRITION_PATTERN, `evento ${event}`);
+      for (const property of Object.keys(spec.properties)) {
+        assert.doesNotMatch(property, NUTRITION_PATTERN, `${event}.${property}`);
+      }
+    }
+  });
+
+  it('o redator único cobre os nomes do contador de calorias', () => {
+    for (const name of ['allergies', 'diet', 'goal', 'weight', 'height', 'birthDate', 'age', 'food', 'mealName',
+      'calories', 'protein', 'carbs', 'fat', 'kcal']) {
+      assert.equal(isSensitiveFieldName(name), true, name);
+    }
+    // `nutrient` leva o NOME do nutriente no log do requestCheck — continua visível.
+    assert.equal(isSensitiveFieldName('nutrient'), false);
+  });
+
+  it('só tipos simples: enum, token, número ou booleano (sem texto livre)', () => {
+    for (const [event, spec] of entries) {
+      for (const [property, propertySpec] of Object.entries(spec.properties)) {
+        assert.ok(['enum', 'token', 'number', 'boolean'].includes(propertySpec.type), `${event}.${property}`);
+      }
+    }
+  });
+
+  it('nomes em snake_case, sem repetição', () => {
+    for (const [event] of entries) assert.match(event, /^[a-z][a-z0-9_]*$/);
+  });
+});
+
+describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => {
+  it('os eventos de hoje continuam com os mesmos nomes e propriedades', () => {
+    const expected: Record<string, string[]> = {
+      sign_up: ['method'],
+      blend_completed: ['blendiModel', 'durationSeconds'],
+      ai_message_sent: ['fromCache'],
+      pantry_scan_completed: [],
+      paywall_preview_shown: ['source'],
+      paywall_preview_tapped: ['source'],
+      purchase_completed: ['planId', 'productIdentifier', 'priceString', 'currencyCode'],
+      screen_viewed: ['screen_name', 'source'],
+      tutorial_started: ['mode', 'steps'],
+      tutorial_step_viewed: ['step_id', 'index', 'total'],
+      tutorial_skipped: ['step_id', 'mode'],
+      tutorial_completed: ['mode'],
+      tutorial_step_unavailable: ['step_id', 'reason'],
+      subscription_renewed: ['product_id', 'store'],
+      subscription_cancel_requested: ['product_id', 'store'],
+      subscription_expired: ['product_id', 'store'],
+    };
+    for (const [event, properties] of Object.entries(expected)) {
+      assert.ok(isAnalyticsEventName(event), event);
+      const spec = ANALYTICS_EVENTS[event as keyof typeof ANALYTICS_EVENTS];
+      assert.deepEqual(Object.keys(spec.properties).sort(), [...properties].sort(), event);
+      assert.equal('planned' in spec, false, `${event} já é enviado`);
+    }
+  });
+
+  it('eventos do servidor marcados como server', () => {
+    for (const event of ['subscription_renewed', 'subscription_cancel_requested', 'subscription_expired'] as const) {
+      assert.equal(ANALYTICS_EVENTS[event].source, 'server');
+    }
+  });
+
+  it('ai_quota_* usa a lista fechada de features de IA', () => {
+    const spec = ANALYTICS_EVENTS.ai_quota_shown.properties.feature;
+    assert.deepEqual([...spec.values], [...AI_FEATURES]);
+  });
+});
+
+describe('CP-N0.4 — sanitizeAnalyticsEvent', () => {
+  it('evento fora do catálogo: null', () => {
+    assert.equal(sanitizeAnalyticsEvent('meal_eaten_with_calories', { calories: 500 }), null);
+    assert.equal(sanitizeAnalyticsEvent(undefined), null);
+  });
+
+  it('descarta propriedade fora da lista e valor inválido', () => {
+    const result = sanitizeAnalyticsEvent('blend_completed', {
+      blendiModel: 'ProPlus',
+      durationSeconds: 42,
+      calories: 300,
+      foodName: 'banana',
+    });
+    assert.deepEqual(result?.properties, { blendiModel: 'ProPlus', durationSeconds: 42 });
+    assert.deepEqual(result?.dropped.sort(), ['calories', 'foodName']);
+
+    const invalid = sanitizeAnalyticsEvent('blend_completed', { blendiModel: 'Outro', durationSeconds: Number.NaN });
+    assert.deepEqual(invalid?.properties, {});
+  });
+
+  it('token: só formato fechado, nada de texto livre', () => {
+    assert.deepEqual(
+      sanitizeAnalyticsEvent('tutorial_step_viewed', { step_id: 'home.welcome', index: 1, total: 9 })?.properties,
+      { step_id: 'home.welcome', index: 1, total: 9 },
+    );
+    assert.deepEqual(sanitizeAnalyticsEvent('tutorial_skipped', { step_id: 'none', mode: 'full' })?.properties, {
+      step_id: 'none',
+      mode: 'full',
+    });
+    assert.deepEqual(
+      sanitizeAnalyticsEvent('tutorial_step_viewed', { step_id: 'comi 2 bananas hoje' })?.properties,
+      {},
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsEvent('subscription_renewed', { product_id: 'pulse_pro_monthly:p1m', store: 'APP_STORE' })
+        ?.properties,
+      { product_id: 'pulse_pro_monthly:p1m', store: 'APP_STORE' },
+    );
+  });
+
+  it('toda etapa do roteiro do tutorial passa no step_id (senão o evento sairia sem a etapa)', () => {
+    const ids = JSON.stringify(TUTORIAL_CONTENT).match(/"id":"[^"]+"/g)?.map(match => match.slice(6, -1)) ?? [];
+    assert.ok(ids.length > 10);
+    for (const id of ids) {
+      assert.equal(sanitizeAnalyticsEvent('tutorial_step_viewed', { step_id: id })?.properties.step_id, id, id);
+    }
+  });
+
+  it('preço formatado pela loja passa; e-mail não', () => {
+    for (const price of ['R$ 19,90', '$4.99', '19,90 €', 'US$4.99']) {
+      assert.equal(
+        sanitizeAnalyticsEvent('purchase_completed', { priceString: price })?.properties.priceString,
+        price,
+        price,
+      );
+    }
+    assert.deepEqual(sanitizeAnalyticsEvent('purchase_completed', { priceString: 'a@b.com' })?.properties, {});
+  });
+
+  it('enum vazio (valores ainda não decididos) descarta qualquer valor', () => {
+    assert.deepEqual(sanitizeAnalyticsEvent('meal_logged', { source: 'photo' })?.properties, {});
+  });
+
+  it('nunca lança', () => {
+    const hostile = new Proxy({}, { ownKeys: () => { throw new Error('boom'); } });
+    assert.equal(sanitizeAnalyticsEvent('sign_up', hostile), null);
+  });
+});

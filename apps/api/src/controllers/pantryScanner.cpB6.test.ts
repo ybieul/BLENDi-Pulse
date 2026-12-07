@@ -7,7 +7,9 @@
 // Mesma montagem de pantryScanner.cpB7.test.ts.
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
-import { before, beforeEach, describe, it, mock } from 'node:test';
+import { after, before, beforeEach, describe, it, mock } from 'node:test';
+
+import { createAiAttributionProbe } from './aiAttributionProbe';
 import mongoose from 'mongoose';
 
 import { createFakePantryReadModel, invokeHandler, TEST_JPEG_BASE64 } from './pantryScannerTestFakes';
@@ -169,11 +171,13 @@ const callVisionAiMock = mock.fn(async (_input?: { prompt: string; maxTokens?: n
   };
 });
 
+// CP-N0.4: confere a feature/conta de cada chamada de IA (ver o fim do arquivo).
+const aiProbe = createAiAttributionProbe();
 mock.module('../services/aiProvider.service', {
   namedExports: {
     AiProviderRequestError: FakeAiProviderRequestError,
-    callAi: callAiMock,
-    callVisionAi: callVisionAiMock,
+    callAi: aiProbe.wrap('callAi', callAiMock),
+    callVisionAi: aiProbe.wrap('callVisionAi', callVisionAiMock),
   },
 });
 
@@ -502,4 +506,9 @@ describe('CP-B6b — chocolate na dieta (Pantry, mesmo validador)', () => {
     assert.deepEqual(names(deliveredRecipes(res)[0]), ['banana', 'cocoa powder', 'oat milk']);
     assert.match(lastGeneration().systemPrompt, /For a chocolate flavor, use cocoa powder/);
   });
+});
+
+// CP-N0.4: toda chamada de IA feita acima saiu com a feature e a conta.
+after(() => {
+  aiProbe.assertAttributed({ callAi: 'pantry_generate', callVisionAi: 'pantry_read' });
 });

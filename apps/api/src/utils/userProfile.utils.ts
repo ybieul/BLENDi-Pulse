@@ -9,6 +9,7 @@ import type { IUser } from '../models/User';
 import { calculateFatTargetFromCalories } from './macroCalculation.utils';
 import { serializeUserName } from './userName.utils';
 import { getPantryScanStatus } from './pantryScanCycle.utils';
+import { getEntitlement } from './entitlement.utils';
 
 export const DEFAULT_DAILY_HYDRATION_TARGET = 2500;
 
@@ -106,7 +107,7 @@ export function serializeUserProfile(user: SerializableUser) {
     dailyFatTarget:
       user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
     dailyHydrationTarget: user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET,
-    isPro: user.isPro ?? false,
+    isPro: getEntitlement(user).isPro,
     subscriptionId: user.subscriptionId ?? null,
     subscriptionPlan: user.subscriptionPlan ?? null,
     subscriptionExpiresAt: user.subscriptionExpiresAt ?? null,

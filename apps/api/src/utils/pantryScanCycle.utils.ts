@@ -10,6 +10,7 @@
 import { FREE_PANTRY_SCANS_PER_MONTH } from '@blendi/shared';
 import { addMonths } from 'date-fns';
 
+import { getEntitlement } from './entitlement.utils';
 export function getNextScanResetDate(scanResetDate: Date, now = new Date()): Date {
   let nextScanResetDate = new Date(scanResetDate);
 
@@ -37,7 +38,7 @@ export function getPantryScanStatus(
   user: PantryScanCycleSource,
   now = new Date()
 ): PantryScanStatus | null {
-  if (user.isPro || !user.scanResetDate) {
+  if (getEntitlement(user).isPro || !user.scanResetDate) {
     return null;
   }
 

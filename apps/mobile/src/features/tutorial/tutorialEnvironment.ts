@@ -1,6 +1,7 @@
 // CP-C2 — Ambiente real do motor: React Navigation, registro de âncoras,
 // folhas abertas, celebração de nível, AppState (alertas do sistema deixam o
 // app 'inactive' no iOS) e teclado.
+import type { AnalyticsEventProperties } from '@blendi/shared';
 import { AppState, Keyboard } from 'react-native';
 
 import { navigationRef } from '../../navigation/navigationRef';
@@ -132,7 +133,10 @@ export function createTutorialEnvironment(options: {
 
 export const tutorialTelemetry: TutorialTelemetry = {
   track: (event, properties) => {
-    trackEvent(event, properties);
+    // CP-N0.4: o roteiro do tutorial monta as propriedades como Record
+    // genérico; o trackEvent confere cada uma contra o catálogo do shared em
+    // tempo de execução (step_id, mode, reason, index, total, steps).
+    trackEvent(event, properties as AnalyticsEventProperties<typeof event>);
   },
   logUnavailable: (stepId: string, reason: TutorialUnavailableReason) => {
     if (__DEV__) {

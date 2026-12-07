@@ -93,6 +93,12 @@ const SENSITIVE_FIELD_NAMES = new Set([
   // Alimentação (contador de calorias: dado de saúde)
   'food', 'foods', 'foodname', 'foodnames', 'meal', 'meals', 'mealname', 'ingredient', 'ingredients',
   'recipe', 'recipes', 'recipetitle', 'recipename', 'notes',
+  // CP-N0.4 — valores nutricionais (contador de calorias). Não entra
+  // `nutrient`: o log do requestCheck usa esse campo com o NOME do nutriente
+  // ('protein'), não com o valor.
+  'calorie', 'calories', 'kcal', 'protein', 'proteins', 'carb', 'carbs', 'carbohydrate', 'carbohydrates',
+  'fat', 'fats', 'fiber', 'fibre', 'sugar', 'sugars', 'sodium', 'macro', 'macros', 'nutrition', 'nutrients',
+  'portion', 'portions', 'serving', 'servings',
 ]);
 const SENSITIVE_FIELD_SUFFIXES = ['token', 'password', 'secret', 'email', 'base64', 'apikey'];
 
