@@ -59,6 +59,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import axios from 'axios';
 
 import {
+  DEFAULT_DAILY_HYDRATION_TARGET_ML,
   fontSizes,
   fonts,
   fontWeights,
@@ -128,9 +129,9 @@ const GOAL_FIELD_LABELS: Readonly<Record<GoalField, TranslationKey>> = {
 // Rótulo da hidratação no imperial (fl oz); no métrico vale o de GOAL_FIELD_LABELS (ml).
 const HYDRATION_LABEL_IMPERIAL: TranslationKey = 'nutritionGoals.hydrationLabelImperial';
 
-// Mesmo padrão do Me (`?? 2500`) e o default do backend: só vale se nem o
+// Mesmo padrão do Me e o default do backend (CP-N1.3: a constante do shared): só vale se nem o
 // perfil nem o usuário local trouxerem a meta de hidratação (campo opcional).
-const FALLBACK_HYDRATION_TARGET_ML = 2500;
+const FALLBACK_HYDRATION_TARGET_ML = DEFAULT_DAILY_HYDRATION_TARGET_ML;
 
 const KEYBOARD_ACCESSORY_ID = 'nutritionGoalsKeyboardAccessory';
 const FOCUS_SCROLL_MARGIN = spacing['3xl'];

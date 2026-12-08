@@ -36,6 +36,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  DEFAULT_DAILY_HYDRATION_TARGET_ML,
   calculateLevel,
   getDisplayFirstName,
   fonts,
@@ -78,8 +79,8 @@ import { useTutorialScrollRef } from '../features/tutorial/useTutorialScrollRef'
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const FADE_DURATION = 300;
-/** Fallback de meta de hidratação diária, usado só se a API não retornar goalMl. Alinhado com DEFAULT_DAILY_HYDRATION_TARGET do backend. */
-const HYDRATION_TARGET_ML = 2500;
+/** Fallback de meta de hidratação diária, usado só se a API não retornar goalMl (CP-N1.3: a constante do shared). */
+const HYDRATION_TARGET_ML = DEFAULT_DAILY_HYDRATION_TARGET_ML;
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 

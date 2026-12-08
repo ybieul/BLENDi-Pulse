@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  DEFAULT_DAILY_HYDRATION_TARGET_ML,
   colors,
   fonts,
   fontWeights,
@@ -203,7 +204,7 @@ export function HistoryScreen({ navigation }: TrackStackScreenProps<'History'>) 
   const isBlendListEmpty = !isBlendSummaryLoading && blendCount === 0;
 
   // ── Hydration data ────────────────────────────────────────────────────────
-  const dailyHydrationTarget = hydrationSummaryData?.dailyHydrationTarget ?? 2500;
+  const dailyHydrationTarget = hydrationSummaryData?.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET_ML;
   const totalMl = hydrationSummaryData?.summary.totalMl ?? 0;
   const avgDailyMl = hydrationSummaryData?.summary.averageDailyMl ?? 0;
 

@@ -16,6 +16,7 @@
 // "Hoje" é sempre no fuso da conta (todayLocalDateKey: fuso inválido → 400).
 
 import {
+  resolveDailyTargets,
   roundNutrient,
   type DailyTargetSource,
   type LocalDate,
@@ -28,9 +29,7 @@ import mongoose from 'mongoose';
 import { DailyTargetModel, type IDailyTarget } from '../models/DailyTarget';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
-import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
-import { DEFAULT_DAILY_HYDRATION_TARGET } from '../utils/userProfile.utils';
 
 /** Campos do User que a meta do dia lê (use em .select()). */
 export const TARGET_USER_FIELDS = {
@@ -58,7 +57,7 @@ export interface TargetUser {
 export interface TargetSnapshot {
   calories: number;
   protein: number;
-  carbs: number | null;
+  carbs: number;
   fat: number;
   hydrationMl: number;
   goal: UserGoal | null;
@@ -76,34 +75,46 @@ function toObjectId(id: TargetUser['_id']): mongoose.Types.ObjectId {
 }
 
 /**
- * Metas atuais do perfil. Carboidrato ausente fica null (não inventamos);
- * gordura ausente usa a mesma regra do resto da API (30% das kcal ÷ 9);
- * água ausente (conta antiga) usa o padrão da API.
+ * Metas atuais do perfil pela função única (resolveDailyTargets, CP-N1.3):
+ * carboidrato ausente = o que sobra das calorias; gordura ausente = 30% das
+ * kcal ÷ 9; água ausente = padrão do shared. Os mesmos valores do GET
+ * /users/me e das outras respostas.
  */
 export function snapshotFromUser(user: TargetUser): TargetSnapshot {
-  const carbs = typeof user.dailyCarbTarget === 'number' ? user.dailyCarbTarget : null;
-  const fat =
-    typeof user.dailyFatTarget === 'number' ? user.dailyFatTarget : calculateFatTargetFromCalories(user.dailyCalorieTarget);
-  const hydrationMl =
-    typeof user.dailyHydrationTarget === 'number' ? user.dailyHydrationTarget : DEFAULT_DAILY_HYDRATION_TARGET;
+  const targets = resolveDailyTargets(user);
 
   return {
-    calories: roundNutrient(user.dailyCalorieTarget),
-    protein: roundNutrient(user.dailyProteinTarget),
-    carbs: carbs === null ? null : roundNutrient(carbs),
-    fat: roundNutrient(fat),
-    hydrationMl: roundNutrient(hydrationMl),
+    calories: roundNutrient(targets.calories),
+    protein: roundNutrient(targets.protein),
+    carbs: roundNutrient(targets.carbs),
+    fat: roundNutrient(targets.fat),
+    hydrationMl: roundNutrient(targets.hydrationMl),
     goal: user.goal ?? null,
   };
 }
 
 type StoredTarget = Pick<IDailyTarget, 'localDate' | 'calories' | 'protein' | 'carbs' | 'fat' | 'hydrationMl' | 'goal' | 'source'>;
 
+/**
+ * Meta gravada. Dia gravado antes do CP-N1.3 com carbo null (conta sem meta
+ * de carbo) recebe, na leitura, o carbo derivado das metas DAQUELE dia (mesma
+ * função) — o documento não é reescrito.
+ */
 function snapshotFromStored(doc: StoredTarget): TargetSnapshot {
+  const carbs =
+    typeof doc.carbs === 'number'
+      ? doc.carbs
+      : roundNutrient(
+          resolveDailyTargets({
+            dailyCalorieTarget: doc.calories,
+            dailyProteinTarget: doc.protein,
+            dailyFatTarget: doc.fat,
+          }).carbs
+        );
   return {
     calories: doc.calories,
     protein: doc.protein,
-    carbs: typeof doc.carbs === 'number' ? doc.carbs : null,
+    carbs,
     fat: doc.fat,
     hydrationMl: doc.hydrationMl,
     goal: doc.goal ?? null,

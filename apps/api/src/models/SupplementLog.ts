@@ -1,7 +1,5 @@
 import mongoose, { type Document } from 'mongoose';
 
-const SUPPLEMENT_LOG_TTL_SECONDS = 31_536_000;
-
 export interface ISupplementLog {
   userId: mongoose.Types.ObjectId;
   supplementId: string;
@@ -69,7 +67,9 @@ const supplementLogSchema = new mongoose.Schema<ISupplementLog>(
   }
 );
 
-supplementLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: SUPPLEMENT_LOG_TTL_SECONDS });
+// CP-N1.3 — Sem TTL: é o histórico da pessoa (apagado só com a conta). O
+// índice TTL que já existe no banco é apagado por
+// scripts/drop-history-ttl-indexes.ts (o Mongo não apaga sozinho).
 supplementLogSchema.index({ userId: 1, createdAt: -1 });
 supplementLogSchema.index({ userId: 1, supplementId: 1, logDate: 1 }, { unique: true });
 

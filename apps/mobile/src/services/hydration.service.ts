@@ -9,6 +9,10 @@ import { calculateLevel, QUICK_WATER_GLASS_ML } from '@blendi/shared';
 
 import { api } from '../config/api';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
+import {
+  createHydrationSubmissionIds,
+  type HydrationSubmissionIds,
+} from '../utils/hydrationSubmission.utils';
 import { handleMissionResponse, handleXPResponse } from '../utils/xp.utils';
 
  void calculateLevel;
@@ -129,11 +133,24 @@ function toHydrationServiceError(error: unknown): HydrationServiceError {
 /**
  * Registra um consumo de água no backend.
  *
+ * CP-N1.3: cada chamada (um toque) manda um clientRequestId novo e o dia
+ * local do aparelho. Um reenvio da MESMA ação passa os mesmos `ids` (o
+ * interceptor de 401 já reenvia o mesmo corpo): o servidor responde 200 com
+ * o registro já gravado, sem duplicar.
+ *
  * @param amountMl - Volume em mililitros (padrão: o copo da ação rápida, QUICK_WATER_GLASS_ML)
+ * @param ids - Id do envio e dia; padrão: novos, gerados agora
  */
-export async function logWater(amountMl: number = QUICK_WATER_GLASS_ML): Promise<LogWaterResponse> {
+export async function logWater(
+  amountMl: number = QUICK_WATER_GLASS_ML,
+  ids: HydrationSubmissionIds = createHydrationSubmissionIds()
+): Promise<LogWaterResponse> {
   try {
-    const response = await api.post<LogWaterResponse>('/hydration-logs', { amountMl });
+    const response = await api.post<LogWaterResponse>('/hydration-logs', {
+      amountMl,
+      clientRequestId: ids.clientRequestId,
+      localDate: ids.localDate,
+    });
     handleXPResponse(response.data.data);
     handleMissionResponse(response.data.data);
     return response.data;

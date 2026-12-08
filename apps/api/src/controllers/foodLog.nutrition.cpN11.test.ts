@@ -402,7 +402,7 @@ describe('CP-N1.1 — GET /nutrition/day', () => {
     return parsed.data;
   }
 
-  it('totais, quanto falta, carbo null sem meta, gordura com fallback e logs em ordem de criação', async () => {
+  it('totais, quanto falta, carbo derivado sem meta (CP-N1.3), gordura com fallback e logs em ordem de criação', async () => {
     await call('/food-logs', { method: 'POST', body: newLog({ mealSlot: 'breakfast' }) });
     await call('/food-logs', {
       method: 'POST',
@@ -412,9 +412,10 @@ describe('CP-N1.1 — GET /nutrition/day', () => {
     assert.equal(day.localDate, today());
     assert.deepEqual(day.logs.map(log => log.mealSlot), ['breakfast', 'dinner']);
     assert.deepEqual(day.totals, { calories: 430.3, protein: 52.7, carbs: 28, fat: 10.3 });
-    assert.equal(day.targets.carbs, null);
+    // CP-N1.3: sem meta de carbo = o que sobra das kcal: (2000 − 600 − 67×9) ÷ 4 → 199.
+    assert.equal(day.targets.carbs, 199);
     assert.equal(day.targets.fat, 67);
-    assert.deepEqual(day.remaining, { calories: 1569.7, protein: 97.3, carbs: null, fat: 56.7 });
+    assert.deepEqual(day.remaining, { calories: 1569.7, protein: 97.3, carbs: 171, fat: 56.7 });
   });
 
   it('carbo com meta: remaining numérico', async () => {

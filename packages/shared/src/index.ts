@@ -29,6 +29,8 @@ export * from './schemas/weeklyReport';
 export * from './schemas/tutorial';
 // CP-N1.1 — FoodLog, meta do dia e respostas de /nutrition.
 export * from './schemas/nutrition';
+// CP-N1.3 — registro de água (dia local e id do envio).
+export * from './schemas/hydration';
 export * from './tutorial/tutorial.content';
 export * from './utils/level.utils';
 export * from './utils/homeRecipeCompatibility';
@@ -38,6 +40,8 @@ export * from './utils/logRedaction';
 export * from './utils/timezone.utils';
 // CP-N1.1 — regra de "meta de calorias batida" (movida da API).
 export * from './utils/calorieGoal.utils';
+// CP-N1.3 — função única das metas diárias (carbo/gordura/água ausentes).
+export * from './utils/dailyTargets.utils';
 // CP-N0.3 — datas e "hoje" (dia local, janela de retroativo, semana).
 export * from './dates';
 export type { HistoryQuery, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';

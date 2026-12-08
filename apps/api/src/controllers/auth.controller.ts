@@ -12,6 +12,7 @@ import {
   registerSchema,
   loginSchema,
   refreshTokenSchema,
+  resolveDailyTargets,
   splitFullName,
   updateTimezoneSchema,
 } from '@blendi/shared';
@@ -23,8 +24,10 @@ import {
   isTokenExpiredError,
 } from '../services/auth.service';
 import { EmailService } from '../services/email.service';
-import { getAccountCreationBodyProfileDefaults } from '../utils/accountDefaults.utils';
-import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
+import {
+  getAccountCreationBodyProfileDefaults,
+  getAccountCreationMacroTargets,
+} from '../utils/accountDefaults.utils';
 import { recordTargetChangeSafely } from '../services/dailyTarget.service';
 import { buildAccountNameFields, serializeUserName } from '../utils/userName.utils';
 import {
@@ -149,7 +152,7 @@ export async function register(
         timezone,
         dailyProteinTarget,
         dailyCalorieTarget,
-        dailyFatTarget: calculateFatTargetFromCalories(dailyCalorieTarget),
+        ...getAccountCreationMacroTargets(dailyCalorieTarget, dailyProteinTarget),
         ...getAccountCreationBodyProfileDefaults(goal),
       });
     } catch (err) {
@@ -203,9 +206,8 @@ export async function register(
           timezone: user.timezone,
           dailyProteinTarget: user.dailyProteinTarget,
           dailyCalorieTarget: user.dailyCalorieTarget,
-          dailyCarbTarget: user.dailyCarbTarget ?? 200,
-          dailyFatTarget:
-            user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
+          dailyCarbTarget: resolveDailyTargets(user).carbs,
+          dailyFatTarget: resolveDailyTargets(user).fat,
           longestStreak: user.longestStreak ?? 0,
           createdAt: user.createdAt,
         },
@@ -287,9 +289,8 @@ export async function login(
           timezone: user.timezone,
           dailyProteinTarget: user.dailyProteinTarget,
           dailyCalorieTarget: user.dailyCalorieTarget,
-          dailyCarbTarget: user.dailyCarbTarget ?? 200,
-          dailyFatTarget:
-            user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
+          dailyCarbTarget: resolveDailyTargets(user).carbs,
+          dailyFatTarget: resolveDailyTargets(user).fat,
           longestStreak: user.longestStreak ?? 0,
           createdAt: user.createdAt,
         },

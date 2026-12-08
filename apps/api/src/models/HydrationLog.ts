@@ -1,14 +1,27 @@
 // apps/api/src/models/HydrationLog.ts
 // Registro de consumo de água do usuário.
+//
+// CP-N1.3 — Água no diário:
+// • localDate: dia local do registro ('YYYY-MM-DD'), gravado no POST (enviado
+//   pelo app ou hoje no fuso da conta). Toda leitura soma por ele, nunca por
+//   createdAt. Registros antigos recebem o campo pelo script
+//   scripts/backfill-hydration-local-date.ts.
+// • clientRequestId: id do envio gerado pelo app (minúsculo). Índice único
+//   PARCIAL (só quando é texto): o reenvio do mesmo id não duplica; build
+//   antigo sem o campo grava normalmente.
+// • Sem TTL: é o histórico da pessoa (apagado só com a conta). O índice TTL
+//   que existia no banco é apagado por scripts/drop-history-ttl-indexes.ts.
 
 import mongoose, { type Document } from 'mongoose';
 import { QUICK_WATER_GLASS_ML } from '@blendi/shared';
 
-const HYDRATION_LOG_TTL_SECONDS = 31_536_000;
-
 export interface IHydrationLog {
   userId: mongoose.Types.ObjectId;
   amountMl: number;
+  /** CP-N1.3 — ausente só em registro anterior ao backfill. */
+  localDate?: string;
+  /** CP-N1.3 — ausente no build antigo. */
+  clientRequestId?: string;
   createdAt: Date;
 }
 
@@ -31,6 +44,17 @@ const hydrationLogSchema = new mongoose.Schema<IHydrationLog>(
         message: 'errors.validation.integer',
       },
     },
+    localDate: {
+      type: String,
+      required: false,
+      match: /^\d{4}-\d{2}-\d{2}$/,
+    },
+    clientRequestId: {
+      type: String,
+      required: false,
+      lowercase: true,
+      trim: true,
+    },
   },
   {
     collection: 'hydration_logs',
@@ -38,7 +62,11 @@ const hydrationLogSchema = new mongoose.Schema<IHydrationLog>(
   }
 );
 
-hydrationLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: HYDRATION_LOG_TTL_SECONDS });
 hydrationLogSchema.index({ userId: 1, createdAt: -1 });
+hydrationLogSchema.index({ userId: 1, localDate: 1 });
+hydrationLogSchema.index(
+  { userId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
+);
 
 export const HydrationLogModel = mongoose.model<IHydrationLog>('HydrationLog', hydrationLogSchema);

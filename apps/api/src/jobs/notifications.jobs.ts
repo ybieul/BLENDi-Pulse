@@ -1,5 +1,9 @@
 import cron from 'node-cron';
-import type { WeeklyReportComparison, WeeklyReportData } from '@blendi/shared';
+import {
+  DEFAULT_DAILY_HYDRATION_TARGET_ML,
+  type WeeklyReportComparison,
+  type WeeklyReportData,
+} from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { NotificationLogModel, type NotificationType } from '../models/NotificationLog';
@@ -38,7 +42,6 @@ const FIVE_MINUTES_IN_MILLISECONDS = 5 * 60 * 1000;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const WEEKLY_REPORT_LOCAL_MONDAY_HOUR = 9;
 const WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY = 1;
-const DEFAULT_DAILY_HYDRATION_TARGET = 2500;
 const NOTIFICATION_DEEP_LINKS: Record<NotificationType, string> = {
   dailyPulse: 'blendipulse://pulse-ai/chat',
   streakReminder: 'blendipulse://blend',
@@ -500,17 +503,17 @@ async function runHydrationReminderJob(): Promise<void> {
         continue;
       }
 
-      const startOfDayUtc = getMidnightUTC(user.timezone);
+      // CP-N1.3: água pelo dia local GRAVADO (o mesmo de /hydration-logs/today).
       const hydrationLogs = await HydrationLogModel.find({
         userId: user._id,
-        createdAt: { $gte: startOfDayUtc },
+        localDate: notificationDate,
       })
         .select({ amountMl: 1, _id: 0 })
         .lean<Array<{ amountMl: number }>>()
         .exec();
 
       const totalCurrentMl = hydrationLogs.reduce((sum, log) => sum + log.amountMl, 0);
-      const dailyHydrationTarget = user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET;
+      const dailyHydrationTarget = user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET_ML;
 
       if (totalCurrentMl >= dailyHydrationTarget * 0.5) {
         continue;

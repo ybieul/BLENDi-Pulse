@@ -257,8 +257,11 @@ export const nutritionTargetsSchema = z.object({
   localDate: localDateSchema,
   calories: z.number(),
   protein: z.number(),
-  /** null: a conta não tem meta de carboidrato (não inventamos uma). */
-  carbs: z.number().nullable(),
+  /**
+   * CP-N1.3 — sempre preenchido: conta sem meta de carboidrato recebe o que
+   * sobra das calorias (resolveDailyTargets). Antes era null.
+   */
+  carbs: z.number(),
   fat: z.number(),
   hydrationMl: z.number(),
   /** goal que valia no dia (regra de "meta batida"); null em meta antiga sem o campo. */
@@ -281,8 +284,26 @@ export const calorieGoalStatusSchema = z.object({
 export const nutritionRemainingSchema = z.object({
   calories: z.number(),
   protein: z.number(),
-  carbs: z.number().nullable(),
+  carbs: z.number(),
   fat: z.number(),
+});
+
+/** CP-N1.3 — Água do dia (soma dos registros pelo localDate gravado). */
+export const nutritionDayHydrationSchema = z.object({
+  totalMl: z.number().int(),
+  /** Meta de água do dia (a mesma meta do dia de targets.hydrationMl). */
+  targetMl: z.number(),
+  /** meta − total; negativo = passou. */
+  remainingMl: z.number(),
+  goalHit: z.boolean(),
+});
+
+/** CP-N1.3 — Suplementos do dia (pelo logDate dos registros). */
+export const nutritionDaySupplementsSchema = z.object({
+  /** Soma das doses marcadas no dia. */
+  taken: z.number().int(),
+  /** Soma das doses por dia do stack ATIVO hoje (o stack não guarda histórico). */
+  planned: z.number().int(),
 });
 
 export const nutritionDaySchema = z.object({
@@ -290,9 +311,11 @@ export const nutritionDaySchema = z.object({
   logs: z.array(foodLogSchema),
   totals: nutrientTotalsSchema,
   targets: nutritionTargetsSchema,
-  /** meta − total (negativo = passou); null quando a meta é null. */
+  /** meta − total (negativo = passou). */
   remaining: nutritionRemainingSchema,
   calorieGoal: calorieGoalStatusSchema,
+  hydration: nutritionDayHydrationSchema,
+  supplements: nutritionDaySupplementsSchema,
 });
 export type NutritionDayResponse = z.infer<typeof nutritionDaySchema>;
 
@@ -302,6 +325,10 @@ export const nutritionHistoryDaySchema = z.object({
   totals: nutrientTotalsSchema,
   targets: nutritionTargetsSchema,
   calorieGoal: z.object({ hit: z.boolean() }),
+  /** CP-N1.3 — água somada do dia (0 sem registro). */
+  hydrationTotalMl: z.number().int(),
+  /** CP-N1.3 — doses de suplemento marcadas no dia. */
+  supplementsTaken: z.number().int(),
 });
 
 export const nutritionHistorySchema = z.object({
@@ -316,6 +343,12 @@ export const nutritionHistorySchema = z.object({
     totals: nutrientTotalsSchema,
     /** Média por dia REGISTRADO; null sem nenhum dia registrado. */
     averages: nutrientTotalsSchema.nullable(),
+    /** CP-N1.3 — água no período; média só dos dias com água registrada. */
+    hydration: z.object({
+      loggedDays: z.number().int(),
+      totalMl: z.number().int(),
+      averageDailyMl: z.number().nullable(),
+    }),
   }),
 });
 export type NutritionHistoryResponse = z.infer<typeof nutritionHistorySchema>;

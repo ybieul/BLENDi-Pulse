@@ -15,7 +15,7 @@ import {
   VALIDATION_ERROR_CODE,
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
-import { getMidnightUTC, toLocalDate } from '../utils/timezone.utils';
+import { toLocalDate } from '../utils/timezone.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
@@ -184,14 +184,12 @@ export async function getStack(
       return;
     }
 
-    const startOfDay = getMidnightUTC(context.timezone);
-    const endOfWindow = new Date(Date.now());
+    // CP-N1.3: marcados de hoje pelo logDate (o mesmo dia que o check/uncheck
+    // grava e que o /nutrition soma), não por createdAt.
+    const todayLogDate = formatLocalDateKey(toLocalDate(new Date(), context.timezone));
     const todayLogs = await SupplementLogModel.find({
       userId,
-      createdAt: {
-        $gte: startOfDay,
-        $lte: endOfWindow,
-      },
+      logDate: todayLogDate,
     })
       .sort({ createdAt: -1 })
       .lean();

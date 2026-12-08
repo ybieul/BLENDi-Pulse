@@ -3,6 +3,10 @@
 // e metas. Fonte única de calorias e macros: o FoodLog (blends entram no
 // CP-N1.2; água e suplementos no CP-N1.3).
 //
+// CP-N1.3 — Água (HydrationLog, pelo localDate gravado) e suplementos
+// (SupplementLog, pelo logDate) no dia e no histórico. Histórico: uma
+// consulta agregada por coleção para o intervalo inteiro, nunca uma por dia.
+//
 // • Tudo por localDate GRAVADO no registro (índice userId+localDate), nunca
 //   por createdAt nem $dateToString.
 // • Registros com status 'skipped' (refeição da dieta pulada, blocos
@@ -24,8 +28,12 @@ import {
 import mongoose from 'mongoose';
 
 import { FoodLogModel, type IFoodLog } from '../models/FoodLog';
+import { SupplementLogModel } from '../models/SupplementLog';
+import { UserModel, type IUserSupplement } from '../models/User';
+import { getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
 import { getTargetsForDate, getTargetsForDates, type TargetUser } from './dailyTarget.service';
 import { serializeFoodLog } from './foodLog.service';
+import { sumHydrationByDay } from './hydration.service';
 
 /** Status que não somam nas calorias do dia. */
 const NOT_COUNTED_STATUSES: ReadonlyArray<IFoodLog['status']> = ['skipped'];
@@ -46,16 +54,41 @@ export async function getTargets(user: TargetUser, localDate: LocalDate): Promis
   return getTargetsForDate(user, localDate);
 }
 
+/**
+ * Doses marcadas por dia (soma de consumedCount; registro antigo sem o campo
+ * conta 1, como getSupplementConsumedCount) de `from` a `to`, numa consulta.
+ */
+async function sumSupplementsByDay(user: TargetUser, from: LocalDate, to: LocalDate): Promise<Map<string, number>> {
+  const rows = await SupplementLogModel.aggregate<{ _id: string; taken: number }>([
+    { $match: { userId: toObjectId(user._id), logDate: { $gte: from, $lte: to } } },
+    { $group: { _id: '$logDate', taken: { $sum: { $ifNull: ['$consumedCount', 1] } } } },
+  ]);
+  return new Map(rows.map(row => [row._id, row.taken]));
+}
+
+/** Doses por dia planejadas no stack ATIVO hoje (o stack não guarda histórico). */
+async function plannedSupplementsToday(user: TargetUser): Promise<number> {
+  const doc = await UserModel.findById(user._id)
+    .select({ supplementStack: 1 })
+    .lean<{ supplementStack?: IUserSupplement[] }>();
+  return (doc?.supplementStack ?? [])
+    .filter(item => item.isActive)
+    .reduce((sum, item) => sum + getSupplementDailyTargetCount(item.dosage, item.dailyTargetCount), 0);
+}
+
 export async function getDay(user: TargetUser, localDate: LocalDate): Promise<NutritionDayResponse> {
-  const [logs, targets] = await Promise.all([
+  const [logs, targets, hydrationByDay, supplementsByDay, planned] = await Promise.all([
     FoodLogModel.find({ userId: user._id, localDate })
       .sort({ createdAt: 1, _id: 1 })
       .lean<Array<IFoodLog & { _id: mongoose.Types.ObjectId }>>(),
     getTargetsForDate(user, localDate),
+    sumHydrationByDay(user._id, localDate, localDate),
+    sumSupplementsByDay(user, localDate, localDate),
+    plannedSupplementsToday(user),
   ]);
 
   const totals = sumNutrients(logs.filter(log => !NOT_COUNTED_STATUSES.includes(log.status)).map(log => log.totals));
-  const remainingOf = (target: number | null, total: number) => (target === null ? null : roundNutrient(target - total));
+  const hydrationTotalMl = hydrationByDay.get(localDate) ?? 0;
 
   return {
     localDate,
@@ -65,10 +98,31 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
     remaining: {
       calories: roundNutrient(targets.calories - totals.calories),
       protein: roundNutrient(targets.protein - totals.protein),
-      carbs: remainingOf(targets.carbs, totals.carbs),
+      carbs: roundNutrient(targets.carbs - totals.carbs),
       fat: roundNutrient(targets.fat - totals.fat),
     },
     calorieGoal: calorieGoalFor(targets, user, totals.calories),
+    hydration: {
+      totalMl: hydrationTotalMl,
+      targetMl: targets.hydrationMl,
+      remainingMl: roundNutrient(targets.hydrationMl - hydrationTotalMl),
+      goalHit: hydrationTotalMl >= targets.hydrationMl,
+    },
+    supplements: {
+      taken: supplementsByDay.get(localDate) ?? 0,
+      planned,
+    },
+  };
+}
+
+/** Água do período: total e média só dos dias com água registrada (null sem nenhum). */
+function summarizeHydration(dailyTotals: readonly number[]) {
+  const loggedDays = dailyTotals.filter(total => total > 0).length;
+  const totalMl = dailyTotals.reduce((sum, total) => sum + total, 0);
+  return {
+    loggedDays,
+    totalMl,
+    averageDailyMl: loggedDays === 0 ? null : roundNutrient(totalMl / loggedDays),
   };
 }
 
@@ -89,7 +143,7 @@ interface DayAggregate {
 export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDate): Promise<NutritionHistoryResponse> {
   const days = localDateRange(from, to);
 
-  const [aggregates, targetsByDay] = await Promise.all([
+  const [aggregates, targetsByDay, hydrationByDay, supplementsByDay] = await Promise.all([
     FoodLogModel.aggregate<DayAggregate>([
       {
         $match: {
@@ -110,6 +164,8 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
       },
     ]),
     getTargetsForDates(user, days),
+    sumHydrationByDay(user._id, from, to),
+    sumSupplementsByDay(user, from, to),
   ]);
 
   const byDay = new Map(aggregates.map(row => [row._id, row]));
@@ -125,6 +181,8 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
       totals: { ...totals },
       targets,
       calorieGoal: { hit: calorieGoalFor(targets, user, totals.calories).hit },
+      hydrationTotalMl: hydrationByDay.get(localDate) ?? 0,
+      supplementsTaken: supplementsByDay.get(localDate) ?? 0,
     };
   });
 
@@ -149,6 +207,7 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
       goalHitDays: items.filter(day => day.calorieGoal.hit).length,
       totals: periodTotals,
       averages,
+      hydration: summarizeHydration(items.map(day => day.hydrationTotalMl)),
     },
   };
 }

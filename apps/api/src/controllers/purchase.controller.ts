@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { resolveDailyTargets } from '@blendi/shared';
 import { ZodError, z } from 'zod';
 
 import { UserModel, type IUser } from '../models/User';
@@ -14,11 +15,9 @@ import {
   VALIDATION_ERROR_CODE,
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
-import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
 import { serializeUserName } from '../utils/userName.utils';
 
 import { getEntitlement } from '../utils/entitlement.utils';
-const DEFAULT_DAILY_HYDRATION_TARGET = 2500;
 
 const verifyPurchaseSchema = z.object({
   platform: z
@@ -79,9 +78,9 @@ function buildPurchaseProfileResponse(user: PurchaseProfileUser) {
     timezone: user.timezone,
     dailyProteinTarget: user.dailyProteinTarget,
     dailyCalorieTarget: user.dailyCalorieTarget,
-    dailyCarbTarget: user.dailyCarbTarget ?? 200,
-    dailyFatTarget: user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
-    dailyHydrationTarget: user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET,
+    dailyCarbTarget: resolveDailyTargets(user).carbs,
+    dailyFatTarget: resolveDailyTargets(user).fat,
+    dailyHydrationTarget: resolveDailyTargets(user).hydrationMl,
     isPro: getEntitlement(user).isPro,
     subscriptionId: user.subscriptionId ?? null,
     subscriptionPlan: user.subscriptionPlan ?? null,

@@ -55,8 +55,10 @@ import {
   createGoogleAuthCode,
 } from '../services/googleAuthCode.service';
 import { env } from '../config/env';
-import { getAccountCreationBodyProfileDefaults } from '../utils/accountDefaults.utils';
-import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
+import {
+  getAccountCreationBodyProfileDefaults,
+  getAccountCreationMacroTargets,
+} from '../utils/accountDefaults.utils';
 import { recordTargetChangeSafely } from '../services/dailyTarget.service';
 import {
   sendErrorResponse,
@@ -343,7 +345,7 @@ export async function handleGoogleCallback(
             goal: 'Wellness',
             dailyProteinTarget: 150,
             dailyCalorieTarget: 2000,
-            dailyFatTarget: calculateFatTargetFromCalories(2000),
+            ...getAccountCreationMacroTargets(2000, 150),
             scanCount: 0,
             scanResetDate: addMonths(new Date(), 1),
             ...getAccountCreationBodyProfileDefaults(),

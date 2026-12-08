@@ -4,14 +4,11 @@
 // POST /auth/google/exchange devolva exatamente o mesmo usuário completo,
 // sem uma segunda cópia da lista de campos para manter em sincronia.
 
-import { calculateLevel, normalizeUserAllergies } from '@blendi/shared';
+import { calculateLevel, normalizeUserAllergies, resolveDailyTargets } from '@blendi/shared';
 import type { IUser } from '../models/User';
-import { calculateFatTargetFromCalories } from './macroCalculation.utils';
 import { serializeUserName } from './userName.utils';
 import { getPantryScanStatus } from './pantryScanCycle.utils';
 import { getEntitlement } from './entitlement.utils';
-
-export const DEFAULT_DAILY_HYDRATION_TARGET = 2500;
 
 type NotificationPreferencesState = {
   dailyPulse: boolean;
@@ -102,11 +99,10 @@ export function serializeUserProfile(user: SerializableUser) {
     notificationPreferences: normalizeNotificationPreferences(user.notificationPreferences),
     dailyPulseTime: normalizeDailyPulseTime(user.dailyPulseTime),
     dailyProteinTarget: user.dailyProteinTarget,
-    dailyCarbTarget: user.dailyCarbTarget ?? 200,
+    dailyCarbTarget: resolveDailyTargets(user).carbs,
     dailyCalorieTarget: user.dailyCalorieTarget,
-    dailyFatTarget:
-      user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
-    dailyHydrationTarget: user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET,
+    dailyFatTarget: resolveDailyTargets(user).fat,
+    dailyHydrationTarget: resolveDailyTargets(user).hydrationMl,
     isPro: getEntitlement(user).isPro,
     subscriptionId: user.subscriptionId ?? null,
     subscriptionPlan: user.subscriptionPlan ?? null,

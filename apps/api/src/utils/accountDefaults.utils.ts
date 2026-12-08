@@ -21,6 +21,7 @@
 // masculina") — não é um viés novo introduzido aqui, é o mesmo placeholder
 // histórico, agora um dado explícito no documento em vez de uma constante
 // escondida dentro do cálculo.
+import { resolveDailyTargets } from '@blendi/shared';
 import { subYears } from 'date-fns';
 
 import type { ActivityLevel, BiologicalSex, UserGoal, WeightGoal } from '../models/User';
@@ -31,6 +32,19 @@ export interface AccountCreationBodyProfileDefaults {
   biologicalSex: BiologicalSex;
   activityLevel: ActivityLevel;
   birthDate: Date;
+}
+
+/**
+ * CP-N1.3 — Gordura e carboidrato gravados na criação da conta, pela função
+ * única (resolveDailyTargets). Antes o carbo vinha do default 200 do schema
+ * do User, que não tinha relação com as calorias da pessoa.
+ */
+export function getAccountCreationMacroTargets(
+  dailyCalorieTarget: number,
+  dailyProteinTarget: number
+): { dailyFatTarget: number; dailyCarbTarget: number } {
+  const targets = resolveDailyTargets({ dailyCalorieTarget, dailyProteinTarget });
+  return { dailyFatTarget: targets.fat, dailyCarbTarget: targets.carbs };
 }
 
 const WEIGHT_GOAL_PLACEHOLDER: WeightGoal = 'maintain';

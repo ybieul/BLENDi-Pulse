@@ -9,6 +9,10 @@
 // exists, deleteMany, create em lista com sessão, o User do blend
 // (blendCount/streak) e TRANSAÇÃO com desfazer de verdade: o que uma
 // transação gravou some se ela falhar.
+//
+// CP-N1.3 — também HydrationLog (índice único parcial userId+clientRequestId,
+// find com skip/limit, countDocuments e o aggregate $match+$group por
+// localDate) e SupplementLog (aggregate por logDate).
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -16,6 +20,8 @@ import mongoose from 'mongoose';
 import { BlendLogModel } from '../models/BlendLog';
 import { DailyTargetModel } from '../models/DailyTarget';
 import { FoodLogModel } from '../models/FoodLog';
+import { HydrationLogModel } from '../models/HydrationLog';
+import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel } from '../models/User';
 
 type Doc = Record<string, unknown>;
@@ -92,13 +98,23 @@ function sortDocs(docs: Doc[], spec: Record<string, 1 | -1>): Doc[] {
 
 function chain<T>(resolve: (sort?: Record<string, 1 | -1>) => T) {
   let sortSpec: Record<string, 1 | -1> | undefined;
+  let skipCount = 0;
+  let limitCount: number | undefined;
+  // CP-N1.3: skip/limit (paginação do histórico de água) só em listas.
+  const run = () => {
+    const value = resolve(sortSpec);
+    if (!Array.isArray(value)) return value;
+    return value.slice(skipCount, limitCount === undefined ? undefined : skipCount + limitCount) as T;
+  };
   const query = {
     sort(spec: Record<string, 1 | -1>) { sortSpec = spec; return query; },
     select() { return query; },
     session() { return query; },
-    lean() { return Promise.resolve(resolve(sortSpec)); },
+    skip(count: number) { skipCount = count; return query; },
+    limit(count: number) { limitCount = count; return query; },
+    lean() { return Promise.resolve(run()); },
     then(onFulfilled: (value: T) => unknown, onRejected?: (reason: unknown) => unknown) {
-      return Promise.resolve().then(() => resolve(sortSpec)).then(onFulfilled, onRejected);
+      return Promise.resolve().then(run).then(onFulfilled, onRejected);
     },
   };
   return query;
@@ -114,6 +130,9 @@ export interface FakeDb {
   users: Doc[];
   /** CP-N1.2 */
   blendLogs: Doc[];
+  /** CP-N1.3 */
+  hydrationLogs: Doc[];
+  supplementLogs: Doc[];
   /** Chamadas de updateOne/updateMany/aggregate (para conferir quantas consultas). */
   calls: {
     dailyTargetFind: number;
@@ -123,6 +142,9 @@ export interface FakeDb {
     transactions: number;
     blendCountInc: number;
     streakUpdates: number;
+    /** CP-N1.3 */
+    hydrationAggregate: number;
+    supplementAggregate: number;
   };
   /** Próximo create do FoodLog falha com chave duplicada DEPOIS de outro gravar (corrida). */
   raceOnNextCreate: Doc | null;
@@ -140,6 +162,8 @@ const emptyCalls = () => ({
   transactions: 0,
   blendCountInc: 0,
   streakUpdates: 0,
+  hydrationAggregate: 0,
+  supplementAggregate: 0,
 });
 
 export function installNutritionFakes(): FakeDb {
@@ -148,6 +172,8 @@ export function installNutritionFakes(): FakeDb {
     dailyTargets: [],
     users: [],
     blendLogs: [],
+    hydrationLogs: [],
+    supplementLogs: [],
     calls: emptyCalls(),
     raceOnNextCreate: null,
     raceOnNextBlendCreate: null,
@@ -157,6 +183,8 @@ export function installNutritionFakes(): FakeDb {
       this.dailyTargets.length = 0;
       this.users.length = 0;
       this.blendLogs.length = 0;
+      this.hydrationLogs.length = 0;
+      this.supplementLogs.length = 0;
       this.calls = emptyCalls();
       this.raceOnNextCreate = null;
       this.raceOnNextBlendCreate = null;
@@ -413,6 +441,79 @@ export function installNutritionFakes(): FakeDb {
       rows.set(key, row);
     }
     return [...rows.values()];
+  });
+
+  // ─── HydrationLog e SupplementLog (CP-N1.3) ───────────────────────────────
+  /** aggregate [$match, $group] por um campo de dia, somando um campo (ou $ifNull). */
+  const groupByDay = (list: Doc[], pipeline: Array<Record<string, Doc>>, dayField: string) => {
+    const [matchStage, groupStage] = pipeline;
+    if (!matchStage?.$match || !groupStage?.$group || pipeline.length !== 2) {
+      throw new Error('fake: aggregate só aceita [$match, $group]');
+    }
+    if (!(matchStage.$match.userId instanceof mongoose.Types.ObjectId)) {
+      throw new Error('fake: userId do $match precisa ser ObjectId');
+    }
+    const group = groupStage.$group as Record<string, unknown>;
+    if (group._id !== '$' + dayField) throw new Error('fake: agrupar só pelo campo de dia');
+    const rows = new Map<string, Doc>();
+    for (const doc of list.filter(item => matches(item, matchStage.$match as Filter))) {
+      const key = String(doc[dayField]);
+      const row = rows.get(key) ?? { _id: key };
+      for (const [field, spec] of Object.entries(group)) {
+        if (field === '_id') continue;
+        const source = (spec as { $sum: unknown }).$sum;
+        let value: number;
+        if (typeof source === 'string') {
+          value = Number(doc[source.replace('$', '')] ?? 0);
+        } else {
+          const [path, fallback] = (source as { $ifNull: [string, number] }).$ifNull;
+          value = Number(doc[path.replace('$', '')] ?? fallback);
+        }
+        row[field] = Number(row[field] ?? 0) + value;
+      }
+      rows.set(key, row);
+    }
+    return [...rows.values()];
+  };
+
+  mock.method(HydrationLogModel, 'create', async (input: Doc) => {
+    if (
+      typeof input.clientRequestId === 'string' &&
+      db.hydrationLogs.some(doc => same(doc.userId, input.userId) && doc.clientRequestId === input.clientRequestId)
+    ) {
+      throw duplicateKeyError();
+    }
+    const doc: Doc = {
+      _id: new mongoose.Types.ObjectId(),
+      ...clone(input),
+      userId: new mongoose.Types.ObjectId(String(input.userId)),
+      createdAt: new Date(),
+    };
+    db.hydrationLogs.push(doc);
+    return { toObject: () => clone(doc) };
+  });
+  mock.method(HydrationLogModel, 'findOne', (filter: Filter) =>
+    chain(() => {
+      const doc = db.hydrationLogs.find(item => matches(item, filter));
+      return doc ? clone(doc) : null;
+    })
+  );
+  mock.method(HydrationLogModel, 'find', (filter: Filter) =>
+    chain(sort => {
+      const found = db.hydrationLogs.filter(item => matches(item, filter));
+      return clone(sort ? sortDocs(found, sort) : found);
+    })
+  );
+  mock.method(HydrationLogModel, 'countDocuments', (filter: Filter) =>
+    chain(() => db.hydrationLogs.filter(item => matches(item, filter)).length)
+  );
+  mock.method(HydrationLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
+    db.calls.hydrationAggregate += 1;
+    return groupByDay(db.hydrationLogs, pipeline, 'localDate');
+  });
+  mock.method(SupplementLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
+    db.calls.supplementAggregate += 1;
+    return groupByDay(db.supplementLogs, pipeline, 'logDate');
   });
 
   // ─── DailyTarget ───────────────────────────────────────────────────────────

@@ -24,6 +24,9 @@ import {
   DAILY_CARB_TARGET_MIN,
   DAILY_FAT_TARGET_MAX,
   DAILY_FAT_TARGET_MIN,
+  DAILY_HYDRATION_TARGET_MAX,
+  DAILY_HYDRATION_TARGET_MIN,
+  DEFAULT_DAILY_HYDRATION_TARGET_ML,
   DAILY_PROTEIN_TARGET_VALIDATION_MAX,
   DAILY_PROTEIN_TARGET_VALIDATION_MIN,
   FIRST_NAME_MAX_LENGTH,
@@ -730,10 +733,13 @@ const userSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
       min: [DAILY_CALORIE_TARGET_MIN, 'errors.validation.number_range'],
       max: [DAILY_CALORIE_TARGET_MAX, 'errors.validation.number_range'],
     },
+    // CP-N1.3: sem default. O 200 fixo era gravado em toda conta nova sem
+    // relação com as calorias; a criação de conta grava o valor de
+    // resolveDailyTargets (getAccountCreationMacroTargets) e as leituras
+    // derivam o ausente pela mesma função.
     dailyCarbTarget: {
       type: Number,
       required: false,
-      default: 200,
       min: [DAILY_CARB_TARGET_MIN, 'errors.validation.number_range'],
       max: [DAILY_CARB_TARGET_MAX, 'errors.validation.number_range'],
     },
@@ -745,9 +751,9 @@ const userSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
     },
     dailyHydrationTarget: {
       type: Number,
-      default: 2500,
-      min: [500, 'errors.validation.number_range'],
-      max: [8000, 'errors.validation.number_range'],
+      default: DEFAULT_DAILY_HYDRATION_TARGET_ML,
+      min: [DAILY_HYDRATION_TARGET_MIN, 'errors.validation.number_range'],
+      max: [DAILY_HYDRATION_TARGET_MAX, 'errors.validation.number_range'],
       validate: {
         validator: Number.isInteger,
         message: 'errors.validation.integer',

@@ -60,11 +60,12 @@ beforeEach(() => {
 });
 
 describe('CP-N1.1 — snapshotFromUser', () => {
-  it('carbo ausente → null (não inventa); gordura ausente → 30% das kcal ÷ 9; água e goal', () => {
+  it('CP-N1.3: carbo ausente → o que sobra das kcal; gordura ausente → 30% das kcal ÷ 9; água e goal', () => {
+    // (2000 − 150×4 − 67×9) ÷ 4 = 199,25 → 199 (resolveDailyTargets)
     assert.deepEqual(snapshotFromUser(makeUser()), {
       calories: 2000,
       protein: 150,
-      carbs: null,
+      carbs: 199,
       fat: 67,
       hydrationMl: 2500,
       goal: 'Muscle',
@@ -171,7 +172,7 @@ describe('CP-N1.1 — getTargetsForDate / getTargetsForDates', () => {
       localDate: TODAY,
       calories: 2000,
       protein: 150,
-      carbs: null,
+      carbs: 199,
       fat: 67,
       hydrationMl: 2500,
       goal: 'Muscle',

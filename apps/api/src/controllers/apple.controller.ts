@@ -28,7 +28,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { ZodError } from 'zod';
 import { addMonths } from 'date-fns';
-import { appleSignInSchema, splitFullName } from '@blendi/shared';
+import { appleSignInSchema, resolveDailyTargets, splitFullName } from '@blendi/shared';
 import { UserModel, type UserDocument } from '../models/User';
 import {
   verifyAppleIdentityToken,
@@ -36,8 +36,10 @@ import {
 } from '../services/apple.service';
 import { generateAccessToken, generateRefreshToken } from '../services/auth.service';
 import { EmailService } from '../services/email.service';
-import { getAccountCreationBodyProfileDefaults } from '../utils/accountDefaults.utils';
-import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
+import {
+  getAccountCreationBodyProfileDefaults,
+  getAccountCreationMacroTargets,
+} from '../utils/accountDefaults.utils';
 import { recordTargetChangeSafely } from '../services/dailyTarget.service';
 import {
   buildAccountNameFields,
@@ -259,7 +261,7 @@ export async function handleAppleSignIn(
           goal: 'Wellness',
           dailyProteinTarget: 150,
           dailyCalorieTarget: 2000,
-          dailyFatTarget: calculateFatTargetFromCalories(2000),
+          ...getAccountCreationMacroTargets(2000, 150),
           scanCount: 0,
           scanResetDate: addMonths(new Date(), 1),
           ...getAccountCreationBodyProfileDefaults(),
@@ -318,9 +320,8 @@ export async function handleAppleSignIn(
           timezone: user.timezone,
           dailyProteinTarget: user.dailyProteinTarget,
           dailyCalorieTarget: user.dailyCalorieTarget,
-          dailyCarbTarget: user.dailyCarbTarget ?? 200,
-          dailyFatTarget:
-            user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
+          dailyCarbTarget: resolveDailyTargets(user).carbs,
+          dailyFatTarget: resolveDailyTargets(user).fat,
           longestStreak: user.longestStreak ?? 0,
           createdAt: user.createdAt,
         },

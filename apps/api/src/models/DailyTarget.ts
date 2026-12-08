@@ -4,7 +4,9 @@
 // Mudar a meta hoje não muda ontem. Leitura e regras em
 // services/dailyTarget.service.ts.
 //
-// carbs null = a conta não tinha meta de carboidrato (não inventamos uma).
+// carbs null = gravado antes do CP-N1.3 numa conta sem meta de carboidrato.
+// Desde o CP-N1.3 sempre gravado (resolveDailyTargets); o null antigo é
+// derivado na leitura (dailyTarget.service, snapshotFromStored).
 // goal = o goal da conta no dia (a regra de "meta batida" depende dele).
 // Sem TTL: é o histórico da pessoa (apagado só com a conta).
 

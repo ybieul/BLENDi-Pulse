@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { WeeklyReportSummary } from '@blendi/shared';
 
-import { colors, fonts, fontWeights } from '@blendi/shared';
+import { DEFAULT_DAILY_HYDRATION_TARGET_ML, colors, fonts, fontWeights } from '@blendi/shared';
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { AuthButton } from '../components/ui/AuthButton';
 import { GoalRing } from '../components/ui/GoalRing';
@@ -370,7 +370,7 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
   }, [pendingShare]);
 
   const dailyProteinTarget = authUser?.dailyProteinTarget ?? 0;
-  const dailyHydrationTarget = authUser?.dailyHydrationTarget ?? 2500;
+  const dailyHydrationTarget = authUser?.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET_ML;
   const proteinProgress = dailyProteinTarget > 0
     ? Math.min((report?.data.nutrition.avgProteinPerDay ?? 0) / dailyProteinTarget, 1)
     : 0;

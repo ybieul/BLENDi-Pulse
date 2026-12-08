@@ -29,6 +29,7 @@ import {
   type UserAllergies,
   FREE_PANTRY_SCANS_PER_MONTH,
   FREE_PANTRY_PREVIEWS_PER_CYCLE,
+  resolveDailyTargets,
 } from '@blendi/shared';
 import mongoose from 'mongoose';
 import { ZodError, z } from 'zod';
@@ -788,6 +789,8 @@ async function findPantryScannerUserProfile(
       timezone: 1,
       dailyProteinTarget: 1,
       dailyCarbTarget: 1,
+      // CP-N1.3: o carbo ausente é derivado com a gordura SALVA (resolveDailyTargets).
+      dailyFatTarget: 1,
       dailyCalorieTarget: 1,
       scanCount: 1,
       scanResetDate: 1,
@@ -819,7 +822,7 @@ async function findPantryScannerUserProfile(
     unitSystem: user.unitSystem as UserUnitSystem,
     timezone: user.timezone,
     dailyProteinTarget: user.dailyProteinTarget,
-    dailyCarbTarget: user.dailyCarbTarget ?? 200,
+    dailyCarbTarget: resolveDailyTargets(user).carbs,
     dailyCalorieTarget: user.dailyCalorieTarget,
     scanCount: user.scanCount ?? 0,
     scanResetDate: user.scanResetDate ?? new Date(),

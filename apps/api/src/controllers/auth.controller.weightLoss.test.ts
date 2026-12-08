@@ -181,3 +181,21 @@ describe('POST /auth/register — nome e sobrenome', () => {
     assert.equal(createdDocs[0]?.locale, 'pt-BR');
   });
 });
+
+// ─── CP-N1.3 — carbo da conta nova pela função única ─────────────────────────
+
+describe('CP-N1.3 — POST /auth/register grava e devolve carbo e gordura de resolveDailyTargets', () => {
+  it('sem o 200 fixo: carbo = o que sobra das kcal, igual na gravação e na resposta', async () => {
+    const { resolveDailyTargets } = await import('@blendi/shared');
+    const result = await callRegister({ ...BASE, goal: 'Muscle', dailyCalorieTarget: 1800, dailyProteinTarget: 160 });
+    assert.equal(result.status, 201);
+    const expected = resolveDailyTargets({ dailyCalorieTarget: 1800, dailyProteinTarget: 160 });
+    // (1800 − 160×4 − 60×9) ÷ 4 = 155
+    assert.equal(expected.carbs, 155);
+    assert.equal(createdDocs[0]?.dailyCarbTarget, expected.carbs);
+    assert.equal(createdDocs[0]?.dailyFatTarget, expected.fat);
+    const user = (result.body as { data?: { user?: Record<string, unknown> } }).data?.user;
+    assert.equal(user?.dailyCarbTarget, expected.carbs);
+    assert.equal(user?.dailyFatTarget, expected.fat);
+  });
+});

@@ -5,6 +5,7 @@ import {
   dailyPulseTimeSchema,
   normalizeUserAllergies,
   notificationPreferencesSchema,
+  resolveDailyTargets,
   updateUserSchema,
   isWeightGoalAllowedForGoal,
   WEIGHT_LOSS_GOAL,
@@ -40,7 +41,6 @@ import {
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
 import {
-  calculateFatTargetFromCalories,
   calculateMacroTargets,
   calculateWeightTargetEta,
   evaluateManualMacroEditWarnings,
@@ -54,7 +54,6 @@ import {
   resolveWeightLossGoalCoherence,
 } from '../utils/weightLossGoal.utils';
 import {
-  DEFAULT_DAILY_HYDRATION_TARGET,
   normalizeDailyPulseTime,
   normalizeNotificationPreferences,
   serializeUserProfile,
@@ -1222,10 +1221,9 @@ export async function updateMe(
           timezone: user.timezone,
           dailyProteinTarget: user.dailyProteinTarget,
           dailyCalorieTarget: user.dailyCalorieTarget,
-          dailyCarbTarget: user.dailyCarbTarget ?? 200,
-          dailyFatTarget:
-            user.dailyFatTarget ?? calculateFatTargetFromCalories(user.dailyCalorieTarget),
-          dailyHydrationTarget: user.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET,
+          dailyCarbTarget: resolveDailyTargets(user).carbs,
+          dailyFatTarget: resolveDailyTargets(user).fat,
+          dailyHydrationTarget: resolveDailyTargets(user).hydrationMl,
           isPro: getEntitlement(user).isPro,
           longestStreak: user.longestStreak ?? 0,
           weight: user.weight,

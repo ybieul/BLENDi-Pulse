@@ -11,6 +11,7 @@
 
 import {
   AUTO_CALORIE_TARGET_MIN_SUGGESTION,
+  deriveFatTarget,
   DAILY_PROTEIN_TARGET_MAX,
   DAILY_PROTEIN_TARGET_MIN,
 } from '@blendi/shared';
@@ -240,7 +241,8 @@ export function calculateMacroTargets(
  * dailyCalorieTarget é clampado em 300-15000 (15000×0,3÷9=500).
  */
 export function calculateFatTargetFromCalories(dailyCalorieTarget: number): number {
-  return Math.round((dailyCalorieTarget * 0.3) / 9);
+  // CP-N1.3: a fórmula mora no shared (deriveFatTarget, usada por resolveDailyTargets).
+  return deriveFatTarget(dailyCalorieTarget);
 }
 
 // ─── Avisos de edição manual de proteína/calorias (CP-A.2, Tarefa 6) ────────

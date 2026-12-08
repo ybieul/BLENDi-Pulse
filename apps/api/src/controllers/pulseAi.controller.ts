@@ -13,6 +13,7 @@ import {
   type UserAllergies,
   FREE_PULSE_AI_MESSAGES_PER_DAY,
   FREE_PULSE_AI_PREVIEWS_PER_DAY,
+  resolveDailyTargets,
 } from '@blendi/shared';
 import { ZodError, z } from 'zod';
 
@@ -421,6 +422,8 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
       timezone: 1,
       dailyProteinTarget: 1,
       dailyCarbTarget: 1,
+      // CP-N1.3: o carbo ausente é derivado com a gordura SALVA (resolveDailyTargets).
+      dailyFatTarget: 1,
       dailyCalorieTarget: 1,
       dailyAiUsage: 1,
       aiUsageResetDate: 1,
@@ -446,7 +449,7 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
     unitSystem: user.unitSystem as UserUnitSystem,
     timezone: user.timezone,
     dailyProteinTarget: user.dailyProteinTarget,
-    dailyCarbTarget: user.dailyCarbTarget ?? 200,
+    dailyCarbTarget: resolveDailyTargets(user).carbs,
     dailyCalorieTarget: user.dailyCalorieTarget,
     dailyAiUsage: user.dailyAiUsage ?? 0,
     // CP-N0.3a: antes virava `new Date()` — parecia "hoje" para sempre, o

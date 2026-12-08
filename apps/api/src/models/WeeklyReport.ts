@@ -10,7 +10,6 @@ import type {
   WeeklyReportComparison,
 } from '@blendi/shared';
 
-const WEEKLY_REPORT_TTL_SECONDS = 7_776_000;
 const weekDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface IWeeklyReport {
@@ -377,7 +376,9 @@ const weeklyReportSchema = new mongoose.Schema<IWeeklyReport>(
   }
 );
 
-weeklyReportSchema.index({ createdAt: 1 }, { expireAfterSeconds: WEEKLY_REPORT_TTL_SECONDS });
+// CP-N1.3 — Sem TTL: é o histórico da pessoa (apagado só com a conta). O
+// índice TTL que já existe no banco é apagado por
+// scripts/drop-history-ttl-indexes.ts (o Mongo não apaga sozinho).
 weeklyReportSchema.index({ userId: 1, weekStartDate: 1 }, { unique: true });
 
 export const WeeklyReportModel = mongoose.model<IWeeklyReport>('WeeklyReport', weeklyReportSchema);

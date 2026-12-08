@@ -142,7 +142,9 @@ describe('CP-C2a — limites do plano', () => {
       'apps/api/src/controllers/pantryScanner.controller.ts': ['FREE_PANTRY_SCANS_PER_MONTH', 'FREE_PANTRY_PREVIEWS_PER_CYCLE'],
       'apps/api/src/services/missionProgress.service.ts': ['FREE_PANTRY_SCANS_PER_MONTH', 'DAILY_MISSIONS_PER_DAY'],
       'apps/api/src/models/DailyMission.ts': ['DAILY_MISSIONS_PER_DAY'],
-      'apps/api/src/controllers/hydration.controller.ts': ['QUICK_WATER_GLASS_ML'],
+      // CP-N1.3: o padrão do copo saiu do controller para createHydrationLogSchema
+      // (shared, default QUICK_WATER_GLASS_ML — testado em schemas/hydration.test.ts).
+      'apps/api/src/controllers/hydration.controller.ts': ['createHydrationLogSchema'],
       'apps/api/src/models/HydrationLog.ts': ['QUICK_WATER_GLASS_ML'],
       // CP-D2: o saldo do Pantry saiu do cabeçalho do chat; o limite vem do
       // GET /users/me (pantryScanCycle.utils) e da resposta da leitura.

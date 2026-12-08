@@ -212,7 +212,7 @@ describe('CP-N1.1 — formatos de resposta', () => {
     localDate: '2026-12-08',
     calories: 2000,
     protein: 150,
-    carbs: null,
+    carbs: 200.3,
     fat: 66.7,
     hydrationMl: 2500,
     goal: 'WeightLoss',
@@ -225,15 +225,23 @@ describe('CP-N1.1 — formatos de resposta', () => {
     assert.equal(foodLogSchema.safeParse({ ...LOG, status: 'eaten-ish' }).success, false);
   });
 
-  it('nutritionDaySchema: carbo da meta e do "quanto falta" podem ser null', () => {
+  it('nutritionDaySchema (CP-N1.3): carbo sempre número, com água e suplementos do dia', () => {
     const day = {
       localDate: '2026-12-08',
       logs: [LOG],
       totals: LOG.totals,
       targets: TARGETS,
-      remaining: { calories: 1870, protein: 147.3, carbs: null, fat: 66.4 },
+      remaining: { calories: 1870, protein: 147.3, carbs: 172.3, fat: 66.4 },
       calorieGoal: { hit: false, range: { min: 1800, max: 2000 } },
+      hydration: { totalMl: 750, targetMl: 2500, remainingMl: 1750, goalHit: false },
+      supplements: { taken: 2, planned: 3 },
     };
     assert.equal(nutritionDaySchema.safeParse(day).success, true);
+    // carbo null deixou de ser aceito (o servidor sempre preenche).
+    assert.equal(nutritionDaySchema.safeParse({ ...day, targets: { ...TARGETS, carbs: null } }).success, false);
+    assert.equal(nutritionDaySchema.safeParse({ ...day, remaining: { ...day.remaining, carbs: null } }).success, false);
+    // água e suplementos são obrigatórios na resposta.
+    const { hydration: _hydration, ...withoutHydration } = day;
+    assert.equal(nutritionDaySchema.safeParse(withoutHydration).success, false);
   });
 });
