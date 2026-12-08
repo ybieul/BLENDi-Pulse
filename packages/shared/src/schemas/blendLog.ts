@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { isBlendPortionFraction } from '../calorieCounter';
 import { localDateSchema } from '../dates';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
-import { NUTRIENT_LIMITS, clientRequestIdSchema } from './nutrition';
+import { NUTRIENT_LIMITS, clientRequestIdSchema, mealSlotSchema } from './nutrition';
 
 const blendiModelValues = ['Lite', 'ProPlus', 'Steel'] as const;
 
@@ -90,6 +90,14 @@ export const createBlendLogSchema = z.object({
   clientRequestId: clientRequestIdSchema.optional(),
   /** Dia do blend no fuso do aparelho, no momento em que terminou. Ausente: hoje no fuso da conta. */
   localDate: localDateSchema.optional(),
+  /**
+   * CP-N1.2a — Refeição pela hora local do aparelho em que o blend TERMINOU
+   * (mealSlotForLocalHour), calculada pelo app junto com clientRequestId e
+   * localDate. Vale em qualquer localDate (inclusive o blend que passou pela
+   * fila). Ausente (build antigo): o servidor usa a hora do envio e 'other'
+   * quando localDate ≠ hoje.
+   */
+  mealSlot: mealSlotSchema.optional(),
   /** Parte bebida (BLEND_PORTION_FRACTIONS). Ausente: 1 (o servidor aplica). */
   portionFraction: z
     .number({ invalid_type_error: 'errors.validation.invalid_option' })

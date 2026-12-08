@@ -421,6 +421,65 @@ describe('CP-N1.2 — porção, refeição e build antigo', () => {
   });
 });
 
+describe('CP-N1.2a — refeição pela hora em que o blend terminou', () => {
+  // 2026-12-08 16:00 UTC = 13:00 em SP (almoço) = 05:00 de 09/12 em Auckland (café).
+  const SERVER_NOW = new Date('2026-12-08T16:00:00Z');
+
+  function withServerClock(): void {
+    mock.timers.enable({ apis: ['Date'], now: SERVER_NOW });
+    // Token emitido no relógio simulado (senão nasceria "no futuro/expirado").
+    ({ user, token } = addUser());
+  }
+
+  afterEach(() => {
+    mock.timers.reset();
+  });
+
+  it("mealSlot enviado ('breakfast') é gravado mesmo com o servidor às 13:00 de SP", async () => {
+    withServerClock();
+    assert.equal(service.resolveBlendMealSlot('2026-12-08' as LocalDate, SP, new Date()), 'lunch');
+    const result = await postBlend(newBlend({ localDate: '2026-12-08', mealSlot: 'breakfast' }));
+    assert.equal(result.status, 201);
+    assert.equal((db.foodLogs[0] as Record<string, unknown>).mealSlot, 'breakfast');
+  });
+
+  it('mealSlot enviado vale também em dia retroativo (blend que passou pela fila)', async () => {
+    withServerClock();
+    await postBlend(newBlend({ localDate: '2026-12-07', mealSlot: 'supper' }));
+    assert.equal((db.foodLogs[0] as Record<string, unknown>).mealSlot, 'supper');
+  });
+
+  it('sem o campo (build antigo): regra de antes — hora do envio em SP e em Auckland; outro dia → other', async () => {
+    withServerClock();
+    await postBlend(newBlend({ localDate: '2026-12-08' }));
+    const akl = addUser({ timezone: AKL });
+    await postBlend(newBlend({ localDate: '2026-12-09' }), akl.token);
+    await postBlend(newBlend({ localDate: '2026-12-07' }));
+    assert.deepEqual(
+      db.foodLogs.map(doc => doc.mealSlot),
+      ['lunch', 'breakfast', 'other']
+    );
+  });
+
+  it('mealSlot inválido → 400 validation/invalid-input, nada gravado', async () => {
+    const result = await postBlend(newBlend({ mealSlot: 'brunch' }));
+    assert.equal(result.status, 400);
+    assert.equal(result.body?.code, 'validation/invalid-input');
+    assert.equal(db.blendLogs.length, 0);
+    assert.deepEqual(effectCounts(), NO_RUN);
+  });
+
+  it('reenvio continua 200 sem efeitos (a refeição gravada é a do 1º envio)', async () => {
+    const body = newBlend({ mealSlot: 'dinner' });
+    await postBlend(body);
+    const again = await postBlend({ ...body, mealSlot: 'breakfast' });
+    assert.equal(again.status, 200);
+    assert.equal(db.foodLogs.length, 1);
+    assert.equal((db.foodLogs[0] as Record<string, unknown>).mealSlot, 'dinner');
+    assert.deepEqual(effectCounts(), ONE_RUN);
+  });
+});
+
 describe('CP-N1.2 — teto de registros por dia', () => {
   it(`blend: ${DAILY_FOOD_LOG_MAX}º aceito, ${DAILY_FOOD_LOG_MAX + 1}º → 409 foodLog/daily-limit`, async () => {
     for (let index = 0; index < DAILY_FOOD_LOG_MAX - 1; index += 1) insertManual(today());

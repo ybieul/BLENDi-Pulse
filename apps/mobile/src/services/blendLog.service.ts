@@ -172,18 +172,19 @@ function toBlendLogServiceError(error: unknown): BlendLogServiceError {
 }
 
 /**
- * POST /blend-logs. CP-N1.2: sempre com clientRequestId, localDate e
- * portionFraction (1 até a tela "Quanto você bebeu?" do bloco 2). Quem chama
- * passa o id e o dia gerados no FIM do blend (createBlendSubmissionIds), e o
- * mesmo par em todo reenvio. 201 = gravado agora; 200 = já estava gravado
+ * POST /blend-logs. CP-N1.2: sempre com clientRequestId, localDate,
+ * mealSlot (CP-N1.2a) e portionFraction (1 até a tela "Quanto você bebeu?"
+ * do bloco 2). Quem chama passa o id, o dia e a refeição gerados no FIM do
+ * blend (createBlendSubmissionIds), e o mesmo trio em todo reenvio. 201 = gravado agora; 200 = já estava gravado
  * (resposta perdida e reenviada) — os dois são sucesso, mesmo formato.
  */
 export async function createBlendLog(input: CreateBlendLogInput): Promise<CreateBlendLogResult> {
-  const fallback = input.clientRequestId && input.localDate ? null : createBlendSubmissionIds();
+  const fallback = input.clientRequestId && input.localDate && input.mealSlot ? null : createBlendSubmissionIds();
   const body: CreateBlendLogInput = {
     ...input,
     clientRequestId: input.clientRequestId ?? fallback?.clientRequestId,
     localDate: input.localDate ?? fallback?.localDate,
+    mealSlot: input.mealSlot ?? fallback?.mealSlot,
     portionFraction: input.portionFraction ?? 1,
   };
   try {

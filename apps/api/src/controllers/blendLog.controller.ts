@@ -454,6 +454,7 @@ export async function createBlendLog(
       clientRequestId: sentClientRequestId,
       localDate: sentLocalDate,
       portionFraction: sentPortionFraction,
+      mealSlot: sentMealSlot,
       fromFavoriteId: _fromFavoriteId,
       ...blendFields
     } = parsed.data;
@@ -477,7 +478,10 @@ export async function createBlendLog(
 
     const localDate = sentLocalDate ?? today;
     if (sentLocalDate) assertWithinWindow(sentLocalDate, user.timezone, now);
-    const mealSlot = resolveBlendMealSlot(localDate, user.timezone, now);
+    // CP-N1.2a: a refeição da hora em que o blend TERMINOU, calculada pelo
+    // app (vale também para o blend que passou pela fila). Build antigo sem
+    // o campo: hora do envio, 'other' quando o dia não é hoje.
+    const mealSlot = sentMealSlot ?? resolveBlendMealSlot(localDate, user.timezone, now);
     await assertDailyCapacity(userId, localDate);
 
     const { created, blendLog: log } = await createBlendWithFoodLog({

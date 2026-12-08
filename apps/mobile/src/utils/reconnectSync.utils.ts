@@ -46,6 +46,11 @@ function toCreateBlendLogInput(pendingBlend: PendingBlendLog): CreateBlendLogInp
     clientRequestId: pendingBlend.clientRequestId,
     localDate: pendingBlend.localDate,
     portionFraction: pendingBlend.portionFraction ?? 1,
+    // CP-N1.2a: a refeição da hora em que o blend terminou e o favorito de
+    // origem (antes ficava de fora: a missão de favorito não contava para
+    // blend offline — a regra da missão não mudou, só o dado chega).
+    mealSlot: pendingBlend.mealSlot,
+    ...(pendingBlend.fromFavoriteId ? { fromFavoriteId: pendingBlend.fromFavoriteId } : {}),
   };
 }
 

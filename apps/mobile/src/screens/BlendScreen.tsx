@@ -194,9 +194,10 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
   const [viewMode, setViewMode] = useState<BlendViewMode>('timer');
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // CP-N1.2: id do envio e dia do blend, gerados UMA vez quando o blend
-  // termina. O envio online, a fila offline e qualquer reenvio usam o mesmo
-  // par — um timeout com o blend já gravado não vira blend duplicado.
+  // CP-N1.2: id do envio, dia e (CP-N1.2a) refeição do blend, gerados UMA
+  // vez quando o blend termina. O envio online, a fila offline e qualquer
+  // reenvio usam o mesmo trio — um timeout com o blend já gravado não vira
+  // blend duplicado, e a refeição é a da hora do blend, não a do envio.
   const submissionIdsRef = useRef<ReturnType<typeof createBlendSubmissionIds> | null>(null);
 
   // ── Timer helpers ─────────────────────────────────────────────────────────
@@ -272,6 +273,8 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
         ...(rating !== undefined ? { rating } : {}),
         clientRequestId: submissionIdsRef.current.clientRequestId,
         localDate: submissionIdsRef.current.localDate,
+        // CP-N1.2a: refeição da hora em que o blend terminou (não do envio).
+        mealSlot: submissionIdsRef.current.mealSlot,
         portionFraction: 1,
       };
 

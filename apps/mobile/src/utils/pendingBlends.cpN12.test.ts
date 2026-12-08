@@ -50,7 +50,7 @@ jest.mock('../store/auth.store', () => {
 
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 import { QueryClient } from '@tanstack/react-query';
-import type { CreateBlendLogInput } from '@blendi/shared';
+import { MEAL_SLOTS, localHour, mealSlotForLocalHour, type CreateBlendLogInput } from '@blendi/shared';
 
 import { api } from '../config/api';
 import { createBlendLog } from '../services/blendLog.service';
@@ -320,5 +320,99 @@ describe('CP-N1.2 — envio online (createBlendLog)', () => {
     replies = [{ status: 409, code: 'foodLog/daily-limit' }, 'network'];
     await expect(createBlendLog(blendInput)).rejects.toMatchObject({ httpStatus: 409, apiCode: 'foodLog/daily-limit' });
     await expect(createBlendLog(blendInput)).rejects.toMatchObject({ httpStatus: undefined });
+  });
+});
+
+describe('CP-N1.2a — refeição da hora em que o blend terminou e favorito na fila', () => {
+  const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const slotAt = (iso: string) => mealSlotForLocalHour(localHour(new Date(iso), deviceTz));
+
+  it('o fim do blend fixa a refeição pela hora local do aparelho', () => {
+    for (const iso of ['2026-12-08T03:00:00Z', '2026-12-08T11:00:00Z', '2026-12-08T16:00:00Z', '2026-12-08T22:00:00Z']) {
+      const ids = createBlendSubmissionIds(new Date(iso));
+      expect(ids.mealSlot).toBe(slotAt(iso));
+      expect(MEAL_SLOTS).toContain(ids.mealSlot);
+    }
+  });
+
+  it('item novo da fila guarda mealSlot e fromFavoriteId', () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-08T11:00:00Z'));
+    const item = addPendingBlend({ ...blendInput, ...ids, fromFavoriteId: 'fav-123' });
+    const [stored] = getPendingBlends();
+    expect(item.mealSlot).toBe(ids.mealSlot);
+    expect(stored?.mealSlot).toBe(ids.mealSlot);
+    expect(stored?.fromFavoriteId).toBe('fav-123');
+  });
+
+  it('item antigo sem mealSlot ganha o da hora do queuedAt, uma vez, e é regravado (sem favorito para recuperar)', () => {
+    const queuedAt = '2026-12-08T11:30:00.000Z';
+    // Item do CP-N1.2 (já com id e dia) e item de antes (sem nada).
+    const n12Id = generateClientRequestId();
+    queueStore().set(
+      QUEUE_KEY,
+      JSON.stringify([
+        { ...blendInput, localId: '1', queuedAt, attemptCount: 0, clientRequestId: n12Id, localDate: '2026-12-08' },
+        { ...blendInput, localId: '2', queuedAt, attemptCount: 0 },
+      ])
+    );
+
+    const [n12, legacy] = getPendingBlends();
+    expect(n12?.clientRequestId).toBe(n12Id);
+    expect(n12?.localDate).toBe('2026-12-08');
+    expect(n12?.mealSlot).toBe(slotAt(queuedAt));
+    expect(legacy?.mealSlot).toBe(slotAt(queuedAt));
+    expect(legacy?.fromFavoriteId).toBeUndefined();
+
+    const stored = JSON.parse(queueStore().get(QUEUE_KEY) as string) as Array<Record<string, unknown>>;
+    expect(stored.map(item => item.mealSlot)).toEqual([slotAt(queuedAt), slotAt(queuedAt)]);
+  });
+
+  it('envio da fila manda mealSlot e fromFavoriteId; o reenvio usa os mesmos valores', async () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-08T11:00:00Z'));
+    addPendingBlend({ ...blendInput, ...ids, fromFavoriteId: 'fav-123' });
+    replies = [{ status: 500 }, { status: 201 }];
+
+    await triggerReconnectSync(queryClient);
+    await triggerReconnectSync(queryClient);
+
+    expect(sentBodies).toHaveLength(2);
+    for (const body of sentBodies) {
+      expect(body.mealSlot).toBe(ids.mealSlot);
+      expect(body.fromFavoriteId).toBe('fav-123');
+      expect(body.clientRequestId).toBe(ids.clientRequestId);
+    }
+  });
+
+  it('sem favorito, o envio da fila não manda fromFavoriteId', async () => {
+    addPendingBlend({ ...blendInput, ...createBlendSubmissionIds() });
+    await triggerReconnectSync(queryClient);
+    expect(sentBodies[0]).not.toHaveProperty('fromFavoriteId');
+    expect(MEAL_SLOTS).toContain(sentBodies[0]?.mealSlot);
+  });
+
+  it('"Tentar de novo" (depois de 3 falhas) mantém refeição e favorito', async () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-08T22:00:00Z'));
+    addPendingBlend({ ...blendInput, ...ids, fromFavoriteId: 'fav-9' });
+    replies = [{ status: 500 }, { status: 500 }, { status: 500 }];
+    for (let round = 0; round < 3; round += 1) await triggerReconnectSync(queryClient);
+    jest.mocked(showPersistentToast).mock.calls[0]?.[1]?.onPress();
+    const [requeued] = getPendingBlends();
+    expect(requeued?.mealSlot).toBe(ids.mealSlot);
+    expect(requeued?.fromFavoriteId).toBe('fav-9');
+    expect(requeued?.clientRequestId).toBe(ids.clientRequestId);
+  });
+
+  it('envio online manda o mealSlot do fim do blend (o mesmo no reenvio)', async () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-08T03:00:00Z'));
+    await createBlendLog({ ...blendInput, ...ids });
+    await createBlendLog({ ...blendInput, ...ids });
+    expect(sentBodies.map(body => body.mealSlot)).toEqual([ids.mealSlot, ids.mealSlot]);
+  });
+
+  it('chamador sem mealSlot: o serviço completa pela hora de agora (nunca sai sem)', async () => {
+    const { clientRequestId, localDate } = createBlendSubmissionIds();
+    await createBlendLog({ ...blendInput, clientRequestId, localDate });
+    expect(MEAL_SLOTS).toContain(sentBodies[0]?.mealSlot);
+    expect(sentBodies[0]?.clientRequestId).toBe(clientRequestId);
   });
 });

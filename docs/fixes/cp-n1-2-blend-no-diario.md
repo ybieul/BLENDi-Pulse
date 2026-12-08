@@ -279,7 +279,8 @@ O envio online já mostrava a chave do código (`getApiErrorTranslationKey`). Se
 
 Em ordem de prioridade.
 
-1. **A refeição de um blend enviado pela fila sai da hora do envio, não da hora em que o blend foi feito.**
+1. ✅ **Resolvido no CP-N1.2a** ([cp-n1-2a-refeicao-blend-favorito-fila.md](cp-n1-2a-refeicao-blend-favorito-fila.md)): o app manda `mealSlot` calculado na hora em que o blend terminou, online e pela fila. O texto abaixo é o registro original.
+   **A refeição de um blend enviado pela fila sai da hora do envio, não da hora em que o blend foi feito.**
    - A decisão 1 diz "pela hora local em que foi feito". O prompt manda o servidor calcular por "agora".
    - Exemplo: um blend feito às 08:00 sem internet e enviado às 13:00 vai para `lunch`.
    - O dia (`localDate`) já sai certo, porque vem do fim do blend.
@@ -288,7 +289,8 @@ Em ordem de prioridade.
    - Um blend feito às 23:50 e enviado às 00:10 aparece no diário de ontem (`localDate`), mas conta para a meta, o streak e a lista de hoje.
    - Com `portionFraction` diferente de 1 (bloco 2), o XP de meta vai somar a receita inteira.
    - **Fica para o CP-N1.4**, que passa os efeitos para o FoodLog.
-3. **Blend que vem de favorito, enviado pela fila, perde o `fromFavoriteId`.**
+3. ✅ **Resolvido no CP-N1.2a:** a fila guarda e envia o `fromFavoriteId`. A regra da missão de favorito **não mudou**; só o dado passou a chegar ao servidor. O texto abaixo é o registro original.
+   **Blend que vem de favorito, enviado pela fila, perde o `fromFavoriteId`.**
    - O `toCreateBlendLogInput` da fila nunca mandou esse campo, então a missão `makeBlendFromFavorite` não conta para blends offline. Online conta.
    - Não mudei porque altera efeito de missão (N1.4). A correção é uma linha.
 4. **Apagar × fila do aparelho:** é o caso 9.3 do N1.1, agora também para blend.
@@ -313,12 +315,12 @@ Em ordem de prioridade.
 - **N1.4:**
   - XP, streak, missões e relatório derivados do FoodLog, por `localDate` e com a parte bebida;
   - apagar um blend passa a devolver XP, streak e blendCount (decisão 2);
-  - itens 9.2.2 e 9.2.3.
+  - item 9.2.2 (o 9.2.3 foi resolvido no CP-N1.2a).
 - **N1.5:** migração dos blends antigos com `ensureFoodLogForBlend`, já idempotente e testada.
 - **Bloco 2:**
   - tela "Quanto você bebeu?", que manda `portionFraction`; a API e o modelo já aceitam;
-  - apagar blend no app (item 9.2.4);
-  - hora do blend no POST (item 9.2.1).
+  - apagar blend no app (item 9.2.4).
+  - A hora do blend no POST (item 9.2.1) foi resolvida no CP-N1.2a.
 
 ## 11. Testes novos
 

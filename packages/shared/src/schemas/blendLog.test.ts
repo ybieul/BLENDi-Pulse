@@ -81,6 +81,16 @@ describe('CP-N1.2 — createBlendLogSchema', () => {
     assert.equal(parsed.clientRequestId, undefined);
     assert.equal(parsed.localDate, undefined);
     assert.equal(parsed.portionFraction, undefined);
+    assert.equal(parsed.mealSlot, undefined);
+  });
+
+  it('CP-N1.2a: mealSlot aceita cada refeição da lista e recusa o resto', () => {
+    for (const mealSlot of MEAL_SLOTS) {
+      assert.equal(createBlendLogSchema.parse({ ...OLD_BUILD, mealSlot }).mealSlot, mealSlot);
+    }
+    for (const bad of ['brunch', 'Breakfast', '', 1, null]) {
+      assert.deepEqual(fieldsOf(createBlendLogSchema.safeParse({ ...OLD_BUILD, mealSlot: bad })), ['mealSlot'], String(bad));
+    }
   });
 
   it('build novo: clientRequestId em minúsculas, localDate e porção', () => {

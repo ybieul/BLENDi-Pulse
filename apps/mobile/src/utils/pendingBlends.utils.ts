@@ -1,4 +1,13 @@
-import { isLocalDate, todayLocalDate, type CreateBlendLogInput, type LocalDate } from '@blendi/shared';
+import {
+  MEAL_SLOTS,
+  isLocalDate,
+  localHour,
+  mealSlotForLocalHour,
+  todayLocalDate,
+  type CreateBlendLogInput,
+  type LocalDate,
+  type MealSlot,
+} from '@blendi/shared';
 
 import { createAppStorage } from '../config/storage';
 import { generateClientRequestId, isClientRequestId } from './clientRequestId.utils';
@@ -19,45 +28,72 @@ export interface PendingBlendLog extends CreateBlendLogInput {
   clientRequestId: string;
   /** CP-N1.2 — dia do blend no fuso do aparelho, quando ele terminou. */
   localDate: LocalDate;
+  /**
+   * CP-N1.2a — refeição pela hora local do aparelho em que o blend terminou
+   * (não a hora do envio). `fromFavoriteId` (de CreateBlendLogInput) também
+   * fica guardado quando o blend veio de um favorito.
+   */
+  mealSlot: MealSlot;
 }
 
-// ─── CP-N1.2 — id do envio e dia do blend ───────────────────────────────────
+/** CP-N1.2a — o que o fim do blend fixa: id do envio, dia e refeição. */
+export interface BlendSubmissionIds {
+  clientRequestId: string;
+  localDate: LocalDate;
+  mealSlot: MealSlot;
+}
+
+// ─── CP-N1.2 — id do envio, dia e refeição do blend ─────────────────────────
 
 /**
- * Dia de `instant` no fuso do aparelho (fuso ilegível → UTC, nunca lança).
- * Mesmo cálculo de getDeviceTimezone (services/timezone.service), lido aqui
- * direto: importar o serviço criaria o ciclo auth.store → fila → serviço → auth.store.
+ * Dia e hora de `instant` no fuso do aparelho (fuso ilegível → UTC, nunca
+ * lança). Mesmo cálculo de getDeviceTimezone (services/timezone.service),
+ * lido aqui direto: importar o serviço criaria o ciclo auth.store → fila →
+ * serviço → auth.store.
  */
-function deviceLocalDate(instant: Date): LocalDate {
+function deviceLocalMoment(instant: Date): { localDate: LocalDate; mealSlot: MealSlot } {
   const valid = Number.isFinite(instant.getTime()) ? instant : new Date();
+  const read = (timeZone: string) => ({
+    localDate: todayLocalDate(timeZone, valid),
+    mealSlot: mealSlotForLocalHour(localHour(valid, timeZone)),
+  });
   try {
-    return todayLocalDate(Intl.DateTimeFormat().resolvedOptions().timeZone, valid);
+    return read(Intl.DateTimeFormat().resolvedOptions().timeZone);
   } catch {
-    return todayLocalDate('UTC', valid);
+    return read('UTC');
   }
 }
 
-/**
- * Id do envio e dia de um blend que acabou de terminar (`now`): gerados UMA
- * vez, no fim do blend, e reaproveitados no envio online e na fila.
- */
-export function createBlendSubmissionIds(now: Date = new Date()): { clientRequestId: string; localDate: LocalDate } {
-  return { clientRequestId: generateClientRequestId(), localDate: deviceLocalDate(now) };
+function isMealSlot(value: unknown): value is MealSlot {
+  return (MEAL_SLOTS as readonly unknown[]).includes(value);
 }
 
 /**
- * Item gravado por um build anterior ao CP-N1.2 (sem id do envio e/ou sem
- * dia): ganha os dois — o dia a partir de queuedAt no fuso do aparelho.
- * Devolve o mesmo objeto se não faltava nada.
+ * Id do envio, dia e refeição de um blend que acabou de terminar (`now`):
+ * gerados UMA vez, no fim do blend, e reaproveitados no envio online, na
+ * fila e no "Tentar de novo".
+ */
+export function createBlendSubmissionIds(now: Date = new Date()): BlendSubmissionIds {
+  return { clientRequestId: generateClientRequestId(), ...deviceLocalMoment(now) };
+}
+
+/**
+ * Item gravado por um build anterior (sem id do envio, dia e/ou refeição):
+ * ganha o que falta — dia e refeição a partir de queuedAt no fuso do
+ * aparelho. Devolve o mesmo objeto se não faltava nada. fromFavoriteId não
+ * tem de onde ser recuperado: item antigo segue sem.
  */
 function withSubmissionFields(item: PendingBlendLog): PendingBlendLog {
   const hasId = isClientRequestId(item.clientRequestId);
   const hasDate = isLocalDate(item.localDate);
-  if (hasId && hasDate) return item;
+  const hasMealSlot = isMealSlot(item.mealSlot);
+  if (hasId && hasDate && hasMealSlot) return item;
+  const queuedMoment = deviceLocalMoment(new Date(item.queuedAt));
   return {
     ...item,
     clientRequestId: hasId ? item.clientRequestId.toLowerCase() : generateClientRequestId(),
-    localDate: hasDate ? item.localDate : deviceLocalDate(new Date(item.queuedAt)),
+    localDate: hasDate ? item.localDate : queuedMoment.localDate,
+    mealSlot: hasMealSlot ? item.mealSlot : queuedMoment.mealSlot,
   };
 }
 
@@ -101,13 +137,14 @@ function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): Pe
   }
 
   const now = new Date();
-  // O id e o dia vêm do fim do blend (createBlendSubmissionIds); só um
+  // O id, o dia e a refeição vêm do fim do blend (createBlendSubmissionIds); só um
   // chamador antigo sem eles cai no "agora".
   const ids = createBlendSubmissionIds(now);
   return {
     ...input,
     clientRequestId: input.clientRequestId ? input.clientRequestId.toLowerCase() : ids.clientRequestId,
     localDate: input.localDate ?? ids.localDate,
+    mealSlot: input.mealSlot ?? ids.mealSlot,
     localId: `${now.getTime()}-${ids.clientRequestId.slice(0, 8)}`,
     queuedAt: now.toISOString(),
     attemptCount: 0,
