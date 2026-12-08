@@ -114,3 +114,26 @@ describe('CP-N0.1 — redactSensitiveFields', () => {
     }
   });
 });
+
+describe('CP-N1.1 — campos do registro de refeição e da meta do dia', () => {
+  it('registro, itens, totais, quantidade e metas saem como [redacted]', () => {
+    for (const key of [
+      'foodLog', 'foodItems', 'totals', 'quantity', 'resolvedGrams', 'resolvedMl', 'dailyTarget',
+      'dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbTarget', 'dailyFatTarget', 'dailyHydrationTarget',
+    ]) {
+      assert.equal(isSensitiveFieldName(key), true, key);
+    }
+    const output = redactSensitiveFields({
+      foodLog: { items: [{ name: 'Pão secreto', calories: 250 }] },
+      totals: { calories: 250 },
+      itemCount: 1,
+      mealSlot: 'lunch',
+    });
+    const text = JSON.stringify(output);
+    assert.equal(text.includes('Pão secreto'), false);
+    assert.equal(text.includes('250'), false);
+    // Contagens e códigos continuam visíveis.
+    assert.equal((output as { itemCount: number }).itemCount, 1);
+    assert.equal((output as { mealSlot: string }).mealSlot, 'lunch');
+  });
+});

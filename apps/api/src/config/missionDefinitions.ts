@@ -129,7 +129,7 @@ export const MISSION_POOLS: Record<MissionGoal, MissionPoolEntry[]> = {
   // CP-1.1.9 — proteína e constância. hitCalorieGoal fica de fora: o foco é
   // proteína, e "bater a meta de calorias" não é um incentivo útil em déficit.
   // (Para WeightLoss, o XP/conclusão de calorias só vale entre 90% e 100% da
-  // meta — getCalorieGoalXpRange, utils/weightLossGoal.utils.ts.)
+  // meta — getCalorieGoalXpRange, @blendi/shared — reexportada em utils/weightLossGoal.utils.ts.)
   WeightLoss: [
     { type: 'hitProteinGoal', weight: 3 },
     { type: 'makeBlend', weight: 3 },

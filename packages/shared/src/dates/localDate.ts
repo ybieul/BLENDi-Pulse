@@ -31,10 +31,13 @@ import { isValidIanaTimezone } from '../utils/timezone.utils';
 
 // ─── Tipos e constantes ───────────────────────────────────────────────────────
 
-declare const localDateBrand: unique symbol;
-
-/** Dia de calendário 'YYYY-MM-DD' (texto marcado). Crie com parseLocalDate/localDateSchema. */
-export type LocalDate = string & { readonly [localDateBrand]: true };
+/**
+ * Dia de calendário 'YYYY-MM-DD' (texto marcado). Crie com parseLocalDate/localDateSchema.
+ * CP-N1.1: a marca é uma propriedade com nome (não mais um `unique symbol`
+ * local) para schemas de outros arquivos que usam localDateSchema poderem
+ * gerar o .d.ts (TS4023). Só tipo: nada muda em runtime.
+ */
+export type LocalDate = string & { readonly __localDateBrand: true };
 
 /** Teto de dias que localDateRange devolve (inclusivo). */
 export const LOCAL_DATE_RANGE_MAX_DAYS = 400;

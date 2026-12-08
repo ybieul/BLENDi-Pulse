@@ -67,6 +67,9 @@ export const LOG_EVENTS = [
   'ai/budget-read-failed',
   'pantry/request',
   'pantry/recipe-parse',
+  // CP-N1.1 — contador de calorias (só ids, contagens e códigos; nunca
+  // alimento, quantidade ou valor nutricional)
+  'nutrition/target-write-failed',
   // Demais
   'background/task-failed',
   'data/inconsistency',

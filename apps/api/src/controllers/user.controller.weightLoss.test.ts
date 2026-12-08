@@ -108,6 +108,20 @@ mock.module('../models/User', {
 mock.module('../services/apple.service', {
   namedExports: { revokeAppleRefreshToken: async () => undefined },
 });
+// CP-N1.1 — meta do dia do contador de calorias: sem banco aqui; só registra
+// as chamadas (o serviço tem testes próprios em dailyTarget.service.test.ts).
+const targetChangeCalls: Array<Record<string, unknown>> = [];
+mock.module('../services/dailyTarget.service', {
+  namedExports: {
+    recordTargetChangeSafely: async (user: Record<string, unknown>) => {
+      targetChangeCalls.push({ ...user });
+    },
+    touchesDailyTargets: (updates: Record<string, unknown>) =>
+      ['goal', 'dailyCalorieTarget', 'dailyProteinTarget', 'dailyCarbTarget', 'dailyFatTarget', 'dailyHydrationTarget'].some(
+        key => updates[key] !== undefined
+      ),
+  },
+});
 
 type ControllerModule = typeof import('./user.controller.js');
 let updateMe: ControllerModule['updateMe'];
@@ -121,6 +135,7 @@ beforeEach(() => {
   storedUser = fullBodyUser();
   beforeWrite = null;
   findOneAndUpdateMock.mock.resetCalls();
+  targetChangeCalls.length = 0;
 });
 
 interface Captured {
@@ -350,5 +365,35 @@ describe('pentest — mass assignment de goal/weightGoal', () => {
       expectWeightLossRejected(await patch(body));
       assert.equal(JSON.stringify(storedUser), snapshot, JSON.stringify(body));
     }
+  });
+});
+
+describe('CP-N1.1 — PATCH /users/me grava a meta do dia quando as metas mudam', () => {
+  it('recálculo (peso novo): chama recordTargetChange uma vez, com as metas JÁ gravadas', async () => {
+    const result = await call(updateMe, { weight: 70 });
+    assert.equal(result.status, 200);
+    assert.equal(targetChangeCalls.length, 1);
+    const saved = targetChangeCalls[0] ?? {};
+    assert.equal(saved.dailyCalorieTarget, storedUser?.dailyCalorieTarget);
+    assert.equal(saved.dailyProteinTarget, storedUser?.dailyProteinTarget);
+  });
+
+  it('edição manual de meta (água) também chama', async () => {
+    const result = await call(updateMe, { dailyHydrationTarget: 3000 });
+    assert.equal(result.status, 200);
+    assert.equal(targetChangeCalls.length, 1);
+    assert.equal(targetChangeCalls[0]?.dailyHydrationTarget, 3000);
+  });
+
+  it('PATCH sem meta nem goal (idioma) não chama', async () => {
+    const result = await call(updateMe, { preferredLanguage: 'pt-BR' });
+    assert.equal(result.status, 200);
+    assert.equal(targetChangeCalls.length, 0);
+  });
+
+  it('PATCH recusado (WeightLoss + gain) não chama', async () => {
+    const result = await call(updateMe, { goal: 'WeightLoss', weightGoal: 'gain' });
+    assert.equal(result.status, 400);
+    assert.equal(targetChangeCalls.length, 0);
   });
 });

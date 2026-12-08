@@ -98,30 +98,13 @@ export function resolveAccountCreationWeightGoal(goal: UserGoal, placeholder: We
 }
 
 // ─── XP de "meta de calorias" ────────────────────────────────────────────────
-// Regra antiga (todos os goals): o XP sai quando a soma de calorias dos blends
-// do dia chega à meta — e também quando passa dela, sem teto. Para quem está
-// em déficit (WeightLoss) isso premiava passar da meta. Para WeightLoss o XP
-// só sai com o total entre 90% e 100% da meta; os outros goals não mudam.
-export const WEIGHT_LOSS_CALORIE_GOAL_XP_MIN_RATIO = 0.9;
-export const WEIGHT_LOSS_CALORIE_GOAL_XP_MAX_RATIO = 1;
-
-export interface CalorieGoalXpRange {
-  min: number;
-  /** Sem teto quando ausente. */
-  max?: number;
-}
-
-export function getCalorieGoalXpRange(goal: UserGoal | null | undefined, dailyCalorieTarget: number): CalorieGoalXpRange {
-  if (goal === WEIGHT_LOSS_GOAL) {
-    return {
-      min: dailyCalorieTarget * WEIGHT_LOSS_CALORIE_GOAL_XP_MIN_RATIO,
-      max: dailyCalorieTarget * WEIGHT_LOSS_CALORIE_GOAL_XP_MAX_RATIO,
-    };
-  }
-
-  return { min: dailyCalorieTarget };
-}
-
-export function isWithinCalorieGoalXpRange(total: number, range: CalorieGoalXpRange): boolean {
-  return total >= range.min && (range.max === undefined || total <= range.max);
-}
+// CP-N1.1: a regra mudou para o shared (utils/calorieGoal.utils.ts), sem
+// mudar a lógica — o contador de calorias usa a mesma. Reexportada aqui para
+// os chamadores da API não mudarem.
+export {
+  WEIGHT_LOSS_CALORIE_GOAL_XP_MAX_RATIO,
+  WEIGHT_LOSS_CALORIE_GOAL_XP_MIN_RATIO,
+  getCalorieGoalXpRange,
+  isWithinCalorieGoalXpRange,
+} from '@blendi/shared';
+export type { CalorieGoalXpRange } from '@blendi/shared';

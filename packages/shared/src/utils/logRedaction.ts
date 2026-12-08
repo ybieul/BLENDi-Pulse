@@ -99,6 +99,10 @@ const SENSITIVE_FIELD_NAMES = new Set([
   'calorie', 'calories', 'kcal', 'protein', 'proteins', 'carb', 'carbs', 'carbohydrate', 'carbohydrates',
   'fat', 'fats', 'fiber', 'fibre', 'sugar', 'sugars', 'sodium', 'macro', 'macros', 'nutrition', 'nutrients',
   'portion', 'portions', 'serving', 'servings',
+  // CP-N1.1 — registro de refeição (FoodLog) e meta do dia (DailyTarget).
+  'foodlog', 'foodlogs', 'fooditem', 'fooditems', 'totals', 'quantity', 'quantities', 'resolvedgrams', 'resolvedml',
+  'dailytarget', 'dailytargets', 'dailycalorietarget', 'dailyproteintarget', 'dailycarbtarget', 'dailyfattarget',
+  'dailyhydrationtarget',
 ]);
 const SENSITIVE_FIELD_SUFFIXES = ['token', 'password', 'secret', 'email', 'base64', 'apikey'];
 

@@ -29,6 +29,9 @@ import { PantryReadModel } from '../models/PantryRead';
 import { TutorialProgressModel } from '../models/TutorialProgress';
 import { AiUsageModel } from '../models/AiUsage';
 import { UsageCounterModel } from '../models/UsageCounter';
+import { FoodLogModel } from '../models/FoodLog';
+import { DailyTargetModel } from '../models/DailyTarget';
+import { recordTargetChangeSafely, touchesDailyTargets } from '../services/dailyTarget.service';
 import { invalidateUserCache } from '../services/cache.service';
 import { revokeAppleRefreshToken } from '../services/apple.service';
 import {
@@ -545,6 +548,9 @@ export async function deleteAccount(
           // contadores de cota do contador de calorias.
           AiUsageModel.deleteMany({ userId }, { session }),
           UsageCounterModel.deleteMany({ userId }, { session }),
+          // CP-N1.1 — contador de calorias: registros e meta de cada dia.
+          FoodLogModel.deleteMany({ userId }, { session }),
+          DailyTargetModel.deleteMany({ userId }, { session }),
           ...(owner?.email ? [OtpModel.deleteMany({ email: owner.email }, { session })] : []),
           invalidateUserCache(userId, session),
         ]);
@@ -1187,6 +1193,12 @@ export async function updateMe(
         message: 'User not found.',
       });
       return;
+    }
+
+    // CP-N1.1 — metas (ou goal) mudaram: grava a meta de hoje para o
+    // contador de calorias. Depois da gravação; melhor esforço (só loga).
+    if (touchesDailyTargets(updates)) {
+      await recordTargetChangeSafely(user, new Date());
     }
 
     res.status(200).json({

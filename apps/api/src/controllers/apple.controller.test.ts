@@ -74,6 +74,12 @@ const verifyAppleIdentityTokenMock = mock.fn(
 );
 const exchangeAppleAuthorizationCodeMock = mock.fn(async (_code: string) => 'apple-refresh-token-xyz');
 
+// CP-N1.1 — meta de partida do contador de calorias: sem banco aqui; só conta
+// as chamadas (o serviço tem testes próprios).
+const recordTargetChangeMock = mock.fn(async (_user: unknown, _now: Date) => undefined);
+mock.module('../services/dailyTarget.service', {
+  namedExports: { recordTargetChangeSafely: recordTargetChangeMock },
+});
 mock.module('../services/apple.service', {
   namedExports: {
     verifyAppleIdentityToken: verifyAppleIdentityTokenMock,
@@ -138,6 +144,7 @@ beforeEach(() => {
   generateAccessTokenMock.mock.resetCalls();
   generateRefreshTokenMock.mock.resetCalls();
   sendWelcomeEmailMock.mock.resetCalls();
+  recordTargetChangeMock.mock.resetCalls();
   nextMock.mock.resetCalls();
 
   findOneMock.mock.mockImplementation(() => fakeQuery(null));
@@ -307,6 +314,12 @@ describe('handleAppleSignIn — Caso 3 (criação de conta)', () => {
     const body = res.body as { data: { isNewUser: boolean } };
     assert.equal(body.data.isNewUser, true);
     assert.equal(sendWelcomeEmailMock.mock.callCount(), 1);
+  });
+
+  it('CP-N1.1: conta nova grava a meta de partida do contador; login de conta existente não', async () => {
+    await handleAppleSignIn(buildReq({ ...VALID_BODY, fullName: 'Fulano da Silva' }), buildRes(), nextMock);
+    assert.equal(createMock.mock.callCount(), 1);
+    assert.equal(recordTargetChangeMock.mock.callCount(), 1);
   });
 
   it('sem fullName → nome cai no fallback da parte local do email', async () => {

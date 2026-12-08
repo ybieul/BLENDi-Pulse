@@ -27,6 +27,8 @@ export * from './schemas/supplementStack';
 export * from './schemas/user';
 export * from './schemas/weeklyReport';
 export * from './schemas/tutorial';
+// CP-N1.1 — FoodLog, meta do dia e respostas de /nutrition.
+export * from './schemas/nutrition';
 export * from './tutorial/tutorial.content';
 export * from './utils/level.utils';
 export * from './utils/homeRecipeCompatibility';
@@ -34,6 +36,8 @@ export * from './utils/textMatching';
 export * from './utils/personName';
 export * from './utils/logRedaction';
 export * from './utils/timezone.utils';
+// CP-N1.1 — regra de "meta de calorias batida" (movida da API).
+export * from './utils/calorieGoal.utils';
 // CP-N0.3 — datas e "hoje" (dia local, janela de retroativo, semana).
 export * from './dates';
 export type { HistoryQuery, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';

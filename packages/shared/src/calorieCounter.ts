@@ -53,3 +53,29 @@ export const SHARE_CARD_TYPES = [
   'protein_goal',
 ] as const;
 export type ShareCardType = (typeof SHARE_CARD_TYPES)[number];
+
+// ─── CP-N1.1 — registro de refeições (FoodLog) e meta do dia ─────────────────
+
+/** Momento do dia de um registro (lanche da manhã, ceia...). */
+export const MEAL_SLOTS = [
+  'breakfast',
+  'morning_snack',
+  'lunch',
+  'afternoon_snack',
+  'dinner',
+  'supper',
+  'other',
+] as const;
+export type MealSlot = (typeof MEAL_SLOTS)[number];
+
+/** Situação de um registro: comido, pulado (dieta) ou fora do plano. */
+export const FOOD_LOG_STATUSES = ['eaten', 'skipped', 'deviated'] as const;
+export type FoodLogStatus = (typeof FOOD_LOG_STATUSES)[number];
+
+/** Unidades de quantidade de um item. */
+export const FOOD_UNITS = ['g', 'ml', 'oz', 'fl_oz', 'cup', 'tbsp', 'tsp', 'unit', 'slice', 'serving'] as const;
+export type FoodUnit = (typeof FOOD_UNITS)[number];
+
+/** De onde veio a meta gravada de um dia (DailyTarget). Por ora só o perfil. */
+export const DAILY_TARGET_SOURCES = ['user_profile'] as const;
+export type DailyTargetSource = (typeof DAILY_TARGET_SOURCES)[number];

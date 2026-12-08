@@ -57,6 +57,7 @@ import {
 import { env } from '../config/env';
 import { getAccountCreationBodyProfileDefaults } from '../utils/accountDefaults.utils';
 import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
+import { recordTargetChangeSafely } from '../services/dailyTarget.service';
 import {
   sendErrorResponse,
   VALIDATION_ERROR_CODE,
@@ -349,6 +350,8 @@ export async function handleGoogleCallback(
           });
 
           isNewUser = true;
+          // CP-N1.1 — meta de partida do contador de calorias (melhor esforço).
+          await recordTargetChangeSafely(user, new Date());
           // E-mail de boas-vindas — disparo não bloqueante, falha silenciosa
           void emailService.sendWelcomeEmail(user.name, user.email, user.locale);
         } catch (err) {

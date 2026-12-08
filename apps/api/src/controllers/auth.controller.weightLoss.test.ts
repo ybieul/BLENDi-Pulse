@@ -28,6 +28,12 @@ mock.module('../models/User', {
     },
   },
 });
+// CP-N1.1 — meta de partida do contador de calorias: sem banco aqui; só conta
+// as chamadas (o serviço tem testes próprios).
+const recordTargetChangeMock = mock.fn(async (_user: unknown, _now: Date) => undefined);
+mock.module('../services/dailyTarget.service', {
+  namedExports: { recordTargetChangeSafely: recordTargetChangeMock },
+});
 mock.module('../services/auth.service', {
   namedExports: {
     generateAccessToken: () => 'access',
@@ -56,6 +62,7 @@ before(async () => {
 beforeEach(() => {
   createdDocs.length = 0;
   createMock.mock.resetCalls();
+  recordTargetChangeMock.mock.resetCalls();
 });
 
 async function callRegister(body: Record<string, unknown>) {
@@ -116,6 +123,22 @@ describe('POST /auth/register — goal WeightLoss', () => {
 });
 
 // ─── Teste no build EAS (25-26/11): nome e sobrenome no cadastro por e-mail ──
+
+describe('CP-N1.1 — POST /auth/register grava a meta de partida do contador', () => {
+  it('uma chamada, com o fuso da conta', async () => {
+    const result = await callRegister({ ...BASE, goal: 'Muscle' });
+    assert.equal(result.status, 201);
+    assert.equal(recordTargetChangeMock.mock.callCount(), 1);
+    const [user] = recordTargetChangeMock.mock.calls[0]?.arguments ?? [];
+    assert.equal((user as { timezone?: string }).timezone, 'UTC');
+  });
+
+  it('cadastro recusado (sem nome) não grava', async () => {
+    const result = await callRegister({ ...BASE, firstName: undefined, name: undefined });
+    assert.equal(result.status, 400);
+    assert.equal(recordTargetChangeMock.mock.callCount(), 0);
+  });
+});
 
 describe('POST /auth/register — nome e sobrenome', () => {
   const { name: _legacyName, ...BASE_WITHOUT_NAME } = BASE;

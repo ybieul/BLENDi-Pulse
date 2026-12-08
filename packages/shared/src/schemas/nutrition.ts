@@ -1,0 +1,310 @@
+// packages/shared/src/schemas/nutrition.ts
+// CP-N1.1 — Formatos do contador de calorias: registro de refeição
+// (FoodLog), meta do dia (DailyTarget) e as respostas de /nutrition.
+//
+// Regras que valem para API e app:
+// • Números com 1 casa decimal no banco (roundNutrient); arredondar para
+//   inteiro é só na tela.
+// • Os totais de um registro são SEMPRE a soma dos itens, calculada pelo
+//   servidor — o app nunca manda totais, source nem status (o Zod descarta
+//   campos desconhecidos).
+// • Sem texto livre além do nome do item (nada de observação/nota).
+// • Mensagens de erro são CHAVES de i18n, como nos outros schemas.
+
+import { z } from 'zod';
+
+import {
+  DAILY_TARGET_SOURCES,
+  FOOD_LOG_SOURCES,
+  FOOD_LOG_STATUSES,
+  FOOD_UNITS,
+  MEAL_SLOTS,
+} from '../calorieCounter';
+import { localDateSchema } from '../dates';
+import { sanitizeSingleLineText } from '../utils/textMatching';
+import { rangeErrorMessage } from '../utils/validationRange.utils';
+import { USER_GOAL_VALUES } from './user';
+
+// ─── Limites ──────────────────────────────────────────────────────────────────
+
+export const NUTRIENT_LIMITS = {
+  /** kcal de UM item. */
+  itemCaloriesMax: 5000,
+  /** g de proteína, carboidrato ou gordura de UM item. */
+  itemMacroGramsMax: 500,
+  /** Itens de um registro. */
+  itemsPerLogMax: 50,
+  itemNameMinLength: 1,
+  itemNameMaxLength: 80,
+  /** Quantidade informada (> 0). */
+  quantityMax: 10_000,
+  /** Gramas/ml resolvidos de um item (> 0): 10 000 xícaras não cabem, 100 kg sim. */
+  resolvedAmountMax: 100_000,
+  /** Tamanho dos ids reservados da dieta (dietMealId, dietOptionId). */
+  reservedIdMaxLength: 64,
+} as const;
+
+/**
+ * Tolerância entre as kcal informadas e as derivadas dos macros (4/4/9), em %
+ * da maior das duas. Mesma da checagem das receitas da IA
+ * (apps/api/src/utils/macroValidation.utils.ts reexporta daqui).
+ */
+export const MACRO_CALORIE_TOLERANCE_PERCENT = 15;
+
+/**
+ * Diferença absoluta (kcal) abaixo da qual nunca há aviso: em itens pequenos
+ * (café, chá, tempero) o arredondamento a 1 casa já passa dos 15%.
+ */
+export const MACRO_CALORIE_MISMATCH_MIN_KCAL = 10;
+
+// ─── Funções puras ────────────────────────────────────────────────────────────
+
+/**
+ * 1 casa decimal, metade para longe do zero, sem o erro de ponto flutuante
+ * (1.45 → 1.5, 0.1 + 0.2 → 0.3) e sem -0. Valor não finito lança RangeError.
+ */
+export function roundNutrient(value: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new RangeError(`roundNutrient: expected a finite number, got ${String(value)}`);
+  }
+  // toPrecision(12) tira o "lixo" binário (14.499999999999998 → 14.5) antes do round.
+  const scaled = Number((Math.abs(value) * 10).toPrecision(12));
+  const rounded = (Math.sign(value) * Math.round(scaled)) / 10;
+  return rounded === 0 ? 0 : rounded;
+}
+
+export interface NutrientTotals {
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+/** Soma dos itens, cada total com roundNutrient (a regra dos totais do FoodLog). */
+export function sumNutrients(items: ReadonlyArray<NutrientTotals>): NutrientTotals {
+  const sum = items.reduce(
+    (acc, item) => ({
+      calories: acc.calories + item.calories,
+      protein: acc.protein + item.protein,
+      carbs: acc.carbs + item.carbs,
+      fat: acc.fat + item.fat,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fat: 0 }
+  );
+  return {
+    calories: roundNutrient(sum.calories),
+    protein: roundNutrient(sum.protein),
+    carbs: roundNutrient(sum.carbs),
+    fat: roundNutrient(sum.fat),
+  };
+}
+
+/**
+ * true quando as kcal informadas fogem das derivadas dos macros (4/4/9) além
+ * de MACRO_CALORIE_TOLERANCE_PERCENT e de MACRO_CALORIE_MISMATCH_MIN_KCAL.
+ * Só aviso: nunca bloqueia. Álcool e fibra não entram (sem campo no item).
+ */
+export function hasMacroCalorieMismatch(values: NutrientTotals): boolean {
+  const derived = values.protein * 4 + values.carbs * 4 + values.fat * 9;
+  const reference = Math.max(values.calories, derived);
+  if (reference <= 0) return false;
+  const difference = Math.abs(values.calories - derived);
+  if (difference <= MACRO_CALORIE_MISMATCH_MIN_KCAL) return false;
+  return (difference / reference) * 100 > MACRO_CALORIE_TOLERANCE_PERCENT;
+}
+
+// ─── Entrada (app → API) ──────────────────────────────────────────────────────
+
+const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
+const RESERVED_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+function boundedNumber(min: number, max: number, { exclusiveMin = false } = {}) {
+  const message = rangeErrorMessage(min, max);
+  const base = z.number({ required_error: 'errors.validation.required', invalid_type_error: message }).finite(message);
+  return (exclusiveMin ? base.gt(min, message) : base.min(min, message)).max(max, message);
+}
+
+const caloriesSchema = boundedNumber(0, NUTRIENT_LIMITS.itemCaloriesMax);
+const macroGramsSchema = boundedNumber(0, NUTRIENT_LIMITS.itemMacroGramsMax);
+
+const reservedIdSchema = z
+  .string({ invalid_type_error: 'errors.validation.invalid_option' })
+  .trim()
+  .min(1, 'errors.validation.required')
+  .max(NUTRIENT_LIMITS.reservedIdMaxLength, 'errors.validation.too_long')
+  .regex(RESERVED_ID_PATTERN, 'errors.validation.invalid_option');
+
+/** Item de um registro: o nome e a CÓPIA dos valores no momento do registro. */
+export const foodLogItemSchema = z.object({
+  // Caracteres de controle/marcação viram espaço antes de medir (mesmo
+  // saneamento do texto de uma linha do resto do app).
+  name: z
+    .string({ required_error: 'errors.validation.required', invalid_type_error: 'errors.validation.required' })
+    .transform(sanitizeSingleLineText)
+    .pipe(
+      z
+        .string()
+        .min(NUTRIENT_LIMITS.itemNameMinLength, 'errors.validation.required')
+        .max(NUTRIENT_LIMITS.itemNameMaxLength, 'errors.validation.too_long')
+    ),
+  quantity: boundedNumber(0, NUTRIENT_LIMITS.quantityMax, { exclusiveMin: true }).optional(),
+  unit: z.enum(FOOD_UNITS, { message: 'errors.validation.invalid_option' }).optional(),
+  resolvedGrams: boundedNumber(0, NUTRIENT_LIMITS.resolvedAmountMax, { exclusiveMin: true }).optional(),
+  resolvedMl: boundedNumber(0, NUTRIENT_LIMITS.resolvedAmountMax, { exclusiveMin: true }).optional(),
+  calories: caloriesSchema,
+  protein: macroGramsSchema,
+  carbs: macroGramsSchema,
+  fat: macroGramsSchema,
+  // Reservados (alimento salvo e dieta): só o formato, nenhuma lógica no N1.1.
+  userFoodId: z.string().regex(OBJECT_ID_PATTERN, 'errors.validation.invalid_option').optional(),
+  dietMealId: reservedIdSchema.optional(),
+  dietOptionId: reservedIdSchema.optional(),
+});
+export type FoodLogItemInput = z.infer<typeof foodLogItemSchema>;
+
+const foodLogItemsSchema = z
+  .array(foodLogItemSchema, { required_error: 'errors.validation.required' })
+  .min(1, 'errors.validation.required')
+  .max(NUTRIENT_LIMITS.itemsPerLogMax, 'errors.validation.too_long');
+
+/**
+ * Id gerado pelo app para cada registro (UUID). Reenvio com o mesmo id não
+ * duplica. Minúsculo na saída: o iOS gera UUID em maiúsculas.
+ */
+export const clientRequestIdSchema = z
+  .string({ required_error: 'errors.validation.required' })
+  .trim()
+  .uuid('errors.validation.invalid_option')
+  .transform(value => value.toLowerCase());
+
+export const mealSlotSchema = z.enum(MEAL_SLOTS, { message: 'errors.validation.invalid_option' });
+
+/** POST /food-logs. source/status/totais não existem aqui (o servidor decide). */
+export const createFoodLogSchema = z.object({
+  localDate: localDateSchema,
+  mealSlot: mealSlotSchema,
+  clientRequestId: clientRequestIdSchema,
+  items: foodLogItemsSchema,
+});
+export type CreateFoodLogInput = z.infer<typeof createFoodLogSchema>;
+
+/** PATCH /food-logs/:id. items substitui a lista inteira. Pelo menos um campo. */
+export const updateFoodLogSchema = z
+  .object({
+    localDate: localDateSchema.optional(),
+    mealSlot: mealSlotSchema.optional(),
+    items: foodLogItemsSchema.optional(),
+  })
+  .refine(value => value.localDate !== undefined || value.mealSlot !== undefined || value.items !== undefined, {
+    message: 'errors.validation.required',
+  });
+export type UpdateFoodLogInput = z.infer<typeof updateFoodLogSchema>;
+
+// ─── Respostas (API → app e cache do aparelho) ────────────────────────────────
+
+export const nutrientTotalsSchema = z.object({
+  calories: z.number(),
+  protein: z.number(),
+  carbs: z.number(),
+  fat: z.number(),
+});
+
+const isoDateTimeSchema = z.string().datetime({ offset: true });
+
+export const foodLogItemResponseSchema = foodLogItemSchema.extend({
+  id: z.string(),
+  name: z.string(),
+});
+
+export const foodLogSchema = z.object({
+  id: z.string(),
+  localDate: localDateSchema,
+  mealSlot: mealSlotSchema,
+  source: z.enum(FOOD_LOG_SOURCES),
+  status: z.enum(FOOD_LOG_STATUSES),
+  items: z.array(foodLogItemResponseSchema),
+  totals: nutrientTotalsSchema,
+  clientRequestId: z.string(),
+  /** Reservado para o CP-N1.2 (blend no FoodLog). */
+  blendLogId: z.string().nullable(),
+  /** Aviso: kcal × macros de algum item fora da tolerância. Nunca bloqueia. */
+  macroMismatch: z.boolean(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+});
+export type FoodLogResponse = z.infer<typeof foodLogSchema>;
+
+/**
+ * De onde veio a meta do dia: 'day' = gravada para o próprio dia; 'previous'
+ * = a última gravada antes dele; 'current' = nenhuma gravada antes, meta
+ * atual do perfil.
+ */
+export const TARGET_RESOLUTIONS = ['day', 'previous', 'current'] as const;
+export type TargetResolution = (typeof TARGET_RESOLUTIONS)[number];
+
+export const nutritionTargetsSchema = z.object({
+  localDate: localDateSchema,
+  calories: z.number(),
+  protein: z.number(),
+  /** null: a conta não tem meta de carboidrato (não inventamos uma). */
+  carbs: z.number().nullable(),
+  fat: z.number(),
+  hydrationMl: z.number(),
+  /** goal que valia no dia (regra de "meta batida"); null em meta antiga sem o campo. */
+  goal: z.enum(USER_GOAL_VALUES).nullable(),
+  source: z.enum(DAILY_TARGET_SOURCES),
+  resolution: z.enum(TARGET_RESOLUTIONS),
+});
+export type NutritionTargets = z.infer<typeof nutritionTargetsSchema>;
+
+export const calorieGoalRangeSchema = z.object({
+  min: z.number(),
+  max: z.number().optional(),
+});
+
+export const calorieGoalStatusSchema = z.object({
+  hit: z.boolean(),
+  range: calorieGoalRangeSchema,
+});
+
+export const nutritionRemainingSchema = z.object({
+  calories: z.number(),
+  protein: z.number(),
+  carbs: z.number().nullable(),
+  fat: z.number(),
+});
+
+export const nutritionDaySchema = z.object({
+  localDate: localDateSchema,
+  logs: z.array(foodLogSchema),
+  totals: nutrientTotalsSchema,
+  targets: nutritionTargetsSchema,
+  /** meta − total (negativo = passou); null quando a meta é null. */
+  remaining: nutritionRemainingSchema,
+  calorieGoal: calorieGoalStatusSchema,
+});
+export type NutritionDayResponse = z.infer<typeof nutritionDaySchema>;
+
+export const nutritionHistoryDaySchema = z.object({
+  localDate: localDateSchema,
+  logCount: z.number().int(),
+  totals: nutrientTotalsSchema,
+  targets: nutritionTargetsSchema,
+  calorieGoal: z.object({ hit: z.boolean() }),
+});
+
+export const nutritionHistorySchema = z.object({
+  from: localDateSchema,
+  to: localDateSchema,
+  days: z.array(nutritionHistoryDaySchema),
+  summary: z.object({
+    /** Dias com pelo menos um registro. */
+    loggedDays: z.number().int(),
+    goalHitDays: z.number().int(),
+    /** Soma do período (= soma dos dias). */
+    totals: nutrientTotalsSchema,
+    /** Média por dia REGISTRADO; null sem nenhum dia registrado. */
+    averages: nutrientTotalsSchema.nullable(),
+  }),
+});
+export type NutritionHistoryResponse = z.infer<typeof nutritionHistorySchema>;

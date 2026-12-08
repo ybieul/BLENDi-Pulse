@@ -161,6 +161,29 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
     assert.deepEqual(hits, []);
   });
 
+  it('CP-N1.1: logs do contador de calorias não levam alimento, quantidade, valor nutricional nem meta', () => {
+    const nutritionFiles = new Set([
+      'controllers/foodLog.controller.ts',
+      'controllers/nutrition.controller.ts',
+      'services/foodLog.service.ts',
+      'services/nutrition.service.ts',
+      'services/dailyTarget.service.ts',
+      'models/FoodLog.ts',
+      'models/DailyTarget.ts',
+    ]);
+    // O guarda enxerga os arquivos (um arquivo renomeado não some em silêncio).
+    const seen = new Set(sourceFiles(SRC).map(path => relative(SRC, path)));
+    for (const file of nutritionFiles) assert.ok(seen.has(file), file);
+
+    const forbidden =
+      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user)\b/;
+    const hits = calls
+      .filter(({ path }) => nutritionFiles.has(path))
+      .filter(({ args }) => forbidden.test(args.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, "''")))
+      .map(({ path, args }) => `${path}: ${args.slice(0, 120)}`);
+    assert.deepEqual(hits, []);
+  });
+
   it('CP-N0.1a: o resumo de violações para log não leva dieta, termo nem alérgeno', () => {
     const restrictions: Array<RecipeRestrictionViolation['restriction']> = [
       ...DIET_VALUES,

@@ -25,6 +25,7 @@ import {
 import { EmailService } from '../services/email.service';
 import { getAccountCreationBodyProfileDefaults } from '../utils/accountDefaults.utils';
 import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
+import { recordTargetChangeSafely } from '../services/dailyTarget.service';
 import { buildAccountNameFields, serializeUserName } from '../utils/userName.utils';
 import {
   sendErrorResponse,
@@ -173,6 +174,9 @@ export async function register(
     user.scanCount = 0;
     user.scanResetDate = addMonths(user.createdAt ?? new Date(), 1);
     await user.save();
+
+    // CP-N1.1 — meta de partida do contador de calorias (melhor esforço).
+    await recordTargetChangeSafely(user, new Date());
 
     // 4. Gerar par de tokens
     const accessToken = generateAccessToken(user.id as string, user.email);

@@ -126,6 +126,12 @@ const DEFAULT_GOOGLE_USER_INFO: FakeGoogleUserInfo = {
 // Perfil devolvido pelo token — trocado por teste (nome/sobrenome).
 let googleUserInfo: FakeGoogleUserInfo = DEFAULT_GOOGLE_USER_INFO;
 
+// CP-N1.1 — meta de partida do contador de calorias: sem banco aqui; só conta
+// as chamadas (o serviço tem testes próprios).
+const recordTargetChangeMock = mock.fn(async (_user: unknown, _now: Date) => undefined);
+mock.module('../services/dailyTarget.service', {
+  namedExports: { recordTargetChangeSafely: recordTargetChangeMock },
+});
 mock.module('../services/google.service', {
   namedExports: {
     getAuthorizationUrl: (state: string) =>
@@ -248,6 +254,7 @@ beforeEach(() => {
   generateAccessTokenMock.mock.resetCalls();
   generateRefreshTokenMock.mock.resetCalls();
   userCreateMock.mock.resetCalls();
+  recordTargetChangeMock.mock.resetCalls();
   googleUserInfo = DEFAULT_GOOGLE_USER_INFO;
 });
 
@@ -322,6 +329,14 @@ describe('GET /auth/google/callback — só o código no deep link', () => {
     await loginAndGetCode(newVerifier());
     assert.equal(userCreateMock.mock.callCount(), 1);
     assert.equal(codeStore[0]?.isNewUser, true);
+  });
+
+  it('CP-N1.1: conta nova grava a meta de partida do contador; conta existente não', async () => {
+    await loginAndGetCode(newVerifier());
+    assert.equal(recordTargetChangeMock.mock.callCount(), 0);
+    existingUserDoc = null;
+    await loginAndGetCode(newVerifier());
+    assert.equal(recordTargetChangeMock.mock.callCount(), 1);
   });
 
   it('state antigo, sem desafio: invalid_state e nenhum código', async () => {

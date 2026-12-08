@@ -38,6 +38,7 @@ import { generateAccessToken, generateRefreshToken } from '../services/auth.serv
 import { EmailService } from '../services/email.service';
 import { getAccountCreationBodyProfileDefaults } from '../utils/accountDefaults.utils';
 import { calculateFatTargetFromCalories } from '../utils/macroCalculation.utils';
+import { recordTargetChangeSafely } from '../services/dailyTarget.service';
 import {
   buildAccountNameFields,
   resolveNameNeedsConfirmation,
@@ -265,6 +266,8 @@ export async function handleAppleSignIn(
         });
 
         isNewUser = true;
+        // CP-N1.1 — meta de partida do contador de calorias (melhor esforço).
+        await recordTargetChangeSafely(user, new Date());
         void emailService.sendWelcomeEmail(user.name, user.email, user.locale);
       } catch (err) {
         // Corrida entre os lookups acima e este create — mesmo padrão TOCTOU

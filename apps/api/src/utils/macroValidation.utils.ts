@@ -4,12 +4,13 @@
 // macros (protein x4 + carbs x4 + fat x9). Nunca bloqueia o usuário — apenas
 // sinaliza a inconsistência para o handler decidir se vale um retry.
 
-import { ALCOHOL_KCAL_PER_GRAM, type PulseAiRecipe } from '@blendi/shared';
+import { ALCOHOL_KCAL_PER_GRAM, MACRO_CALORIE_TOLERANCE_PERCENT, type PulseAiRecipe } from '@blendi/shared';
 
 // Tolerância deliberadamente mais folgada que a checagem de 10% pedida ao
 // modelo no prompt (ver promptBuilder.service.ts) — esta é a rede de
-// segurança no backend, não a autoavaliação do modelo.
-export const MACRO_CALORIE_TOLERANCE_PERCENT = 15;
+// segurança no backend, não a autoavaliação do modelo. CP-N1.1: o valor mora
+// no shared (o macroMismatch do contador de calorias usa o mesmo).
+export { MACRO_CALORIE_TOLERANCE_PERCENT };
 
 export interface MacroConsistencyDiscrepancy {
   declaredCalories: number;

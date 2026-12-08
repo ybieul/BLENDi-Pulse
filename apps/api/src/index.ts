@@ -37,6 +37,8 @@ import { shoppingListRouter } from './routes/shoppingList';
 import { weeklyReportsRouter } from './routes/weeklyReports';
 import { purchasesRouter } from './routes/purchases';
 import { tutorialRouter } from './routes/tutorial';
+import { nutritionRouter } from './routes/nutrition';
+import { foodLogsRouter } from './routes/foodLogs';
 import { webhooksRouter } from './routes/webhooks';
 import { sendErrorResponse, type ApiError } from './utils/error.utils';
 import { initializeNotificationJobs } from './jobs/notifications.jobs';
@@ -176,6 +178,9 @@ const ROUTERS: ReadonlyArray<readonly [string, IRouter]> = [
   ['/weekly-reports', weeklyReportsRouter],
   ['/purchases', purchasesRouter],
   ['/tutorial', tutorialRouter],
+  // CP-N1.1 — contador de calorias (rate limit: authenticatedLimiter acima).
+  ['/nutrition', nutritionRouter],
+  ['/food-logs', foodLogsRouter],
 ];
 
 for (const [path, router] of ROUTERS) {
