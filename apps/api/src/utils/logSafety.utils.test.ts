@@ -7,7 +7,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 
-import { describeErrorForLog, redactForLog } from './logSafety.utils';
+import mongoose from 'mongoose';
+
+import { describeErrorForLog, redactForLog, safeStackForLog } from './logSafety.utils';
 import { LOG_EVENTS } from './logger';
 import {
   ALCOHOL_LIMIT_RESTRICTION,
@@ -49,6 +51,35 @@ describe('CP-L1 — describeErrorForLog / redactForLog', () => {
     });
     const info = describeErrorForLog(err);
     assert.deepEqual(info, { errorName: 'MongoServerError', errorCode: 11000 });
+  });
+
+  it('CP-N1.2: erro de validação/conversão REAL do Mongoose: só os caminhos, nunca o valor', () => {
+    const secretName = 'Receita-Secreta-ABC';
+    const model = mongoose.model(
+      'CpN12LogSafetyProbe',
+      new mongoose.Schema({ name: { type: String, maxlength: 5 }, calories: { type: Number, min: 0 }, ref: mongoose.Schema.Types.ObjectId })
+    );
+    const validation = new model({ name: secretName, calories: -987 }).validateSync();
+    assert.ok(validation, 'deveria falhar');
+    assert.ok(validation.message.includes(secretName), 'a mensagem crua do Mongoose traz o valor (motivo do filtro)');
+    const info = describeErrorForLog(validation, { includeMessage: true });
+    assert.equal(info.errorName, 'ValidationError');
+    assert.match(String(info.errorMessage), /^validation failed at: (name, calories|calories, name)$/);
+    for (const secret of [secretName, '-987']) assert.equal(JSON.stringify(info).includes(secret), false, secret);
+
+    const cast = new model({ ref: 'nao-e-objectid-secreto' }).validateSync()?.errors.ref;
+    assert.ok(cast);
+    const castInfo = describeErrorForLog(cast, { includeMessage: true });
+    assert.equal(JSON.stringify(castInfo).includes('nao-e-objectid-secreto'), false);
+    assert.match(String(castInfo.errorMessage), /at: ref$/);
+
+    const stack = String(safeStackForLog(validation));
+    assert.equal(stack.includes(secretName), false);
+    assert.ok(stack.startsWith('ValidationError: validation failed at:'));
+    assert.match(stack, /\n\s+at /);
+    // Erro comum: a stack fica como está.
+    const plain = new Error('plain');
+    assert.equal(safeStackForLog(plain), plain.stack);
   });
 
   it('nodemailer: código e status SMTP, nunca o destinatário', () => {
@@ -161,7 +192,7 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
     assert.deepEqual(hits, []);
   });
 
-  it('CP-N1.1: logs do contador de calorias não levam alimento, quantidade, valor nutricional nem meta', () => {
+  it('CP-N1.1/N1.2: logs do contador de calorias (e do blend no diário) não levam alimento, receita, quantidade, valor nutricional nem meta', () => {
     const nutritionFiles = new Set([
       'controllers/foodLog.controller.ts',
       'controllers/nutrition.controller.ts',
@@ -170,13 +201,19 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       'services/dailyTarget.service.ts',
       'models/FoodLog.ts',
       'models/DailyTarget.ts',
+      // CP-N1.2 — blend no diário.
+      'controllers/blendLog.controller.ts',
+      'services/blendFoodLog.service.ts',
+      'jobs/nutrition.jobs.ts',
+      'utils/transaction.utils.ts',
+      'models/BlendLog.ts',
     ]);
     // O guarda enxerga os arquivos (um arquivo renomeado não some em silêncio).
     const seen = new Set(sourceFiles(SRC).map(path => relative(SRC, path)));
     for (const file of nutritionFiles) assert.ok(seen.has(file), file);
 
     const forbidden =
-      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user)\b/;
+      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot)\b/;
     const hits = calls
       .filter(({ path }) => nutritionFiles.has(path))
       .filter(({ args }) => forbidden.test(args.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, "''")))

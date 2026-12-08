@@ -3,10 +3,17 @@
 // os serviços usam: igualdade, $gt/$gte/$lt/$lte/$in/$nin/$ne, sort,
 // $set/$setOnInsert com upsert, índices únicos e o aggregate $match+$group
 // do histórico. Não é código de produção (só os testes importam).
+//
+// CP-N1.2 — também o BlendLog (índice único parcial userId+clientRequestId),
+// o índice único parcial userId+blendLogId do FoodLog, countDocuments,
+// exists, deleteMany, create em lista com sessão, o User do blend
+// (blendCount/streak) e TRANSAÇÃO com desfazer de verdade: o que uma
+// transação gravou some se ela falhar.
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
 
+import { BlendLogModel } from '../models/BlendLog';
 import { DailyTargetModel } from '../models/DailyTarget';
 import { FoodLogModel } from '../models/FoodLog';
 import { UserModel } from '../models/User';
@@ -16,14 +23,35 @@ type Filter = Record<string, unknown>;
 
 const same = (a: unknown, b: unknown) => (a == null && b == null) || String(a) === String(b);
 
+// Datas e números comparam pelo valor; ObjectId e texto, como texto (o hex
+// do ObjectId começa pela hora de criação, como no Mongo).
+function comparable(value: unknown): number | string {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return value;
+  return String(value);
+}
+
+function compare(value: unknown, arg: unknown): number {
+  const a = comparable(value);
+  const b = comparable(arg);
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 function matchesCondition(value: unknown, condition: unknown): boolean {
-  if (condition && typeof condition === 'object' && !(condition instanceof mongoose.Types.ObjectId)) {
+  if (
+    condition &&
+    typeof condition === 'object' &&
+    !(condition instanceof mongoose.Types.ObjectId) &&
+    !(condition instanceof Date)
+  ) {
     return Object.entries(condition as Record<string, unknown>).every(([op, arg]) => {
       switch (op) {
-        case '$gt': return String(value) > String(arg);
-        case '$gte': return String(value) >= String(arg);
-        case '$lt': return String(value) < String(arg);
-        case '$lte': return String(value) <= String(arg);
+        case '$gt': return compare(value, arg) > 0;
+        case '$gte': return compare(value, arg) >= 0;
+        case '$lt': return compare(value, arg) < 0;
+        case '$lte': return compare(value, arg) <= 0;
         case '$in': return (arg as unknown[]).some(item => same(item, value));
         case '$nin': return !(arg as unknown[]).some(item => same(item, value));
         case '$ne': return !same(value, arg);
@@ -67,6 +95,7 @@ function chain<T>(resolve: (sort?: Record<string, 1 | -1>) => T) {
   const query = {
     sort(spec: Record<string, 1 | -1>) { sortSpec = spec; return query; },
     select() { return query; },
+    session() { return query; },
     lean() { return Promise.resolve(resolve(sortSpec)); },
     then(onFulfilled: (value: T) => unknown, onRejected?: (reason: unknown) => unknown) {
       return Promise.resolve().then(() => resolve(sortSpec)).then(onFulfilled, onRejected);
@@ -83,28 +112,84 @@ export interface FakeDb {
   foodLogs: Doc[];
   dailyTargets: Doc[];
   users: Doc[];
+  /** CP-N1.2 */
+  blendLogs: Doc[];
   /** Chamadas de updateOne/updateMany/aggregate (para conferir quantas consultas). */
-  calls: { dailyTargetFind: number; dailyTargetFindOne: number; aggregate: number };
+  calls: {
+    dailyTargetFind: number;
+    dailyTargetFindOne: number;
+    aggregate: number;
+    /** CP-N1.2 */
+    transactions: number;
+    blendCountInc: number;
+    streakUpdates: number;
+  };
   /** Próximo create do FoodLog falha com chave duplicada DEPOIS de outro gravar (corrida). */
   raceOnNextCreate: Doc | null;
+  /** CP-N1.2 — próximo create do BlendLog: outro envio grava este antes (corrida). */
+  raceOnNextBlendCreate: Doc | null;
+  /** CP-N1.2 — próximo create do FoodLog lança este erro (falha forçada). */
+  failNextFoodLogCreate: Error | null;
   reset(): void;
 }
+
+const emptyCalls = () => ({
+  dailyTargetFind: 0,
+  dailyTargetFindOne: 0,
+  aggregate: 0,
+  transactions: 0,
+  blendCountInc: 0,
+  streakUpdates: 0,
+});
 
 export function installNutritionFakes(): FakeDb {
   const db: FakeDb = {
     foodLogs: [],
     dailyTargets: [],
     users: [],
-    calls: { dailyTargetFind: 0, dailyTargetFindOne: 0, aggregate: 0 },
+    blendLogs: [],
+    calls: emptyCalls(),
     raceOnNextCreate: null,
+    raceOnNextBlendCreate: null,
+    failNextFoodLogCreate: null,
     reset() {
       this.foodLogs.length = 0;
       this.dailyTargets.length = 0;
       this.users.length = 0;
-      this.calls = { dailyTargetFind: 0, dailyTargetFindOne: 0, aggregate: 0 };
+      this.blendLogs.length = 0;
+      this.calls = emptyCalls();
       this.raceOnNextCreate = null;
+      this.raceOnNextBlendCreate = null;
+      this.failNextFoodLogCreate = null;
     },
   };
+
+  // ─── Transação (CP-N1.2): desfaz tudo o que a transação gravou se falhar ──
+  // O que "outro envio" confirmou no meio (corrida) não é desta transação e
+  // sobrevive ao desfazer.
+  const committedByOthers: Array<{ list: Doc[]; doc: Doc }> = [];
+  mock.method(mongoose.connection, 'startSession', async () => ({
+    async withTransaction(work: () => Promise<unknown>) {
+      db.calls.transactions += 1;
+      const snapshot = {
+        foodLogs: clone(db.foodLogs),
+        blendLogs: clone(db.blendLogs),
+        dailyTargets: clone(db.dailyTargets),
+      };
+      try {
+        await work();
+      } catch (error) {
+        db.foodLogs.splice(0, db.foodLogs.length, ...snapshot.foodLogs);
+        db.blendLogs.splice(0, db.blendLogs.length, ...snapshot.blendLogs);
+        db.dailyTargets.splice(0, db.dailyTargets.length, ...snapshot.dailyTargets);
+        for (const { list, doc } of committedByOthers) list.push(doc);
+        throw error;
+      } finally {
+        committedByOthers.length = 0;
+      }
+    },
+    async endSession() {},
+  }));
 
   // ─── User ──────────────────────────────────────────────────────────────────
   mock.method(UserModel, 'findById', (id: unknown) =>
@@ -113,10 +198,114 @@ export function installNutritionFakes(): FakeDb {
       return user ? clone(user) : null;
     })
   );
+  mock.method(UserModel, 'find', (filter: Filter) =>
+    chain(() => clone(db.users.filter(item => matches(item, filter))))
+  );
+  // CP-N1.2 — blendCount ($inc) e streak ($max/$set ou pipeline de "soma 1").
+  mock.method(UserModel, 'findByIdAndUpdate', (id: unknown, update: unknown) =>
+    chain(() => {
+      const user = db.users.find(doc => same(doc._id, id));
+      if (!user) return null;
+      if (Array.isArray(update)) {
+        db.calls.streakUpdates += 1;
+        user.currentStreak = Number(user.currentStreak ?? 0) + 1;
+        user.longestStreak = Math.max(Number(user.longestStreak ?? 0), Number(user.currentStreak));
+        return clone(user);
+      }
+      const record = update as { $inc?: Doc; $max?: Doc; $set?: Doc };
+      if (record.$inc?.blendCount) db.calls.blendCountInc += 1;
+      else db.calls.streakUpdates += 1;
+      for (const [key, value] of Object.entries(record.$inc ?? {})) user[key] = Number(user[key] ?? 0) + Number(value);
+      for (const [key, value] of Object.entries(record.$set ?? {})) user[key] = value;
+      for (const [key, value] of Object.entries(record.$max ?? {})) user[key] = Math.max(Number(user[key] ?? 0), Number(value));
+      return clone(user);
+    })
+  );
+
+  // ─── BlendLog (CP-N1.2) ────────────────────────────────────────────────────
+  const insertBlendLog = (input: Doc): Doc => {
+    if (
+      typeof input.clientRequestId === 'string' &&
+      db.blendLogs.some(doc => same(doc.userId, input.userId) && doc.clientRequestId === input.clientRequestId)
+    ) {
+      throw duplicateKeyError();
+    }
+    const doc: Doc = {
+      _id: new mongoose.Types.ObjectId(),
+      portionFraction: 1,
+      ...clone(input),
+      userId: new mongoose.Types.ObjectId(String(input.userId)),
+      createdAt: (input.createdAt as Date | undefined) ?? new Date(),
+    };
+    db.blendLogs.push(doc);
+    return doc;
+  };
+
+  mock.method(BlendLogModel, 'create', async (input: Doc | Doc[]) => {
+    const list = Array.isArray(input) ? input : [input];
+    if (db.raceOnNextBlendCreate) {
+      const winner = db.raceOnNextBlendCreate;
+      db.raceOnNextBlendCreate = null;
+      const stored = insertBlendLog(winner);
+      committedByOthers.push({ list: db.blendLogs, doc: stored });
+      // O outro envio também gravou o FoodLog dele (mesma transação).
+      const storedFoodLog = insertFoodLog({
+        userId: stored.userId,
+        localDate: stored.localDate,
+        mealSlot: 'other',
+        source: 'blend',
+        status: 'eaten',
+        items: [{ name: 'Blend', calories: 0, protein: 0, carbs: 0, fat: 0 }],
+        totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+        clientRequestId: stored.clientRequestId,
+        blendLogId: stored._id,
+      });
+      committedByOthers.push({ list: db.foodLogs, doc: storedFoodLog });
+    }
+    const docs = list.map(item => {
+      const doc = insertBlendLog(item);
+      return { ...clone(doc), toObject: () => clone(doc) };
+    });
+    return Array.isArray(input) ? docs : docs[0];
+  });
+  mock.method(BlendLogModel, 'findOne', (filter: Filter) =>
+    chain(sort => {
+      const found = db.blendLogs.filter(item => matches(item, filter));
+      const [first] = sort ? sortDocs(found, sort) : found;
+      return first ? clone(first) : null;
+    })
+  );
+  mock.method(BlendLogModel, 'find', (filter: Filter) =>
+    chain(sort => {
+      const found = db.blendLogs.filter(item => matches(item, filter));
+      return clone(sort ? sortDocs(found, sort) : found);
+    })
+  );
+  mock.method(BlendLogModel, 'deleteOne', async (filter: Filter) => {
+    const index = db.blendLogs.findIndex(item => matches(item, filter));
+    if (index === -1) return { deletedCount: 0 };
+    db.blendLogs.splice(index, 1);
+    return { deletedCount: 1 };
+  });
+  // awardDailyBlendGoalXP: [$match { userId, createdAt: { $gte } }, $group { total: { $sum } }, $project].
+  mock.method(BlendLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
+    const match = pipeline[0]?.$match as Filter;
+    const group = pipeline[1]?.$group as { total: { $sum: string } };
+    const field = group.total.$sum.replace('$', '');
+    const rows = db.blendLogs.filter(item => matches(item, match));
+    return rows.length ? [{ total: rows.reduce((sum, row) => sum + Number(row[field] ?? 0), 0) }] : [];
+  });
 
   // ─── FoodLog ───────────────────────────────────────────────────────────────
   const insertFoodLog = (input: Doc): Doc => {
     if (db.foodLogs.some(doc => same(doc.userId, input.userId) && doc.clientRequestId === input.clientRequestId)) {
+      throw duplicateKeyError();
+    }
+    // CP-N1.2 — índice único parcial (userId, blendLogId) só com ObjectId.
+    if (
+      input.blendLogId instanceof mongoose.Types.ObjectId &&
+      db.foodLogs.some(doc => same(doc.userId, input.userId) && same(doc.blendLogId, input.blendLogId))
+    ) {
       throw duplicateKeyError();
     }
     const now = new Date();
@@ -144,14 +333,41 @@ export function installNutritionFakes(): FakeDb {
       return clone(sort ? sortDocs(found, sort) : found);
     })
   );
-  mock.method(FoodLogModel, 'create', async (input: Doc) => {
+  mock.method(FoodLogModel, 'create', async (input: Doc | Doc[]) => {
+    if (db.failNextFoodLogCreate) {
+      const failure = db.failNextFoodLogCreate;
+      db.failNextFoodLogCreate = null;
+      throw failure;
+    }
     if (db.raceOnNextCreate) {
       const winner = db.raceOnNextCreate;
       db.raceOnNextCreate = null;
       insertFoodLog(winner);
     }
+    // CP-N1.2: create([doc], { session }) devolve a lista.
+    if (Array.isArray(input)) {
+      return input.map(item => {
+        const doc = insertFoodLog(item);
+        return { toObject: () => clone(doc) };
+      });
+    }
     const doc = insertFoodLog(input);
     return { toObject: () => clone(doc) };
+  });
+  mock.method(FoodLogModel, 'countDocuments', (filter: Filter) =>
+    chain(() => db.foodLogs.filter(item => matches(item, filter)).length)
+  );
+  mock.method(FoodLogModel, 'exists', (filter: Filter) =>
+    chain(() => {
+      const doc = db.foodLogs.find(item => matches(item, filter));
+      return doc ? { _id: doc._id } : null;
+    })
+  );
+  mock.method(FoodLogModel, 'deleteMany', async (filter: Filter) => {
+    const before = db.foodLogs.length;
+    const kept = db.foodLogs.filter(item => !matches(item, filter));
+    db.foodLogs.splice(0, db.foodLogs.length, ...kept);
+    return { deletedCount: before - kept.length };
   });
   mock.method(FoodLogModel, 'findOneAndUpdate', (filter: Filter, update: { $set?: Doc }) =>
     chain(() => {

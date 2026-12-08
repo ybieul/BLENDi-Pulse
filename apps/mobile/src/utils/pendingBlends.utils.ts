@@ -1,6 +1,7 @@
-import type { CreateBlendLogInput } from '@blendi/shared';
+import { isLocalDate, todayLocalDate, type CreateBlendLogInput, type LocalDate } from '@blendi/shared';
 
 import { createAppStorage } from '../config/storage';
+import { generateClientRequestId, isClientRequestId } from './clientRequestId.utils';
 
 const PENDING_BLEND_STORAGE_ID = 'blendi-pulse';
 const PENDING_BLEND_STORAGE_KEY = 'pending_blend_logs';
@@ -11,6 +12,64 @@ export interface PendingBlendLog extends CreateBlendLogInput {
   localId: string;
   queuedAt: string;
   attemptCount: number;
+  /**
+   * CP-N1.2 — id do envio (UUID v4): o mesmo em todo reenvio, para o servidor
+   * não duplicar o blend nem repetir XP/streak/missões.
+   */
+  clientRequestId: string;
+  /** CP-N1.2 — dia do blend no fuso do aparelho, quando ele terminou. */
+  localDate: LocalDate;
+}
+
+// ─── CP-N1.2 — id do envio e dia do blend ───────────────────────────────────
+
+/**
+ * Dia de `instant` no fuso do aparelho (fuso ilegível → UTC, nunca lança).
+ * Mesmo cálculo de getDeviceTimezone (services/timezone.service), lido aqui
+ * direto: importar o serviço criaria o ciclo auth.store → fila → serviço → auth.store.
+ */
+function deviceLocalDate(instant: Date): LocalDate {
+  const valid = Number.isFinite(instant.getTime()) ? instant : new Date();
+  try {
+    return todayLocalDate(Intl.DateTimeFormat().resolvedOptions().timeZone, valid);
+  } catch {
+    return todayLocalDate('UTC', valid);
+  }
+}
+
+/**
+ * Id do envio e dia de um blend que acabou de terminar (`now`): gerados UMA
+ * vez, no fim do blend, e reaproveitados no envio online e na fila.
+ */
+export function createBlendSubmissionIds(now: Date = new Date()): { clientRequestId: string; localDate: LocalDate } {
+  return { clientRequestId: generateClientRequestId(), localDate: deviceLocalDate(now) };
+}
+
+/**
+ * Item gravado por um build anterior ao CP-N1.2 (sem id do envio e/ou sem
+ * dia): ganha os dois — o dia a partir de queuedAt no fuso do aparelho.
+ * Devolve o mesmo objeto se não faltava nada.
+ */
+function withSubmissionFields(item: PendingBlendLog): PendingBlendLog {
+  const hasId = isClientRequestId(item.clientRequestId);
+  const hasDate = isLocalDate(item.localDate);
+  if (hasId && hasDate) return item;
+  return {
+    ...item,
+    clientRequestId: hasId ? item.clientRequestId.toLowerCase() : generateClientRequestId(),
+    localDate: hasDate ? item.localDate : deviceLocalDate(new Date(item.queuedAt)),
+  };
+}
+
+/** Completa os itens antigos; `changed` diz se algum precisou (para regravar uma vez). */
+function upgradeLegacyItems(items: PendingBlendLog[]): { items: PendingBlendLog[]; changed: boolean } {
+  let changed = false;
+  const upgraded = items.map(item => {
+    const next = withSubmissionFields(item);
+    if (next !== item) changed = true;
+    return next;
+  });
+  return { items: upgraded, changed };
 }
 
 function isPendingBlendLog(value: unknown): value is PendingBlendLog {
@@ -38,15 +97,19 @@ function persistPendingBlends(blends: PendingBlendLog[]): void {
 
 function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): PendingBlendLog {
   if (isPendingBlendLog(input)) {
-    return {
-      ...input,
-    };
+    return withSubmissionFields({ ...input });
   }
 
+  const now = new Date();
+  // O id e o dia vêm do fim do blend (createBlendSubmissionIds); só um
+  // chamador antigo sem eles cai no "agora".
+  const ids = createBlendSubmissionIds(now);
   return {
     ...input,
-    localId: Date.now().toString(),
-    queuedAt: new Date().toISOString(),
+    clientRequestId: input.clientRequestId ? input.clientRequestId.toLowerCase() : ids.clientRequestId,
+    localDate: input.localDate ?? ids.localDate,
+    localId: `${now.getTime()}-${ids.clientRequestId.slice(0, 8)}`,
+    queuedAt: now.toISOString(),
     attemptCount: 0,
   };
 }
@@ -65,7 +128,11 @@ export function getPendingBlends(): PendingBlendLog[] {
       return [];
     }
 
-    return parsed.filter(isPendingBlendLog);
+    // CP-N1.2: itens de antes ganham id do envio e dia uma vez, e são
+    // regravados — o próximo reenvio usa o MESMO id.
+    const { items, changed } = upgradeLegacyItems(parsed.filter(isPendingBlendLog));
+    if (changed) persistPendingBlends(items);
+    return items;
   } catch {
     return [];
   }
@@ -126,14 +193,23 @@ export function stashPendingBlendsForUser(userId: string): void {
   pendingBlendStorage.set(stashKey(userId), JSON.stringify([...readStash(userId), ...pending]));
 }
 
-/** Login da conta `userId`: devolve à fila o que ficou guardado no logout dela. */
-export function restorePendingBlendsForUser(userId: string): void {
-  const stashed = readStash(userId);
+/**
+ * Login da conta `userId`: devolve à fila o que ficou guardado no logout dela.
+ * CP-N1.2: devolve quantos itens voltaram (o envio sai logo depois do login —
+ * useNetworkStatus). Itens antigos ganham id do envio e dia aqui também.
+ */
+export function restorePendingBlendsForUser(userId: string): number {
+  const stashed = upgradeLegacyItems(readStash(userId)).items;
   pendingBlendStorage.delete(stashKey(userId));
-  if (stashed.length === 0) return;
+  if (stashed.length === 0) return 0;
   const current = getPendingBlends();
   const currentIds = new Set(current.map(item => item.localId));
-  persistPendingBlends([...current, ...stashed.filter(item => !currentIds.has(item.localId))]);
+  const currentRequestIds = new Set(current.map(item => item.clientRequestId));
+  const restored = stashed.filter(
+    item => !currentIds.has(item.localId) && !currentRequestIds.has(item.clientRequestId)
+  );
+  persistPendingBlends([...current, ...restored]);
+  return restored.length;
 }
 
 /** Exclusão da conta: descarta a fila e o que estava guardado no nome dela. */

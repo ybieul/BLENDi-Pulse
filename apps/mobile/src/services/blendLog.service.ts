@@ -4,6 +4,7 @@ import { calculateLevel, type CreateBlendLogInput } from '@blendi/shared';
 import { api } from '../config/api';
 import { trackEvent } from './analytics.service';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
+import { createBlendSubmissionIds } from '../utils/pendingBlends.utils';
 import { handleMissionResponse, handleXPResponse } from '../utils/xp.utils';
 import type { TranslationKey } from '../locales/i18n';
 
@@ -99,11 +100,37 @@ export class BlendLogServiceError extends Error {
   constructor(
     message: string,
     public readonly translationKey: TranslationKey,
-    public readonly apiCode?: string
+    public readonly apiCode?: string,
+    /** CP-N1.2 — status HTTP; ausente = não houve resposta (sem rede ou timeout). */
+    public readonly httpStatus?: number
   ) {
     super(message);
     this.name = 'BlendLogServiceError';
   }
+}
+
+/**
+ * CP-N1.2 — Códigos com que o servidor recusa o blend DE VEZ: reenviar não
+ * adianta (dia com 100 registros, dia fora da janela de 30 dias, corpo
+ * inválido). A fila tira o item e avisa; a tela não põe na fila.
+ */
+const PERMANENT_BLEND_LOG_ERROR_CODES: ReadonlySet<string> = new Set([
+  'foodlog/daily-limit',
+  'foodlog/date-out-of-window',
+  'validation/invalid-input',
+]);
+
+export function isPermanentBlendLogError(error: unknown): error is BlendLogServiceError {
+  return (
+    error instanceof BlendLogServiceError &&
+    typeof error.apiCode === 'string' &&
+    PERMANENT_BLEND_LOG_ERROR_CODES.has(error.apiCode.trim().toLowerCase())
+  );
+}
+
+/** CP-N1.2 — Sem resposta do servidor (sem rede, timeout): tentar de novo depois, sem gastar tentativa. */
+export function isNetworkBlendLogError(error: unknown): boolean {
+  return error instanceof BlendLogServiceError && error.httpStatus === undefined;
 }
 
 function mapBlendLogErrorTranslationKey(error: AxiosError<ApiErrorResponse>): TranslationKey {
@@ -134,6 +161,7 @@ function toBlendLogServiceError(error: unknown): BlendLogServiceError {
       error.response?.data?.message ?? error.message,
       mapBlendLogErrorTranslationKey(error),
       apiCode,
+      error.response?.status,
     );
   }
 
@@ -143,9 +171,23 @@ function toBlendLogServiceError(error: unknown): BlendLogServiceError {
   );
 }
 
+/**
+ * POST /blend-logs. CP-N1.2: sempre com clientRequestId, localDate e
+ * portionFraction (1 até a tela "Quanto você bebeu?" do bloco 2). Quem chama
+ * passa o id e o dia gerados no FIM do blend (createBlendSubmissionIds), e o
+ * mesmo par em todo reenvio. 201 = gravado agora; 200 = já estava gravado
+ * (resposta perdida e reenviada) — os dois são sucesso, mesmo formato.
+ */
 export async function createBlendLog(input: CreateBlendLogInput): Promise<CreateBlendLogResult> {
+  const fallback = input.clientRequestId && input.localDate ? null : createBlendSubmissionIds();
+  const body: CreateBlendLogInput = {
+    ...input,
+    clientRequestId: input.clientRequestId ?? fallback?.clientRequestId,
+    localDate: input.localDate ?? fallback?.localDate,
+    portionFraction: input.portionFraction ?? 1,
+  };
   try {
-    const response = await api.post<CreateBlendLogResponse>('/blend-logs', input);
+    const response = await api.post<CreateBlendLogResponse>('/blend-logs', body);
     const result = response.data.data;
     handleXPResponse(result);
     handleMissionResponse(result);

@@ -70,6 +70,10 @@ export const LOG_EVENTS = [
   // CP-N1.1 — contador de calorias (só ids, contagens e códigos; nunca
   // alimento, quantidade ou valor nutricional)
   'nutrition/target-write-failed',
+  // CP-N1.2 — blend no diário: blend de build antigo (sem clientRequestId;
+  // só a contagem) e o resumo da conciliação diária (só contagens).
+  'blend/missing-client-id',
+  'nutrition/blend-reconcile',
   // Demais
   'background/task-failed',
   'data/inconsistency',

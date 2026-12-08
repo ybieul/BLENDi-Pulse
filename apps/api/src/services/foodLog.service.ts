@@ -9,8 +9,13 @@
 //   tenha fechado (resposta perdida e reenvio depois da meia-noite).
 // • Neste CP só source 'manual' é editável/apagável; sem XP, missões,
 //   streak nem relatório (CP-N1.4).
+// • CP-N1.2: DELETE também aceita source 'blend' (apaga o FoodLog e o
+//   BlendLog ligado, na mesma transação, sem mexer em XP/streak/blendCount);
+//   PATCH de 'blend' continua 409. Teto de DAILY_FOOD_LOG_MAX registros por
+//   dia (blends e manuais juntos) no POST e no PATCH que muda a data.
 
 import {
+  DAILY_FOOD_LOG_MAX,
   hasMacroCalorieMismatch,
   isWithinBackdateWindow,
   roundNutrient,
@@ -21,20 +26,26 @@ import {
   type LocalDate,
   type UpdateFoodLogInput,
 } from '@blendi/shared';
-import mongoose from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 
+import { BlendLogModel } from '../models/BlendLog';
 import { FoodLogModel, type IFoodLog, type IFoodLogItem } from '../models/FoodLog';
 import type { ApiError } from '../utils/error.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
+import { runInTransaction } from '../utils/transaction.utils';
 import { ensureDailyTargetSafely, type TargetUser } from './dailyTarget.service';
 
 export const FOOD_LOG_ERROR_CODES = {
   dateOutOfWindow: 'foodLog/date-out-of-window',
   notFound: 'foodLog/not-found',
   notEditable: 'foodLog/not-editable',
+  /** CP-N1.2 — o dia já tem DAILY_FOOD_LOG_MAX registros. */
+  dailyLimit: 'foodLog/daily-limit',
 } as const;
 
 const EDITABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual']);
+/** CP-N1.2 — apagar: manual e blend (o blend vai junto). */
+const DELETABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'blend']);
 const DUPLICATE_KEY_ERROR = 11000;
 
 function foodLogError(statusCode: number, code: string, message: string): ApiError {
@@ -46,15 +57,32 @@ const notEditable = () =>
   foodLogError(409, FOOD_LOG_ERROR_CODES.notEditable, 'This food log cannot be changed here.');
 const outOfWindow = () =>
   foodLogError(400, FOOD_LOG_ERROR_CODES.dateOutOfWindow, 'The date is outside the allowed logging window.');
+const dailyLimitReached = () =>
+  foodLogError(409, FOOD_LOG_ERROR_CODES.dailyLimit, 'This day already has the maximum number of food logs.');
 
-function isDuplicateKeyError(error: unknown): boolean {
+export function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === DUPLICATE_KEY_ERROR;
 }
 
 /** Valida o fuso da conta com o erro da API (400) e confere a janela de datas. */
-function assertWithinWindow(localDate: LocalDate, timezone: string, now: Date): void {
+export function assertWithinWindow(localDate: LocalDate, timezone: string, now: Date): void {
   todayLocalDateKey(timezone, now);
   if (!isWithinBackdateWindow(localDate, timezone, now)) throw outOfWindow();
+}
+
+/**
+ * CP-N1.2 — 409 'foodLog/daily-limit' se o dia já tem DAILY_FOOD_LOG_MAX
+ * registros (blends e manuais juntos). Teto "macio": dois envios ao mesmo
+ * tempo no 100º registro podem passar os dois (a contagem não trava a
+ * coleção). Serve para segurar volume, não como cota exata.
+ */
+export async function assertDailyCapacity(
+  userId: unknown,
+  localDate: string,
+  session?: ClientSession
+): Promise<void> {
+  const count = await FoodLogModel.countDocuments({ userId, localDate }).session(session ?? null);
+  if (count >= DAILY_FOOD_LOG_MAX) throw dailyLimitReached();
 }
 
 /** Item como vai para o banco: valores nutricionais com 1 casa decimal. */
@@ -145,6 +173,7 @@ export async function createManualFoodLog(
   if (existing) return { created: false, foodLog: serializeFoodLog(existing) };
 
   assertWithinWindow(input.localDate, user.timezone, now);
+  await assertDailyCapacity(userId, input.localDate);
 
   const { items, totals } = buildItemsAndTotals(input.items);
   let created: StoredFoodLog;
@@ -172,13 +201,15 @@ export async function createManualFoodLog(
   return { created: true, foodLog: serializeFoodLog(created) };
 }
 
-async function findOwnEditable(user: TargetUser, id: string): Promise<StoredFoodLog> {
+async function findOwn(user: TargetUser, id: string, allowed: ReadonlySet<IFoodLog['source']>): Promise<StoredFoodLog> {
   if (!isObjectId(id)) throw notFound();
   const log = await FoodLogModel.findOne({ _id: id, userId: user._id }).lean<StoredFoodLog>();
   if (!log) throw notFound();
-  if (!EDITABLE_SOURCES.has(log.source)) throw notEditable();
+  if (!allowed.has(log.source)) throw notEditable();
   return log;
 }
+
+const findOwnEditable = (user: TargetUser, id: string) => findOwn(user, id, EDITABLE_SOURCES);
 
 /** PATCH /food-logs/:id (só do próprio usuário e só 'manual'). items substitui a lista. */
 export async function updateManualFoodLog(
@@ -192,6 +223,8 @@ export async function updateManualFoodLog(
   const set: Partial<IFoodLog> = {};
   if (input.localDate !== undefined && input.localDate !== current.localDate) {
     assertWithinWindow(input.localDate, user.timezone, now);
+    // O registro sai de um dia e entra noutro: conta o teto do dia novo.
+    await assertDailyCapacity(user._id, input.localDate);
     set.localDate = input.localDate;
   }
   if (input.mealSlot !== undefined) set.mealSlot = input.mealSlot;
@@ -213,13 +246,28 @@ export async function updateManualFoodLog(
   return serializeFoodLog(updated);
 }
 
-/** DELETE /food-logs/:id (só do próprio usuário e só 'manual'): apaga de verdade. */
-export async function deleteManualFoodLog(user: TargetUser, id: string): Promise<void> {
-  const current = await findOwnEditable(user, id);
-  const result = await FoodLogModel.deleteOne({
-    _id: current._id,
-    userId: user._id,
-    source: { $in: [...EDITABLE_SOURCES] },
+/**
+ * DELETE /food-logs/:id (só do próprio usuário; 'manual' ou 'blend'): apaga
+ * de verdade. Registro de blend leva junto o BlendLog ligado, na mesma
+ * transação — sem mexer em blendCount, streak, XP nem missões (decisão do
+ * Gabriel até o CP-N1.4). Outras origens: 409 'foodLog/not-editable'.
+ */
+export async function deleteFoodLog(user: TargetUser, id: string): Promise<void> {
+  const current = await findOwn(user, id, DELETABLE_SOURCES);
+
+  if (current.source !== 'blend') {
+    const result = await FoodLogModel.deleteOne({ _id: current._id, userId: user._id, source: current.source });
+    if (result.deletedCount === 0) throw notFound();
+    return;
+  }
+
+  const deleted = await runInTransaction(async session => {
+    const result = await FoodLogModel.deleteOne({ _id: current._id, userId: user._id, source: 'blend' }, { session });
+    if (result.deletedCount === 0) return false;
+    if (current.blendLogId) {
+      await BlendLogModel.deleteOne({ _id: current.blendLogId, userId: user._id }, { session });
+    }
+    return true;
   });
-  if (result.deletedCount === 0) throw notFound();
+  if (!deleted) throw notFound();
 }

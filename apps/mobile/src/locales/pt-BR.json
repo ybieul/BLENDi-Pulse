@@ -1895,6 +1895,8 @@
     "auth_reset_token_expired": "Este link de redefinição de senha expirou.",
     "auth_session_expired": "Sua sessão expirou. Faça login novamente.",
     "auth_session_revoked": "Sua sessão foi encerrada. Faça login novamente.",
+    "foodlog_daily_limit": "Este dia já tem 100 registros no diário. Apague um para registrar outro.",
+    "foodlog_date_out_of_window": "Esta data está fora do período de registro (até 30 dias atrás).",
     "auth_unauthorized": "Você não tem acesso a este recurso.",
     "auth_too_many_requests": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
     "auth_too_many_registrations": "Muitas contas criadas recentemente. Tente novamente mais tarde.",

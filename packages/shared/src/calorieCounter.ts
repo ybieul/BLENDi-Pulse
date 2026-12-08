@@ -79,3 +79,36 @@ export type FoodUnit = (typeof FOOD_UNITS)[number];
 /** De onde veio a meta gravada de um dia (DailyTarget). Por ora só o perfil. */
 export const DAILY_TARGET_SOURCES = ['user_profile'] as const;
 export type DailyTargetSource = (typeof DAILY_TARGET_SOURCES)[number];
+
+// ─── CP-N1.2 — blend no diário ───────────────────────────────────────────────
+
+/**
+ * Quanto do blend a pessoa bebeu (a tela "Quanto você bebeu?" é do bloco 2;
+ * até lá o app manda sempre 1). O BlendLog guarda a receita cheia; o FoodLog,
+ * a parte bebida (valores × fração).
+ */
+export const BLEND_PORTION_FRACTIONS = [0.25, 0.5, 0.75, 1] as const;
+export type BlendPortionFraction = (typeof BLEND_PORTION_FRACTIONS)[number];
+
+export function isBlendPortionFraction(value: unknown): value is BlendPortionFraction {
+  return (BLEND_PORTION_FRACTIONS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Refeição de um registro pela hora local (0–23) em que foi feito (decisão do
+ * Gabriel, 08/12 — usada pelo blend):
+ * 05–09 café da manhã · 10–11 lanche da manhã · 12–14 almoço ·
+ * 15–17 lanche da tarde · 18–20 jantar · 21–04 ceia.
+ * Hora fora de 0–23 (ou não inteira) lança RangeError.
+ */
+export function mealSlotForLocalHour(hour: number): MealSlot {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new RangeError(`mealSlotForLocalHour: expected an integer hour 0-23, got ${String(hour)}`);
+  }
+  if (hour >= 5 && hour <= 9) return 'breakfast';
+  if (hour >= 10 && hour <= 11) return 'morning_snack';
+  if (hour >= 12 && hour <= 14) return 'lunch';
+  if (hour >= 15 && hour <= 17) return 'afternoon_snack';
+  if (hour >= 18 && hour <= 20) return 'dinner';
+  return 'supper';
+}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
@@ -7,8 +8,18 @@ import { UserModel, type UserGoal } from '../models/User';
 import { awardXP, type AwardXPResult } from '../services/xp.service';
 import { updateMissionProgress } from '../services/missionProgress.service';
 import {
+  createBlendWithFoodLog,
+  deleteBlendLogForUser,
+  findBlendByClientRequestId,
+  resolveBlendMealSlot,
+  type StoredBlendLog,
+} from '../services/blendFoodLog.service';
+import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from '../services/dailyTarget.service';
+import { assertDailyCapacity, assertWithinWindow } from '../services/foodLog.service';
+import {
   getMidnightUTC,
   toLocalDateKey,
+  todayLocalDateKey,
   toUTC,
 } from '../utils/timezone.utils';
 import {
@@ -30,7 +41,17 @@ interface BlendUserContext {
   dailyProteinTarget: number;
   dailyCalorieTarget: number;
   goal?: UserGoal;
+  /** CP-N1.2 — estado atual, para a resposta do reenvio. */
+  currentStreak: number;
+  longestStreak: number;
+  /** CP-N1.2 — metas da conta, para a meta do dia (DailyTarget). */
+  targetUser: TargetUser;
 }
+
+/** CP-N1.2 — códigos de erro das rotas de blend. */
+export const BLEND_LOG_ERROR_CODES = {
+  notFound: 'blendLog/not-found',
+} as const;
 
 interface BlendHistorySummary {
   totalProtein: number;
@@ -173,13 +194,12 @@ export function isSameLocalDayInTimezone(dateA: Date, dateB: Date, timezone: str
 async function getBlendUserContext(userId: string): Promise<BlendUserContext | null> {
   const user = await UserModel.findById(userId)
     .select({
-      timezone: 1,
+      ...TARGET_USER_FIELDS,
       blendCount: 1,
-      dailyProteinTarget: 1,
-      dailyCalorieTarget: 1,
-      goal: 1,
+      currentStreak: 1,
+      longestStreak: 1,
     })
-    .lean();
+    .lean<TargetUser & { blendCount?: number; currentStreak?: number; longestStreak?: number; goal?: UserGoal }>();
 
   if (!user) {
     return null;
@@ -190,7 +210,10 @@ async function getBlendUserContext(userId: string): Promise<BlendUserContext | n
     blendCount: user.blendCount ?? 0,
     dailyProteinTarget: user.dailyProteinTarget,
     dailyCalorieTarget: user.dailyCalorieTarget,
-    goal: user.goal,
+    goal: user.goal ?? undefined,
+    currentStreak: user.currentStreak ?? 0,
+    longestStreak: user.longestStreak ?? 0,
+    targetUser: user,
   };
 }
 
@@ -340,6 +363,59 @@ export async function updateCurrentStreak(
   };
 }
 
+interface CreateBlendResponseState {
+  currentStreak: number;
+  longestStreak: number;
+  blendCount: number;
+  xpAwarded: number;
+  leveledUp: boolean;
+  newLevel: number | null;
+}
+
+/** Corpo do 201 da criação — e do 200 do reenvio (mesmo formato). */
+function buildCreateBlendResponseData(log: StoredBlendLog, state: CreateBlendResponseState) {
+  return {
+    log: {
+      id: String(log._id),
+      recipeName: log.recipeName ?? null,
+      protein: log.protein,
+      carbs: log.carbs,
+      fat: log.fat,
+      calories: log.calories,
+      blendiModel: log.blendiModel,
+      durationSeconds: log.durationSeconds,
+      rating: log.rating,
+      createdAt: log.createdAt,
+    },
+    currentStreak: state.currentStreak,
+    longestStreak: state.longestStreak,
+    blendCount: state.blendCount,
+    xpAwarded: state.xpAwarded,
+    leveledUp: state.leveledUp,
+    newLevel: state.newLevel,
+    totalBlends: state.blendCount,
+  };
+}
+
+/**
+ * CP-N1.2 — Reenvio do mesmo clientRequestId: 200 com o blend já gravado e o
+ * estado atual da conta. Nada de blendCount, streak, XP nem missões (já
+ * rodaram no primeiro envio): xpAwarded 0, sem subir de nível.
+ */
+function sendBlendReplay(res: Response, log: StoredBlendLog, user: BlendUserContext): void {
+  res.status(200).json({
+    success: true,
+    data: buildCreateBlendResponseData(log, {
+      currentStreak: user.currentStreak,
+      longestStreak: user.longestStreak,
+      blendCount: user.blendCount,
+      xpAwarded: 0,
+      leveledUp: false,
+      newLevel: null,
+    }),
+  });
+}
+
 export async function createBlendLog(
   req: Request,
   res: Response,
@@ -358,30 +434,11 @@ export async function createBlendLog(
       return;
     }
 
-    // getBlendUserContext e a criação do blend não dependem uma da outra —
-    // a criação só precisa de userId + payload já validado, o contexto do
-    // usuário só é usado a partir daqui pra baixo (streak, metas). Rodar em
-    // paralelo economiza 1 round-trip sequencial ao Atlas.
-    const [user, log] = await Promise.all([
-      getBlendUserContext(userId),
-      BlendLogModel.create({
-        userId,
-        ...parsed.data,
-      }),
-    ]);
-
+    // CP-N1.2: o contexto vem ANTES de gravar (fuso da conta para o dia e a
+    // refeição, metas para o DailyTarget). Antes rodava em paralelo com a
+    // criação, e um usuário sumido deixava um blend órfão para apagar.
+    const user = await getBlendUserContext(userId);
     if (!user) {
-      // Janela de corrida raríssima: o usuário deixou de existir entre a
-      // autenticação do JWT e este ponto. O blend já foi criado em paralelo —
-      // remove o documento órfão antes de responder 404, já que ele nunca
-      // poderia ser exibido a ninguém.
-      await BlendLogModel.deleteOne({ _id: log._id }).catch(err => {
-        logger.error('background/task-failed', '[blendLog.controller] failed to remove orphaned blend log', {
-          logId: String(log._id),
-          ...describeErrorForLog(err),
-        });
-      });
-
       sendErrorResponse(res, {
         statusCode: 404,
         code: 'resource/not-found',
@@ -390,6 +447,61 @@ export async function createBlendLog(
       return;
     }
 
+    const now = new Date();
+    // Fuso corrompido → 400 timezone/invalid (mesmo erro de antes).
+    const today = todayLocalDateKey(user.timezone, now);
+    const {
+      clientRequestId: sentClientRequestId,
+      localDate: sentLocalDate,
+      portionFraction: sentPortionFraction,
+      fromFavoriteId: _fromFavoriteId,
+      ...blendFields
+    } = parsed.data;
+
+    // Idempotência ANTES de tudo (inclusive da janela e do teto): a resposta
+    // do primeiro envio pode ter se perdido e o reenvio chegar depois da
+    // meia-noite, ou com o dia já cheio.
+    let clientRequestId = sentClientRequestId;
+    if (clientRequestId) {
+      const existing = await findBlendByClientRequestId(userId, clientRequestId);
+      if (existing) {
+        sendBlendReplay(res, existing, user);
+        return;
+      }
+    } else {
+      // Build antigo (decisão 3 do Gabriel): id do servidor, sem proteção
+      // contra duplicar. Só a contagem no log.
+      clientRequestId = randomUUID();
+      logger.debug('blend/missing-client-id', '[blendLog.controller] blend without clientRequestId (old build)');
+    }
+
+    const localDate = sentLocalDate ?? today;
+    if (sentLocalDate) assertWithinWindow(sentLocalDate, user.timezone, now);
+    const mealSlot = resolveBlendMealSlot(localDate, user.timezone, now);
+    await assertDailyCapacity(userId, localDate);
+
+    const { created, blendLog: log } = await createBlendWithFoodLog({
+      userId,
+      clientRequestId,
+      localDate,
+      mealSlot,
+      portionFraction: sentPortionFraction ?? 1,
+      blend: blendFields,
+    });
+
+    if (!created) {
+      // Corrida: outro envio com o mesmo id confirmou primeiro.
+      sendBlendReplay(res, log, user);
+      return;
+    }
+
+    // Meta do dia FORA da transação, em melhor esforço: é idempotente
+    // ($setOnInsert), a leitura já cai na meta anterior/atual se faltar, e
+    // uma colisão com o primeiro registro manual do dia não pode desfazer o
+    // blend.
+    await ensureDailyTargetSafely(user.targetUser, localDate, now);
+
+    // ── Efeitos de sempre, uma vez só (regras inalteradas até o CP-N1.4) ──
     const [updatedUser, updatedStreaks] = await Promise.all([
       UserModel.findByIdAndUpdate(
         userId,
@@ -481,28 +593,50 @@ export async function createBlendLog(
 
     res.status(201).json({
       success: true,
-      data: {
-        log: {
-          id: String(log._id),
-          recipeName: log.recipeName ?? null,
-          protein: log.protein,
-          carbs: log.carbs,
-          fat: log.fat,
-          calories: log.calories,
-          blendiModel: log.blendiModel,
-          durationSeconds: log.durationSeconds,
-          rating: log.rating,
-          createdAt: log.createdAt,
-        },
+      data: buildCreateBlendResponseData(log, {
         currentStreak: updatedStreaks.currentStreak,
         longestStreak: updatedStreaks.longestStreak,
         blendCount: updatedBlendCount,
         xpAwarded,
         leveledUp,
         newLevel,
-        totalBlends: updatedBlendCount,
-      },
+      }),
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * CP-N1.2 — DELETE /blend-logs/:id: apaga o blend do próprio usuário e o
+ * registro dele no diário, na mesma transação. 204; de outra pessoa,
+ * inexistente ou id inválido → 404 'blendLog/not-found'. Não devolve XP,
+ * streak nem blendCount (decisão do Gabriel até o CP-N1.4).
+ */
+export async function deleteBlendLog(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const userId = req.user?.sub;
+    if (!userId) {
+      sendUnauthorized(res);
+      return;
+    }
+
+    const id = typeof req.params.id === 'string' ? req.params.id : '';
+    const deleted = await deleteBlendLogForUser(userId, id);
+    if (!deleted) {
+      sendErrorResponse(res, {
+        statusCode: 404,
+        code: BLEND_LOG_ERROR_CODES.notFound,
+        message: 'Blend log not found.',
+      });
+      return;
+    }
+
+    res.status(204).end();
   } catch (err) {
     next(err);
   }

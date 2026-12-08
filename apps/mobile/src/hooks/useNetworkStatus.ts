@@ -79,7 +79,14 @@ export function useNetworkStatus(
   // terminar — não a cada re-render. Sem conta logada não checa: o envio
   // sairia sem sessão (e a fila é da conta).
   useEffect(() => {
-    if (isRestoringQueryCache || userId === null || checkedPendingSyncForUserRef.current === userId) {
+    // CP-N1.2: sem conta, a marca zera. Antes ela ficava com o id da última
+    // conta: a MESMA conta saindo e entrando de novo no mesmo processo não
+    // reenviava a fila que voltou no login (restorePendingBlendsForUser).
+    if (userId === null) {
+      checkedPendingSyncForUserRef.current = null;
+      return;
+    }
+    if (isRestoringQueryCache || checkedPendingSyncForUserRef.current === userId) {
       return;
     }
 

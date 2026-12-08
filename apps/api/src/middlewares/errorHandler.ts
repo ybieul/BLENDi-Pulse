@@ -9,7 +9,7 @@ import {
   DEFAULT_ERROR_MESSAGE,
   type ApiError,
 } from '../utils/error.utils';
-import { describeErrorForLog } from '../utils/logSafety.utils';
+import { describeErrorForLog, safeStackForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 import { resolveRoutePattern } from './requestLogger';
 
@@ -111,7 +111,8 @@ export function errorHandler(
       // base64, query; ex.: chave duplicada do Mongo traz o valor na mensagem).
       ...describeErrorForLog(err, { includeMessage: true }),
       errorName: err instanceof Error ? err.name : 'UnknownError',
-      stack: err instanceof Error ? err.stack : undefined,
+      // CP-N1.2: a 1ª linha da stack repete a mensagem (Mongoose: com o valor).
+      stack: safeStackForLog(err),
     });
   }
 

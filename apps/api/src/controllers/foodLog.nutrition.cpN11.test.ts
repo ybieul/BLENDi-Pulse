@@ -369,14 +369,19 @@ describe('CP-N1.1 — PATCH e DELETE /food-logs/:id', () => {
     }
   });
 
-  it('registro não manual → 409 foodLog/not-editable', async () => {
+  it('registro não manual → 409 foodLog/not-editable (CP-N1.2: DELETE de blend passou a valer)', async () => {
     const blend = insertStored({ source: 'blend', blendLogId: new mongoose.Types.ObjectId() });
     const patch = await call(`/food-logs/${String(blend._id)}`, { method: 'PATCH', body: { mealSlot: 'dinner' } });
-    const del = await call(`/food-logs/${String(blend._id)}`, { method: 'DELETE' });
     assert.equal(patch.status, 409);
     assert.equal(patch.body?.code, 'foodLog/not-editable');
-    assert.equal(del.status, 409);
-    assert.equal(db.foodLogs.length, 1);
+
+    const fromPhoto = insertStored({ source: 'photo_ai' });
+    const patchPhoto = await call(`/food-logs/${String(fromPhoto._id)}`, { method: 'PATCH', body: { mealSlot: 'dinner' } });
+    const delPhoto = await call(`/food-logs/${String(fromPhoto._id)}`, { method: 'DELETE' });
+    assert.equal(patchPhoto.status, 409);
+    assert.equal(delPhoto.status, 409);
+    assert.equal(delPhoto.body?.code, 'foodLog/not-editable');
+    assert.equal(db.foodLogs.length, 2);
   });
 
   it('DELETE apaga de verdade (204); de novo → 404', async () => {

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from 'express';
-import { createBlendLog, getBlendHistory, getTodayLogs } from '../controllers/blendLog.controller';
+import { createBlendLog, deleteBlendLog, getBlendHistory, getTodayLogs } from '../controllers/blendLog.controller';
 import { authenticate } from '../middlewares/authenticate';
 
 export const blendLogsRouter: IRouter = Router();
@@ -7,6 +7,9 @@ export const blendLogsRouter: IRouter = Router();
 /**
  * POST /blend-logs  🔒 autenticado
  * Cria um novo blend log e atualiza métricas derivadas do usuário.
+ * CP-N1.2: grava também o registro do diário (FoodLog) na mesma transação;
+ * o mesmo clientRequestId de novo → 200 com o blend já gravado, sem repetir
+ * blendCount, streak, XP nem missões.
  */
 blendLogsRouter.post('/', authenticate, createBlendLog);
 
@@ -21,3 +24,10 @@ blendLogsRouter.get('/history', authenticate, getBlendHistory);
  * Retorna os blends do dia atual no timezone do usuário com agregados de macros.
  */
 blendLogsRouter.get('/today', authenticate, getTodayLogs);
+
+/**
+ * DELETE /blend-logs/:id  🔒 autenticado
+ * CP-N1.2 — Apaga um blend do próprio usuário e o registro dele no diário (na
+ * mesma transação). Não devolve XP, streak nem blendCount (até o CP-N1.4).
+ */
+blendLogsRouter.delete('/:id', authenticate, deleteBlendLog);

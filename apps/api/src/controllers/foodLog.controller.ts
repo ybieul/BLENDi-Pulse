@@ -11,7 +11,7 @@ import type { ZodError } from 'zod';
 
 import {
   createManualFoodLog,
-  deleteManualFoodLog,
+  deleteFoodLog as deleteFoodLogById,
   updateManualFoodLog,
 } from '../services/foodLog.service';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
@@ -70,13 +70,13 @@ export async function updateFoodLog(req: Request, res: Response, next: NextFunct
   }
 }
 
-/** DELETE /food-logs/:id — 204 sem corpo. */
+/** DELETE /food-logs/:id — 204 sem corpo. Manual ou blend (CP-N1.2); outras origens 409. */
 export async function deleteFoodLog(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    await deleteManualFoodLog(user, routeId(req));
+    await deleteFoodLogById(user, routeId(req));
     res.status(204).end();
   } catch (err) {
     next(err);

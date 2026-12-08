@@ -2,9 +2,13 @@ import type { CreateBlendLogInput } from '@blendi/shared';
 import type { ShoppingListDetail } from '@blendi/shared';
 import type { QueryClient } from '@tanstack/react-query';
 
-import i18n from '../locales/i18n';
+import i18n, { type TranslationKey } from '../locales/i18n';
 import { QUERY_KEYS } from '../config/cache.config';
-import { createBlendLog } from '../services/blendLog.service';
+import {
+  createBlendLog,
+  isNetworkBlendLogError,
+  isPermanentBlendLogError,
+} from '../services/blendLog.service';
 import { updateItems } from '../services/shoppingList.service';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
@@ -15,9 +19,11 @@ import {
   type PendingBlendLog,
 } from './pendingBlends.utils';
 import { getDirtyLists, markListClean, markListDirty } from './shoppingListSync.utils';
-import { showPersistentToast } from './toast.events';
+import { showPersistentToast, showToast } from './toast.events';
 
 const SHOPPING_LIST_SYNC_MAX_ATTEMPTS = 3;
+/** CP-N1.2 — aviso de blend recusado de vez (mais longo que o toast curto). */
+const PERMANENT_FAILURE_TOAST_DURATION_MS = 6000;
 
 // Contagem de tentativas de sync por lista — só de sessão (não persistida).
 // A flag "dirty" em si já é persistida no MMKV via shoppingListSync.utils;
@@ -35,6 +41,11 @@ function toCreateBlendLogInput(pendingBlend: PendingBlendLog): CreateBlendLogInp
     blendiModel: pendingBlend.blendiModel,
     durationSeconds: pendingBlend.durationSeconds,
     ...(pendingBlend.rating !== undefined ? { rating: pendingBlend.rating } : {}),
+    // CP-N1.2: o MESMO id e o dia do fim do blend em todo reenvio (o
+    // servidor devolve 200 com o blend já gravado, sem duplicar).
+    clientRequestId: pendingBlend.clientRequestId,
+    localDate: pendingBlend.localDate,
+    portionFraction: pendingBlend.portionFraction ?? 1,
   };
 }
 
@@ -47,6 +58,17 @@ function getSyncFailureMessage(pendingBlend: PendingBlendLog): string {
   }
 
   return baseMessage;
+}
+
+/**
+ * CP-N1.2 — Recusa definitiva (dia com 100 registros, dia fora da janela,
+ * corpo inválido): a mensagem traduzida do código, no mesmo toast de
+ * sempre, com o nome da receita na frente. Sem "Tentar de novo".
+ */
+function getPermanentFailureMessage(pendingBlend: PendingBlendLog, translationKey: TranslationKey): string {
+  const recipeName = pendingBlend.recipeName?.trim();
+  const baseMessage = String(i18n.t(translationKey));
+  return recipeName ? `${recipeName} · ${baseMessage}` : baseMessage;
 }
 
 function requeueForManualRetry(pendingBlend: PendingBlendLog): void {
@@ -85,13 +107,31 @@ async function processPendingBlendQueue(): Promise<void> {
     }
 
     try {
+      // 201 (gravado agora) e 200 (já estava gravado) são sucesso.
       await createBlendLog(toCreateBlendLogInput(pendingBlend));
       if (currentUserId() !== ownerId) {
         return;
       }
       removePendingBlend(pendingBlend.localId);
-    } catch {
+    } catch (error) {
       if (currentUserId() !== ownerId) {
+        return;
+      }
+
+      // CP-N1.2: o servidor recusou de vez — tentar de novo nunca daria certo.
+      if (isPermanentBlendLogError(error)) {
+        removePendingBlend(pendingBlend.localId);
+        showToast({
+          message: getPermanentFailureMessage(pendingBlend, error.translationKey),
+          duration: PERMANENT_FAILURE_TOAST_DURATION_MS,
+        });
+        continue;
+      }
+
+      // CP-N1.2: sem resposta (sem rede, timeout) não gasta tentativa — antes,
+      // abrir o app sem internet três vezes tirava o blend da fila. Para o
+      // resto da fila também: sem rede, os próximos falhariam igual.
+      if (isNetworkBlendLogError(error)) {
         return;
       }
 
@@ -196,41 +236,54 @@ async function syncDirtyShoppingLists(queryClient: QueryClient): Promise<void> {
 // essa flag, ambas rodariam em paralelo, duplicando o trabalho (e, no pior
 // caso, tentando o mesmo POST/PATCH de sync duas vezes ao mesmo tempo).
 let isReconnectSyncInProgress = false;
+// CP-N1.2: um gatilho que chega DURANTE um envio (ex.: a fila da conta volta
+// no login enquanto o envio do arranque ainda roda) não pode se perder — o
+// envio em andamento já leu a fila antiga. Marca e roda mais uma vez no fim.
+let isReconnectSyncRequestedAgain = false;
 
 export async function triggerReconnectSync(queryClient: QueryClient): Promise<void> {
   if (isReconnectSyncInProgress) {
+    isReconnectSyncRequestedAgain = true;
     return;
   }
 
   isReconnectSyncInProgress = true;
 
   try {
-    try {
-      await processPendingBlendQueue();
-    } catch {
-      // O reconnect sync é best-effort: falhas da fila não devem interromper
-      // os próximos passos de revalidação do estado do app.
-    }
-
-    try {
-      await invalidateCriticalQueries(queryClient);
-    } catch {
-      // Invalidação de cache falha em silêncio; a próxima navegação ou ação do
-      // usuário ainda pode disparar refetch normalmente.
-    }
-
-    try {
-      useNetworkStore.getState().markSyncCompleted();
-    } catch {
-      // A limpeza da flag local não deve propagar erro para a camada de hook.
-    }
-
-    try {
-      await syncDirtyShoppingLists(queryClient);
-    } catch {
-      // A sincronização de listas também é best-effort e não deve quebrar o fluxo.
-    }
+    do {
+      isReconnectSyncRequestedAgain = false;
+      await runReconnectSyncOnce(queryClient);
+    } while (isReconnectSyncRequestedAgain);
   } finally {
     isReconnectSyncInProgress = false;
+    isReconnectSyncRequestedAgain = false;
+  }
+}
+
+async function runReconnectSyncOnce(queryClient: QueryClient): Promise<void> {
+  try {
+    await processPendingBlendQueue();
+  } catch {
+    // O reconnect sync é best-effort: falhas da fila não devem interromper
+    // os próximos passos de revalidação do estado do app.
+  }
+
+  try {
+    await invalidateCriticalQueries(queryClient);
+  } catch {
+    // Invalidação de cache falha em silêncio; a próxima navegação ou ação do
+    // usuário ainda pode disparar refetch normalmente.
+  }
+
+  try {
+    useNetworkStore.getState().markSyncCompleted();
+  } catch {
+    // A limpeza da flag local não deve propagar erro para a camada de hook.
+  }
+
+  try {
+    await syncDirtyShoppingLists(queryClient);
+  } catch {
+    // A sincronização de listas também é best-effort e não deve quebrar o fluxo.
   }
 }

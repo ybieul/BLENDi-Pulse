@@ -1,8 +1,17 @@
 // apps/api/src/models/BlendLog.ts
 // Registro de cada blend consumido pelo usuário.
+//
+// CP-N1.2 — Todo blend novo grava também um FoodLog (source 'blend') na mesma
+// transação (services/blendFoodLog.service.ts). O BlendLog guarda os macros
+// CHEIOS da receita; o FoodLog, a parte bebida (× portionFraction).
+// Blends antigos ficam sem clientRequestId/localDate/portionFraction (a
+// migração é do CP-N1.5).
 
+import { isBlendPortionFraction, type BlendPortionFraction } from '@blendi/shared';
 import mongoose, { type Document } from 'mongoose';
 import type { BlendiModel } from './User';
+
+const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface IBlendLog {
   userId: mongoose.Types.ObjectId;
@@ -14,6 +23,12 @@ export interface IBlendLog {
   blendiModel: BlendiModel;
   durationSeconds: number;
   rating?: number;
+  /** CP-N1.2 — id do envio (UUID minúsculo): reenvio não duplica. */
+  clientRequestId?: string;
+  /** CP-N1.2 — dia do blend ('YYYY-MM-DD', fuso do aparelho). */
+  localDate?: string;
+  /** CP-N1.2 — parte bebida (BLEND_PORTION_FRACTIONS); padrão 1. */
+  portionFraction?: BlendPortionFraction;
   createdAt: Date;
 }
 
@@ -81,6 +96,27 @@ const blendLogSchema = new mongoose.Schema<IBlendLog>(
         message: 'errors.validation.integer',
       },
     },
+    clientRequestId: {
+      type: String,
+      required: false,
+      lowercase: true,
+      trim: true,
+    },
+    localDate: {
+      type: String,
+      required: false,
+      match: LOCAL_DATE_PATTERN,
+    },
+    portionFraction: {
+      type: Number,
+      required: false,
+      default: 1,
+      // Uma de BLEND_PORTION_FRACTIONS (0.25, 0.5, 0.75, 1).
+      validate: {
+        validator: (value: unknown) => value == null || isBlendPortionFraction(value),
+        message: 'errors.validation.invalid_option',
+      },
+    },
   },
   {
     collection: 'blend_logs',
@@ -89,5 +125,11 @@ const blendLogSchema = new mongoose.Schema<IBlendLog>(
 );
 
 blendLogSchema.index({ userId: 1, createdAt: -1 });
+// CP-N1.2 — Idempotência do POST: o mesmo clientRequestId nunca cria dois
+// blends. Parcial por TIPO: blends antigos (sem o campo) não entram nem colidem.
+blendLogSchema.index(
+  { userId: 1, clientRequestId: 1 },
+  { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }
+);
 
 export const BlendLogModel = mongoose.model<IBlendLog>('BlendLog', blendLogSchema);

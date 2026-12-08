@@ -44,12 +44,16 @@ import { CleaningReminder } from '../components/blend/CleaningReminder';
 import { useBlendStore, useHasBlendStoreHydrated } from '../store/blend.store';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
-import { BlendLogServiceError, createBlendLog } from '../services/blendLog.service';
+import {
+  BlendLogServiceError,
+  createBlendLog,
+  isPermanentBlendLogError,
+} from '../services/blendLog.service';
 import { QUERY_KEYS } from '../config/cache.config';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import { addPendingBlend } from '../utils/pendingBlends.utils';
+import { addPendingBlend, createBlendSubmissionIds } from '../utils/pendingBlends.utils';
 import { showToast } from '../utils/toast.utils';
 
 type BlendViewMode = 'timer' | 'steps';
@@ -190,6 +194,10 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
   const [viewMode, setViewMode] = useState<BlendViewMode>('timer');
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // CP-N1.2: id do envio e dia do blend, gerados UMA vez quando o blend
+  // termina. O envio online, a fila offline e qualquer reenvio usam o mesmo
+  // par — um timeout com o blend já gravado não vira blend duplicado.
+  const submissionIdsRef = useRef<ReturnType<typeof createBlendSubmissionIds> | null>(null);
 
   // ── Timer helpers ─────────────────────────────────────────────────────────
 
@@ -204,6 +212,7 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
 
   const handleComplete = useCallback(() => {
     clearTimer();
+    submissionIdsRef.current = createBlendSubmissionIds();
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setTimeout(() => {
@@ -221,6 +230,8 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
   }, [clearTimer]);
 
   const handleStart = useCallback(() => {
+    // Blend novo: id novo no fim dele.
+    submissionIdsRef.current = null;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     startTimer();
     setTimerStatus('running');
@@ -248,6 +259,7 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
       setShowRating(false);
       setIsLogging(true);
 
+      submissionIdsRef.current ??= createBlendSubmissionIds();
       const blendLogInput: CreateBlendLogInput = {
         recipeName: activeRecipe?.title,
         protein: activeRecipe?.macros.protein ?? 0,
@@ -258,6 +270,9 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
         durationSeconds: timerDuration,
         ...(activeFavoriteId !== null ? { fromFavoriteId: activeFavoriteId } : {}),
         ...(rating !== undefined ? { rating } : {}),
+        clientRequestId: submissionIdsRef.current.clientRequestId,
+        localDate: submissionIdsRef.current.localDate,
+        portionFraction: 1,
       };
 
       try {
@@ -292,7 +307,13 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
         // A requisição foi tentada online (isConnected era true) e falhou —
         // cai no mesmo offline queue do branch acima, para não depender só
         // do usuário tentar de novo manualmente pra não perder o blend.
-        addPendingBlend(blendLogInput);
+        // CP-N1.2: com o mesmo clientRequestId (se o servidor gravou e só a
+        // resposta se perdeu, o reenvio não duplica). Recusa definitiva (dia
+        // com 100 registros, dia fora da janela, corpo inválido) não entra na
+        // fila: nunca daria certo.
+        if (!isPermanentBlendLogError(error)) {
+          addPendingBlend(blendLogInput);
+        }
 
         const translationKey =
           error instanceof BlendLogServiceError

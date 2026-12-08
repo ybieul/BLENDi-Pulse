@@ -1,0 +1,324 @@
+// CP-N1.2 — Fila offline de blends com id do envio e dia do blend:
+// item novo nasce com clientRequestId (UUID v4) e localDate; item antigo
+// ganha os dois uma vez (e é regravado); o reenvio usa o MESMO id; 200 de
+// reenvio tira da fila; 409 do teto (e outras recusas definitivas) tira e
+// avisa; sem rede não gasta tentativa.
+
+type MockStores = Map<string, Map<string, string>>;
+function mockAllStores(): MockStores {
+  const holder = globalThis as { __cpN12Stores?: MockStores };
+  holder.__cpN12Stores ??= new Map();
+  return holder.__cpN12Stores;
+}
+
+jest.mock('../config/storage', () => ({
+  createAppStorage: (namespace: string) => {
+    const store = () => {
+      const stores = mockAllStores();
+      if (!stores.has(namespace)) stores.set(namespace, new Map());
+      return stores.get(namespace) as Map<string, string>;
+    };
+    return {
+      getString: (key: string) => store().get(key),
+      set: (key: string, value: string | number | boolean) => {
+        store().set(key, String(value));
+      },
+      delete: (key: string) => {
+        store().delete(key);
+      },
+    };
+  },
+}));
+jest.mock('expo-crypto', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock não pode usar import
+  const nodeCrypto = require('crypto') as typeof import('crypto');
+  return { getRandomBytes: (count: number) => new Uint8Array(nodeCrypto.randomBytes(count)) };
+});
+jest.mock('../config/api', () => {
+  const axiosModule = jest.requireActual<typeof import('axios')>('axios');
+  return { api: axiosModule.default.create() };
+});
+jest.mock('../services/analytics.service', () => ({ trackEvent: jest.fn() }));
+jest.mock('../utils/xp.utils', () => ({ handleXPResponse: jest.fn(), handleMissionResponse: jest.fn() }));
+jest.mock('../locales/i18n', () => ({ __esModule: true, default: { t: (key: string) => key } }));
+jest.mock('./toast.events', () => ({ showToast: jest.fn(), showPersistentToast: jest.fn() }));
+jest.mock('../store/auth.store', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock não pode usar import
+  const { create } = require('zustand') as typeof import('zustand');
+  return { useAuthStore: create(() => ({ user: null as { id: string } | null })) };
+});
+
+import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
+import { QueryClient } from '@tanstack/react-query';
+import type { CreateBlendLogInput } from '@blendi/shared';
+
+import { api } from '../config/api';
+import { createBlendLog } from '../services/blendLog.service';
+import { useAuthStore } from '../store/auth.store';
+import { formatUuidV4, generateClientRequestId, isClientRequestId } from './clientRequestId.utils';
+import {
+  addPendingBlend,
+  createBlendSubmissionIds,
+  getPendingBlends,
+  restorePendingBlendsForUser,
+  stashPendingBlendsForUser,
+} from './pendingBlends.utils';
+import { triggerReconnectSync } from './reconnectSync.utils';
+import { showPersistentToast, showToast } from './toast.events';
+
+const QUEUE_KEY = 'pending_blend_logs';
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const blendInput = {
+  recipeName: 'Shake da Ana',
+  protein: 30,
+  carbs: 20,
+  fat: 5,
+  calories: 250,
+  blendiModel: 'Lite',
+  durationSeconds: 60,
+} as CreateBlendLogInput;
+
+const queueStore = () => {
+  const stores = mockAllStores();
+  if (!stores.has('blendi-pulse')) stores.set('blendi-pulse', new Map());
+  return stores.get('blendi-pulse') as Map<string, string>;
+};
+
+// ─── Servidor falso ──────────────────────────────────────────────────────────
+
+type Reply = { status: number; code?: string } | 'network';
+let replies: Reply[] = [];
+const sentBodies: Array<Record<string, unknown>> = [];
+
+function createdResponse(config: InternalAxiosRequestConfig, status: number) {
+  return {
+    status,
+    statusText: 'OK',
+    headers: {},
+    config,
+    data: {
+      success: true,
+      data: {
+        log: { id: 'blend-1', recipeName: 'Shake da Ana', protein: 30, carbs: 20, fat: 5, calories: 250, blendiModel: 'Lite', durationSeconds: 60, createdAt: '2026-12-08T12:00:00.000Z' },
+        currentStreak: 1, longestStreak: 1, blendCount: 1, xpAwarded: status === 201 ? 10 : 0, leveledUp: false, newLevel: null, totalBlends: 1,
+      },
+    },
+  };
+}
+
+const adapter: AxiosAdapter = config => Promise.resolve().then(() => {
+  if (config.url === '/blend-logs' && config.method === 'post') {
+    sentBodies.push(JSON.parse(String(config.data)) as Record<string, unknown>);
+    const reply = replies.shift() ?? { status: 201 };
+    if (reply === 'network') throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+    if (reply.status >= 400) {
+      throw new AxiosError(`Request failed with status code ${reply.status}`, 'ERR_BAD_REQUEST', config, {}, {
+        status: reply.status, statusText: '', headers: {}, config, data: { success: false, code: reply.code },
+      });
+    }
+    return createdResponse(config, reply.status);
+  }
+  return { status: 200, statusText: 'OK', headers: {}, config, data: { success: true } };
+});
+
+const queryClient = new QueryClient();
+
+beforeAll(() => {
+  api.defaults.adapter = adapter;
+});
+
+beforeEach(() => {
+  mockAllStores().clear();
+  replies = [];
+  sentBodies.length = 0;
+  jest.mocked(showToast).mockClear();
+  jest.mocked(showPersistentToast).mockClear();
+  useAuthStore.setState({ user: { id: 'user-A' } } as never);
+});
+
+describe('CP-N1.2 — id do envio (UUID v4)', () => {
+  it('gera UUID v4 em minúsculas, diferente a cada chamada', () => {
+    const ids = new Set(Array.from({ length: 200 }, () => generateClientRequestId()));
+    expect(ids.size).toBe(200);
+    for (const id of ids) expect(id).toMatch(UUID_V4);
+  });
+
+  it('ajusta versão e variante de quaisquer 16 bytes', () => {
+    expect(formatUuidV4(new Uint8Array(16).fill(0xff))).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
+    expect(formatUuidV4(new Uint8Array(16))).toBe('00000000-0000-4000-8000-000000000000');
+    expect(() => formatUuidV4(new Uint8Array(15))).toThrow(RangeError);
+    expect(isClientRequestId('app-123')).toBe(false);
+  });
+});
+
+describe('CP-N1.2 — itens da fila', () => {
+  it('item novo nasce com clientRequestId e localDate (os do fim do blend, se vierem)', () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-08T15:00:00Z'));
+    const withIds = addPendingBlend({ ...blendInput, ...ids });
+    expect(withIds.clientRequestId).toBe(ids.clientRequestId);
+    expect(withIds.localDate).toBe(ids.localDate);
+
+    const withoutIds = addPendingBlend(blendInput);
+    expect(withoutIds.clientRequestId).toMatch(UUID_V4);
+    expect(withoutIds.localDate).toMatch(LOCAL_DATE);
+    expect(withoutIds.localId).not.toBe(withIds.localId);
+  });
+
+  it('item antigo (sem os campos) ganha os dois UMA vez, com o dia do queuedAt, e é regravado', () => {
+    const queuedAt = '2026-11-20T15:00:00.000Z';
+    queueStore().set(QUEUE_KEY, JSON.stringify([{ ...blendInput, localId: '1700000000000', queuedAt, attemptCount: 1 }]));
+
+    const [first] = getPendingBlends();
+    expect(first?.clientRequestId).toMatch(UUID_V4);
+    expect(first?.localDate).toBe('2026-11-20');
+    expect(first?.attemptCount).toBe(1);
+
+    // Regravado: a leitura seguinte devolve o MESMO id (não gera outro).
+    const stored = JSON.parse(queueStore().get(QUEUE_KEY) as string) as Array<Record<string, unknown>>;
+    expect(stored[0]?.clientRequestId).toBe(first?.clientRequestId);
+    expect(getPendingBlends()[0]?.clientRequestId).toBe(first?.clientRequestId);
+  });
+
+  it('item antigo guardado no logout também ganha os campos ao voltar no login', () => {
+    queueStore().set(
+      'pending_blend_logs:user-A',
+      JSON.stringify([{ ...blendInput, localId: '1', queuedAt: '2026-12-01T12:00:00.000Z', attemptCount: 0 }])
+    );
+    expect(restorePendingBlendsForUser('user-A')).toBe(1);
+    const [restored] = getPendingBlends();
+    expect(restored?.clientRequestId).toMatch(UUID_V4);
+    expect(restored?.localDate).toBe('2026-12-01');
+    expect(restorePendingBlendsForUser('user-A')).toBe(0);
+  });
+
+  it('restorePendingBlendsForUser só devolve o da própria conta', () => {
+    addPendingBlend(blendInput);
+    stashPendingBlendsForUser('user-A');
+    expect(restorePendingBlendsForUser('user-B')).toBe(0);
+    expect(getPendingBlends()).toEqual([]);
+    expect(restorePendingBlendsForUser('user-A')).toBe(1);
+  });
+});
+
+describe('CP-N1.2 — envio da fila', () => {
+  it('o reenvio depois de uma falha usa o MESMO clientRequestId e o mesmo dia', async () => {
+    const item = addPendingBlend(blendInput);
+    replies = [{ status: 500 }, { status: 201 }];
+
+    await triggerReconnectSync(queryClient);
+    expect(getPendingBlends()).toHaveLength(1);
+    expect(getPendingBlends()[0]?.attemptCount).toBe(1);
+    await triggerReconnectSync(queryClient);
+
+    expect(sentBodies).toHaveLength(2);
+    for (const body of sentBodies) {
+      expect(body.clientRequestId).toBe(item.clientRequestId);
+      expect(body.localDate).toBe(item.localDate);
+      expect(body.portionFraction).toBe(1);
+    }
+    expect(getPendingBlends()).toEqual([]);
+  });
+
+  it('200 de reenvio (já estava gravado) é sucesso: sai da fila, sem aviso', async () => {
+    addPendingBlend(blendInput);
+    replies = [{ status: 200 }];
+    await triggerReconnectSync(queryClient);
+    expect(getPendingBlends()).toEqual([]);
+    expect(showToast).not.toHaveBeenCalled();
+    expect(showPersistentToast).not.toHaveBeenCalled();
+  });
+
+  it('409 foodLog/daily-limit: sai da fila na hora e avisa com a mensagem do teto (sem "tentar de novo")', async () => {
+    addPendingBlend(blendInput);
+    addPendingBlend({ ...blendInput, recipeName: 'Outro shake' });
+    replies = [{ status: 409, code: 'foodLog/daily-limit' }, { status: 201 }];
+
+    await triggerReconnectSync(queryClient);
+
+    expect(getPendingBlends()).toEqual([]);
+    expect(sentBodies).toHaveLength(2);
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(showToast).mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ message: 'Shake da Ana · errors.foodlog_daily_limit' })
+    );
+    expect(showPersistentToast).not.toHaveBeenCalled();
+  });
+
+  it('400 foodLog/date-out-of-window (item parado há mais de 30 dias) também sai e avisa', async () => {
+    addPendingBlend(blendInput);
+    replies = [{ status: 400, code: 'foodLog/date-out-of-window' }];
+    await triggerReconnectSync(queryClient);
+    expect(getPendingBlends()).toEqual([]);
+    expect(jest.mocked(showToast).mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ message: 'Shake da Ana · errors.foodlog_date_out_of_window' })
+    );
+  });
+
+  it('sem rede não gasta tentativa nem tira da fila (e para o resto do envio)', async () => {
+    addPendingBlend(blendInput);
+    addPendingBlend(blendInput);
+    for (let round = 0; round < 5; round += 1) {
+      replies = ['network'];
+      await triggerReconnectSync(queryClient);
+    }
+    expect(getPendingBlends()).toHaveLength(2);
+    expect(getPendingBlends().every(item => item.attemptCount === 0)).toBe(true);
+    expect(sentBodies).toHaveLength(5);
+    expect(showPersistentToast).not.toHaveBeenCalled();
+  });
+
+  it('erro do servidor (5xx) continua com o limite de 3 tentativas e o "tentar de novo" mantém o id', async () => {
+    const item = addPendingBlend(blendInput);
+    replies = [{ status: 500 }, { status: 500 }, { status: 500 }];
+    for (let round = 0; round < 3; round += 1) await triggerReconnectSync(queryClient);
+    expect(getPendingBlends()).toEqual([]);
+    expect(showPersistentToast).toHaveBeenCalledTimes(1);
+
+    const action = jest.mocked(showPersistentToast).mock.calls[0]?.[1];
+    action?.onPress();
+    expect(getPendingBlends()[0]?.clientRequestId).toBe(item.clientRequestId);
+  });
+
+  it('sem conta logada não envia', async () => {
+    addPendingBlend(blendInput);
+    useAuthStore.setState({ user: null } as never);
+    await triggerReconnectSync(queryClient);
+    expect(sentBodies).toEqual([]);
+    expect(getPendingBlends()).toHaveLength(1);
+  });
+
+  it('gatilho que chega durante um envio roda de novo no fim (a fila restaurada não fica parada)', async () => {
+    addPendingBlend(blendInput);
+    const first = triggerReconnectSync(queryClient);
+    // Chega um item novo (ex.: fila da conta restaurada no login) e outro gatilho.
+    addPendingBlend({ ...blendInput, recipeName: 'Restaurado' });
+    const second = triggerReconnectSync(queryClient);
+    await Promise.all([first, second]);
+    expect(getPendingBlends()).toEqual([]);
+    expect(sentBodies.map(body => body.recipeName).sort()).toEqual(['Restaurado', 'Shake da Ana']);
+  });
+});
+
+describe('CP-N1.2 — envio online (createBlendLog)', () => {
+  it('manda clientRequestId, localDate e portionFraction 1; o mesmo id num reenvio', async () => {
+    const ids = createBlendSubmissionIds();
+    await createBlendLog({ ...blendInput, ...ids });
+    await createBlendLog({ ...blendInput, ...ids });
+    expect(sentBodies.map(body => body.clientRequestId)).toEqual([ids.clientRequestId, ids.clientRequestId]);
+    expect(sentBodies.every(body => body.localDate === ids.localDate && body.portionFraction === 1)).toBe(true);
+  });
+
+  it('chamador antigo sem os campos: o serviço completa (nunca sai sem id)', async () => {
+    await createBlendLog(blendInput);
+    expect(sentBodies[0]?.clientRequestId).toMatch(UUID_V4);
+    expect(sentBodies[0]?.localDate).toMatch(LOCAL_DATE);
+  });
+
+  it('o erro diz o status HTTP (ausente quando não houve resposta)', async () => {
+    replies = [{ status: 409, code: 'foodLog/daily-limit' }, 'network'];
+    await expect(createBlendLog(blendInput)).rejects.toMatchObject({ httpStatus: 409, apiCode: 'foodLog/daily-limit' });
+    await expect(createBlendLog(blendInput)).rejects.toMatchObject({ httpStatus: undefined });
+  });
+});

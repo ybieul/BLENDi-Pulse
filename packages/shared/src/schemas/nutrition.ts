@@ -42,7 +42,18 @@ export const NUTRIENT_LIMITS = {
   resolvedAmountMax: 100_000,
   /** Tamanho dos ids reservados da dieta (dietMealId, dietOptionId). */
   reservedIdMaxLength: 64,
+  /**
+   * CP-N1.2 — Registros (FoodLog) num mesmo dia, blends e manuais juntos.
+   * Fica aqui, e não em DATE_RULES, porque é limite de VOLUME do diário (como
+   * itemsPerLogMax), não regra de calendário: DATE_RULES muda o que conta
+   * como "hoje"/"ontem"; este só segura uma conta de gravar sem fim (e o
+   * /nutrition/day de devolver milhares de registros).
+   */
+  logsPerDayMax: 100,
 } as const;
+
+/** CP-N1.2 — Teto de registros por dia (atalho de NUTRIENT_LIMITS.logsPerDayMax). */
+export const DAILY_FOOD_LOG_MAX = NUTRIENT_LIMITS.logsPerDayMax;
 
 /**
  * Tolerância entre as kcal informadas e as derivadas dos macros (4/4/9), em %

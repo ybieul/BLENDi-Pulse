@@ -19,6 +19,7 @@ foodLogsRouter.patch('/:id', authenticate, updateFoodLog);
 
 /**
  * DELETE /food-logs/:id  🔒 autenticado
- * Apaga um registro manual do próprio usuário.
+ * Apaga um registro manual ou de blend do próprio usuário (CP-N1.2: o de
+ * blend leva junto o BlendLog, na mesma transação).
  */
 foodLogsRouter.delete('/:id', authenticate, deleteFoodLog);

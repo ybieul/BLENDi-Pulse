@@ -42,6 +42,7 @@ import { foodLogsRouter } from './routes/foodLogs';
 import { webhooksRouter } from './routes/webhooks';
 import { sendErrorResponse, type ApiError } from './utils/error.utils';
 import { initializeNotificationJobs } from './jobs/notifications.jobs';
+import { initializeNutritionJobs } from './jobs/nutrition.jobs';
 import { describeErrorForLog } from './utils/logSafety.utils';
 import { configureLogger, logger } from './utils/logger';
 
@@ -279,6 +280,8 @@ async function bootstrap(): Promise<void> {
   // Aguarda banco antes de aceitar requisições
   await connectDatabase();
   initializeNotificationJobs();
+  // CP-N1.2 — conciliação diária blend → diário.
+  initializeNutritionJobs();
 
   const server = app.listen(env.PORT, () => {
     logger.info('process/startup', 'BLENDi Pulse API listening', {

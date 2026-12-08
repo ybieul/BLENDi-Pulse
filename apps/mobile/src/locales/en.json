@@ -1895,6 +1895,8 @@
     "auth_reset_token_expired": "This password reset link has expired.",
     "auth_session_expired": "Your session expired. Please sign in again.",
     "auth_session_revoked": "Your session was ended. Please sign in again.",
+    "foodlog_daily_limit": "This day already has 100 entries in your diary. Delete one to add another.",
+    "foodlog_date_out_of_window": "This date is outside the logging window (up to 30 days back).",
     "auth_unauthorized": "You don't have access to this feature.",
     "auth_too_many_requests": "Too many attempts. Please wait a few minutes and try again.",
     "auth_too_many_registrations": "Too many accounts created recently. Please try again later.",
