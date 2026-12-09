@@ -334,3 +334,74 @@ describe('CP-N0.1 — before_send (redactAnalyticsEvent)', () => {
   });
 });
 
+
+// CP-N1.6 — source maps: o filtro de privacidade não pode quebrar a simbolização,
+// e o erro de teste sai com contexto fechado.
+describe('CP-N1.6 — source maps', () => {
+  it('before_send preserva os campos de frame que o PostHog usa para achar o mapa (chunk_id, arquivo, linha, coluna)', () => {
+    const { redactAnalyticsEvent } = loadAnalyticsService();
+    const hermesFrame = {
+      platform: 'hermes',
+      filename: 'address at index.android.bundle',
+      abs_path: 'address at index.android.bundle',
+      function: 'handleSourceMapTestLongPress',
+      lineno: 1,
+      colno: 1834567,
+      in_app: true,
+      chunk_id: '0e0b4d3c-5a1f-4b7e-9c2d-8f6a1b2c3d4e',
+    };
+    const result = redactAnalyticsEvent({
+      event: '$exception',
+      properties: {
+        $exception_list: [{ type: 'Error', value: 'BLENDi source map test', stacktrace: { type: 'raw', frames: [hermesFrame] } }],
+      },
+    });
+
+    const [exception] = (result as unknown as { properties: { $exception_list: Array<{ stacktrace: { frames: unknown[] } }> } })
+      .properties.$exception_list;
+    expect(exception?.stacktrace.frames[0]).toEqual(hermesFrame);
+  });
+
+  it('sendSourceMapTestError: sem PostHog configurado não envia e avisa (false)', async () => {
+    mockGetPostHogApiKey.mockReturnValue(null);
+    const { initializeAnalytics, sendSourceMapTestError } = loadAnalyticsService();
+    await initializeAnalytics();
+
+    expect(sendSourceMapTestError()).toBe(false);
+    expect(mockCaptureException).not.toHaveBeenCalled();
+  });
+
+  it('sendSourceMapTestError: Error criado no nosso código, mensagem fixa, contexto fechado, sem limite de repetição', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_test');
+    const { initializeAnalytics, sendSourceMapTestError, setAnalyticsScreen, SOURCE_MAP_TEST_ERROR_MESSAGE } =
+      loadAnalyticsService();
+    await initializeAnalytics();
+    setAnalyticsScreen('Me');
+
+    expect(sendSourceMapTestError()).toBe(true);
+    expect(sendSourceMapTestError()).toBe(true);
+
+    expect(mockCaptureException).toHaveBeenCalledTimes(2);
+    const [error, properties] = mockCaptureException.mock.calls[0] as [Error, Record<string, unknown>];
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe(SOURCE_MAP_TEST_ERROR_MESSAGE);
+    expect(SOURCE_MAP_TEST_ERROR_MESSAGE).toBe('BLENDi source map test');
+    expect(error.stack).toContain('analytics.service');
+    // Lista fechada: só estas chaves podem sair (appVersion some quando o Constants do teste não tem versão).
+    const allowed = ['appVersion', 'area', 'operation', 'platform', 'screen'];
+    expect(Object.keys(properties).filter(key => !allowed.includes(key))).toEqual([]);
+    expect(properties).toMatchObject({ area: 'diagnostics', operation: 'source-map-test', screen: 'Me' });
+  });
+
+  it('sendSourceMapTestError: falha do SDK não lança', async () => {
+    mockGetPostHogApiKey.mockReturnValue('phc_test');
+    const { initializeAnalytics, sendSourceMapTestError } = loadAnalyticsService();
+    await initializeAnalytics();
+    mockCaptureException.mockImplementation(() => {
+      throw new Error('sdk');
+    });
+
+    expect(() => sendSourceMapTestError()).not.toThrow();
+    expect(sendSourceMapTestError()).toBe(false);
+  });
+});

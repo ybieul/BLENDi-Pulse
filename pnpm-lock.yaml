@@ -273,8 +273,8 @@ importers:
         specifier: ~54.0.18
         version: 54.0.18(@babel/core@7.29.0)(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(jest@29.7.0(@types/node@20.19.39))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       posthog-react-native:
-        specifier: ^4.85.1
-        version: 4.85.1(@react-navigation/native@7.2.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(expo-application@7.0.8(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)))(expo-file-system@19.0.24(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)))(expo-localization@17.0.9(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react@19.1.0))(react-native-safe-area-context@5.6.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native-svg@15.12.1(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))
+        specifier: 4.90.1
+        version: 4.90.1(@react-navigation/native@7.2.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(expo-application@7.0.8(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)))(expo-file-system@19.0.24(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)))(expo-localization@17.0.9(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react@19.1.0))(react-native-safe-area-context@5.6.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native-svg@15.12.1(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))
       react:
         specifier: 19.1.0
         version: 19.1.0
@@ -372,6 +372,9 @@ importers:
       hermes-compiler:
         specifier: file:vendor/hermes-compiler
         version: file:apps/mobile/vendor/hermes-compiler
+      hog:
+        specifier: 1.2.1
+        version: 1.2.1
       prettier:
         specifier: ^3.4.2
         version: 3.8.3
@@ -1422,8 +1425,54 @@ packages:
   '@posthog/core@1.62.0':
     resolution: {integrity: sha512-KjNwGC7s0141wnWWHubNMdg1lOhZjqKRw2OTNstuzdVvNDfvv2RbFJQSSvvABmbCmTXwlMpdnbb/M/aAigDnNQ==}
 
+  '@posthog/core@1.72.0':
+    resolution: {integrity: sha512-bE2UohLar84aP2WnGyTAJi3+BWD1SAHF1VICKr9dsWB8L2JHyO2YJK8uG3WMVcGLi6Sr6fO/+XScagpCxSulrg==}
+
+  '@posthog/hog-darwin-arm64@1.2.1':
+    resolution: {integrity: sha512-BspMki7ZQQWnSJdg22Vdy0Rcie7I4f8H99+FLoZn9ImGr8a8rWaa95uo4OjeeoVhVKSuFBoCAqqkqz5t+opK6g==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@posthog/hog-darwin-x64@1.2.1':
+    resolution: {integrity: sha512-WEilqjCp0/WWna0UooCO+z0kDFHMEMGa14tvI8YQ0DCp5kagQsYHautRD2PbK/nnOOsRqNvz3ZPmtu+7sbSOcA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@posthog/hog-linux-arm64-musl@1.2.1':
+    resolution: {integrity: sha512-QrxDzmFU4eReT8IjDDugcBe/DuOpkSdRCj+PM7qm2nErljzJhTsYa0Oi27IzGY5Kn8OK/ElLh+UfGE9p7FuvRg==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@posthog/hog-linux-arm64@1.2.1':
+    resolution: {integrity: sha512-jXbOvajcexlbUMKjUmSD57GthnT/lCSP2RgYrJ+o8r0uVP4HDGBYbzeaVGiDY73pZZ/h4a/YRglXCtBB4Ca2qg==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@posthog/hog-linux-x64-musl@1.2.1':
+    resolution: {integrity: sha512-cK3+mgI71ObSI3TDg+IFpGxQEZXQ2LzdfBOFKGrLEX23Il7woTfoyRZfpvJw85JHMhoPQ0zFMHQzqiIk4BLw6g==}
+    cpu: [x64]
+    os: [linux]
+
+  '@posthog/hog-linux-x64@1.2.1':
+    resolution: {integrity: sha512-RY6iDRIm975dzVgUSt46/OJvix4/aieH/D57iSUXb2yRUXppegu1ZOyboJ+ynZeLf8oBmiHE00WqYRXhiq1DSQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@posthog/hog-windows-arm64@1.2.1':
+    resolution: {integrity: sha512-fUWOUIPlijoDZAMzrRZIN660LSuQmanVWGWwlxwPxrOGuqurTNHM+3F6ORb+vnnMz/Zjqq5ep3SoqA3R/4u+Mg==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@posthog/hog-windows-x64@1.2.1':
+    resolution: {integrity: sha512-3Q6sauoDCStoAaziVMOTqyh5KYYmDJs+3+faXhQ15w7+IB3UC2Us4TA48Rx5HMjnIKVSFX3epv6/3XyAJSzOiQ==}
+    cpu: [x64]
+    os: [win32]
+
   '@posthog/types@1.419.0':
     resolution: {integrity: sha512-XX7zRYt/vK8AzaD6V+oDquAzacZf5exJv971dja9En8Qf6g84Qvc3rpT0w6hDYYLWrjaSSkdjFfvvoXI0ouJDg==}
+
+  '@posthog/types@1.428.1':
+    resolution: {integrity: sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q==}
 
   '@radix-ui/react-compose-refs@1.0.0':
     resolution: {integrity: sha512-0KaSv6sx787/hK3eF53iOkiSLwAGlFMx5lotrqD2pTjB18KbybKoEIgkNZTKC60YECDQTKGTRcDBILwZVqVKvA==}
@@ -3405,6 +3454,11 @@ packages:
   hermes-parser@0.35.0:
     resolution: {integrity: sha512-9JLjeHxBx8T4CAsydZR49PNZUaix+WpQJwu9p2010lu+7Kwl6D/7wYFFJxoz+aXkaaClp9Zfg6W6/zVlSJORaA==}
 
+  hog@1.2.1:
+    resolution: {integrity: sha512-RCEPVumXmvFYK7crqLBYrF2qPN9UPm7RZpZ2lp2uX/0owUv0qeJXNeDj3TnX4wjPGFsJQWwEcyzdxqlI5bzuzg==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
@@ -4689,8 +4743,8 @@ packages:
       rxjs:
         optional: true
 
-  posthog-react-native@4.85.1:
-    resolution: {integrity: sha512-JGHuMcgKMskw6WSJ2O/o3h8QCBu/6VGv4Y/ixMdujnxcfdkrK+Q4KjA5u1u4gfh2l7Kw5ydRU6AY0olm5XqAfg==}
+  posthog-react-native@4.90.1:
+    resolution: {integrity: sha512-Ff/E4//zyNY2mV2g5lfb/XD3JYOBYHWck+MtOjKGXqmpLKpRs+WOtDxPY2ExktFnyCzX4JWdI4UDBuTuaN/nVg==}
     hasBin: true
     peerDependencies:
       '@posthog/react-native-plugin': '>= 2.12.7'
@@ -7206,7 +7260,37 @@ snapshots:
     dependencies:
       '@posthog/types': 1.419.0
 
+  '@posthog/core@1.72.0':
+    dependencies:
+      '@posthog/types': 1.428.1
+
+  '@posthog/hog-darwin-arm64@1.2.1':
+    optional: true
+
+  '@posthog/hog-darwin-x64@1.2.1':
+    optional: true
+
+  '@posthog/hog-linux-arm64-musl@1.2.1':
+    optional: true
+
+  '@posthog/hog-linux-arm64@1.2.1':
+    optional: true
+
+  '@posthog/hog-linux-x64-musl@1.2.1':
+    optional: true
+
+  '@posthog/hog-linux-x64@1.2.1':
+    optional: true
+
+  '@posthog/hog-windows-arm64@1.2.1':
+    optional: true
+
+  '@posthog/hog-windows-x64@1.2.1':
+    optional: true
+
   '@posthog/types@1.419.0': {}
+
+  '@posthog/types@1.428.1': {}
 
   '@radix-ui/react-compose-refs@1.0.0(react@19.1.0)':
     dependencies:
@@ -9598,6 +9682,17 @@ snapshots:
     dependencies:
       hermes-estree: 0.35.0
 
+  hog@1.2.1:
+    optionalDependencies:
+      '@posthog/hog-darwin-arm64': 1.2.1
+      '@posthog/hog-darwin-x64': 1.2.1
+      '@posthog/hog-linux-arm64': 1.2.1
+      '@posthog/hog-linux-arm64-musl': 1.2.1
+      '@posthog/hog-linux-x64': 1.2.1
+      '@posthog/hog-linux-x64-musl': 1.2.1
+      '@posthog/hog-windows-arm64': 1.2.1
+      '@posthog/hog-windows-x64': 1.2.1
+
   hoist-non-react-statics@3.3.2:
     dependencies:
       react-is: 16.13.1
@@ -11285,10 +11380,11 @@ snapshots:
     dependencies:
       '@posthog/core': 1.62.0
 
-  ? posthog-react-native@4.85.1(@react-navigation/native@7.2.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(expo-application@7.0.8(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)))(expo-file-system@19.0.24(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)))(expo-localization@17.0.9(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react@19.1.0))(react-native-safe-area-context@5.6.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native-svg@15.12.1(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))
+  ? posthog-react-native@4.90.1(@react-navigation/native@7.2.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(expo-application@7.0.8(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3)))(expo-file-system@19.0.24(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)))(expo-localization@17.0.9(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(react@19.1.0))(react-native-safe-area-context@5.6.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))(react-native-svg@15.12.1(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0))
   : dependencies:
-      '@posthog/core': 1.62.0
-      '@posthog/types': 1.419.0
+      '@babel/runtime': 7.29.2
+      '@posthog/core': 1.72.0
+      '@posthog/types': 1.428.1
     optionalDependencies:
       '@react-navigation/native': 7.2.2(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)
       expo-application: 7.0.8(expo@54.0.37(@babel/core@7.29.0)(@expo/metro-runtime@6.1.2)(expo-router@4.0.22)(react-native@0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0))(react@19.1.0)(typescript@5.9.3))

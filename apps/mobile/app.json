@@ -98,7 +98,13 @@
           "microphonePermission": false
         }
       ],
-      "./plugins/withLegacyWriteExternalStorage"
+      "./plugins/withLegacyWriteExternalStorage",
+      [
+        "posthog-react-native/expo",
+        {
+          "skipOnConflict": true
+        }
+      ]
     ],
     "extra": {
       "eas": {

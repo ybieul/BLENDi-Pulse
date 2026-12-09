@@ -2140,6 +2140,14 @@
       "message": "You'll need to sign in again to access your account",
       "confirm": "Sign Out"
     },
+    "sourceMapTest": {
+      "title": "Send test error?",
+      "message": "Sends a test error to PostHog to check that error reports show our file and line. Test builds only; nothing about your account is sent.",
+      "confirm": "Send test error",
+      "cancel": "Cancel",
+      "sent": "Test error sent",
+      "notConfigured": "PostHog isn't configured in this build. Nothing was sent."
+    },
     "deleteAccount": {
       "button": "Delete Account",
       "sheetTitle": "Delete your account?",

@@ -9,9 +9,18 @@ const fromEnv = (name: string): string | undefined => {
   return value ? value : undefined;
 };
 
+// CP-N1.6: modulo JS puro (o loader do app.config nao transpila outros .ts). Tipos em
+// plugins/posthogSourceMapsCheck.d.ts.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { assertPostHogSourceMapVariables } = require('./plugins/posthogSourceMapsCheck') as typeof import('./plugins/posthogSourceMapsCheck');
+
 // O Expo injeta em `config` o conteudo de expo do app.json (config estatica), entao nao
 // ha leitura manual do arquivo nem dependencia do diretorio de execucao (process.cwd()).
 export default ({ config }: ConfigContext): ExpoConfig => {
+  // CP-N1.6: build de preview/production no servidor do EAS sem HOG_PERSONAL_API_KEY /
+  // HOG_PROJECT_ID para aqui, com mensagem que so cita os nomes. Fora do EAS nao faz nada.
+  assertPostHogSourceMapVariables(process.env);
+
   // ExpoConfig.extra e { [k: string]: any }; tipamos so o trecho que usamos (extra.eas).
   const staticEas = (config.extra?.['eas'] ?? {}) as { projectId?: string };
   const expoProjectId = fromEnv('EXPO_PUBLIC_EXPO_PROJECT_ID') ?? staticEas.projectId;

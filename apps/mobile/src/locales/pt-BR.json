@@ -2140,6 +2140,14 @@
       "message": "Você precisará entrar novamente para acessar sua conta",
       "confirm": "Sair"
     },
+    "sourceMapTest": {
+      "title": "Gerar erro de teste?",
+      "message": "Envia um erro de teste ao PostHog para conferir se os relatórios de erro mostram o arquivo e a linha do nosso código. Só em builds de teste; nada da sua conta é enviado.",
+      "confirm": "Gerar erro de teste",
+      "cancel": "Cancelar",
+      "sent": "Erro de teste enviado",
+      "notConfigured": "O PostHog não está configurado neste build. Nada foi enviado."
+    },
     "deleteAccount": {
       "button": "Excluir Conta",
       "sheetTitle": "Excluir sua conta?",

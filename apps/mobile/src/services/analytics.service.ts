@@ -23,7 +23,7 @@ type CaptureEvent = Parameters<BeforeSendFn>[0];
 
 // ─── CP-N0.1: filtro de privacidade de tudo o que sai para o PostHog ─────────
 //
-// Roda no `before_send` do SDK (posthog-react-native 4.85.1 / @posthog/core):
+// Roda no `before_send` do SDK (posthog-react-native 4.90.1 / @posthog/core):
 // vale para TODO evento, inclusive as exceções capturadas automaticamente e o
 // caminho de exceção fatal (o SDK monta o evento fatal com o mesmo
 // before_send antes de entregar ao nativo). Exceção: falha ao filtrar uma
@@ -112,7 +112,7 @@ export async function initializeAnalytics(): Promise<void> {
     return;
   }
 
-  // CP-N0.1 — opções conferidas no código da 4.85.1:
+  // CP-N0.1 — opções conferidas no código da 4.85.1 (iguais na 4.90.1, CP-N1.6):
   // • errorTracking.autocapture: exceções não tratadas (ErrorUtils global
   //   handler) e promises rejeitadas sem catch; `console: false` (nada de
   //   console.error virando exceção — ele pode levar objetos com dado).
@@ -195,7 +195,8 @@ export type AppErrorArea =
   | 'camera'
   | 'notifications'
   | 'purchases'
-  | 'auth';
+  | 'auth'
+  | 'diagnostics';
 
 /**
  * Contexto permitido de um erro. Só estes campos saem (lista fechada), e
@@ -317,5 +318,35 @@ export function captureAppError(error: unknown, context: AppErrorContext): void 
     client.captureException(safeError, properties as CaptureProperties);
   } catch {
     // Melhor esforço: monitoramento nunca derruba uma tela.
+  }
+}
+
+// ─── CP-N1.6: erro de teste dos source maps ──────────────────────────────────
+
+/** Mensagem fixa do erro de teste: é por ela que se acha o evento no PostHog. */
+export const SOURCE_MAP_TEST_ERROR_MESSAGE = 'BLENDi source map test';
+
+/**
+ * Envia ao PostHog um erro de teste criado aqui, no nosso código, para conferir
+ * que a pilha chega legível (arquivo, função e linha) depois do build. Não
+ * lança nem derruba nada: só captureException, que passa pelo before_send
+ * como todo evento. Contexto fechado: nada da conta, nada de saúde.
+ *
+ * Só é chamada pelo gatilho escondido do Perfil, que não existe em produção
+ * (isProductionBuild). Fica fora do limite de repetição do captureAppError
+ * para que cada toque de teste saia de fato.
+ *
+ * @returns false quando o PostHog não está configurado (nada foi enviado).
+ */
+export function sendSourceMapTestError(): boolean {
+  if (!client) return false;
+
+  try {
+    const error = new Error(SOURCE_MAP_TEST_ERROR_MESSAGE);
+    error.name = 'SourceMapTestError';
+    client.captureException(error, buildProperties({ area: 'diagnostics', operation: 'source-map-test' }) as CaptureProperties);
+    return true;
+  } catch {
+    return false;
   }
 }

@@ -60,6 +60,7 @@ import { useColors } from "../hooks/useColors";
 import { api } from "../config/api";
 import { CACHE_CONFIG, QUERY_KEYS } from "../config/cache.config";
 import { PRICING_CONFIG } from "../config/pricing.config";
+import { isProductionBuild } from "../config/appEnv";
 import { useAppTranslation } from "../hooks/useAppTranslation";
 import { useDateFormat } from "../hooks/useDateFormat";
 import { useFormatNumbers } from "../hooks/useFormatNumbers";
@@ -111,6 +112,7 @@ import {
 } from "../components/shareCards/WeeklyShareCard";
 import { getBlendHistory, type BlendHistoryData } from "../services/blendLog.service";
 import { getSupplementHistory, type SupplementHistoryData } from "../services/supplementLog.service";
+import { sendSourceMapTestError } from "../services/analytics.service";
 import { generateAndShare } from "../utils/shareCard.utils";
 import { showToast } from "../utils/toast.utils";
 import { getAxiosErrorTranslationKey } from "../utils/error.utils";
@@ -475,6 +477,26 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t, locale, changeLocale } = useAppTranslation();
+
+  // CP-N1.6 — gatilho escondido do erro de teste dos source maps: segurar o
+  // texto da versão. Só existe fora da produção (isProductionBuild); em
+  // produção o texto não tem onLongPress nenhum.
+  const showSourceMapTest = !isProductionBuild();
+  const handleSourceMapTestLongPress = () => {
+    Alert.alert(t("me.sourceMapTest.title"), t("me.sourceMapTest.message"), [
+      { text: t("me.sourceMapTest.cancel"), style: "cancel" },
+      {
+        text: t("me.sourceMapTest.confirm"),
+        onPress: () => {
+          showToast(
+            sendSourceMapTestError()
+              ? t("me.sourceMapTest.sent")
+              : t("me.sourceMapTest.notConfigured"),
+          );
+        },
+      },
+    ]);
+  };
   const { formatCount } = useFormatNumbers();
   const { formatMonthYear } = useDateFormat();
   const authUser = useAuthStore((state) => state.user);
@@ -2234,7 +2256,14 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
             </Text>
           </TouchableOpacity>
 
-          <Text style={styles.versionText}>
+          <Text
+            style={styles.versionText}
+            testID="me-version-text"
+            {...(showSourceMapTest && {
+              onLongPress: handleSourceMapTestLongPress,
+              delayLongPress: 1500,
+            })}
+          >
             {"v" + (Constants.expoConfig?.version ?? "1.0.0")}
           </Text>
 

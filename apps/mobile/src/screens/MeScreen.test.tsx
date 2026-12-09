@@ -58,6 +58,11 @@ jest.mock('../components/shareCards/WeeklyShareCard', () => ({ WeeklyShareCard: 
 jest.mock('../utils/shareCard.utils', () => ({ generateAndShare: jest.fn() }));
 const mockShowToast = jest.fn<void, unknown[]>();
 jest.mock('../utils/toast.utils', () => ({ showToast: (...args: unknown[]) => mockShowToast(...args) }));
+const mockSendSourceMapTestError = jest.fn<boolean, []>();
+jest.mock('../services/analytics.service', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../services/analytics.service'),
+  sendSourceMapTestError: () => mockSendSourceMapTestError(),
+}));
 jest.mock('../config/storage', () => ({
   createAppStorage: () => ({ delete: jest.fn(), getString: jest.fn(), set: jest.fn() }),
 }));
@@ -532,5 +537,75 @@ describe('CP-D1 — Me → Tema com Automático', () => {
   it('en e pt-BR têm os 3 rótulos', () => {
     expect([en.me.theme.system, en.me.theme.light, en.me.theme.dark]).toEqual(['Automatic', 'Light', 'Dark']);
     expect([ptBR.me.theme.system, ptBR.me.theme.light, ptBR.me.theme.dark]).toEqual(['Automático', 'Claro', 'Escuro']);
+  });
+});
+
+// CP-N1.6 — gatilho escondido do erro de teste dos source maps.
+describe('MeScreen — erro de teste dos source maps', () => {
+  const originalAppEnv = process.env.EXPO_PUBLIC_APP_ENV as string | undefined;
+
+  afterEach(() => {
+    if (originalAppEnv === undefined) delete process.env.EXPO_PUBLIC_APP_ENV;
+    else process.env.EXPO_PUBLIC_APP_ENV = originalAppEnv;
+    mockSendSourceMapTestError.mockReset();
+    mockShowToast.mockReset();
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ['production', 'production'],
+    ['sem a variável', undefined],
+  ])('não existe com EXPO_PUBLIC_APP_ENV %s', (_label, appEnv) => {
+    if (appEnv === undefined) delete process.env.EXPO_PUBLIC_APP_ENV;
+    else process.env.EXPO_PUBLIC_APP_ENV = appEnv;
+    const alertSpy = jest.spyOn(Alert, 'alert');
+
+    const { getByTestId } = renderMe();
+    const version = getByTestId('me-version-text');
+
+    expect(version.props.onLongPress).toBeUndefined();
+    fireEvent(version, 'longPress');
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(mockSendSourceMapTestError).not.toHaveBeenCalled();
+  });
+
+  it.each(['preview', 'development'])('em %s, segurar a versão pede confirmação e envia o erro de teste', appEnv => {
+    process.env.EXPO_PUBLIC_APP_ENV = appEnv;
+    mockSendSourceMapTestError.mockReturnValue(true);
+    let buttons: AlertButton[] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, alertButtons) => {
+      buttons = alertButtons ?? [];
+    });
+
+    const { getByTestId } = renderMe();
+    fireEvent(getByTestId('me-version-text'), 'longPress');
+
+    expect(Alert.alert).toHaveBeenCalledWith(en.me.sourceMapTest.title, en.me.sourceMapTest.message, expect.any(Array));
+    expect(mockSendSourceMapTestError).not.toHaveBeenCalled(); // só depois de confirmar
+
+    buttons.find(button => button.text === en.me.sourceMapTest.confirm)?.onPress?.();
+    expect(mockSendSourceMapTestError).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledWith(en.me.sourceMapTest.sent);
+  });
+
+  it('sem PostHog configurado, avisa que nada foi enviado', () => {
+    process.env.EXPO_PUBLIC_APP_ENV = 'preview';
+    mockSendSourceMapTestError.mockReturnValue(false);
+    let buttons: AlertButton[] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, alertButtons) => {
+      buttons = alertButtons ?? [];
+    });
+
+    const { getByTestId } = renderMe();
+    fireEvent(getByTestId('me-version-text'), 'longPress');
+    buttons.find(button => button.text === en.me.sourceMapTest.confirm)?.onPress?.();
+
+    expect(mockShowToast).toHaveBeenCalledWith(en.me.sourceMapTest.notConfigured);
+  });
+
+  it('en e pt-BR têm os textos', () => {
+    expect(en.me.sourceMapTest.confirm).toBe('Send test error');
+    expect(ptBR.me.sourceMapTest.confirm).toBe('Gerar erro de teste');
+    expect(ptBR.me.sourceMapTest.sent).toBe('Erro de teste enviado');
   });
 });
