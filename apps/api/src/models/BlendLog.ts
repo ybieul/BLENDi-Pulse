@@ -4,8 +4,9 @@
 // CP-N1.2 — Todo blend novo grava também um FoodLog (source 'blend') na mesma
 // transação (services/blendFoodLog.service.ts). O BlendLog guarda os macros
 // CHEIOS da receita; o FoodLog, a parte bebida (× portionFraction).
-// Blends antigos ficam sem clientRequestId/localDate/portionFraction (a
-// migração é do CP-N1.5).
+// CP-N1.5 — Sem migração (decisão do Gabriel, 09/12): blends sem localDate
+// (dados de teste anteriores ao CP-N1.2) ficam no banco, mas são ignorados em
+// todo lugar — toda leitura filtra pelo localDate.
 
 import { isBlendPortionFraction, type BlendPortionFraction } from '@blendi/shared';
 import mongoose, { type Document } from 'mongoose';
@@ -125,8 +126,10 @@ const blendLogSchema = new mongoose.Schema<IBlendLog>(
 );
 
 blendLogSchema.index({ userId: 1, createdAt: -1 });
+// CP-N1.5 — Leituras pelo dia gravado (hoje, histórico de blends, relatório).
+blendLogSchema.index({ userId: 1, localDate: -1, createdAt: -1 });
 // CP-N1.2 — Idempotência do POST: o mesmo clientRequestId nunca cria dois
-// blends. Parcial por TIPO: blends antigos (sem o campo) não entram nem colidem.
+// blends. Parcial por TIPO: blends sem o campo (dados antigos) não entram nem colidem.
 blendLogSchema.index(
   { userId: 1, clientRequestId: 1 },
   { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } }

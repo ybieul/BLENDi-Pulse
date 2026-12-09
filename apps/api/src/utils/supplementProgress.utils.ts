@@ -44,3 +44,17 @@ export function getSupplementConsumedCount(
 
   return Math.floor(parsedCount);
 }
+/**
+ * CP-N1.5 — Doses do dia de um registro cujo suplemento NÃO está mais no
+ * stack ativo (removido ou desativado), pelo snapshot gravado no registro.
+ * null = registro antigo sem snapshot (sem dado para saber a meta; o
+ * histórico de suplementos também o ignora).
+ */
+export function getRemovedSupplementDailyTargetCount(
+  log: Pick<ISupplementLog, 'snapshotDosage' | 'snapshotDailyTargetCount'>,
+): number | null {
+  if (typeof log.snapshotDosage !== 'string' || log.snapshotDosage.trim() === '') {
+    return null;
+  }
+  return getSupplementDailyTargetCount(log.snapshotDosage, log.snapshotDailyTargetCount);
+}

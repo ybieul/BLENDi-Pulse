@@ -30,25 +30,22 @@
 // todas as escritas de ActivityDay anteriores, então o valor que fica é o
 // mais novo. longestStreak usa $max e entra mesmo para quem perdeu.
 //
-// Registros "legados" ainda contam: BlendLog sem localDate (anterior ao
-// CP-N1.2, sem FoodLog até a migração do CP-N1.5) conta pelo dia do createdAt
-// no fuso da conta — o mesmo critério do script backfill-activity-days, para
-// um recálculo não apagar o dia que o script criou.
+// CP-N1.5 — Um dia é ativo só pelos registros com DIA GRAVADO (FoodLog e
+// HydrationLog pelo localDate, SupplementLog pelo logDate). O blend entra
+// pelo FoodLog dele; BlendLog sem localDate (dado de teste anterior ao
+// CP-N1.2) não conta mais (decisão do Gabriel, 09/12).
 //
 // Logs: nada de dia, id, quantidade ou registro.
 
 import {
   computeStreak,
-  endOfLocalDayUtcExclusive,
   isLocalDate,
-  startOfLocalDayUtc,
   weekStartLocalDate,
   type LocalDate,
 } from '@blendi/shared';
 import mongoose from 'mongoose';
 
 import { ActivityDayModel } from '../models/ActivityDay';
-import { BlendLogModel } from '../models/BlendLog';
 import { FoodLogModel } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
@@ -102,27 +99,15 @@ function toObjectId(id: unknown): mongoose.Types.ObjectId {
 }
 
 /** true se o dia tem pelo menos um registro elegível (para na primeira coleção que tiver). */
-export async function hasEligibleRecordOn(
-  userId: mongoose.Types.ObjectId,
-  localDate: LocalDate,
-  timeZone: string
-): Promise<boolean> {
+export async function hasEligibleRecordOn(userId: mongoose.Types.ObjectId, localDate: LocalDate): Promise<boolean> {
   if (await FoodLogModel.exists({ userId, localDate, ...ELIGIBLE })) return true;
   if (await HydrationLogModel.exists({ userId, localDate, ...ELIGIBLE })) return true;
-  if (await SupplementLogModel.exists({ userId, logDate: localDate, ...ELIGIBLE })) return true;
-  // BlendLog legado (sem localDate): pelo createdAt no dia local da conta.
-  // `localDate: null` pega o campo ausente; usa o índice (userId, createdAt).
-  const legacyBlend = await BlendLogModel.exists({
-    userId,
-    localDate: null,
-    createdAt: { $gte: startOfLocalDayUtc(localDate, timeZone), $lt: endOfLocalDayUtcExclusive(localDate, timeZone) },
-  });
-  return Boolean(legacyBlend);
+  return Boolean(await SupplementLogModel.exists({ userId, logDate: localDate, ...ELIGIBLE }));
 }
 
 /** Garante (ou apaga) o ActivityDay do dia conforme os registros. */
-async function syncActivityDay(userId: mongoose.Types.ObjectId, localDate: LocalDate, timeZone: string): Promise<void> {
-  if (!(await hasEligibleRecordOn(userId, localDate, timeZone))) {
+async function syncActivityDay(userId: mongoose.Types.ObjectId, localDate: LocalDate): Promise<void> {
+  if (!(await hasEligibleRecordOn(userId, localDate))) {
     await ActivityDayModel.deleteOne({ userId, localDate });
     return;
   }
@@ -193,7 +178,7 @@ export async function onDayChanged(change: DayChange): Promise<DayEffectsResult>
   // Fuso inválido → 400 'timezone/invalid' antes de mexer em qualquer coisa.
   todayLocalDateKey(change.timeZone, change.now);
 
-  for (const localDate of dates) await syncActivityDay(userId, localDate, change.timeZone);
+  for (const localDate of dates) await syncActivityDay(userId, localDate);
 
   const streak = await recomputeStreak(userId, change.timeZone, change.now);
 

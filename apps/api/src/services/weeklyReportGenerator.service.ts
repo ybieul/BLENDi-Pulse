@@ -8,8 +8,9 @@
 //   • água: HydrationLog pelo localDate gravado, meta de água de cada dia;
 //   • suplementos: SupplementLog pelo logDate; a dose do dia pelo snapshot
 //     gravado no registro (registro antigo sem snapshot: o stack atual);
-//   • blendCount, highlightRecipe e blendDaysInWeek: BlendLog por localDate
-//     (blend antigo sem localDate: createdAt no fuso da conta, até o CP-N1.5);
+//     CP-N1.5: suplemento removido do stack conta nos dias em que tem registro;
+//   • blendCount, highlightRecipe e blendDaysInWeek: BlendLog pelo localDate
+//     gravado (CP-N1.5: blend sem localDate fica de fora);
 //   • dias ativos e streakBrokenOnDate: ActivityDay da semana;
 //   • xpEarned: XPLog pelo DIA do XP (10 primeiros caracteres do logDate),
 //     não pelo createdAt — XP de domingo gravado na segunda é de domingo.
@@ -32,7 +33,6 @@ import {
   localDateRange,
   roundNutrient,
   startOfLocalDayUtc,
-  toLocalDate as toLocalDateKey,
   type LocalDate,
   type NutritionHistoryResponse,
   type WeeklyReportData,
@@ -45,7 +45,11 @@ import { DAILY_MISSION_TTL_SECONDS, DailyMissionModel } from '../models/DailyMis
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
 import { XP_LOG_TTL_SECONDS, XPLogModel } from '../models/XPLog';
-import { getSupplementConsumedCount, getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
+import {
+  getRemovedSupplementDailyTargetCount,
+  getSupplementConsumedCount,
+  getSupplementDailyTargetCount,
+} from '../utils/supplementProgress.utils';
 import { resolveEffectiveStreak } from '../utils/streak.utils';
 import { TARGET_USER_FIELDS, type TargetUser } from './dailyTarget.service';
 import { getHistory } from './nutrition.service';
@@ -79,7 +83,7 @@ interface WeekBlend {
   fat: number;
   calories: number;
   rating?: number | null;
-  localDate?: string | null;
+  localDate: string;
   createdAt: Date;
 }
 
@@ -124,9 +128,9 @@ function buildNutritionFromDiary(
   const proteinGoalHitDays = days.filter(
     day => day.targets.protein > 0 && day.totals.protein >= day.targets.protein
   ).length;
-  // calorieGoal.hit já vem com a regra do goal DO DIA (WeightLoss: 90–100%).
-  // Meta 0 (conta sem meta) nunca conta — mesma guarda do XP (getEligibleDayTotals).
-  const calorieGoalHitDays = days.filter(day => day.targets.calories > 0 && day.calorieGoal.hit).length;
+  // calorieGoal.hit já vem pela regra única (nutrition.calorieGoalFor): goal
+  // DO DIA (WeightLoss: 90–100%) e meta 0 nunca conta — a mesma do XP.
+  const calorieGoalHitDays = days.filter(day => day.calorieGoal.hit).length;
 
   // Dia de mais proteína; empate fica com o primeiro (como antes).
   const best = days.reduce<{ date: string; protein: number } | null>((current, day) => {
@@ -176,34 +180,11 @@ function pickHighlightRecipe(blends: readonly WeekBlend[]): WeeklyReportData['nu
   };
 }
 
-/** Dia local do blend: o localDate gravado; blend antigo, o createdAt no fuso da conta. */
-function blendLocalDate(blend: WeekBlend, timeZone: string): string {
-  return isLocalDate(blend.localDate) ? blend.localDate : toLocalDateKey(blend.createdAt, timeZone);
-}
-
-async function findWeekBlends(
-  userId: mongoose.Types.ObjectId,
-  timeZone: string,
-  dayKeys: readonly LocalDate[]
-): Promise<WeekBlend[]> {
-  const first = dayKeys[0];
-  const last = dayKeys[dayKeys.length - 1];
-  const rows = await BlendLogModel.find({
-    userId,
-    $or: [
-      { localDate: { $gte: first, $lte: last } },
-      // Blend antigo (sem localDate, até a migração do CP-N1.5).
-      {
-        localDate: null,
-        createdAt: { $gte: startOfLocalDayUtc(first, timeZone), $lt: endOfLocalDayUtcExclusive(last, timeZone) },
-      },
-    ],
-  })
+/** Blends da semana pelo localDate gravado (o filtro por intervalo já descarta quem não tem o campo). */
+async function findWeekBlends(userId: mongoose.Types.ObjectId, dayKeys: readonly LocalDate[]): Promise<WeekBlend[]> {
+  return BlendLogModel.find({ userId, localDate: { $gte: dayKeys[0], $lte: dayKeys[dayKeys.length - 1] } })
     .select({ recipeName: 1, protein: 1, carbs: 1, fat: 1, calories: 1, rating: 1, localDate: 1, createdAt: 1 })
     .lean<WeekBlend[]>();
-  const week = new Set<string>(dayKeys);
-  // Confere o dia de novo (o filtro do blend antigo é por instante).
-  return rows.filter(blend => week.has(blendLocalDate(blend, timeZone)));
 }
 
 // ─── Água ───────────────────────────────────────────────────────────────────
@@ -224,15 +205,30 @@ function buildHydration(history: NutritionHistoryResponse): WeeklyReportData['hy
 
 // ─── Suplementos ─────────────────────────────────────────────────────────────
 
+interface WeekSupplementLog {
+  supplementId: string;
+  supplementName?: string;
+  logDate: string;
+  consumedCount?: number;
+  snapshotDosage?: string;
+  snapshotDailyTargetCount?: number;
+}
+
 /**
- * Mesma fórmula de antes: taxa do dia = suplementos ATIVOS do stack com a dose
- * do dia ÷ suplementos ativos; adesão = média dos 7 dias; dia perfeito = 1.
- * A dose do dia vem do snapshot gravado no registro naquele dia (fallback: o
- * stack atual para registro antigo sem o campo).
+ * Taxa do dia = suplementos com a dose do dia ÷ suplementos planejados no
+ * dia; adesão = média dos 7 dias; dia perfeito = 1. A dose do dia vem do
+ * snapshot gravado no registro (fallback: o stack atual para registro antigo
+ * sem o campo).
  *
- * CP-N1.4c: só conta no numerador quem está no denominador. Antes, um
- * suplemento tomado e depois removido do stack (PUT) entrava no numerador e
- * a taxa passava de 1 — o relatório era recusado pelo schema (max 1).
+ * Planejado no dia (CP-N1.5): os ATIVOS do stack atual mais cada suplemento
+ * fora dele (removido ou desativado) que tem registro com snapshot NAQUELE
+ * dia — o histórico dele continua contando, e ele não pesa nos dias em que
+ * não foi registrado. Só conta no numerador quem está no denominador
+ * (CP-N1.4c), então a taxa nunca passa de 1.
+ *
+ * bySupplementName: os ativos e os removidos registrados na semana (pelo
+ * nome do snapshot); topSupplement/bottomSupplement só entre os ativos (são
+ * sobre a rotina atual).
  */
 async function aggregateSupplements(
   userId: mongoose.Types.ObjectId,
@@ -240,48 +236,62 @@ async function aggregateSupplements(
   supplementStack: readonly IUserSupplement[]
 ): Promise<WeeklyReportData['supplements']> {
   const activeStack = supplementStack.filter(item => item.isActive).sort((a, b) => a.order - b.order);
-
-  if (activeStack.length === 0) {
-    return { adherenceRate: 0, perfectDays: 0, bySupplementName: {}, topSupplement: '', bottomSupplement: '' };
-  }
+  const activeStackById = new Map(activeStack.map(item => [item.supplementId, item] as const));
 
   const logs = await SupplementLogModel.find({
     userId,
     logDate: { $gte: dayKeys[0], $lte: dayKeys[dayKeys.length - 1] },
   })
-    .select({ supplementId: 1, logDate: 1, consumedCount: 1, snapshotDosage: 1, snapshotDailyTargetCount: 1 })
-    .lean<Array<{ supplementId: string; logDate: string; consumedCount?: number; snapshotDosage?: string; snapshotDailyTargetCount?: number }>>();
+    .select({ supplementId: 1, supplementName: 1, logDate: 1, consumedCount: 1, snapshotDosage: 1, snapshotDailyTargetCount: 1 })
+    .lean<WeekSupplementLog[]>();
 
-  const activeStackById = new Map(activeStack.map(item => [item.supplementId, item] as const));
+  const plannedRemovedByDate = new Map<string, number>();
   const checkedByDate = new Map<string, Set<string>>();
+  const removedNames = new Map<string, string>();
 
   for (const log of logs) {
     const supplement = activeStackById.get(log.supplementId);
-    if (!supplement) continue;
-    const dosage = log.snapshotDosage ?? supplement.dosage;
-    const dailyTargetCount = log.snapshotDailyTargetCount ?? supplement.dailyTargetCount;
-    if (getSupplementConsumedCount(log as Parameters<typeof getSupplementConsumedCount>[0]) < getSupplementDailyTargetCount(dosage, dailyTargetCount)) {
-      continue;
+    let dailyTargetCount: number;
+    if (supplement) {
+      dailyTargetCount = getSupplementDailyTargetCount(
+        log.snapshotDosage ?? supplement.dosage,
+        log.snapshotDailyTargetCount ?? supplement.dailyTargetCount
+      );
+    } else {
+      const removedTarget = getRemovedSupplementDailyTargetCount(log);
+      if (removedTarget === null) continue;
+      dailyTargetCount = removedTarget;
+      plannedRemovedByDate.set(log.logDate, (plannedRemovedByDate.get(log.logDate) ?? 0) + 1);
+      if (log.supplementName && !removedNames.has(log.supplementId)) removedNames.set(log.supplementId, log.supplementName);
     }
+    if (getSupplementConsumedCount(log as Parameters<typeof getSupplementConsumedCount>[0]) < dailyTargetCount) continue;
     const checked = checkedByDate.get(log.logDate) ?? new Set<string>();
     checked.add(log.supplementId);
     checkedByDate.set(log.logDate, checked);
   }
 
-  const dailyRates = dayKeys.map(day => (checkedByDate.get(day)?.size ?? 0) / activeStack.length);
+  if (activeStack.length === 0 && plannedRemovedByDate.size === 0) {
+    return { adherenceRate: 0, perfectDays: 0, bySupplementName: {}, topSupplement: '', bottomSupplement: '' };
+  }
+
+  const dailyRates = dayKeys.map(day => {
+    const planned = activeStack.length + (plannedRemovedByDate.get(day) ?? 0);
+    return planned === 0 ? 0 : (checkedByDate.get(day)?.size ?? 0) / planned;
+  });
   const adherenceRate = roundToTwoDecimals(dailyRates.reduce((sum, rate) => sum + rate, 0) / DAYS_IN_WEEK);
   const perfectDays = dailyRates.filter(rate => rate === 1).length;
 
+  const rateOf = (supplementId: string) =>
+    roundToTwoDecimals(dayKeys.filter(day => checkedByDate.get(day)?.has(supplementId)).length / DAYS_IN_WEEK);
   const bySupplementName: Record<string, number> = {};
-  for (const supplement of activeStack) {
-    const checkedDays = dayKeys.filter(day => checkedByDate.get(day)?.has(supplement.supplementId)).length;
-    bySupplementName[supplement.name] = roundToTwoDecimals(checkedDays / DAYS_IN_WEEK);
-  }
+  for (const [supplementId, name] of removedNames) bySupplementName[name] = rateOf(supplementId);
+  // Os ativos por último: um nome repetido fica com o do suplemento atual.
+  for (const supplement of activeStack) bySupplementName[supplement.name] = rateOf(supplement.supplementId);
 
-  const topSupplement = activeStack.reduce((top, current) =>
+  const topSupplement = activeStack.length === 0 ? '' : activeStack.reduce((top, current) =>
     bySupplementName[current.name] > bySupplementName[top.name] ? current : top
   ).name;
-  const bottomSupplement = activeStack.reduce((bottom, current) =>
+  const bottomSupplement = activeStack.length === 0 ? '' : activeStack.reduce((bottom, current) =>
     bySupplementName[current.name] < bySupplementName[bottom.name] ? current : bottom
   ).name;
 
@@ -352,7 +362,7 @@ export async function generateWeeklyReport(
 
   const [history, blends, supplements, xpEarned, missionsCompleted, activeDays] = await Promise.all([
     getHistory(user, weekFirst, weekLast),
-    findWeekBlends(ownerId, user.timezone, dayKeys),
+    findWeekBlends(ownerId, dayKeys),
     aggregateSupplements(ownerId, dayKeys, user.supplementStack ?? []),
     sumXpByLogDate(ownerId, dayKeys),
     countMissionsCompleted(ownerId, dayKeys),
@@ -363,7 +373,7 @@ export async function generateWeeklyReport(
   const endAtExclusive = endOfLocalDayUtcExclusive(weekLast, user.timezone);
   const levelUpAt = user.lastLevelUp?.awardedAt ? new Date(user.lastLevelUp.awardedAt).getTime() : null;
   const levelUpOccurred = levelUpAt !== null && levelUpAt >= startAt.getTime() && levelUpAt < endAtExclusive.getTime();
-  const blendDays = new Set(blends.map(blend => blendLocalDate(blend, user.timezone)));
+  const blendDays = new Set(blends.map(blend => blend.localDate));
   const streakBrokenOnDate = findStreakBreakDate(dayKeys, activeDays);
 
   return {

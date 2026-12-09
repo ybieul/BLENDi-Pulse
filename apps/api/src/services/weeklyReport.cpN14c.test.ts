@@ -365,20 +365,20 @@ describe('CP-N1.4c — relatório pelo diário', () => {
     await storeReport(); // create valida o schema
   });
 
-  it('semana só de blends: blendCount, highlightRecipe e blendDaysInWeek como antes (blend antigo pelo createdAt)', async () => {
+  it('semana só de blends: blendCount, highlightRecipe e blendDaysInWeek pelo localDate (CP-N1.5: sem localDate fica de fora)', async () => {
     blend({ localDate: D.mon, rating: 4, recipeName: 'A', createdAt: sp(`${D.mon}T08:00`) });
     blend({ localDate: D.tue, rating: 5, recipeName: 'B', createdAt: sp(`${D.tue}T08:00`) });
     blend({ localDate: D.wed, rating: 5, recipeName: 'C', protein: 41, createdAt: sp(`${D.wed}T08:00`) }); // empate: o mais recente
     blend({ localDate: D.thu, rating: 5, recipeName: undefined, createdAt: sp(`${D.thu}T08:00`) }); // sem nome: não é destaque
-    // Blend antigo (sem localDate): domingo 23h em SP = segunda 02h UTC → domingo.
-    blend({ rating: 3, recipeName: 'Legado', createdAt: sp(`${D.sun}T23:00`) });
+    // Sem localDate (dado de teste antigo): ignorado — seria o destaque (nota 5, o mais recente).
+    blend({ rating: 5, recipeName: 'Legado', createdAt: sp(`${D.sun}T23:00`) });
     // Fora da semana.
     blend({ localDate: '2026-12-07', rating: 5, recipeName: 'Fora', createdAt: sp('2026-12-07T08:00') });
     blend({ rating: 5, recipeName: 'Fora-legado', createdAt: sp('2026-11-29T23:30') });
 
     const data = await report();
-    assert.equal(data.nutrition.blendCount, 5);
-    assert.equal(data.gamification.blendDaysInWeek, 5);
+    assert.equal(data.nutrition.blendCount, 4);
+    assert.equal(data.gamification.blendDaysInWeek, 4);
     assert.deepEqual(data.nutrition.highlightRecipe, { name: 'C', protein: 41, carbs: 20, fat: 5, calories: 300, rating: 5 });
   });
 

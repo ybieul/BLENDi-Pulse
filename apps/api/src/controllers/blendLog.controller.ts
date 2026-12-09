@@ -4,11 +4,9 @@ import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import {
   createBlendLogSchema,
-  endOfLocalDayUtcExclusive,
   historyQuerySchema,
   isStreakEligible,
   resolveBlendEligibilityInstant,
-  startOfLocalDayUtc,
 } from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
 import { UserModel, type UserGoal } from '../models/User';
@@ -25,10 +23,7 @@ import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from '..
 import { assertDailyCapacity, assertWithinWindow } from '../services/foodLog.service';
 import { onDayChangedSafely, type StreakState } from '../services/dayEffects.service';
 import { resolveEffectiveStreak, STREAK_READ_FIELDS } from '../utils/streak.utils';
-import {
-  todayLocalDateKey,
-  toUTC,
-} from '../utils/timezone.utils';
+import { todayLocalDateKey } from '../utils/timezone.utils';
 import {
   sendErrorResponse,
   VALIDATION_ERROR_CODE,
@@ -128,29 +123,6 @@ function getIsoDateKey(value: string): string {
   const day = String(date.getUTCDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
-}
-
-function buildLocalDayUtcRange(from: string, to: string, timezone: string): {
-  startAt: Date;
-  endAtExclusive: Date;
-} {
-  const fromDate = new Date(from);
-  const toDate = new Date(to);
-
-  const startAt = toUTC(
-    new Date(Date.UTC(fromDate.getUTCFullYear(), fromDate.getUTCMonth(), fromDate.getUTCDate(), 0, 0, 0)),
-    timezone
-  );
-
-  const endAtExclusive = toUTC(
-    new Date(Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), toDate.getUTCDate() + 1, 0, 0, 0)),
-    timezone
-  );
-
-  return {
-    startAt,
-    endAtExclusive,
-  };
 }
 
 function getInclusiveDayKeys(from: string, to: string): string[] {
@@ -447,8 +419,9 @@ export async function createBlendLog(
  * blendCount (decisão do Gabriel). CP-N1.4a: os dias que mudaram passam
  * pelo ponto único de efeitos (o streak é recalculado pelos dias que ainda
  * têm registro), em melhor esforço. CP-N1.4b: tira o XP do blend (só o do
- * blend novo, com chave ligada a ele; blend antigo mantém) e o ponto único
- * reconfere as metas do dia (pode tirar XP de meta).
+ * blend com localDate, com chave ligada a ele) e o ponto único reconfere as
+ * metas do dia (pode tirar XP de meta). CP-N1.5: blend sem localDate não
+ * toca dia nenhum (localDates vazio) — o ponto único não roda.
  */
 export async function deleteBlendLog(
   req: Request,
@@ -473,7 +446,7 @@ export async function deleteBlendLog(
     }
 
     const id = typeof req.params.id === 'string' ? req.params.id : '';
-    const deleted = await deleteBlendLogForUser(userId, id, owner.timezone);
+    const deleted = await deleteBlendLogForUser(userId, id);
     if (!deleted) {
       sendErrorResponse(res, {
         statusCode: 404,
@@ -484,7 +457,9 @@ export async function deleteBlendLog(
     }
 
     await revokeBlendXPSafely(userId, deleted.blendLocalDate, id);
-    await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: deleted.localDates, now: new Date() });
+    if (deleted.localDates.length > 0) {
+      await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: deleted.localDates, now: new Date() });
+    }
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -513,23 +488,10 @@ export async function getTodayLogs(
       return;
     }
 
-    // CP-N1.4a: pelo dia GRAVADO no blend (hoje no fuso da conta). Blend
-    // antigo sem localDate entra pelo createdAt dentro de hoje — só até a
-    // migração do CP-N1.5.
+    // CP-N1.4a: pelo dia GRAVADO no blend (hoje no fuso da conta). CP-N1.5:
+    // só por ele — blend sem localDate (dado de teste antigo) não entra.
     const today = todayLocalDateKey(user.timezone, new Date());
-    const logs = await BlendLogModel.find({
-      userId,
-      $or: [
-        { localDate: today },
-        {
-          localDate: null,
-          createdAt: {
-            $gte: startOfLocalDayUtc(today, user.timezone),
-            $lt: endOfLocalDayUtcExclusive(today, user.timezone),
-          },
-        },
-      ],
-    })
+    const logs = await BlendLogModel.find({ userId, localDate: today })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -600,19 +562,17 @@ export async function getBlendHistory(
       return;
     }
 
+    // CP-N1.5 — pelo DIA GRAVADO no blend (localDate), não pelo createdAt: o
+    // app manda from/to como o dia local em UTC ('YYYY-MM-DDT00:00:00.000Z' e
+    // '…T23:59:59.999Z'), como nos históricos de água e de suplementos. Blend
+    // sem localDate (dado de teste antigo) fica de fora. Mesmo formato.
     const { from, to, page, limit } = parsed.data;
-    const { startAt, endAtExclusive } = buildLocalDayUtcRange(from, to, user.timezone);
-    const matchQuery = {
-      userId,
-      createdAt: {
-        $gte: startAt,
-        $lt: endAtExclusive,
-      },
-    };
+    const localDateRange = { $gte: getIsoDateKey(from), $lte: getIsoDateKey(to) };
+    const matchQuery = { userId, localDate: localDateRange };
 
     const [logs, aggregateResult] = await Promise.all([
       BlendLogModel.find(matchQuery)
-        .sort({ createdAt: -1 })
+        .sort({ localDate: -1, createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
@@ -630,21 +590,7 @@ export async function getBlendHistory(
         {
           $match: {
             userId: new mongoose.Types.ObjectId(userId),
-            createdAt: {
-              $gte: startAt,
-              $lt: endAtExclusive,
-            },
-          },
-        },
-        {
-          $addFields: {
-            logDate: {
-              $dateToString: {
-                format: '%Y-%m-%d',
-                date: '$createdAt',
-                timezone: user.timezone,
-              },
-            },
+            localDate: localDateRange,
           },
         },
         {
@@ -674,7 +620,7 @@ export async function getBlendHistory(
             dailyBreakdown: [
               {
                 $group: {
-                  _id: '$logDate',
+                  _id: '$localDate',
                   count: { $sum: 1 },
                   protein: { $sum: '$protein' },
                   carbs: { $sum: '$carbs' },

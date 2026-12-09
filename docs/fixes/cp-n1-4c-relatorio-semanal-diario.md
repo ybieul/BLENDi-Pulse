@@ -54,30 +54,53 @@ O relatório conta **o diário** (todos os registros, inclusive o atrasado), enq
 
 ### Corrigidos neste CP
 
+**Decisão do Gabriel (09/12): itens 1 a 6 aceitos.**
+
 1. **Conta Pro sem suplemento ativo nunca recebia relatório (bug em produção).** O gerador grava `topSupplement: ''`, mas o schema tinha `required`, e o Mongoose trata texto vazio como ausente. A criação falhava na validação toda segunda (só um log). Agora o campo aceita `''` (com default `''`). O formato não muda. *Essas contas não têm relatório das semanas passadas. Gerar as que faltam seria um script à parte (não feito).*
 2. **Adesão acima de 1 também derrubava o relatório.** Um suplemento tomado na semana e depois tirado do stack pelo PUT entrava no numerador, mas não no denominador. A taxa passava de 1 e o schema recusava (`max: 1`). Agora só conta quem está no denominador.
 3. **A geração só rodava às 9h em ponto.** Um deploy ou reinício na virada da hora perdia o relatório da semana inteira daquele fuso. Agora a geração tenta de segunda 9h até 21h local. Continua uma geração e uma notificação por semana (índice único e `reserveNotificationLog`).
 4. **Um fuso inválido derrubava o job inteiro.** `toLocalDate` estava fora do `try` do laço, e os usuários seguintes ficavam sem relatório. Agora fica dentro do `try`.
 5. **Comparação falsa entre a regra antiga e a nova.** O relatório antigo conta só blends; o novo, o diário inteiro. Sem cuidado, a primeira semana mostraria algo como "+300% de proteína". Agora `buildPreviousWeekComparison` só compara relatórios da mesma `generatorVersion`. Sem um comparável, não há comparação (o app já trata a ausência). *Consequência: a primeira semana depois do deploy não mostra comparação.*
-6. **DELETE /supplement-stack/:id alinhado com o PUT.** Tirar o único suplemento que faltava completava o stack, mas não dava o XP (a remoção só podia tirar XP), enquanto tirar o mesmo item pelo PUT dava. Agora o DELETE também reconfere hoje como dia elegível. ⚠️ **Isso muda a decisão anotada no N1.4b** ("remoção não passa o dia elegível"). Confirme se concorda.
+6. **DELETE /supplement-stack/:id alinhado com o PUT.** Tirar o único suplemento que faltava completava o stack, mas não dava o XP (a remoção só podia tirar XP), enquanto tirar o mesmo item pelo PUT dava. Agora o DELETE também reconfere hoje como dia elegível. **Aceito pelo Gabriel (09/12): substitui a nota do N1.4b de que a remoção só tirava XP.**
 
 ### Não corrigidos (recomendação)
 
-| # | Problema | Risco | Sugestão |
-|---|---|---|---|
-| a | **DELETE /supplement-stack/:id apaga o histórico inteiro do suplemento** (todos os dias), mas só os 30 dias da janela passam pelo ponto único. Uma semana antiga refeita por outro motivo perde esse suplemento. | médio | Decisão de produto: desativar (`isActive: false`) em vez de apagar os registros. |
-| b | O **denominador de suplementos é o stack ATUAL** (o stack não tem histórico). Refazer uma semana passada depois de acrescentar um suplemento baixa a adesão daquela semana. | baixo (a regeneração cobre no máximo os 30 dias da janela) | Gravar a dose planejada do dia (como o DailyTarget), num CP futuro. |
-| c | `bySupplementName` usa o **nome** como chave: dois suplementos com o mesmo nome colidem. | baixo | Usar o id como chave quando a tela for refeita (bloco 4). |
-| d | `streakBrokenOnDate` só pega buraco **entre** dois dias ativos. Ativo de segunda a sexta, sem nada no sábado e no domingo → sem data de quebra (era assim antes). | produto | Decidir no bloco 4 se a quebra no fim da semana deve aparecer. |
-| e | BlendLog **não tem índice (userId, localDate)**. A consulta usa o prefixo `userId` do índice `(userId, createdAt)`, o que basta hoje. | baixo | Criar junto com a migração do CP-N1.5. |
-| f | Com **mais de uma instância da API**, todos os crons rodam em todas. A gravação condicional e os índices únicos evitam duplicata, mas o trabalho repete. | baixo hoje | Lock distribuído ou um único worker de jobs quando escalar. |
-| g | No `/nutrition/history`, `summary.goalHitDays` conta um dia com **meta de calorias 0** e 0 kcal como batido (faixa mínima 0). O relatório e o XP já se protegem disso. | baixo (a meta é validada > 0) | Mesma guarda no `getHistory`. |
-| h | Relatórios **anteriores** ao N1.4c continuam na regra antiga e só são refeitos se um registro tocar a semana (até 30 dias). | esperado | Depois do CP-N1.5 (blends antigos no diário), marcar todos com `staleAt` para refazer em lote pela fila. |
+Decisões do Gabriel (09/12) na última coluna. Nada disso foi implementado neste CP.
+
+| # | Problema | Risco | Sugestão | Decisão |
+|---|---|---|---|---|
+| a | **DELETE /supplement-stack/:id apaga o histórico inteiro do suplemento** (todos os dias), mas só os 30 dias da janela passam pelo ponto único. Uma semana antiga refeita por outro motivo perde esse suplemento. | médio | Decisão de produto: desativar (`isActive: false`) em vez de apagar os registros. | CP-N1.5: tirar do stack sem apagar o histórico |
+| b | O **denominador de suplementos é o stack ATUAL** (o stack não tem histórico). Refazer uma semana passada depois de acrescentar um suplemento baixa a adesão daquela semana. | baixo (a regeneração cobre no máximo os 30 dias da janela) | Gravar a dose planejada do dia (como o DailyTarget), num CP futuro. | Bloco 4: gravar o planejado de cada dia |
+| c | `bySupplementName` usa o **nome** como chave: dois suplementos com o mesmo nome colidem. | baixo | Usar o id como chave quando a tela for refeita (bloco 4). | Bloco 4 |
+| d | `streakBrokenOnDate` só pega buraco **entre** dois dias ativos. Ativo de segunda a sexta, sem nada no sábado e no domingo → sem data de quebra (era assim antes). | produto | Decidir no bloco 4 se a quebra no fim da semana deve aparecer. | Bloco 4 |
+| e | BlendLog **não tem índice (userId, localDate)**. A consulta usa o prefixo `userId` do índice `(userId, createdAt)`, o que basta hoje. | baixo | Criar junto com a migração do CP-N1.5. | CP-N1.5 |
+| f | Com **mais de uma instância da API**, todos os crons rodam em todas. A gravação condicional e os índices únicos evitam duplicata, mas o trabalho repete. | baixo hoje | Lock distribuído ou um único worker de jobs quando escalar. | Antes de escalar |
+| g | No `/nutrition/history`, `summary.goalHitDays` conta um dia com **meta de calorias 0** e 0 kcal como batido (faixa mínima 0). O relatório e o XP já se protegem disso. | baixo (a meta é validada > 0) | Mesma guarda no `getHistory`. | CP-N1.5 |
+| h | Relatórios **anteriores** ao N1.4c continuam na regra antiga e só são refeitos se um registro tocar a semana (até 30 dias). | esperado | Depois do CP-N1.5 (blends antigos no diário), marcar todos com `staleAt` para refazer em lote pela fila. | CP-N1.5: depois da migração dos blends, marcar todos com `staleAt` |
+
+Outras decisões (09/12):
+- **Script para gerar os relatórios que faltaram às contas Pro sem suplemento** (item 1): CP-N1.5. Não escrito neste CP.
+- **Relatório contando registros atrasados enquanto o XP não conta:** aceito como está.
 
 ## 5. Para o CP-N1.5 e o bloco 4
 
-- **CP-N1.5:** a migração dos blends antigos para o diário. Até lá, blend sem `localDate` conta em `blendCount`/`highlightRecipe`/`blendDaysInWeek` pelo `createdAt`, mas **não** entra na nutrição do relatório (não tem FoodLog). Depois da migração: tirar o ramo legado de `findWeekBlends`, criar o índice (e) e marcar os relatórios antigos para refazer (h).
-- **Bloco 4 (tela):** usar `loggedDays`, `avgCalories/Carbs/Fat` e `activeDaysInWeek`. Decidir (c) e (d). A versão resumida do grátis é do bloco 7. "Refeições da dieta cumpridas" fica para quando a dieta existir.
+**CP-N1.5** (decidido em 09/12):
+- Migração dos blends antigos para o diário. Até lá, blend sem `localDate` conta em `blendCount`/`highlightRecipe`/`blendDaysInWeek` pelo `createdAt`, mas **não** entra na nutrição do relatório (não tem FoodLog). Depois da migração: tirar o ramo legado de `findWeekBlends`.
+- (a) DELETE de suplemento tira do stack **sem apagar o histórico**.
+- (e) Índice `(userId, localDate)` no BlendLog.
+- (g) Guarda de meta de calorias 0 no `/nutrition/history`.
+- (h) Depois da migração dos blends, marcar todos os relatórios anteriores ao N1.4c com `staleAt` (a fila refaz).
+- Script para gerar os relatórios que faltaram às contas Pro sem suplemento ativo (item 1 da seção 4).
+
+**Bloco 4** (decidido em 09/12):
+- Tela: usar `loggedDays`, `avgCalories/Carbs/Fat` e `activeDaysInWeek`.
+- (b) Gravar o planejado de suplementos de cada dia (denominador da adesão).
+- (c) `bySupplementName` com o id como chave.
+- (d) Quebra de streak no fim de semana.
+
+**Antes de escalar:** (f) crons em várias instâncias (lock distribuído ou um worker único).
+
+Fora destes: a versão resumida do grátis é do bloco 7; "Refeições da dieta cumpridas" fica para quando a dieta existir.
 
 ## 6. Verificação
 

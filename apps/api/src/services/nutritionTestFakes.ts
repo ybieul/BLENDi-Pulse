@@ -27,6 +27,9 @@
 // create com índice único userId+weekStartDate, updateOne com $set/$unset,
 // updateMany), DailyMission (find), $type: 'date' e datas comparadas pelo
 // valor (o staleAt lido precisa casar até o milissegundo).
+//
+// CP-N1.5 — aggregate do BlendLog do histórico de blends ($match + $facet,
+// agrupando pelo localDate gravado).
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -542,13 +545,34 @@ export function installNutritionFakes(): FakeDb {
     db.blendLogs.splice(index, 1);
     return { deletedCount: 1 };
   });
-  // [$match, $group { total: { $sum } }, $project] (era do awardDailyBlendGoalXP, removido no CP-N1.4b).
+  // CP-N1.5 — GET /blend-logs/history: [$match, $facet { summary, dailyBreakdown, total }]
+  // agrupando pelo localDate gravado (só o que esse pipeline usa).
   mock.method(BlendLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
-    const match = pipeline[0]?.$match as Filter;
-    const group = pipeline[1]?.$group as { total: { $sum: string } };
-    const field = group.total.$sum.replace('$', '');
-    const rows = db.blendLogs.filter(item => matches(item, match));
-    return rows.length ? [{ total: rows.reduce((sum, row) => sum + Number(row[field] ?? 0), 0) }] : [];
+    const [matchStage, facetStage] = pipeline;
+    if (!matchStage?.$match || !facetStage?.$facet || pipeline.length !== 2) {
+      throw new Error('fake: aggregate do BlendLog só aceita [$match, $facet]');
+    }
+    if (!(matchStage.$match.userId instanceof mongoose.Types.ObjectId)) {
+      throw new Error('fake: userId do $match precisa ser ObjectId');
+    }
+    const dailyGroup = ((facetStage.$facet.dailyBreakdown as Array<Record<string, Doc>>)[0]?.$group ?? {}) as Doc;
+    if (dailyGroup._id !== '$localDate') throw new Error('fake: dailyBreakdown só agrupa por $localDate');
+    const rows = db.blendLogs.filter(item => matches(item, matchStage.$match as Filter));
+    const total = (field: string) => rows.reduce((acc, row) => acc + Number(row[field] ?? 0), 0);
+    const byDay = new Map<string, Doc[]>();
+    for (const row of rows) byDay.set(String(row.localDate), [...(byDay.get(String(row.localDate)) ?? []), row]);
+    const sumOf = (list: Doc[], field: string) => list.reduce((acc, row) => acc + Number(row[field] ?? 0), 0);
+    return [
+      {
+        summary: rows.length
+          ? [{ totalProtein: total('protein'), totalCarbs: total('carbs'), totalFat: total('fat'), totalCalories: total('calories'), blendCount: rows.length }]
+          : [],
+        dailyBreakdown: [...byDay.entries()]
+          .sort(([a], [b]) => (a < b ? 1 : -1))
+          .map(([date, list]) => ({ date, count: list.length, protein: sumOf(list, 'protein'), carbs: sumOf(list, 'carbs'), calories: sumOf(list, 'calories') })),
+        total: rows.length ? [{ count: rows.length }] : [],
+      },
+    ];
   });
 
   // ─── FoodLog ───────────────────────────────────────────────────────────────
@@ -740,7 +764,7 @@ export function installNutritionFakes(): FakeDb {
   mock.method(SupplementLogModel, 'find', (filter: Filter) =>
     chain(() => clone(db.supplementLogs.filter(item => matches(item, filter))))
   );
-  // CP-N1.4c — DELETE /supplement-stack/:id apaga os registros do suplemento.
+  // (CP-N1.5: o DELETE /supplement-stack/:id não apaga mais; fica para quem precisar.)
   mock.method(SupplementLogModel, 'deleteMany', async (filter: Filter) => {
     const before = db.supplementLogs.length;
     const kept = db.supplementLogs.filter(item => !matches(item, filter));

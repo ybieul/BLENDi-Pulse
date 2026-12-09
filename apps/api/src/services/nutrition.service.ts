@@ -29,9 +29,9 @@ import mongoose from 'mongoose';
 
 import { FoodLogModel, type IFoodLog } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
-import { SupplementLogModel } from '../models/SupplementLog';
+import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
-import { getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
+import { getRemovedSupplementDailyTargetCount, getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
 import { getTargetsForDate, getTargetsForDates, type TargetUser } from './dailyTarget.service';
 import { serializeFoodLog } from './foodLog.service';
 import { sumHydrationByDay } from './hydration.service';
@@ -45,10 +45,14 @@ function toObjectId(id: TargetUser['_id']): mongoose.Types.ObjectId {
   return id instanceof mongoose.Types.ObjectId ? id : new mongoose.Types.ObjectId(String(id));
 }
 
-function calorieGoalFor(targets: NutritionTargets, user: TargetUser, totalCalories: number) {
-  // Goal do próprio dia (gravado na meta); meta antiga sem goal usa o atual.
+/**
+ * CP-N1.5 — A regra ÚNICA de "meta de calorias batida" (dia, histórico, XP e
+ * relatório): faixa do goal DO DIA (gravado na meta; meta antiga sem goal
+ * usa o atual — WeightLoss: 90–100%) e meta 0 (conta sem meta) NUNCA conta.
+ */
+export function calorieGoalFor(targets: NutritionTargets, user: Pick<TargetUser, 'goal'>, totalCalories: number) {
   const range = getCalorieGoalXpRange(targets.goal ?? user.goal, targets.calories);
-  return { hit: isWithinCalorieGoalXpRange(totalCalories, range), range };
+  return { hit: targets.calories > 0 && isWithinCalorieGoalXpRange(totalCalories, range), range };
 }
 
 export async function getTargets(user: TargetUser, localDate: LocalDate): Promise<NutritionTargets> {
@@ -67,14 +71,27 @@ async function sumSupplementsByDay(user: TargetUser, from: LocalDate, to: LocalD
   return new Map(rows.map(row => [row._id, row.taken]));
 }
 
-/** Doses por dia planejadas no stack ATIVO hoje (o stack não guarda histórico). */
-async function plannedSupplementsToday(user: TargetUser): Promise<number> {
-  const doc = await UserModel.findById(user._id)
-    .select({ supplementStack: 1 })
-    .lean<{ supplementStack?: IUserSupplement[] }>();
-  return (doc?.supplementStack ?? [])
-    .filter(item => item.isActive)
-    .reduce((sum, item) => sum + getSupplementDailyTargetCount(item.dosage, item.dailyTargetCount), 0);
+/**
+ * Doses planejadas no dia: o stack ATIVO de hoje (o stack não guarda
+ * histórico) mais, CP-N1.5, cada suplemento que tem registro NO DIA e não
+ * está mais no stack ativo (removido ou desativado), com a dose do snapshot
+ * do registro — o histórico dele continua contando, e ele só sai do
+ * planejado dos dias em que não foi registrado.
+ */
+async function plannedSupplementsOn(user: TargetUser, localDate: LocalDate): Promise<number> {
+  const [doc, dayLogs] = await Promise.all([
+    UserModel.findById(user._id).select({ supplementStack: 1 }).lean<{ supplementStack?: IUserSupplement[] }>(),
+    SupplementLogModel.find({ userId: toObjectId(user._id), logDate: localDate })
+      .select({ supplementId: 1, snapshotDosage: 1, snapshotDailyTargetCount: 1 })
+      .lean<Array<Pick<ISupplementLog, 'supplementId' | 'snapshotDosage' | 'snapshotDailyTargetCount'>>>(),
+  ]);
+  const active = (doc?.supplementStack ?? []).filter(item => item.isActive);
+  const activeIds = new Set(active.map(item => item.supplementId));
+  const fromStack = active.reduce((sum, item) => sum + getSupplementDailyTargetCount(item.dosage, item.dailyTargetCount), 0);
+  const fromRemoved = dayLogs
+    .filter(log => !activeIds.has(log.supplementId))
+    .reduce((sum, log) => sum + (getRemovedSupplementDailyTargetCount(log) ?? 0), 0);
+  return fromStack + fromRemoved;
 }
 
 export async function getDay(user: TargetUser, localDate: LocalDate): Promise<NutritionDayResponse> {
@@ -85,7 +102,7 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
     getTargetsForDate(user, localDate),
     sumHydrationByDay(user._id, localDate, localDate),
     sumSupplementsByDay(user, localDate, localDate),
-    plannedSupplementsToday(user),
+    plannedSupplementsOn(user, localDate),
   ]);
 
   const totals = sumNutrients(logs.filter(log => !NOT_COUNTED_STATUSES.includes(log.status)).map(log => log.totals));
@@ -152,7 +169,7 @@ export async function getEligibleDayTotals(user: TargetUser, localDate: LocalDat
   return {
     targets,
     totals: { ...totals },
-    calorieGoalHit: targets.calories > 0 && calorieGoalFor(targets, user, totals.calories).hit,
+    calorieGoalHit: calorieGoalFor(targets, user, totals.calories).hit,
     hydrationTotalMl: hydrationLogs.reduce((sum, log) => sum + (typeof log.amountMl === 'number' ? log.amountMl : 0), 0),
   };
 }

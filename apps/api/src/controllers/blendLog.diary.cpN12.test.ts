@@ -17,6 +17,7 @@ import {
   addDays,
   foodLogSchema,
   nutritionDaySchema,
+  toLocalDate,
   todayLocalDate,
   type LocalDate,
 } from '@blendi/shared';
@@ -596,6 +597,9 @@ describe('CP-N1.2 — conciliação (ensureFoodLogForBlend e o job)', () => {
       userId: user._id,
       ...OLD_BUILD_BLEND,
       blendiModel: 'Lite',
+      clientRequestId: randomUUID(),
+      // Todo blend novo tem o dia gravado (o do aparelho; aqui, o do createdAt em SP).
+      localDate: toLocalDate(createdAt, SP),
       createdAt,
       ...overrides,
     };
@@ -603,8 +607,8 @@ describe('CP-N1.2 — conciliação (ensureFoodLogForBlend e o job)', () => {
     return doc;
   }
 
-  it('cria o que falta (blend antigo: dia do createdAt no fuso da conta, refeição "other") e não duplica', async () => {
-    // 02:30 UTC de 08/12 = 23:30 de 07/12 em SP.
+  it('cria o que falta (dia gravado; refeição pela hora do createdAt) e não duplica', async () => {
+    // 02:30 UTC de 08/12 = 23:30 de 07/12 em SP → ceia (supper) de 07/12.
     const blend = insertBlendOnly({ createdAt: new Date('2026-12-08T02:30:00Z') });
     const owner = db.users[0] as unknown as Parameters<ServiceModule['ensureFoodLogForBlend']>[1];
     assert.deepEqual(await service.ensureFoodLogForBlend(blend, owner), { created: true });
@@ -612,9 +616,17 @@ describe('CP-N1.2 — conciliação (ensureFoodLogForBlend e o job)', () => {
     assert.equal(db.foodLogs.length, 1);
     const foodLog = db.foodLogs[0] as Record<string, unknown>;
     assert.equal(foodLog.localDate, '2026-12-07');
-    assert.equal(foodLog.mealSlot, 'other');
+    assert.equal(foodLog.mealSlot, 'supper');
     assert.equal(foodLog.source, 'blend');
-    assert.equal(foodLog.clientRequestId, `blend-${String(blend._id)}`);
+    assert.equal(foodLog.clientRequestId, blend.clientRequestId);
+  });
+
+  it('CP-N1.5: blend sem localDate (dado de teste antigo) é ignorado — nenhum registro, nenhum dia', async () => {
+    const blend = insertBlendOnly({ localDate: undefined, clientRequestId: undefined, createdAt: new Date('2026-12-08T02:30:00Z') });
+    const owner = db.users[0] as unknown as Parameters<ServiceModule['ensureFoodLogForBlend']>[1];
+    assert.deepEqual(await service.ensureFoodLogForBlend(blend, owner), { created: false });
+    assert.equal(db.foodLogs.length, 0);
+    assert.equal(db.activityDays.length, 0);
   });
 
   it('blend com localDate e porção: usa o dia do blend e a parte bebida', async () => {

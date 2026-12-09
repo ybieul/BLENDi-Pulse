@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { BACKDATE_MAX_DAYS, addDays, isLocalDate, updateSupplementStackSchema } from '@blendi/shared';
+import { updateSupplementStackSchema } from '@blendi/shared';
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
 import { onDayChangedSafely, onTodayChangedSafely } from '../services/dayEffects.service';
@@ -93,11 +93,11 @@ function formatLocalDateKey(localDate: Date): string {
 }
 
 /**
- * CP-N1.4a — ponto único de efeitos depois de um check/uncheck/remoção, em
+ * CP-N1.4a — ponto único de efeitos depois de um check/uncheck, em
  * melhor esforço. CP-N1.4b: o check passa `eligibleDate` (hoje; o check é
  * sempre elegível) e usa o XP da meta de suplementos na resposta; uncheck
- * não passa (só pode tirar XP). CP-N1.4c: a remoção passa hoje (é mudança
- * de stack, como o PUT).
+ * não passa (só pode tirar XP). CP-N1.5: a remoção usa onTodayChangedSafely,
+ * como o PUT.
  */
 async function supplementDaysChanged(
   userId: string,
@@ -538,54 +538,27 @@ export async function deleteFromStack(
       return;
     }
 
-    // CP-N1.4a (decisão do Gabriel, 08/12): remover do stack apaga o
-    // histórico do suplemento (como antes) e os dias da janela de registro
-    // (BACKDATE_MAX_DAYS) que ele tocava passam pelo ponto único de efeitos —
-    // um dia que só tinha esse suplemento deixa de ser ativo.
-    const now = new Date();
-    const todayKey = formatLocalDateKey(toLocalDate(now, context.timezone));
-    const windowStart = isLocalDate(todayKey) ? addDays(todayKey, -BACKDATE_MAX_DAYS) : todayKey;
-    const touchedDates = (
-      await SupplementLogModel.find({ userId, supplementId, logDate: { $gte: windowStart } })
-        .select({ logDate: 1 })
-        .lean<Array<{ logDate: string }>>()
+    // CP-N1.5 (decisão do Gabriel, 09/12): remover do stack NÃO apaga o
+    // histórico — os SupplementLog ficam e continuam contando para o
+    // histórico, os dias ativos e o relatório (pelo snapshot de cada
+    // registro); o suplemento só sai do "planejado" dali em diante. Nenhum
+    // dia deixa de ser ativo, então só HOJE passa pelo ponto único (é mudança
+    // de stack, como no PUT: o stack pode ter ficado completo e dar o XP de
+    // suplementos).
+    const updatedUser = await UserModel.findByIdAndUpdate(
+      userId,
+      { $pull: { supplementStack: { supplementId } } },
+      { new: true, runValidators: true }
     )
-      .map(row => row.logDate)
-      .filter(isLocalDate);
-
-    const [updatedUser] = await Promise.all([
-      UserModel.findByIdAndUpdate(
-        userId,
-        {
-          $pull: {
-            supplementStack: {
-              supplementId,
-            },
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
-        }
-      )
-        .select({ supplementStack: 1 })
-        .lean(),
-      SupplementLogModel.deleteMany({
-        userId,
-        supplementId,
-      }),
-    ]);
+      .select({ supplementStack: 1 })
+      .lean();
 
     if (!updatedUser) {
       sendUserNotFound(res);
       return;
     }
 
-    // CP-N1.4c: tirar um suplemento é mudar o stack, como no PUT — HOJE
-    // entra sempre e como dia elegível (o stack pode ter ficado completo e
-    // dar o XP de suplementos). Os outros dias tocados só podem tirar XP.
-    const todayDate = isLocalDate(todayKey) ? todayKey : null;
-    await supplementDaysChanged(userId, context.timezone, todayDate ? [...touchedDates, todayDate] : touchedDates, now, todayDate);
+    await onTodayChangedSafely(userId, context.timezone, new Date());
 
     res.status(200).json({
       success: true,

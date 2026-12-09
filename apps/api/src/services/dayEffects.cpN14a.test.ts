@@ -312,7 +312,7 @@ describe('CP-N1.4a — streak pelos dias com registro', () => {
     assert.deepEqual(activeDays(), ['2026-12-08']);
   });
 
-  it('blend antigo sem localDate conta pelo createdAt no dia local (até o CP-N1.5)', async () => {
+  it('CP-N1.5: blend sem localDate (dado de teste antigo) não deixa o dia ativo', async () => {
     db.blendLogs.push({
       _id: new mongoose.Types.ObjectId(),
       userId: user._id,
@@ -324,7 +324,7 @@ describe('CP-N1.4a — streak pelos dias com registro', () => {
       createdAt: new Date('2026-12-08T02:30:00Z'), // 07/12 23:30 em SP
     });
     await recompute(['2026-12-07', '2026-12-08']);
-    assert.deepEqual(activeDays(), ['2026-12-07']);
+    assert.deepEqual(activeDays(), []);
   });
 
   it('dois recálculos ao mesmo tempo (fila offline: ontem e hoje) → o mais velho não sobrescreve o mais novo', async () => {
@@ -561,25 +561,25 @@ describe('CP-N1.4a — /blend-logs/today pelo dia gravado', () => {
     });
   }
 
-  it('SP: entra o blend de hoje (mesmo criado ontem pela fila) e o antigo sem localDate criado hoje', async () => {
+  it('SP: entra o blend de hoje (mesmo criado ontem pela fila); CP-N1.5: o sem localDate não entra', async () => {
     insertBlend(user, { localDate: '2026-12-08', createdAt: new Date('2026-12-08T02:00:00Z'), calories: 100 }); // criado 07/12 23:00
     insertBlend(user, { localDate: '2026-12-07', createdAt: new Date('2026-12-08T13:00:00Z'), calories: 200 }); // dia de ontem
-    insertBlend(user, { createdAt: new Date('2026-12-08T12:00:00Z'), calories: 400 }); // antigo, hoje 09:00
-    insertBlend(user, { createdAt: new Date('2026-12-08T02:00:00Z'), calories: 800 }); // antigo, ontem 23:00
+    insertBlend(user, { createdAt: new Date('2026-12-08T12:00:00Z'), calories: 400 }); // sem localDate, hoje 09:00
+    insertBlend(user, { createdAt: new Date('2026-12-08T02:00:00Z'), calories: 800 }); // sem localDate, ontem 23:00
     const result = await call('/blend-logs/today');
     assert.equal(result.status, 200);
-    assert.equal(result.body?.data?.blendCount, 2);
-    assert.equal(result.body?.data?.totalCalories, 500);
+    assert.equal(result.body?.data?.blendCount, 1);
+    assert.equal(result.body?.data?.totalCalories, 100);
   });
 
   it('Auckland: o "hoje" é o da conta (08/12 15:00 em SP = 09/12 07:00 em Auckland)', async () => {
     const { user: kiwi, token: kiwiToken } = addUser({ timezone: AKL });
     insertBlend(kiwi, { localDate: '2026-12-09', createdAt: new Date('2026-12-08T17:00:00Z'), calories: 100 });
     insertBlend(kiwi, { localDate: '2026-12-08', createdAt: new Date('2026-12-08T10:00:00Z'), calories: 200 });
-    insertBlend(kiwi, { createdAt: new Date('2026-12-08T11:30:00Z'), calories: 400 }); // antigo, 09/12 00:30 NZDT
+    insertBlend(kiwi, { createdAt: new Date('2026-12-08T11:30:00Z'), calories: 400 }); // sem localDate: não entra
     const result = await call('/blend-logs/today', { auth: kiwiToken });
-    assert.equal(result.body?.data?.blendCount, 2);
-    assert.equal(result.body?.data?.totalCalories, 500);
+    assert.equal(result.body?.data?.blendCount, 1);
+    assert.equal(result.body?.data?.totalCalories, 100);
   });
 });
 

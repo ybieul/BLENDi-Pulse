@@ -12,8 +12,8 @@
 //   clientRequestId do blend.
 // • Conciliação (ensureFoodLogForBlend + reconcileRecentBlendFoodLogs): cria
 //   o FoodLog que faltar para um BlendLog sem nunca duplicar (índice único
-//   parcial userId+blendLogId do FoodLog). Reutilizada pela migração do
-//   CP-N1.5.
+//   parcial userId+blendLogId do FoodLog). CP-N1.5: só blend com localDate
+//   (sem migração dos blends antigos — eram dados de teste).
 // • Apagar (deleteBlendLogForUser): o BlendLog e o FoodLog ligado, na mesma
 //   transação, sem mexer em blendCount/missões. CP-N1.4b: quem chama tira o
 //   XP do blend (dayGoals.revokeBlendXPSafely) e o ponto único reconfere as
@@ -223,31 +223,31 @@ export async function createBlendWithFoodLog(
 }
 
 export interface DeletedBlend {
-  /** Dias que mudaram (CP-N1.4a). */
+  /** Dias que mudaram (CP-N1.4a). Vazio no blend sem localDate e sem FoodLog. */
   localDates: LocalDate[];
-  /** CP-N1.4b — dia gravado no blend (chave do XP dele); null no blend antigo. */
+  /** CP-N1.4b — dia gravado no blend (chave do XP dele); null se não tem. */
   blendLocalDate: LocalDate | null;
 }
 
 /**
  * DELETE /blend-logs/:id: apaga o blend do próprio usuário e o FoodLog dele,
  * na mesma transação. null = não existe (ou é de outra pessoa). CP-N1.4a:
- * devolve os dias que mudaram (o do FoodLog e o do blend; blend antigo sem
- * localDate → o dia do createdAt no fuso da conta), para o ponto único de
- * efeitos.
+ * devolve os dias que mudaram — o localDate do FoodLog e o do blend — para o
+ * ponto único de efeitos.
+ *
+ * CP-N1.5: blend sem localDate (dado de teste anterior ao CP-N1.2) não tem
+ * FoodLog e não conta para dia nenhum (dayEffects o ignora): apagar remove só
+ * o BlendLog e devolve `localDates` vazio — nenhum dia muda, então quem chama
+ * não roda o ponto único.
  */
-export async function deleteBlendLogForUser(
-  userId: string,
-  blendLogId: string,
-  timezone: string
-): Promise<DeletedBlend | null> {
+export async function deleteBlendLogForUser(userId: string, blendLogId: string): Promise<DeletedBlend | null> {
   if (!mongoose.isValidObjectId(blendLogId)) return null;
   const _id = toObjectId(blendLogId);
   return runInTransaction(async session => {
     const blend = await BlendLogModel.findOne({ _id, userId })
-      .select({ localDate: 1, createdAt: 1 })
+      .select({ localDate: 1 })
       .session(session)
-      .lean<{ localDate?: string; createdAt?: Date }>();
+      .lean<{ localDate?: string }>();
     if (!blend) return null;
     const linked = await FoodLogModel.find({ userId, blendLogId: _id })
       .select({ localDate: 1 })
@@ -259,7 +259,6 @@ export async function deleteBlendLogForUser(
 
     const dates = new Set<string>(linked.map(row => row.localDate));
     if (isLocalDate(blend.localDate)) dates.add(blend.localDate);
-    else if (blend.createdAt) dates.add(toLocalDateKey(new Date(blend.createdAt), timezone));
     return {
       localDates: [...dates].filter(isLocalDate),
       blendLocalDate: isLocalDate(blend.localDate) ? blend.localDate : null,
@@ -269,36 +268,29 @@ export async function deleteBlendLogForUser(
 
 /**
  * Cria o FoodLog que falta para um BlendLog (nunca duplica: confere antes e o
- * índice único userId+blendLogId segura a corrida). Blend sem localDate (os
- * antigos): o dia do createdAt no fuso da conta e refeição 'other'. Blend
- * com localDate: a refeição pela hora do createdAt, como na criação.
- * `created: false` = já existia.
+ * índice único userId+blendLogId segura a corrida), no localDate gravado e
+ * com a refeição pela hora do createdAt, como na criação. `created: false` =
+ * já existia ou não se aplica: CP-N1.5 — blend sem localDate (dado de teste
+ * anterior ao CP-N1.2) é ignorado.
  */
 export async function ensureFoodLogForBlend(
   blendLog: BlendForFoodLog,
   user: TargetUser,
   now: Date = new Date()
 ): Promise<{ created: boolean }> {
+  const localDate = blendLog.localDate;
+  if (!isLocalDate(localDate)) return { created: false };
   const userId = toObjectId(blendLog.userId);
   const blendLogId = toObjectId(blendLog._id);
   if (await FoodLogModel.exists({ userId, blendLogId })) return { created: false };
 
   const createdAt = new Date(blendLog.createdAt);
-  let localDate: LocalDate;
-  let mealSlot: MealSlot;
-  if (isLocalDate(blendLog.localDate)) {
-    localDate = blendLog.localDate;
-    mealSlot =
-      toLocalDateKey(createdAt, user.timezone) === localDate
-        ? mealSlotForLocalHour(localHour(createdAt, user.timezone))
-        : 'other';
-  } else {
-    localDate = toLocalDateKey(createdAt, user.timezone);
-    mealSlot = 'other';
-  }
-
-  // Blend antigo não tem clientRequestId: um id fixo por blend (estável entre
-  // execuções; o índice único userId+clientRequestId também protege).
+  const mealSlot: MealSlot =
+    toLocalDateKey(createdAt, user.timezone) === localDate
+      ? mealSlotForLocalHour(localHour(createdAt, user.timezone))
+      : 'other';
+  // Todo blend com localDate (CP-N1.2+) tem clientRequestId; o id fixo por
+  // blend só protege um documento fora do padrão (estável entre execuções).
   const clientRequestId = blendLog.clientRequestId ?? `blend-${String(blendLogId)}`;
 
   // CP-N1.4a: elegível pelo instante em que o BLEND foi registrado.
