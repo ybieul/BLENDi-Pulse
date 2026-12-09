@@ -1,7 +1,7 @@
 import mongoose, { type Document } from 'mongoose';
 import { XP_EVENTS, type XPEventType } from '@blendi/shared';
 
-const XP_LOG_TTL_SECONDS = 7_776_000;
+export const XP_LOG_TTL_SECONDS = 7_776_000;
 // CP-N1.4b: até dois sufixos (`YYYY-MM-DD_blend_<blendLogId>`).
 const xpLogDatePattern = /^\d{4}-\d{2}-\d{2}(?:_[a-z0-9]+){0,2}$/;
 const xpEventTypeValues = Object.keys(XP_EVENTS) as XPEventType[];

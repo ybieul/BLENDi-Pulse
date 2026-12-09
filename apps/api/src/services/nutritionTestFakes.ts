@@ -22,6 +22,11 @@
 // find, findOneAndDelete), DailyMission (findOne), SupplementLog (find),
 // findOneAndUpdate do User com $inc ou pipeline ($max/$subtract/$ifNull do
 // revokeXP), caminho com ponto ('lastLevelUp.level') e $exists no filtro.
+//
+// CP-N1.4c — também WeeklyReport (find com sort/limit, findOne, exists,
+// create com índice único userId+weekStartDate, updateOne com $set/$unset,
+// updateMany), DailyMission (find), $type: 'date' e datas comparadas pelo
+// valor (o staleAt lido precisa casar até o milissegundo).
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -34,12 +39,15 @@ import { FoodLogModel } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel } from '../models/User';
+import { WeeklyReportModel } from '../models/WeeklyReport';
 import { XPLogModel } from '../models/XPLog';
 
 type Doc = Record<string, unknown>;
 type Filter = Record<string, unknown>;
 
-const same = (a: unknown, b: unknown) => (a == null && b == null) || String(a) === String(b);
+const same = (a: unknown, b: unknown) =>
+  (a == null && b == null) ||
+  (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : String(a) === String(b));
 
 // Datas e números comparam pelo valor; ObjectId e texto, como texto (o hex
 // do ObjectId começa pela hora de criação, como no Mongo).
@@ -74,6 +82,9 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
         case '$nin': return !(arg as unknown[]).some(item => same(item, value));
         case '$ne': return !same(value, arg);
         case '$exists': return (value !== undefined) === Boolean(arg);
+        case '$type':
+          if (arg !== 'date') throw new Error(`fake: $type não suportado ${String(arg)}`);
+          return value instanceof Date;
         default: throw new Error(`fake: operador não suportado ${op}`);
       }
     });
@@ -153,7 +164,8 @@ function chain<T>(resolve: (sort?: Record<string, 1 | -1>) => T) {
     session() { return query; },
     skip(count: number) { skipCount = count; return query; },
     limit(count: number) { limitCount = count; return query; },
-    lean() { return Promise.resolve(run()); },
+    // CP-N1.4c: .lean().exec() (o job do relatório).
+    lean() { const result = Promise.resolve(run()); return Object.assign(result, { exec: () => result }); },
     exec() { return Promise.resolve(run()); },
     then(onFulfilled: (value: T) => unknown, onRejected?: (reason: unknown) => unknown) {
       return Promise.resolve().then(run).then(onFulfilled, onRejected);
@@ -180,6 +192,10 @@ export interface FakeDb {
   /** CP-N1.4b */
   xpLogs: Doc[];
   dailyMissions: Doc[];
+  /** CP-N1.4c */
+  weeklyReports: Doc[];
+  /** CP-N1.4c — roda uma vez antes do próximo WeeklyReport.updateOne (corrida simulada). */
+  beforeNextReportUpdate: (() => void) | null;
   /** Chamadas de updateOne/updateMany/aggregate (para conferir quantas consultas). */
   calls: {
     dailyTargetFind: number;
@@ -224,6 +240,8 @@ export function installNutritionFakes(): FakeDb {
     activityDays: [],
     xpLogs: [],
     dailyMissions: [],
+    weeklyReports: [],
+    beforeNextReportUpdate: null,
     calls: emptyCalls(),
     raceOnNextCreate: null,
     raceOnNextBlendCreate: null,
@@ -238,6 +256,8 @@ export function installNutritionFakes(): FakeDb {
       this.activityDays.length = 0;
       this.xpLogs.length = 0;
       this.dailyMissions.length = 0;
+      this.weeklyReports.length = 0;
+      this.beforeNextReportUpdate = null;
       this.calls = emptyCalls();
       this.raceOnNextCreate = null;
       this.raceOnNextBlendCreate = null;
@@ -286,13 +306,17 @@ export function installNutritionFakes(): FakeDb {
   // (findByIdAndUpdate) e a gravação condicional (updateOne). streakUpdates
   // conta as gravações de currentStreak.
   const applyUserUpdate = (user: Doc, update: unknown) => {
-    const record = update as { $inc?: Doc; $max?: Doc; $set?: Doc; $unset?: Doc };
+    const record = update as { $inc?: Doc; $max?: Doc; $set?: Doc; $unset?: Doc; $pull?: Record<string, Filter> };
     if (record.$inc?.blendCount) db.calls.blendCountInc += 1;
     if (record.$set && 'currentStreak' in record.$set) db.calls.streakUpdates += 1;
     for (const [key, value] of Object.entries(record.$inc ?? {})) user[key] = Number(user[key] ?? 0) + Number(value);
     for (const [key, value] of Object.entries(record.$set ?? {})) user[key] = clone(value);
     for (const [key, value] of Object.entries(record.$max ?? {})) user[key] = Math.max(Number(user[key] ?? 0), Number(value));
     for (const key of Object.keys(record.$unset ?? {})) delete user[key];
+    // CP-N1.4c — $pull de item de lista (DELETE /supplement-stack/:id).
+    for (const [key, filter] of Object.entries(record.$pull ?? {})) {
+      user[key] = ((user[key] as Doc[] | undefined) ?? []).filter(item => !matches(item, filter));
+    }
   };
   mock.method(UserModel, 'findByIdAndUpdate', (id: unknown, update: unknown) =>
     chain(() => {
@@ -357,6 +381,59 @@ export function installNutritionFakes(): FakeDb {
       return doc ? clone(doc) : null;
     })
   );
+
+  mock.method(DailyMissionModel, 'find', (filter: Filter) =>
+    chain(() => clone(db.dailyMissions.filter(item => matches(item, filter))))
+  );
+
+  // ─── WeeklyReport (CP-N1.4c) ───────────────────────────────────────────────
+  const applyReportUpdate = (doc: Doc, update: { $set?: Doc; $unset?: Doc }) => {
+    for (const [key, value] of Object.entries(update.$set ?? {})) doc[key] = clone(value);
+    for (const key of Object.keys(update.$unset ?? {})) delete doc[key];
+  };
+  mock.method(WeeklyReportModel, 'find', (filter: Filter) =>
+    chain(sort => {
+      const found = db.weeklyReports.filter(item => matches(item, filter));
+      return clone(sort ? sortDocs(found, sort) : found);
+    })
+  );
+  mock.method(WeeklyReportModel, 'findOne', (filter: Filter) =>
+    chain(() => {
+      const doc = db.weeklyReports.find(item => matches(item, filter));
+      return doc ? clone(doc) : null;
+    })
+  );
+  mock.method(WeeklyReportModel, 'exists', (filter: Filter) =>
+    chain(() => {
+      const doc = db.weeklyReports.find(item => matches(item, filter));
+      return doc ? { _id: doc._id } : null;
+    })
+  );
+  mock.method(WeeklyReportModel, 'create', async (input: Doc) => {
+    if (db.weeklyReports.some(doc => same(doc.userId, input.userId) && doc.weekStartDate === input.weekStartDate)) {
+      throw duplicateKeyError();
+    }
+    // Valida como o Mongoose (o schema recusa adesão > 1, dia fora de 0–7...).
+    const error = new WeeklyReportModel(input).validateSync();
+    if (error) throw error;
+    const doc: Doc = { _id: new mongoose.Types.ObjectId(), ...clone(input), createdAt: new Date() };
+    db.weeklyReports.push(doc);
+    return { toObject: () => clone(doc) };
+  });
+  mock.method(WeeklyReportModel, 'updateOne', async (filter: Filter, update: { $set?: Doc; $unset?: Doc }) => {
+    const hook = db.beforeNextReportUpdate;
+    db.beforeNextReportUpdate = null;
+    hook?.();
+    const doc = db.weeklyReports.find(item => matches(item, filter));
+    if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+    applyReportUpdate(doc, update);
+    return { matchedCount: 1, modifiedCount: 1 };
+  });
+  mock.method(WeeklyReportModel, 'updateMany', async (filter: Filter, update: { $set?: Doc; $unset?: Doc }) => {
+    const found = db.weeklyReports.filter(item => matches(item, filter));
+    for (const doc of found) applyReportUpdate(doc, update);
+    return { matchedCount: found.length, modifiedCount: found.length };
+  });
 
   // ─── ActivityDay (CP-N1.4a) ────────────────────────────────────────────────
   mock.method(ActivityDayModel, 'find', (filter: Filter) =>
@@ -663,6 +740,13 @@ export function installNutritionFakes(): FakeDb {
   mock.method(SupplementLogModel, 'find', (filter: Filter) =>
     chain(() => clone(db.supplementLogs.filter(item => matches(item, filter))))
   );
+  // CP-N1.4c — DELETE /supplement-stack/:id apaga os registros do suplemento.
+  mock.method(SupplementLogModel, 'deleteMany', async (filter: Filter) => {
+    const before = db.supplementLogs.length;
+    const kept = db.supplementLogs.filter(item => !matches(item, filter));
+    db.supplementLogs.splice(0, db.supplementLogs.length, ...kept);
+    return { deletedCount: before - kept.length };
+  });
   mock.method(SupplementLogModel, 'exists', (filter: Filter) =>
     chain(() => {
       const doc = db.supplementLogs.find(item => matches(item, filter));

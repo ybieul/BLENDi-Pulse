@@ -12,7 +12,6 @@ import {
   VALIDATION_ERROR_CODE,
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
-import { toUTC } from '../utils/timezone.utils';
 
 interface SupplementHistoryDay {
   date: string;
@@ -72,29 +71,6 @@ function getIsoDateKey(value: string): string {
   const day = String(date.getUTCDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
-}
-
-function buildLocalDayUtcRange(from: string, to: string, timezone: string): {
-  startAt: Date;
-  endAtExclusive: Date;
-} {
-  const fromDate = new Date(from);
-  const toDate = new Date(to);
-
-  const startAt = toUTC(
-    new Date(Date.UTC(fromDate.getUTCFullYear(), fromDate.getUTCMonth(), fromDate.getUTCDate(), 0, 0, 0)),
-    timezone
-  );
-
-  const endAtExclusive = toUTC(
-    new Date(Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), toDate.getUTCDate() + 1, 0, 0, 0)),
-    timezone
-  );
-
-  return {
-    startAt,
-    endAtExclusive,
-  };
 }
 
 function getInclusiveDayKeys(from: string, to: string): string[] {
@@ -164,12 +140,14 @@ export async function getSupplementHistory(
     const activeStackById = new Map(
       activeStack.map(item => [item.supplementId, item] as const)
     );
-    const { startAt, endAtExclusive } = buildLocalDayUtcRange(from, to, user.timezone);
+    // CP-N1.4c — pelo DIA gravado (logDate), não pelo createdAt: o app manda
+    // from/to como o dia local em UTC ('YYYY-MM-DDT00:00:00.000Z' e
+    // '…T23:59:59.999Z'), como no histórico de água (CP-N1.3).
     const logs = await SupplementLogModel.find({
       userId,
-      createdAt: {
-        $gte: startAt,
-        $lt: endAtExclusive,
+      logDate: {
+        $gte: getIsoDateKey(from),
+        $lte: getIsoDateKey(to),
       },
     })
       .select({

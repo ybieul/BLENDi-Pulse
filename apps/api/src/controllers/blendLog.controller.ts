@@ -400,7 +400,10 @@ export async function createBlendLog(
         ? req.body.fromFavoriteId
         : undefined;
 
-    if (streakEligible) {
+    // CP-N1.4c (decisão do Gabriel, 08/12): as missões são do dia de HOJE —
+    // blend elegível de ontem (fila, até o meio-dia) dá streak e o XP do
+    // blend, mas não conclui a missão de hoje.
+    if (streakEligible && localDate === today) {
       // makeBlend é aguardado (rollback parcial e cirúrgico do FIX-1B) — é a
       // missão mais provável de ser completada em qualquer blend, e o mobile
       // invalida dailyMissions de forma síncrona e incondicional assim que a

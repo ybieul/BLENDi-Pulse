@@ -19,6 +19,20 @@ export interface IWeeklyReport {
   isProAtGeneration: boolean;
   data: WeeklyReportData;
   previousWeekComparison?: WeeklyReportComparison;
+  /**
+   * CP-N1.4c — Versão da regra que gerou os dados (2 = pelo diário). Ausente:
+   * relatório anterior ao CP-N1.4c (só blends). A comparação com a semana
+   * anterior só é feita entre relatórios da mesma versão.
+   */
+  generatorVersion?: number;
+  /**
+   * CP-N1.4c — Um registro mudou um dia desta semana depois da geração: o job
+   * de hora em hora refaz o relatório (mesmo documento, sem notificação) e
+   * remove o campo.
+   */
+  staleAt?: Date;
+  /** CP-N1.4c — Última vez que o relatório foi refeito. */
+  regeneratedAt?: Date;
   createdAt: Date;
 }
 
@@ -134,6 +148,20 @@ const weeklyReportNutritionSchema = new mongoose.Schema<WeeklyReportNutrition>(
       type: weeklyReportHighlightRecipeSchema,
       required: false,
     },
+    // CP-N1.4c — pelo diário; opcionais (relatório antigo não tem).
+    loggedDays: {
+      type: Number,
+      required: false,
+      min: [0, 'errors.validation.number_range'],
+      max: [7, 'errors.validation.number_range'],
+      validate: {
+        validator: (value: number | null | undefined) => value == null || Number.isInteger(value),
+        message: 'errors.validation.integer',
+      },
+    },
+    avgCalories: { type: Number, required: false, min: [0, 'errors.validation.number_range'] },
+    avgCarbs: { type: Number, required: false, min: [0, 'errors.validation.number_range'] },
+    avgFat: { type: Number, required: false, min: [0, 'errors.validation.number_range'] },
   },
   {
     _id: false,
@@ -209,14 +237,19 @@ const weeklyReportSupplementsSchema = new mongoose.Schema<WeeklyReportSupplement
       type: mongoose.Schema.Types.Mixed,
       required: [true, 'errors.validation.required'],
     },
+    // CP-N1.4c — '' quando a conta não tem suplemento ativo. Antes era
+    // `required`, e o Mongoose trata '' como ausente: a geração falhava na
+    // validação e conta Pro sem suplemento ativo nunca recebia relatório.
     topSupplement: {
       type: String,
-      required: [true, 'errors.validation.required'],
+      required: false,
+      default: '',
       trim: true,
     },
     bottomSupplement: {
       type: String,
-      required: [true, 'errors.validation.required'],
+      required: false,
+      default: '',
       trim: true,
     },
   },
@@ -282,6 +315,17 @@ const weeklyReportGamificationSchema = new mongoose.Schema<WeeklyReportGamificat
     levelUpOccurred: {
       type: Boolean,
       required: [true, 'errors.validation.required'],
+    },
+    // CP-N1.4c — opcional (relatório antigo não tem).
+    activeDaysInWeek: {
+      type: Number,
+      required: false,
+      min: [0, 'errors.validation.number_range'],
+      max: [7, 'errors.validation.number_range'],
+      validate: {
+        validator: (value: number | null | undefined) => value == null || Number.isInteger(value),
+        message: 'errors.validation.integer',
+      },
     },
   },
   {
@@ -369,6 +413,18 @@ const weeklyReportSchema = new mongoose.Schema<IWeeklyReport>(
       type: weeklyReportComparisonSchema,
       required: false,
     },
+    generatorVersion: {
+      type: Number,
+      required: false,
+    },
+    staleAt: {
+      type: Date,
+      required: false,
+    },
+    regeneratedAt: {
+      type: Date,
+      required: false,
+    },
   },
   {
     collection: 'weekly_reports',
@@ -380,5 +436,7 @@ const weeklyReportSchema = new mongoose.Schema<IWeeklyReport>(
 // índice TTL que já existe no banco é apagado por
 // scripts/drop-history-ttl-indexes.ts (o Mongo não apaga sozinho).
 weeklyReportSchema.index({ userId: 1, weekStartDate: 1 }, { unique: true });
+// CP-N1.4c — Fila de relatórios para refazer (só os marcados entram no índice).
+weeklyReportSchema.index({ staleAt: 1 }, { partialFilterExpression: { staleAt: { $type: 'date' } } });
 
 export const WeeklyReportModel = mongoose.model<IWeeklyReport>('WeeklyReport', weeklyReportSchema);

@@ -19,6 +19,13 @@ export interface WeeklyReportNutrition {
   calorieGoalHitDays: number;
   bestDay: WeeklyReportBestDay;
   highlightRecipe?: WeeklyReportHighlightRecipe;
+  // CP-N1.4c — pelo diário (FoodLog), médias por DIA REGISTRADO (dia com pelo
+  // menos um registro de comida que soma). Opcionais: relatório anterior ao
+  // CP-N1.4c não tem.
+  loggedDays?: number;
+  avgCalories?: number;
+  avgCarbs?: number;
+  avgFat?: number;
 }
 
 export interface WeeklyReportHydration {
@@ -44,6 +51,8 @@ export interface WeeklyReportGamification {
   currentStreak: number;
   streakBrokenOnDate?: string;
   levelUpOccurred: boolean;
+  /** CP-N1.4c — dias da semana com registro elegível (ActivityDay). Opcional: relatório antigo não tem. */
+  activeDaysInWeek?: number;
 }
 
 export interface WeeklyReportData {

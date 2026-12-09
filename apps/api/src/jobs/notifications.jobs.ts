@@ -23,7 +23,12 @@ import {
   getSupplementReminderContent,
   getWeeklyReportContent,
 } from '../services/notificationContent.service';
-import { generateWeeklyReport } from '../services/weeklyReportGenerator.service';
+import {
+  WEEKLY_REPORT_GENERATOR_VERSION,
+  WeeklyReportUserNotFoundError,
+  generateWeeklyReport,
+  mergeRegeneratedReportData,
+} from '../services/weeklyReportGenerator.service';
 import {
   cleanInvalidTokens,
   sendNotificationBatch,
@@ -43,6 +48,10 @@ const FIVE_MINUTES_IN_MILLISECONDS = 5 * 60 * 1000;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const WEEKLY_REPORT_LOCAL_MONDAY_HOUR = 9;
 const WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY = 1;
+/** CP-N1.4c — última hora (exclusive) da segunda em que a geração ainda tenta. */
+const WEEKLY_REPORT_LOCAL_MONDAY_LAST_HOUR = 21;
+/** CP-N1.4c — relatórios desatualizados refeitos por execução (de hora em hora). */
+export const WEEKLY_REPORT_REGENERATION_BATCH = 200;
 const NOTIFICATION_DEEP_LINKS: Record<NotificationType, string> = {
   dailyPulse: 'blendipulse://pulse-ai/chat',
   streakReminder: 'blendipulse://blend',
@@ -569,7 +578,13 @@ function percentDelta(current: number, previous: number): number {
   return Number((((current - previous) / previous) * 100).toFixed(2));
 }
 
-async function buildPreviousWeekComparison(
+/**
+ * Comparação com a semana anterior. CP-N1.4c: só entre relatórios da MESMA
+ * versão da regra — o relatório anterior ao CP-N1.4c conta só blends e o
+ * novo conta o diário inteiro; comparar os dois mostraria um salto falso
+ * (ex.: "+300% de proteína"). Sem relatório comparável: sem comparação.
+ */
+export async function buildPreviousWeekComparison(
   userId: unknown,
   currentWeekStartDate: string,
   data: WeeklyReportData
@@ -582,10 +597,10 @@ async function buildPreviousWeekComparison(
     userId,
     weekStartDate: previousWeekStartDate,
   })
-    .select({ data: 1 })
-    .lean();
+    .select({ data: 1, generatorVersion: 1 })
+    .lean<{ data: WeeklyReportData; generatorVersion?: number }>();
 
-  if (!previousReport) {
+  if (!previousReport || previousReport.generatorVersion !== WEEKLY_REPORT_GENERATOR_VERSION) {
     return undefined;
   }
 
@@ -605,8 +620,23 @@ async function buildPreviousWeekComparison(
   };
 }
 
-async function runWeeklyReportJob(): Promise<void> {
-  const nowUtc = new Date();
+/**
+ * Geração da semana anterior, na segunda-feira local entre 9h e 21h.
+ * CP-N1.4c: antes só às 9h em ponto — um deploy ou reinício na virada da
+ * hora perdia o relatório da semana inteira daquele fuso. A notificação
+ * continua uma só por semana (reserveNotificationLog + índice único do
+ * relatório).
+ */
+function isWeeklyReportGenerationTime(localNow: Date): boolean {
+  const hour = localNow.getUTCHours();
+  return (
+    localNow.getUTCDay() === WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY &&
+    hour >= WEEKLY_REPORT_LOCAL_MONDAY_HOUR &&
+    hour < WEEKLY_REPORT_LOCAL_MONDAY_LAST_HOUR
+  );
+}
+
+export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<void> {
   const notifications: PushNotificationPayload[] = [];
 
   // isPro é o único filtro de elegibilidade para a GERAÇÃO do relatório — o
@@ -626,25 +656,22 @@ async function runWeeklyReportJob(): Promise<void> {
     .exec();
 
   for (const user of users) {
-    const localNow = toLocalDate(nowUtc, user.timezone);
-    const isMonday = localNow.getUTCDay() === WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY;
-    const isReportHour = localNow.getUTCHours() === WEEKLY_REPORT_LOCAL_MONDAY_HOUR;
-
-    if (!isMonday || !isReportHour) {
-      continue;
-    }
-
-    // "Semana anterior": os 7 dias que terminaram ontem (domingo local).
-    const weekEndDate = formatLocalDateKey(new Date(localNow.getTime() - MILLISECONDS_PER_DAY));
-    const weekStartDate = formatLocalDateKey(new Date(localNow.getTime() - 7 * MILLISECONDS_PER_DAY));
-
-    const alreadyGenerated = await WeeklyReportModel.exists({ userId: user._id, weekStartDate });
-    if (alreadyGenerated) {
-      continue;
-    }
-
     try {
-      const data = await generateWeeklyReport(String(user._id), weekStartDate, weekEndDate);
+      const localNow = toLocalDate(nowUtc, user.timezone);
+      if (!isWeeklyReportGenerationTime(localNow)) {
+        continue;
+      }
+
+      // "Semana anterior": os 7 dias que terminaram ontem (domingo local).
+      const weekEndDate = formatLocalDateKey(new Date(localNow.getTime() - MILLISECONDS_PER_DAY));
+      const weekStartDate = formatLocalDateKey(new Date(localNow.getTime() - 7 * MILLISECONDS_PER_DAY));
+
+      const alreadyGenerated = await WeeklyReportModel.exists({ userId: user._id, weekStartDate });
+      if (alreadyGenerated) {
+        continue;
+      }
+
+      const data = await generateWeeklyReport(String(user._id), weekStartDate, weekEndDate, nowUtc);
       const previousWeekComparison = await buildPreviousWeekComparison(user._id, weekStartDate, data);
 
       await WeeklyReportModel.create({
@@ -653,6 +680,7 @@ async function runWeeklyReportJob(): Promise<void> {
         weekEndDate,
         isProAtGeneration: true,
         data,
+        generatorVersion: WEEKLY_REPORT_GENERATOR_VERSION,
         ...(previousWeekComparison && { previousWeekComparison }),
       });
 
@@ -680,6 +708,103 @@ async function runWeeklyReportJob(): Promise<void> {
   }
 
   await dispatchNotifications(notifications);
+
+  // CP-N1.4c — depois da geração (e do envio), os relatórios desatualizados.
+  try {
+    await regenerateStaleWeeklyReports(nowUtc);
+  } catch (err) {
+    logger.error('job/failed', '[notifications.jobs] Weekly Report regeneration failed', describeErrorForLog(err));
+  }
+}
+
+interface StaleWeeklyReport {
+  _id: unknown;
+  userId: unknown;
+  weekStartDate: string;
+  weekEndDate: string;
+  data: WeeklyReportData;
+  staleAt: Date;
+}
+
+/**
+ * CP-N1.4c — Refaz os relatórios marcados (staleAt) pelo ponto único de
+ * efeitos: o mais antigo primeiro, até WEEKLY_REPORT_REGENERATION_BATCH por
+ * execução. Atualiza o MESMO documento (_id, weekStartDate,
+ * isProAtGeneration e createdAt ficam) e NUNCA notifica.
+ *
+ * • Conta que deixou de ser Pro: o relatório que já existe é refeito mesmo
+ *   assim (foi gerado quando era Pro; refazer só corrige o que ela já tem).
+ * • Corrida: grava só se o staleAt ainda é o lido. Um registro novo no meio
+ *   troca o staleAt; a gravação não casa e a próxima execução refaz com o
+ *   dado mais novo (o staleAt novo nunca é apagado).
+ * • Conta apagada: tira a marca (não há o que refazer).
+ * • Falha: o relatório vai para o fim da fila (staleAt = agora, se ainda é o
+ *   lido), para um relatório com problema não travar os outros.
+ * • A semana SEGUINTE compara com esta: a comparação dela é recalculada.
+ *
+ * Devolve quantos relatórios foram refeitos.
+ */
+export async function regenerateStaleWeeklyReports(nowUtc: Date = new Date()): Promise<number> {
+  const stale = await WeeklyReportModel.find({ staleAt: { $type: 'date' } })
+    .sort({ staleAt: 1 })
+    .limit(WEEKLY_REPORT_REGENERATION_BATCH)
+    .select({ userId: 1, weekStartDate: 1, weekEndDate: 1, data: 1, staleAt: 1 })
+    .lean<StaleWeeklyReport[]>();
+
+  let regenerated = 0;
+  for (const report of stale) {
+    const sameMark = { _id: report._id, staleAt: report.staleAt };
+    try {
+      const fresh = await generateWeeklyReport(String(report.userId), report.weekStartDate, report.weekEndDate, nowUtc);
+      const data = mergeRegeneratedReportData(report.data, fresh, report.weekStartDate, nowUtc);
+      const previousWeekComparison = await buildPreviousWeekComparison(report.userId, report.weekStartDate, data);
+
+      const written = await WeeklyReportModel.updateOne(
+        sameMark,
+        {
+          $set: {
+            data,
+            generatorVersion: WEEKLY_REPORT_GENERATOR_VERSION,
+            regeneratedAt: nowUtc,
+            ...(previousWeekComparison && { previousWeekComparison }),
+          },
+          $unset: {
+            staleAt: 1,
+            ...(!previousWeekComparison && { previousWeekComparison: 1 }),
+          },
+        },
+        { runValidators: true }
+      );
+      if (written.matchedCount === 0) continue;
+      regenerated += 1;
+
+      await refreshNextWeekComparison(report.userId, report.weekStartDate);
+    } catch (err) {
+      if (err instanceof WeeklyReportUserNotFoundError) {
+        await WeeklyReportModel.updateOne(sameMark, { $unset: { staleAt: 1 } }).catch(() => undefined);
+        continue;
+      }
+      logger.error('job/item-failed', '[notifications.jobs] Weekly Report regeneration failed for a report', describeErrorForLog(err));
+      await WeeklyReportModel.updateOne(sameMark, { $set: { staleAt: nowUtc } }).catch(() => undefined);
+    }
+  }
+  return regenerated;
+}
+
+/** Recalcula a comparação do relatório da semana seguinte (se existe). */
+async function refreshNextWeekComparison(userId: unknown, weekStartDate: string): Promise<void> {
+  const nextWeekStartDate = formatLocalDateKey(
+    new Date(new Date(`${weekStartDate}T00:00:00.000Z`).getTime() + 7 * MILLISECONDS_PER_DAY)
+  );
+  const next = await WeeklyReportModel.findOne({ userId, weekStartDate: nextWeekStartDate })
+    .select({ data: 1 })
+    .lean<{ _id: unknown; data: WeeklyReportData }>();
+  if (!next) return;
+  const comparison = await buildPreviousWeekComparison(userId, nextWeekStartDate, next.data);
+  await WeeklyReportModel.updateOne(
+    { _id: next._id },
+    comparison ? { $set: { previousWeekComparison: comparison } } : { $unset: { previousWeekComparison: 1 } }
+  );
 }
 
 export function initializeNotificationJobs(): void {

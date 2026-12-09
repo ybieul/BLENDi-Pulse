@@ -13,7 +13,10 @@
 //   4. CP-N1.4b: confere as metas de cada dia (dayGoals.syncDayGoals) — dá
 //      XP só no dia em que o registro que disparou é elegível
 //      (eligibleLocalDate), tira de qualquer dia cuja meta deixou de bater —
-//      e devolve o XP desta ação em `goals`.
+//      e devolve o XP desta ação em `goals`;
+//   5. CP-N1.4c: marca para refazer (staleAt) o relatório semanal das semanas
+//      JÁ FECHADAS que os dias tocam — o job de hora em hora refaz, sem
+//      notificação. Semana atual não tem relatório: nenhuma consulta.
 //
 // Quem chama:
 //   • onde a resposta NÃO depende do streak → onDayChangedSafely (melhor
@@ -39,6 +42,7 @@ import {
   endOfLocalDayUtcExclusive,
   isLocalDate,
   startOfLocalDayUtc,
+  weekStartLocalDate,
   type LocalDate,
 } from '@blendi/shared';
 import mongoose from 'mongoose';
@@ -49,6 +53,7 @@ import { FoodLogModel } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel } from '../models/User';
+import { WeeklyReportModel } from '../models/WeeklyReport';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 import { todayLocalDateKey } from '../utils/timezone.utils';
@@ -196,10 +201,34 @@ export async function onDayChanged(change: DayChange): Promise<DayEffectsResult>
   // aqui não derruba o streak já gravado: loga sem dado e segue sem XP.
   const goals = await syncGoalsSafely(userId, dates, change);
 
-  // ── Ponto de extensão (NÃO implementado neste CP) ─────────────────────────
-  // CP-N1.4c — Relatório semanal: marcar as semanas de `dates` para refazer
-  //   (weekStartLocalDate) e usar os ActivityDay em vez dos dias com blend.
+  // CP-N1.4c — relatório semanal das semanas fechadas que mudaram.
+  await markWeeklyReportsStaleSafely(userId, dates, change);
+
   return { ...streak, goals };
+}
+
+/**
+ * CP-N1.4c — Marca (staleAt = agora) os relatórios das semanas JÁ FECHADAS
+ * de `dates`. A semana atual ainda não tem relatório (ele é gerado na
+ * segunda seguinte), então o registro de hoje não faz consulta nenhuma.
+ * Melhor esforço: falha só loga, sem dado.
+ */
+async function markWeeklyReportsStaleSafely(
+  userId: mongoose.Types.ObjectId,
+  dates: readonly LocalDate[],
+  change: DayChange
+): Promise<void> {
+  try {
+    const currentWeekStart = weekStartLocalDate(todayLocalDateKey(change.timeZone, change.now));
+    const closedWeeks = [...new Set(dates.map(weekStartLocalDate))].filter(week => week < currentWeekStart);
+    if (closedWeeks.length === 0) return;
+    await WeeklyReportModel.updateMany(
+      { userId, weekStartDate: { $in: closedWeeks } },
+      { $set: { staleAt: change.now } }
+    );
+  } catch (error) {
+    logger.error('background/task-failed', '[dayEffects.service] mark weekly report stale failed', describeErrorForLog(error));
+  }
 }
 
 async function syncGoalsSafely(
@@ -238,4 +267,21 @@ export async function onDayChangedSafely(change: DayChange): Promise<DayEffectsR
     logger.error('background/task-failed', '[dayEffects.service] onDayChanged failed', describeErrorForLog(error));
     return null;
   }
+}
+
+/**
+ * CP-N1.4c — Reconfere as metas de HOJE depois de uma mudança que não é
+ * registro (stack de suplementos, metas do perfil): hoje entra como dia
+ * elegível, então pode dar e tirar XP. Melhor esforço (fuso inválido
+ * também só loga): a resposta de quem chama não muda.
+ */
+export async function onTodayChangedSafely(userId: unknown, timeZone: string, now: Date): Promise<DayEffectsResult | null> {
+  let today: LocalDate;
+  try {
+    today = todayLocalDateKey(timeZone, now);
+  } catch (error) {
+    logger.error('background/task-failed', '[dayEffects.service] onTodayChanged failed', describeErrorForLog(error));
+    return null;
+  }
+  return onDayChangedSafely({ userId, timeZone, localDates: [today], now, eligibleLocalDate: today });
 }

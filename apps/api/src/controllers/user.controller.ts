@@ -34,6 +34,7 @@ import { FoodLogModel } from '../models/FoodLog';
 import { DailyTargetModel } from '../models/DailyTarget';
 import { ActivityDayModel } from '../models/ActivityDay';
 import { recordTargetChangeSafely, touchesDailyTargets } from '../services/dailyTarget.service';
+import { onTodayChangedSafely } from '../services/dayEffects.service';
 import { invalidateUserCache } from '../services/cache.service';
 import { revokeAppleRefreshToken } from '../services/apple.service';
 import {
@@ -1200,7 +1201,12 @@ export async function updateMe(
     // CP-N1.1 — metas (ou goal) mudaram: grava a meta de hoje para o
     // contador de calorias. Depois da gravação; melhor esforço (só loga).
     if (touchesDailyTargets(updates)) {
-      await recordTargetChangeSafely(user, new Date());
+      const changedAt = new Date();
+      await recordTargetChangeSafely(user, changedAt);
+      // CP-N1.4c (decisão do Gabriel, 08/12): a meta de hoje mudou → as
+      // metas de hoje são reconferidas (subir a meta pode tirar XP; baixar
+      // pode dar). Só aqui: a criação de conta não chama. Melhor esforço.
+      await onTodayChangedSafely(user._id, user.timezone, changedAt);
     }
 
     res.status(200).json({

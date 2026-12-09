@@ -4,7 +4,7 @@ import { ZodError } from 'zod';
 import { BACKDATE_MAX_DAYS, addDays, isLocalDate, updateSupplementStackSchema } from '@blendi/shared';
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
-import { onDayChangedSafely } from '../services/dayEffects.service';
+import { onDayChangedSafely, onTodayChangedSafely } from '../services/dayEffects.service';
 import { EMPTY_DAY_GOALS_RESULT } from '../services/dayGoals.service';
 import {
   getSupplementConsumedCount,
@@ -95,8 +95,9 @@ function formatLocalDateKey(localDate: Date): string {
 /**
  * CP-N1.4a — ponto único de efeitos depois de um check/uncheck/remoção, em
  * melhor esforço. CP-N1.4b: o check passa `eligibleDate` (hoje; o check é
- * sempre elegível) e usa o XP da meta de suplementos na resposta; uncheck e
- * remoção não passam (só podem tirar XP).
+ * sempre elegível) e usa o XP da meta de suplementos na resposta; uncheck
+ * não passa (só pode tirar XP). CP-N1.4c: a remoção passa hoje (é mudança
+ * de stack, como o PUT).
  */
 async function supplementDaysChanged(
   userId: string,
@@ -269,7 +270,7 @@ export async function updateStack(
     }
 
     const currentUser = await UserModel.findById(userId)
-      .select({ supplementStack: 1 })
+      .select({ supplementStack: 1, timezone: 1 })
       .lean();
 
     if (!currentUser) {
@@ -312,6 +313,12 @@ export async function updateStack(
       sendUserNotFound(res);
       return;
     }
+
+    // CP-N1.4c (decisão do Gabriel, 08/12): o stack mudou → as metas de HOJE
+    // são reconferidas (acrescentar um suplemento pode tirar o XP de
+    // suplementos; completar o stack pode dar). Melhor esforço; a resposta
+    // não muda de formato.
+    await onTodayChangedSafely(userId, currentUser.timezone, new Date());
 
     res.status(200).json({
       success: true,
@@ -574,7 +581,11 @@ export async function deleteFromStack(
       return;
     }
 
-    if (touchedDates.length > 0) await supplementDaysChanged(userId, context.timezone, touchedDates, now);
+    // CP-N1.4c: tirar um suplemento é mudar o stack, como no PUT — HOJE
+    // entra sempre e como dia elegível (o stack pode ter ficado completo e
+    // dar o XP de suplementos). Os outros dias tocados só podem tirar XP.
+    const todayDate = isLocalDate(todayKey) ? todayKey : null;
+    await supplementDaysChanged(userId, context.timezone, todayDate ? [...touchedDates, todayDate] : touchedDates, now, todayDate);
 
     res.status(200).json({
       success: true,

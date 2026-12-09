@@ -1,7 +1,7 @@
 import mongoose, { type Document } from 'mongoose';
 import { DAILY_MISSIONS_PER_DAY } from '@blendi/shared';
 
-const DAILY_MISSION_TTL_SECONDS = 7_776_000;
+export const DAILY_MISSION_TTL_SECONDS = 7_776_000;
 const missionDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface IDailyMissionItem {
