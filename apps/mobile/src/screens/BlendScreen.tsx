@@ -275,6 +275,8 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
         localDate: submissionIdsRef.current.localDate,
         // CP-N1.2a: refeição da hora em que o blend terminou (não do envio).
         mealSlot: submissionIdsRef.current.mealSlot,
+        // CP-N1.4b: a hora do fim do blend (online, fila e "Tentar de novo").
+        completedAt: submissionIdsRef.current.completedAt,
         portionFraction: 1,
       };
 

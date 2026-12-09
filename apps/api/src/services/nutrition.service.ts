@@ -28,6 +28,7 @@ import {
 import mongoose from 'mongoose';
 
 import { FoodLogModel, type IFoodLog } from '../models/FoodLog';
+import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
 import { getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
@@ -112,6 +113,47 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
       taken: supplementsByDay.get(localDate) ?? 0,
       planned,
     },
+  };
+}
+
+/** CP-N1.4b — registro sem o campo (anterior ao CP-N1.4a) conta como elegível. */
+const ELIGIBLE = { streakEligible: { $ne: false } } as const;
+
+export interface EligibleDayTotals {
+  /** Metas do DailyTarget do dia (as mesmas do getDay). */
+  targets: NutritionTargets;
+  /** Comida elegível que soma (sem 'skipped'); blend pela parte bebida. */
+  totals: NutrientTotals;
+  /** Faixa de calorias com o goal do DIA (WeightLoss: 90–100%). */
+  calorieGoalHit: boolean;
+  /** Água elegível do dia, em ml. */
+  hydrationTotalMl: number;
+}
+
+/**
+ * CP-N1.4b — O dia para XP e missões (decisão do Gabriel, 08/12): as MESMAS
+ * regras e metas do getDay, mas somando só os registros que contam para o
+ * streak (streakEligible). Registro atrasado aparece no diário e no getDay,
+ * mas não dá nem tira XP — nem agora, nem quando outro registro do dia for
+ * apagado depois.
+ */
+export async function getEligibleDayTotals(user: TargetUser, localDate: LocalDate): Promise<EligibleDayTotals> {
+  const userId = toObjectId(user._id);
+  const [foodLogs, hydrationLogs, targets] = await Promise.all([
+    FoodLogModel.find({ userId, localDate, status: { $nin: NOT_COUNTED_STATUSES }, ...ELIGIBLE })
+      .select({ totals: 1 })
+      .lean<Array<Pick<IFoodLog, 'totals'>>>(),
+    HydrationLogModel.find({ userId, localDate, ...ELIGIBLE })
+      .select({ amountMl: 1 })
+      .lean<Array<{ amountMl?: number }>>(),
+    getTargetsForDate(user, localDate),
+  ]);
+  const totals = foodLogs.length === 0 ? ZERO_TOTALS : sumNutrients(foodLogs.map(log => log.totals));
+  return {
+    targets,
+    totals: { ...totals },
+    calorieGoalHit: targets.calories > 0 && calorieGoalFor(targets, user, totals.calories).hit,
+    hydrationTotalMl: hydrationLogs.reduce((sum, log) => sum + (typeof log.amountMl === 'number' ? log.amountMl : 0), 0),
   };
 }
 

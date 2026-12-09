@@ -416,3 +416,86 @@ describe('CP-N1.2a — refeição da hora em que o blend terminou e favorito na 
     expect(sentBodies[0]?.clientRequestId).toBe(clientRequestId);
   });
 });
+
+// ─── CP-N1.4b — hora em que o blend terminou ─────────────────────────────────
+// O servidor conta o streak/XP de um blend enviado depois (até 36 h) pela
+// hora em que ele terminou. O app gera completedAt UMA vez no fim do blend e
+// manda no envio online, na fila e no "Tentar de novo"; item antigo da fila
+// sem o campo usa o queuedAt.
+
+describe('CP-N1.4b — completedAt (hora do fim do blend)', () => {
+  it('o fim do blend fixa completedAt no instante em que terminou (ISO 8601)', () => {
+    const ended = new Date('2026-12-08T02:00:00.000Z');
+    const ids = createBlendSubmissionIds(ended);
+    expect(ids.completedAt).toBe(ended.toISOString());
+  });
+
+  it('envio online manda o completedAt do fim do blend, o mesmo no reenvio', async () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-08T02:00:00.000Z'));
+    await createBlendLog({ ...blendInput, ...ids });
+    await createBlendLog({ ...blendInput, ...ids });
+    expect(sentBodies.map(body => body.completedAt)).toEqual([ids.completedAt, ids.completedAt]);
+  });
+
+  it('item novo da fila guarda o completedAt do fim do blend (não a hora em que entrou na fila)', async () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-07T23:00:00-03:00'));
+    const item = addPendingBlend({ ...blendInput, ...ids });
+    expect(item.completedAt).toBe(ids.completedAt);
+    expect(item.queuedAt).not.toBe(ids.completedAt);
+
+    await triggerReconnectSync(queryClient);
+    expect(sentBodies[0]?.completedAt).toBe(ids.completedAt);
+  });
+
+  it('item antigo sem completedAt usa o queuedAt, uma vez, e é regravado', async () => {
+    const queuedAt = '2026-12-07T22:30:00.000Z';
+    const ids = createBlendSubmissionIds(new Date('2026-12-07T22:00:00.000Z'));
+    const legacy: Record<string, unknown> = { ...blendInput, ...ids, localId: 'legacy-1', queuedAt, attemptCount: 0 };
+    delete legacy.completedAt;
+    queueStore().set(QUEUE_KEY, JSON.stringify([legacy]));
+
+    const [first] = getPendingBlends();
+    expect(first?.completedAt).toBe(queuedAt);
+    // Os outros campos não mudam.
+    expect(first?.clientRequestId).toBe(ids.clientRequestId);
+    expect(first?.mealSlot).toBe(ids.mealSlot);
+    const stored = JSON.parse(queueStore().get(QUEUE_KEY) as string) as Array<Record<string, unknown>>;
+    expect(stored[0]?.completedAt).toBe(queuedAt);
+
+    await triggerReconnectSync(queryClient);
+    expect(sentBodies[0]?.completedAt).toBe(queuedAt);
+  });
+
+  it('item antigo guardado no logout também ganha o completedAt do queuedAt ao voltar', () => {
+    queueStore().set(
+      'pending_blend_logs:user-A',
+      JSON.stringify([{ ...blendInput, localId: '1', queuedAt: '2026-12-01T12:00:00.000Z', attemptCount: 0 }])
+    );
+    expect(restorePendingBlendsForUser('user-A')).toBe(1);
+    expect(getPendingBlends()[0]?.completedAt).toBe('2026-12-01T12:00:00.000Z');
+  });
+
+  it('"Tentar de novo" (depois de 3 falhas) mantém o completedAt original', async () => {
+    const ids = createBlendSubmissionIds(new Date('2026-12-07T23:00:00-03:00'));
+    addPendingBlend({ ...blendInput, ...ids });
+    replies = [{ status: 500 }, { status: 500 }, { status: 500 }];
+    for (let round = 0; round < 3; round += 1) await triggerReconnectSync(queryClient);
+    jest.mocked(showPersistentToast).mock.calls[0]?.[1]?.onPress();
+    const [requeued] = getPendingBlends();
+    expect(requeued?.completedAt).toBe(ids.completedAt);
+
+    replies = [{ status: 201 }];
+    sentBodies.length = 0;
+    await triggerReconnectSync(queryClient);
+    expect(sentBodies[0]?.completedAt).toBe(ids.completedAt);
+  });
+
+  it('completedAt ilegível na fila é trocado pelo queuedAt (nunca vai inválido para o servidor)', () => {
+    const queuedAt = '2026-12-05T10:00:00.000Z';
+    queueStore().set(
+      QUEUE_KEY,
+      JSON.stringify([{ ...blendInput, localId: '2', queuedAt, attemptCount: 0, completedAt: 'ontem' }])
+    );
+    expect(getPendingBlends()[0]?.completedAt).toBe(queuedAt);
+  });
+});

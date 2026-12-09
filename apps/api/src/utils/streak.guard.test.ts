@@ -94,3 +94,35 @@ describe('CP-N1.4a — guarda do streak', () => {
     assert.deepEqual(writers, ['src/services/activityBackfill.service.ts', 'src/services/dayEffects.service.ts']);
   });
 });
+
+// CP-N1.4b — XP DERIVADO num lugar só: as metas do dia (proteína, calorias,
+// água, suplementos) e o XP do blend só são dados/tirados pelo
+// services/dayGoals.service.ts. Um controller que voltasse a chamar
+// awardXP('proteinGoal'...) daria XP fora das regras (dia inteiro, só
+// elegíveis, tira quando deixa de valer).
+describe('CP-N1.4b — guarda do XP derivado', () => {
+  const GOAL_XP = /\b(?:awardXP|revokeXP)\s*\([^)]*['"`](?:proteinGoal|calorieGoal|hydrationGoal|supplementGoal|blend)['"`]/s;
+
+  it('o guarda pega o padrão de antes', () => {
+    assert.ok(GOAL_XP.test("awardXP(userId, 'hydrationGoal', user.timezone)"));
+    assert.ok(GOAL_XP.test("awardXP(userId, 'blend', user.timezone)"));
+    assert.equal(GOAL_XP.test("awardXP(userId, 'pulseAi', user.timezone)"), false);
+  });
+
+  it('só o dayGoals dá ou tira XP de meta e de blend', () => {
+    const hits = files.filter(file => GOAL_XP.test(file.code)).map(file => file.path);
+    assert.deepEqual(hits, ['src/services/dayGoals.service.ts']);
+  });
+
+  it('nenhum controller confere meta do dia por conta própria (getMidnightUTC/BlendLog por createdAt saíram)', () => {
+    for (const path of [
+      'src/controllers/blendLog.controller.ts',
+      'src/controllers/hydration.controller.ts',
+      'src/controllers/supplementStack.controller.ts',
+    ]) {
+      const code = byPath.get(path) ?? '';
+      assert.doesNotMatch(code, /awardDailyBlendGoalXP|DAILY_BLEND_GOAL_XP_AMOUNTS|getMidnightUTC/, path);
+      assert.doesNotMatch(code, /from '\.\.\/services\/xp\.service'/, path);
+    }
+  });
+});

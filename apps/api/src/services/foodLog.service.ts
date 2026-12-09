@@ -221,6 +221,8 @@ export interface UpdateFoodLogResult {
   foodLog: FoodLogResponse;
   /** Dia antes da edição (igual ao de agora se a data não mudou). */
   previousLocalDate: LocalDate;
+  /** CP-N1.4b — streakEligible gravado depois da edição (sem o campo = elegível). */
+  streakEligible: boolean;
 }
 
 /** PATCH /food-logs/:id (só do próprio usuário e só 'manual'). items substitui a lista. */
@@ -257,24 +259,35 @@ export async function updateManualFoodLog(
   if (!updated) throw notFound();
 
   await ensureDailyTargetSafely(user, updated.localDate as LocalDate, now);
-  return { foodLog: serializeFoodLog(updated), previousLocalDate: current.localDate as LocalDate };
+  return {
+    foodLog: serializeFoodLog(updated),
+    previousLocalDate: current.localDate as LocalDate,
+    streakEligible: updated.streakEligible !== false,
+  };
+}
+
+export interface DeletedFoodLog {
+  localDate: LocalDate;
+  /** CP-N1.4b — o BlendLog que foi junto (só no registro de blend). */
+  blendLogId: string | null;
 }
 
 /**
  * DELETE /food-logs/:id (só do próprio usuário; 'manual' ou 'blend'): apaga
  * de verdade. Registro de blend leva junto o BlendLog ligado, na mesma
- * transação — sem mexer em blendCount, XP nem missões (decisão do Gabriel);
+ * transação — sem mexer em blendCount nem missões (decisão do Gabriel);
  * o streak é recalculado por quem chama (CP-N1.4a). Outras origens: 409 'foodLog/not-editable'.
- * Devolve o dia do registro apagado (CP-N1.4a: para o ponto único de efeitos).
+ * Devolve o dia do registro apagado (CP-N1.4a: para o ponto único de efeitos)
+ * e, no blend, o id do BlendLog ligado (CP-N1.4b: para tirar o XP dele).
  */
-export async function deleteFoodLog(user: TargetUser, id: string): Promise<LocalDate> {
+export async function deleteFoodLog(user: TargetUser, id: string): Promise<DeletedFoodLog> {
   const current = await findOwn(user, id, DELETABLE_SOURCES);
   const localDate = current.localDate as LocalDate;
 
   if (current.source !== 'blend') {
     const result = await FoodLogModel.deleteOne({ _id: current._id, userId: user._id, source: current.source });
     if (result.deletedCount === 0) throw notFound();
-    return localDate;
+    return { localDate, blendLogId: null };
   }
 
   const deleted = await runInTransaction(async session => {
@@ -286,5 +299,5 @@ export async function deleteFoodLog(user: TargetUser, id: string): Promise<Local
     return true;
   });
   if (!deleted) throw notFound();
-  return localDate;
+  return { localDate, blendLogId: current.blendLogId ? String(current.blendLogId) : null };
 }

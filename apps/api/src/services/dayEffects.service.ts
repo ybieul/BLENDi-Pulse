@@ -9,7 +9,11 @@
 //   2. recalcula o streak pelos ActivityDay e grava em User (currentStreak,
 //      lastStreakDate e longestStreak, que nunca diminui);
 //   3. devolve { currentStreak, longestStreak } para quem responde com ele
-//      (o blend).
+//      (o blend);
+//   4. CP-N1.4b: confere as metas de cada dia (dayGoals.syncDayGoals) — dá
+//      XP só no dia em que o registro que disparou é elegível
+//      (eligibleLocalDate), tira de qualquer dia cuja meta deixou de bater —
+//      e devolve o XP desta ação em `goals`.
 //
 // Quem chama:
 //   • onde a resposta NÃO depende do streak → onDayChangedSafely (melhor
@@ -48,6 +52,13 @@ import { UserModel } from '../models/User';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 import { todayLocalDateKey } from '../utils/timezone.utils';
+import {
+  EMPTY_DAY_GOALS_RESULT,
+  loadDayGoalsUser,
+  mergeDayGoalsResults,
+  syncDayGoals,
+  type DayGoalsResult,
+} from './dayGoals.service';
 
 export interface DayChange {
   userId: unknown;
@@ -56,11 +67,22 @@ export interface DayChange {
   /** Dias que mudaram (repetidos e textos inválidos são ignorados). */
   localDates: readonly string[];
   now: Date;
+  /**
+   * CP-N1.4b — o dia em que o registro que disparou é ELEGÍVEL
+   * (streakEligible): só nele as metas podem DAR XP e marcar missão. Ausente
+   * (apagar, registro atrasado): as metas de todos os dias só podem TIRAR XP.
+   */
+  eligibleLocalDate?: string | null;
 }
 
 export interface StreakState {
   currentStreak: number;
   longestStreak: number;
+}
+
+/** CP-N1.4b — streak e o resultado das metas (XP desta ação). */
+export interface DayEffectsResult extends StreakState {
+  goals: DayGoalsResult;
 }
 
 /** Tamanho do lote na leitura dos ActivityDay (para no primeiro buraco). */
@@ -160,7 +182,7 @@ async function recomputeStreak(userId: mongoose.Types.ObjectId, timeZone: string
  * qualquer registro, com todos os dias que mudaram. Lança em erro de banco ou
  * fuso inválido; use onDayChangedSafely onde a resposta não depende dele.
  */
-export async function onDayChanged(change: DayChange): Promise<StreakState> {
+export async function onDayChanged(change: DayChange): Promise<DayEffectsResult> {
   const userId = toObjectId(change.userId);
   const dates = [...new Set(change.localDates)].filter(isLocalDate);
   // Fuso inválido → 400 'timezone/invalid' antes de mexer em qualquer coisa.
@@ -170,14 +192,38 @@ export async function onDayChanged(change: DayChange): Promise<StreakState> {
 
   const streak = await recomputeStreak(userId, change.timeZone, change.now);
 
-  // ── Pontos de extensão (NÃO implementados neste CP) ───────────────────────
-  // CP-N1.4b — XP e missões a partir do diário: para cada dia de `dates` que
-  //   é hoje, reavaliar as metas do dia (proteína, calorias, água) pelo
-  //   FoodLog/HydrationLog só com registros elegíveis. Missão concluída não
-  //   volta atrás (decisão 2 do Gabriel, 08/12).
+  // CP-N1.4b — XP e missões das metas de cada dia (dayGoals.service). Falha
+  // aqui não derruba o streak já gravado: loga sem dado e segue sem XP.
+  const goals = await syncGoalsSafely(userId, dates, change);
+
+  // ── Ponto de extensão (NÃO implementado neste CP) ─────────────────────────
   // CP-N1.4c — Relatório semanal: marcar as semanas de `dates` para refazer
   //   (weekStartLocalDate) e usar os ActivityDay em vez dos dias com blend.
-  return streak;
+  return { ...streak, goals };
+}
+
+async function syncGoalsSafely(
+  userId: mongoose.Types.ObjectId,
+  dates: readonly LocalDate[],
+  change: DayChange
+): Promise<DayGoalsResult> {
+  if (dates.length === 0) return { ...EMPTY_DAY_GOALS_RESULT, goalsHit: [] };
+  try {
+    const user = await loadDayGoalsUser(userId);
+    if (!user) return { ...EMPTY_DAY_GOALS_RESULT, goalsHit: [] };
+    // A conta usa o fuso já validado pelo onDayChanged.
+    const goalsUser = { ...user, timezone: change.timeZone };
+    const results: DayGoalsResult[] = [];
+    for (const localDate of dates) {
+      results.push(
+        await syncDayGoals({ user: goalsUser, localDate, now: change.now, eligible: localDate === change.eligibleLocalDate })
+      );
+    }
+    return mergeDayGoalsResults(results);
+  } catch (error) {
+    logger.error('background/task-failed', '[dayEffects.service] syncDayGoals failed', describeErrorForLog(error));
+    return { ...EMPTY_DAY_GOALS_RESULT, goalsHit: [] };
+  }
 }
 
 /**
@@ -185,7 +231,7 @@ export async function onDayChanged(change: DayChange): Promise<StreakState> {
  * devolve null. O registro já foi gravado; o próximo registro do dia (ou o
  * script backfill-activity-days) recalcula.
  */
-export async function onDayChangedSafely(change: DayChange): Promise<StreakState | null> {
+export async function onDayChangedSafely(change: DayChange): Promise<DayEffectsResult | null> {
   try {
     return await onDayChanged(change);
   } catch (error) {

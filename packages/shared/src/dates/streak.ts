@@ -18,7 +18,11 @@
 // • Só calendário (diffDays/addDays): imune a dias de 23 h/25 h.
 // • A proteção semanal do streak é do CP-N6.1 (não está aqui).
 
-import { STREAK_GRACE_HOUR } from '../planLimits';
+import {
+  BLEND_COMPLETED_AT_MAX_AGE_HOURS,
+  BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES,
+  STREAK_GRACE_HOUR,
+} from '../planLimits';
 import { diffDays, isLocalDate, localHour, todayLocalDate, type LocalDate } from './localDate';
 
 /**
@@ -34,6 +38,23 @@ export function isStreakEligible(localDate: string, timeZone: string, now: Date)
   const daysAgo = diffDays(localDate, today);
   if (daysAgo === 0) return true;
   return daysAgo === 1 && localHour(now, timeZone) < STREAK_GRACE_HOUR;
+}
+
+/**
+ * CP-N1.4b — Instante que decide a elegibilidade de um blend: `completedAt`
+ * (hora em que o blend terminou, ISO 8601 com fuso, mandada pelo app) se ela
+ * estiver entre `now` − 36 h e `now` + 5 min; senão (ausente, inválida, velha
+ * demais ou no futuro), `now`. Assim um blend feito ontem às 23:00 e enviado
+ * pela fila hoje às 13:00 ainda conta, sem aceitar data arbitrária.
+ */
+export function resolveBlendEligibilityInstant(completedAt: string | null | undefined, now: Date): Date {
+  if (typeof completedAt !== 'string') return now;
+  const instant = new Date(completedAt);
+  const time = instant.getTime();
+  if (!Number.isFinite(time)) return now;
+  const oldest = now.getTime() - BLEND_COMPLETED_AT_MAX_AGE_HOURS * 60 * 60 * 1000;
+  const newest = now.getTime() + BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES * 60 * 1000;
+  return time >= oldest && time <= newest ? instant : now;
 }
 
 export interface StreakComputation {

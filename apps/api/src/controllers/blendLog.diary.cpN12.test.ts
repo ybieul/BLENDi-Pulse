@@ -32,6 +32,8 @@ const missionCalls: string[] = [];
 
 mock.module('../services/xp.service', {
   namedExports: {
+    // CP-N1.4b — tirar XP (fora do escopo deste teste).
+    revokeXP: async () => ({ revoked: false, amount: 0, newTotalXP: 0 }),
     awardXP: async (_userId: string, type: string) => {
       xpCalls.push(type);
       return { awarded: type === 'blend', amount: type === 'blend' ? 10 : 0, newTotalXP: 10, leveledUp: false, newLevel: null };
@@ -193,15 +195,16 @@ function insertManual(localDate: LocalDate, owner = user) {
 }
 
 /**
- * Efeitos de hoje: blendCount, streak, XP do blend (o XP das metas só é
- * chamado quando a meta é batida — não é o caso destes blends) e missão
- * makeBlend.
+ * Efeitos de hoje: blendCount, streak, XP do blend e missão makeBlend.
+ * CP-N1.4b: o XP das metas sai do diário inteiro (dayGoals) e é contado nos
+ * testes do CP-N1.4b — aqui só o do blend (um dia com 99 registros bate as
+ * metas).
  */
 function effectCounts() {
   return {
     blendCountInc: db.calls.blendCountInc,
     streakUpdates: db.calls.streakUpdates,
-    xp: xpCalls.length,
+    xp: xpCalls.filter(type => type === 'blend').length,
     makeBlend: missionCalls.filter(type => type === 'makeBlend').length,
   };
 }

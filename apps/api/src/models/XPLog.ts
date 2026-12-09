@@ -2,7 +2,8 @@ import mongoose, { type Document } from 'mongoose';
 import { XP_EVENTS, type XPEventType } from '@blendi/shared';
 
 const XP_LOG_TTL_SECONDS = 7_776_000;
-const xpLogDatePattern = /^\d{4}-\d{2}-\d{2}(?:_[a-z0-9]+)?$/;
+// CP-N1.4b: até dois sufixos (`YYYY-MM-DD_blend_<blendLogId>`).
+const xpLogDatePattern = /^\d{4}-\d{2}-\d{2}(?:_[a-z0-9]+){0,2}$/;
 const xpEventTypeValues = Object.keys(XP_EVENTS) as XPEventType[];
 
 export interface IXPLog {
@@ -34,6 +35,8 @@ const xpLogSchema = new mongoose.Schema<IXPLog>(
     //   usam `YYYY-MM-DD_<timestampBase36><sufixoAleatorioBase36>` para tornar cada
     //   ocorrência única mesmo sob duas gravações no mesmo milissegundo, sem depender
     //   de índices parciais mais complexos.
+    // - CP-N1.4b: o blend novo usa `YYYY-MM-DD_blend_<blendLogId>` (o XP sai
+    //   quando o blend é apagado); as metas do dia usam o dia DA META.
     logDate: {
       type: String,
       required: [true, 'errors.validation.required'],

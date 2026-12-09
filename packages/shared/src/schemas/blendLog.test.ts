@@ -128,3 +128,23 @@ describe('CP-N1.2 — createBlendLogSchema', () => {
     }
   });
 });
+
+describe('CP-N1.4b — completedAt (hora do fim do blend)', () => {
+  it('opcional: build antigo segue válido sem o campo', () => {
+    assert.equal(createBlendLogSchema.parse(OLD_BUILD).completedAt, undefined);
+  });
+
+  it('aceita ISO 8601 com fuso (Z ou ±hh:mm)', () => {
+    for (const completedAt of ['2026-12-07T23:00:00.000Z', '2026-12-07T23:00:00-03:00', '2026-12-07T23:00:00+13:00']) {
+      assert.equal(createBlendLogSchema.parse({ ...OLD_BUILD, completedAt }).completedAt, completedAt);
+    }
+  });
+
+  it('recusa sem fuso, só data, texto e número (campo completedAt, chave de i18n)', () => {
+    for (const completedAt of ['2026-12-07T23:00:00', '2026-12-07', 'ontem', 1733612400000]) {
+      const result = createBlendLogSchema.safeParse({ ...OLD_BUILD, completedAt });
+      assert.deepEqual(fieldsOf(result), ['completedAt'], String(completedAt));
+      if (!result.success) assert.equal(result.error.issues[0]?.message, 'errors.validation.invalid_option');
+    }
+  });
+});

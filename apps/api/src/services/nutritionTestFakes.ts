@@ -17,17 +17,24 @@
 // CP-N1.4a — também ActivityDay (índice único userId+localDate, find com
 // sort/limit, upsert, deleteOne), exists em todas as coleções de registro,
 // $or no filtro, updateOne do User (streak com streakRevision) e exec().
+//
+// CP-N1.4b — também XPLog (índice único userId+xpType+logDate, insertOne,
+// find, findOneAndDelete), DailyMission (findOne), SupplementLog (find),
+// findOneAndUpdate do User com $inc ou pipeline ($max/$subtract/$ifNull do
+// revokeXP), caminho com ponto ('lastLevelUp.level') e $exists no filtro.
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
 
 import { ActivityDayModel } from '../models/ActivityDay';
 import { BlendLogModel } from '../models/BlendLog';
+import { DailyMissionModel } from '../models/DailyMission';
 import { DailyTargetModel } from '../models/DailyTarget';
 import { FoodLogModel } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel } from '../models/User';
+import { XPLogModel } from '../models/XPLog';
 
 type Doc = Record<string, unknown>;
 type Filter = Record<string, unknown>;
@@ -66,6 +73,7 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
         case '$in': return (arg as unknown[]).some(item => same(item, value));
         case '$nin': return !(arg as unknown[]).some(item => same(item, value));
         case '$ne': return !same(value, arg);
+        case '$exists': return (value !== undefined) === Boolean(arg);
         default: throw new Error(`fake: operador não suportado ${op}`);
       }
     });
@@ -73,12 +81,36 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
   return same(value, condition);
 }
 
+/** Valor de um campo, com caminho de ponto ('lastLevelUp.level'). */
+function readPath(doc: Doc, key: string): unknown {
+  return key.split('.').reduce<unknown>(
+    (value, part) => (value && typeof value === 'object' ? (value as Doc)[part] : undefined),
+    doc
+  );
+}
+
 export function matches(doc: Doc, filter: Filter): boolean {
   return Object.entries(filter).every(([key, condition]) =>
     key === '$or'
       ? (condition as Filter[]).some(option => matches(doc, option))
-      : matchesCondition(doc[key], condition)
+      : matchesCondition(readPath(doc, key), condition)
   );
+}
+
+/** Expressão de pipeline do update (só o que o revokeXP usa). */
+function evaluateExpression(doc: Doc, expression: unknown): unknown {
+  if (typeof expression === 'string' && expression.startsWith('$')) return readPath(doc, expression.slice(1));
+  if (expression && typeof expression === 'object' && !Array.isArray(expression)) {
+    const [[op, args]] = Object.entries(expression as Record<string, unknown[]>);
+    const values = (args ?? []).map(arg => evaluateExpression(doc, arg));
+    switch (op) {
+      case '$max': return Math.max(...values.map(Number));
+      case '$subtract': return Number(values[0]) - Number(values[1]);
+      case '$ifNull': return values[0] ?? values[1];
+      default: throw new Error(`fake: expressão não suportada ${op}`);
+    }
+  }
+  return expression;
 }
 
 // Cópia profunda que mantém ObjectId e Date (structuredClone perderia a classe).
@@ -145,6 +177,9 @@ export interface FakeDb {
   supplementLogs: Doc[];
   /** CP-N1.4a */
   activityDays: Doc[];
+  /** CP-N1.4b */
+  xpLogs: Doc[];
+  dailyMissions: Doc[];
   /** Chamadas de updateOne/updateMany/aggregate (para conferir quantas consultas). */
   calls: {
     dailyTargetFind: number;
@@ -187,6 +222,8 @@ export function installNutritionFakes(): FakeDb {
     hydrationLogs: [],
     supplementLogs: [],
     activityDays: [],
+    xpLogs: [],
+    dailyMissions: [],
     calls: emptyCalls(),
     raceOnNextCreate: null,
     raceOnNextBlendCreate: null,
@@ -199,6 +236,8 @@ export function installNutritionFakes(): FakeDb {
       this.hydrationLogs.length = 0;
       this.supplementLogs.length = 0;
       this.activityDays.length = 0;
+      this.xpLogs.length = 0;
+      this.dailyMissions.length = 0;
       this.calls = emptyCalls();
       this.raceOnNextCreate = null;
       this.raceOnNextBlendCreate = null;
@@ -263,12 +302,59 @@ export function installNutritionFakes(): FakeDb {
       return clone(user);
     })
   );
+  // CP-N1.4b — awardXP ($inc totalXP) e revokeXP (pipeline que trava em 0).
+  mock.method(UserModel, 'findOneAndUpdate', (filter: Filter, update: unknown) =>
+    chain(() => {
+      const user = db.users.find(doc => matches(doc, filter));
+      if (!user) return null;
+      if (Array.isArray(update)) {
+        for (const stage of update as Array<{ $set: Doc }>) {
+          for (const [key, expression] of Object.entries(stage.$set)) user[key] = evaluateExpression(user, expression);
+        }
+      } else {
+        applyUserUpdate(user, update);
+      }
+      return clone(user);
+    })
+  );
   mock.method(UserModel, 'updateOne', (filter: Filter, update: unknown) =>
     chain(() => {
       const user = db.users.find(doc => matches(doc, filter));
       if (!user) return { matchedCount: 0, modifiedCount: 0 };
       applyUserUpdate(user, update);
       return { matchedCount: 1, modifiedCount: 1 };
+    })
+  );
+
+  // ─── XPLog e DailyMission (CP-N1.4b) ───────────────────────────────────────
+  mock.method(XPLogModel, 'insertOne', async (input: Doc) => {
+    if (db.xpLogs.some(doc => same(doc.userId, input.userId) && doc.xpType === input.xpType && doc.logDate === input.logDate)) {
+      throw duplicateKeyError();
+    }
+    const doc: Doc = {
+      _id: new mongoose.Types.ObjectId(),
+      ...clone(input),
+      userId: new mongoose.Types.ObjectId(String(input.userId)),
+      createdAt: new Date(),
+    };
+    db.xpLogs.push(doc);
+    return clone(doc);
+  });
+  mock.method(XPLogModel, 'find', (filter: Filter) =>
+    chain(() => clone(db.xpLogs.filter(item => matches(item, filter))))
+  );
+  mock.method(XPLogModel, 'findOneAndDelete', (filter: Filter) =>
+    chain(() => {
+      const index = db.xpLogs.findIndex(item => matches(item, filter));
+      if (index === -1) return null;
+      const [removed] = db.xpLogs.splice(index, 1);
+      return clone(removed);
+    })
+  );
+  mock.method(DailyMissionModel, 'findOne', (filter: Filter) =>
+    chain(() => {
+      const doc = db.dailyMissions.find(item => matches(item, filter));
+      return doc ? clone(doc) : null;
     })
   );
 
@@ -379,7 +465,7 @@ export function installNutritionFakes(): FakeDb {
     db.blendLogs.splice(index, 1);
     return { deletedCount: 1 };
   });
-  // awardDailyBlendGoalXP: [$match { userId, createdAt: { $gte } }, $group { total: { $sum } }, $project].
+  // [$match, $group { total: { $sum } }, $project] (era do awardDailyBlendGoalXP, removido no CP-N1.4b).
   mock.method(BlendLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
     const match = pipeline[0]?.$match as Filter;
     const group = pipeline[1]?.$group as { total: { $sum: string } };
@@ -573,6 +659,9 @@ export function installNutritionFakes(): FakeDb {
       const doc = db.hydrationLogs.find(item => matches(item, filter));
       return doc ? { _id: doc._id } : null;
     })
+  );
+  mock.method(SupplementLogModel, 'find', (filter: Filter) =>
+    chain(() => clone(db.supplementLogs.filter(item => matches(item, filter))))
   );
   mock.method(SupplementLogModel, 'exists', (filter: Filter) =>
     chain(() => {

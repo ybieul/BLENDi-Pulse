@@ -3,11 +3,13 @@
 // /food-logs. Regras no serviço (services/foodLog.service.ts). CP-N1.4a:
 // toda gravação nova, edição e exclusão chama o ponto único de efeitos
 // (onDayChanged) em melhor esforço — a resposta não depende dele e o formato
-// não mudou. XP, missões e relatório ficam para o CP-N1.4b/c. Nenhum log com nome de item,
+// não mudou. CP-N1.4b: o ponto único também dá/tira o XP das metas do dia
+// (as respostas daqui não levam XP); apagar um blend tira o XP dele. O
+// relatório fica para o CP-N1.4c. Nenhum log com nome de item,
 // quantidade ou valor nutricional: a linha da requisição (requestLogger) já
 // leva rota, status e o código de erro.
 
-import { createFoodLogSchema, updateFoodLogSchema } from '@blendi/shared';
+import { createFoodLogSchema, isStreakEligible, updateFoodLogSchema } from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { ZodError } from 'zod';
 
@@ -17,6 +19,7 @@ import {
   updateManualFoodLog,
 } from '../services/foodLog.service';
 import { onDayChangedSafely } from '../services/dayEffects.service';
+import { revokeBlendXPSafely } from '../services/dayGoals.service';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
 import { loadTargetUser } from './nutrition.controller';
 
@@ -51,7 +54,15 @@ export async function createFoodLog(req: Request, res: Response, next: NextFunct
     const result = await createManualFoodLog(user, parsed.data, now);
     // Reenvio (200) não recalcula nada.
     if (result.created) {
-      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [result.foodLog.localDate], now });
+      const { localDate } = result.foodLog;
+      await onDayChangedSafely({
+        userId: user._id,
+        timeZone: user.timezone,
+        localDates: [localDate],
+        now,
+        // CP-N1.4b: só registro elegível dá XP/missão (mesma regra da gravação).
+        eligibleLocalDate: isStreakEligible(localDate, user.timezone, now) ? localDate : null,
+      });
     }
     res.status(result.created ? 201 : 200).json({ success: true, data: { foodLog: result.foodLog } });
   } catch (err) {
@@ -72,13 +83,19 @@ export async function updateFoodLog(req: Request, res: Response, next: NextFunct
     if (!user) return;
 
     const now = new Date();
-    const { foodLog, previousLocalDate } = await updateManualFoodLog(user, routeId(req), parsed.data, now);
+    const { foodLog, previousLocalDate, streakEligible } = await updateManualFoodLog(user, routeId(req), parsed.data, now);
     // Dia antigo e dia novo (o mesmo, se a data não mudou).
+    // CP-N1.4b: a edição só dá XP/missão se o registro conta (streakEligible)
+    // E a edição é feita a tempo (hoje, ou ontem até as 12:00) — editar um
+    // registro antigo não gera XP de um dia passado. O dia antigo só tira.
+    const editEligible =
+      streakEligible && isStreakEligible(foodLog.localDate, user.timezone, now);
     await onDayChangedSafely({
       userId: user._id,
       timeZone: user.timezone,
       localDates: [previousLocalDate, foodLog.localDate],
       now,
+      eligibleLocalDate: editEligible ? foodLog.localDate : null,
     });
     res.status(200).json({ success: true, data: { foodLog } });
   } catch (err) {
@@ -92,7 +109,10 @@ export async function deleteFoodLog(req: Request, res: Response, next: NextFunct
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const localDate = await deleteFoodLogById(user, routeId(req));
+    const { localDate, blendLogId } = await deleteFoodLogById(user, routeId(req));
+    // CP-N1.4b: registro de blend → o XP do blend sai (o FoodLog do blend tem
+    // o mesmo dia do BlendLog; blend antigo não tem a chave e mantém o XP).
+    if (blendLogId) await revokeBlendXPSafely(String(user._id), localDate, blendLogId);
     await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now: new Date() });
     res.status(204).end();
   } catch (err) {

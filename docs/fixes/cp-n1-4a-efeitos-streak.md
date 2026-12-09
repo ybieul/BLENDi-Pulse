@@ -20,6 +20,8 @@
 
 ## 2. Decisões tomadas durante o CP
 
+**Revisão do Gabriel (08/12):** todas as decisões desta seção foram **aceitas**: os itens 1 e 2 e os itens a até i.
+
 ### Decididas pelo Gabriel (08/12)
 
 1. **Remover um suplemento do stack** (`DELETE /supplement-stack/:id`).
@@ -30,7 +32,7 @@
    - Arquivo: `TrackScreen.tsx`, só `invalidateQueries`, sem mudança visual.
    - Sem isso, o streak da Home ficava com o valor velho até o próximo refetch.
 
-### Decididas por mim (fora do texto do prompt, para evitar problemas futuros)
+### Decididas por mim (fora do texto do prompt, para evitar problemas futuros) — aceitas pelo Gabriel (08/12)
 
 | # | O quê | Por quê |
 |---|---|---|
@@ -198,19 +200,26 @@ Rodar na pasta `apps/api`.
   - só o `dayEffects` e o script gravam `currentStreak`/`lastStreakDate`.
 - **Guarda de logs** (`logSafety.utils.test.ts`): cobre os arquivos novos e os de água e suplemento.
 
-## 8. Pontos de atenção (para decidir depois)
+## 8. Pontos de atenção — decisões do Gabriel (08/12)
 
 1. **Blend feito offline ontem e sincronizado hoje depois das 12:00 não conta para o streak.**
    - Segue a regra ("registro feito até as 12:00"), mas a pessoa fez o blend no dia certo.
-   - Resolver exige confiar na hora do aparelho, que o app já manda para a refeição (N1.2a). Isso pode ser falsificado.
-   - Decisão de produto.
+   - **Decisão: corrigir no CP-N1.4b.** Não implementado neste CP.
+     - O app passa a mandar a hora em que o blend terminou (`completedAt`).
+     - O servidor usa essa hora para a elegibilidade do streak **só** se ela estiver nas últimas 36 h.
+     - Vale **só** para blend e fila offline, **nunca** para registro manual retroativo.
 2. **Registros do N1.1–N1.3 sem o campo** (inclusive retroativos) são marcados elegíveis pelo script, como pede o prompt.
    - Um registro retroativo feito nesse período pode fechar um buraco antigo.
    - O efeito é pequeno: só registros de antes deste deploy.
+   - **Decisão: aceito como está.**
 3. **Texto e link do lembrete** ainda falam de blend (`blendipulse://blend`). A regra do CP proíbe mexer em textos.
+   - **Decisão: fica para o CP-N6.2 (notificações).** Não mudar agora.
 4. **Água não tem DELETE.** Quando ganhar, a rota precisa chamar `onDayChanged`. O guarda confere os arquivos que já gravam registro; um arquivo novo tem de entrar na lista dele.
+   - **Decisão: registrado para o bloco 2.** Quando a rota existir, ela chama `onDayChanged` e entra no guarda (`streak.guard.test.ts`).
 5. **Diário manual no app:** quando a tela existir, invalidar o perfil depois de gravar, como foi feito na Track.
+   - **Decisão: fica para o bloco 2**, quando a tela existir.
 6. **Mudança de fuso da conta:** os dias já gravados não são recalculados (cada registro guarda o próprio dia). O streak segue o calendário do fuso atual a partir do próximo registro.
+   - **Decisão: aceito como está.**
 
 ## 9. O que fica para as próximas partes
 

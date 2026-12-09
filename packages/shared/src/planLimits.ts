@@ -89,6 +89,17 @@ export const FUTURE_DATE_SLACK_DAYS = 1;
  */
 export const STREAK_GRACE_HOUR = 12;
 
+/**
+ * CP-N1.4b — Hora em que o blend terminou (completedAt, mandada pelo app):
+ * o servidor só a usa para a elegibilidade do streak/XP se ela estiver entre
+ * agora − BLEND_COMPLETED_AT_MAX_AGE_HOURS e agora +
+ * BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES (relógio do aparelho adiantado). Fora
+ * disso, vale a hora do envio. Só no POST /blend-logs (blend e fila offline),
+ * nunca em registro manual.
+ */
+export const BLEND_COMPLETED_AT_MAX_AGE_HOURS = 36;
+export const BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES = 5;
+
 export const PLAN_LIMITS = {
   freePulseAiMessagesPerDay: FREE_PULSE_AI_MESSAGES_PER_DAY,
   freePulseAiPreviewsPerDay: FREE_PULSE_AI_PREVIEWS_PER_DAY,
@@ -121,4 +132,6 @@ export const DATE_RULES = {
   backdateMaxDays: BACKDATE_MAX_DAYS,
   futureDateSlackDays: FUTURE_DATE_SLACK_DAYS,
   streakGraceHour: STREAK_GRACE_HOUR,
+  blendCompletedAtMaxAgeHours: BLEND_COMPLETED_AT_MAX_AGE_HOURS,
+  blendCompletedAtMaxFutureMinutes: BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES,
 } as const;

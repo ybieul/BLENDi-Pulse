@@ -34,13 +34,19 @@ export interface PendingBlendLog extends CreateBlendLogInput {
    * fica guardado quando o blend veio de um favorito.
    */
   mealSlot: MealSlot;
+  /**
+   * CP-N1.4b — hora em que o blend terminou (ISO 8601). O servidor a usa
+   * para o streak/XP de um blend enviado depois (até 36 h).
+   */
+  completedAt: string;
 }
 
-/** CP-N1.2a — o que o fim do blend fixa: id do envio, dia e refeição. */
+/** CP-N1.2a — o que o fim do blend fixa: id do envio, dia, refeição e (CP-N1.4b) a hora. */
 export interface BlendSubmissionIds {
   clientRequestId: string;
   localDate: LocalDate;
   mealSlot: MealSlot;
+  completedAt: string;
 }
 
 // ─── CP-N1.2 — id do envio, dia e refeição do blend ─────────────────────────
@@ -51,11 +57,12 @@ export interface BlendSubmissionIds {
  * lido aqui direto: importar o serviço criaria o ciclo auth.store → fila →
  * serviço → auth.store.
  */
-function deviceLocalMoment(instant: Date): { localDate: LocalDate; mealSlot: MealSlot } {
+function deviceLocalMoment(instant: Date): { localDate: LocalDate; mealSlot: MealSlot; completedAt: string } {
   const valid = Number.isFinite(instant.getTime()) ? instant : new Date();
   const read = (timeZone: string) => ({
     localDate: todayLocalDate(timeZone, valid),
     mealSlot: mealSlotForLocalHour(localHour(valid, timeZone)),
+    completedAt: valid.toISOString(),
   });
   try {
     return read(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -69,31 +76,37 @@ function isMealSlot(value: unknown): value is MealSlot {
 }
 
 /**
- * Id do envio, dia e refeição de um blend que acabou de terminar (`now`):
- * gerados UMA vez, no fim do blend, e reaproveitados no envio online, na
- * fila e no "Tentar de novo".
+ * Id do envio, dia, refeição e hora (CP-N1.4b) de um blend que acabou de
+ * terminar (`now`): gerados UMA vez, no fim do blend, e reaproveitados no
+ * envio online, na fila e no "Tentar de novo".
  */
 export function createBlendSubmissionIds(now: Date = new Date()): BlendSubmissionIds {
   return { clientRequestId: generateClientRequestId(), ...deviceLocalMoment(now) };
 }
 
+function isIsoInstant(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(new Date(value).getTime());
+}
+
 /**
- * Item gravado por um build anterior (sem id do envio, dia e/ou refeição):
- * ganha o que falta — dia e refeição a partir de queuedAt no fuso do
- * aparelho. Devolve o mesmo objeto se não faltava nada. fromFavoriteId não
- * tem de onde ser recuperado: item antigo segue sem.
+ * Item gravado por um build anterior (sem id do envio, dia, refeição e/ou
+ * hora do fim): ganha o que falta — dia, refeição e hora (CP-N1.4b) a partir
+ * de queuedAt no fuso do aparelho. Devolve o mesmo objeto se não faltava
+ * nada. fromFavoriteId não tem de onde ser recuperado: item antigo segue sem.
  */
 function withSubmissionFields(item: PendingBlendLog): PendingBlendLog {
   const hasId = isClientRequestId(item.clientRequestId);
   const hasDate = isLocalDate(item.localDate);
   const hasMealSlot = isMealSlot(item.mealSlot);
-  if (hasId && hasDate && hasMealSlot) return item;
+  const hasCompletedAt = isIsoInstant(item.completedAt);
+  if (hasId && hasDate && hasMealSlot && hasCompletedAt) return item;
   const queuedMoment = deviceLocalMoment(new Date(item.queuedAt));
   return {
     ...item,
     clientRequestId: hasId ? item.clientRequestId.toLowerCase() : generateClientRequestId(),
     localDate: hasDate ? item.localDate : queuedMoment.localDate,
     mealSlot: hasMealSlot ? item.mealSlot : queuedMoment.mealSlot,
+    completedAt: hasCompletedAt ? item.completedAt : queuedMoment.completedAt,
   };
 }
 
@@ -137,14 +150,15 @@ function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): Pe
   }
 
   const now = new Date();
-  // O id, o dia e a refeição vêm do fim do blend (createBlendSubmissionIds); só um
-  // chamador antigo sem eles cai no "agora".
+  // O id, o dia, a refeição e a hora vêm do fim do blend
+  // (createBlendSubmissionIds); só um chamador antigo sem eles cai no "agora".
   const ids = createBlendSubmissionIds(now);
   return {
     ...input,
     clientRequestId: input.clientRequestId ? input.clientRequestId.toLowerCase() : ids.clientRequestId,
     localDate: input.localDate ?? ids.localDate,
     mealSlot: input.mealSlot ?? ids.mealSlot,
+    completedAt: isIsoInstant(input.completedAt) ? input.completedAt : ids.completedAt,
     localId: `${now.getTime()}-${ids.clientRequestId.slice(0, 8)}`,
     queuedAt: now.toISOString(),
     attemptCount: 0,

@@ -5,6 +5,9 @@
 // • POST aceita clientRequestId e localDate (opcionais; build antigo manda só
 //   amountMl). Reenvio do mesmo id → 200 com o registro existente, sem XP nem
 //   missão de novo. localDate fora da janela → 400 'foodLog/date-out-of-window'.
+// • CP-N1.4b: XP e missão da meta de água vêm do ponto único de efeitos
+//   (dayGoals, pelo dia inteiro e só registros elegíveis); xpAwarded = XP
+//   ganho nesta ação.
 // • /today e /history somam pelo localDate GRAVADO (sem conta de fuso aqui).
 // • Formatos de resposta iguais aos de antes.
 
@@ -25,16 +28,12 @@ import {
   type StoredHydrationLog,
 } from '../services/hydration.service';
 import { onDayChangedSafely } from '../services/dayEffects.service';
-import { updateMissionProgress } from '../services/missionProgress.service';
-import { awardXP } from '../services/xp.service';
 import {
   sendErrorResponse,
   VALIDATION_ERROR_CODE,
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
-import { describeErrorForLog } from '../utils/logSafety.utils';
-import { logger } from '../utils/logger';
 import { loadTargetUser } from './nutrition.controller';
 
 interface HydrationLogResponseItem {
@@ -176,37 +175,27 @@ export async function logWater(
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const userId = String(user._id);
     const goalMl = hydrationGoalMl(user);
     const now = new Date();
     const result = await createHydrationLog(user, parsed.data, now);
-    // CP-N1.4a: só gravação nova passa pelo ponto único (o reenvio não).
-    if (result.created && result.log.localDate) {
-      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [result.log.localDate], now });
-    }
-    const summary = await getDaySummary(user, result.today);
     let xpAwarded = 0;
     let leveledUp = false;
     let newLevel: number | null = null;
-
-    // Efeitos só quando gravou agora e o registro é de HOJE: reenvio não
-    // repete nada, e água de um dia passado não mexe na meta de hoje.
-    const countsForToday = result.created && result.log.localDate === result.today;
-    if (countsForToday && summary.totalMl >= goalMl) {
-      // Aguarda o resultado real do award em vez de decidir xpAwarded por uma
-      // pré-checagem de existência: awardXP já é idempotente via índice único
-      // do XPLog (result.awarded=false em duplicata), então usar o resultado
-      // real elimina a janela de corrida em que duas requisições quase
-      // simultâneas viam "ainda não premiado" e as duas reportavam XP > 0.
-      const xpResult = await awardXP(userId, 'hydrationGoal', user.timezone);
-      xpAwarded = xpResult.awarded ? xpResult.amount : 0;
-      leveledUp = xpResult.leveledUp;
-      newLevel = xpResult.newLevel;
-
-      Promise.resolve()
-        .then(() => updateMissionProgress(userId, 'hitHydrationGoal', user.timezone))
-        .catch(err => logger.error('background/task-failed', 'Mission update failed:', describeErrorForLog(err)));
+    // CP-N1.4a: só gravação nova passa pelo ponto único (o reenvio não, e
+    // não repete XP nem missão). CP-N1.4b: as metas do dia do registro (não
+    // só de hoje) saem de lá; só registro elegível dá XP/missão.
+    if (result.created && result.log.localDate) {
+      const { localDate } = result.log;
+      const effects = await onDayChangedSafely({
+        userId: user._id,
+        timeZone: user.timezone,
+        localDates: [localDate],
+        now,
+        eligibleLocalDate: result.log.streakEligible !== false ? localDate : null,
+      });
+      if (effects) ({ xpAwarded, leveledUp, newLevel } = effects.goals);
     }
+    const summary = await getDaySummary(user, result.today);
 
     res.status(result.created ? 201 : 200).json({
       success: true,

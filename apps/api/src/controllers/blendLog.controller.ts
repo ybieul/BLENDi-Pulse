@@ -3,17 +3,17 @@ import mongoose from 'mongoose';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import {
-  XP_EVENTS,
   createBlendLogSchema,
   endOfLocalDayUtcExclusive,
   historyQuerySchema,
   isStreakEligible,
+  resolveBlendEligibilityInstant,
   startOfLocalDayUtc,
 } from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
 import { UserModel, type UserGoal } from '../models/User';
-import { awardXP, type AwardXPResult } from '../services/xp.service';
 import { updateMissionProgress } from '../services/missionProgress.service';
+import { awardBlendXP, mergeXpResults, revokeBlendXPSafely } from '../services/dayGoals.service';
 import {
   createBlendWithFoodLog,
   deleteBlendLogForUser,
@@ -26,7 +26,6 @@ import { assertDailyCapacity, assertWithinWindow } from '../services/foodLog.ser
 import { onDayChangedSafely, type StreakState } from '../services/dayEffects.service';
 import { resolveEffectiveStreak, STREAK_READ_FIELDS } from '../utils/streak.utils';
 import {
-  getMidnightUTC,
   todayLocalDateKey,
   toUTC,
 } from '../utils/timezone.utils';
@@ -35,11 +34,6 @@ import {
   VALIDATION_ERROR_CODE,
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
-import {
-  getCalorieGoalXpRange,
-  isWithinCalorieGoalXpRange,
-  type CalorieGoalXpRange,
-} from '../utils/weightLossGoal.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
@@ -81,20 +75,7 @@ interface BlendHistoryDailyBreakdownItem {
   calories: number;
 }
 
-interface BlendGoalAggregateResult {
-  total: number;
-}
-
-interface BlendGoalXPOutcome {
-  goalHit: boolean;
-  xpResult: AwardXPResult;
-}
-
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
-const DAILY_BLEND_GOAL_XP_AMOUNTS = {
-  proteinGoal: XP_EVENTS.proteinGoal,
-  calorieGoal: XP_EVENTS.calorieGoal,
-} as const;
 
 function sendUnauthorized(res: Response): void {
   sendErrorResponse(res, {
@@ -222,69 +203,6 @@ async function getBlendUserContext(userId: string, now: Date): Promise<BlendUser
   };
 }
 
-function createSkippedXPResult(): AwardXPResult {
-  return {
-    awarded: false,
-    amount: 0,
-    newTotalXP: 0,
-    leveledUp: false,
-    newLevel: null,
-  };
-}
-
-async function awardDailyBlendGoalXP(
-  userId: string,
-  timezone: string,
-  startOfDay: Date,
-  target: number,
-  xpType: keyof typeof DAILY_BLEND_GOAL_XP_AMOUNTS,
-  metricField: 'protein' | 'calories',
-  // Teto opcional (CP-1.1.9): sem ele, como antes, basta chegar à meta.
-  range: CalorieGoalXpRange = { min: target }
-): Promise<BlendGoalXPOutcome> {
-  if (target <= 0 || DAILY_BLEND_GOAL_XP_AMOUNTS[xpType] <= 0) {
-    return {
-      goalHit: false,
-      xpResult: createSkippedXPResult(),
-    };
-  }
-
-  const [aggregate] = await BlendLogModel.aggregate<BlendGoalAggregateResult>([
-    {
-      $match: {
-        userId: new mongoose.Types.ObjectId(userId),
-        createdAt: {
-          $gte: startOfDay,
-        },
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        total: { $sum: `$${metricField}` },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        total: 1,
-      },
-    },
-  ]);
-
-  if (!isWithinCalorieGoalXpRange(aggregate?.total ?? 0, range)) {
-    return {
-      goalHit: false,
-      xpResult: createSkippedXPResult(),
-    };
-  }
-
-  return {
-    goalHit: true,
-    xpResult: await awardXP(userId, xpType, timezone),
-  };
-}
-
 interface CreateBlendResponseState {
   streak: StreakState;
   blendCount: number;
@@ -379,6 +297,7 @@ export async function createBlendLog(
       localDate: sentLocalDate,
       portionFraction: sentPortionFraction,
       mealSlot: sentMealSlot,
+      completedAt: sentCompletedAt,
       fromFavoriteId: _fromFavoriteId,
       ...blendFields
     } = parsed.data;
@@ -408,14 +327,21 @@ export async function createBlendLog(
     const mealSlot = sentMealSlot ?? resolveBlendMealSlot(localDate, user.timezone, now);
     await assertDailyCapacity(userId, localDate);
 
+    // CP-N1.4a: decidido agora (o fuso já foi validado pelo `today`).
+    // CP-N1.4b: pela hora em que o blend TERMINOU (completedAt), se ela está
+    // nas últimas 36 h; senão, agora. Vale para o streak, o XP e as missões.
+    const streakEligible = isStreakEligible(
+      localDate,
+      user.timezone,
+      resolveBlendEligibilityInstant(sentCompletedAt, now)
+    );
     const { created, blendLog: log } = await createBlendWithFoodLog({
       userId,
       clientRequestId,
       localDate,
       mealSlot,
       portionFraction: sentPortionFraction ?? 1,
-      // CP-N1.4a: decidido agora (o fuso já foi validado pelo `today`).
-      streakEligible: isStreakEligible(localDate, user.timezone, now),
+      streakEligible,
       blend: blendFields,
     });
 
@@ -432,8 +358,10 @@ export async function createBlendLog(
     await ensureDailyTargetSafely(user.targetUser, localDate, now);
 
     // ── Efeitos, uma vez só ──
-    // CP-N1.4a: o streak sai do ponto único de efeitos (dias com registro);
-    // XP e missões continuam como antes até o CP-N1.4b.
+    // CP-N1.4a: o streak sai do ponto único de efeitos (dias com registro).
+    // CP-N1.4b: as metas do dia também (dayGoals, pela parte bebida no
+    // diário); aqui fica só o XP do blend (chave ligada a ele) e as missões
+    // por evento. Blend não elegível (atrasado): nada de XP nem missão.
     const [updatedUser, dayEffects] = await Promise.all([
       UserModel.findByIdAndUpdate(
         userId,
@@ -448,82 +376,51 @@ export async function createBlendLog(
       )
         .select({ blendCount: 1 })
         .lean(),
-      onDayChangedSafely({ userId, timeZone: user.timezone, localDates: [localDate], now }),
+      onDayChangedSafely({
+        userId,
+        timeZone: user.timezone,
+        localDates: [localDate],
+        now,
+        eligibleLocalDate: streakEligible ? localDate : null,
+      }),
     ]);
     // Recálculo falhou (já logado): o streak efetivo que a conta tinha.
     const updatedStreak = dayEffects ?? user.streak;
-
     const updatedBlendCount = updatedUser?.blendCount ?? user.blendCount + 1;
-    const startOfDay = getMidnightUTC(user.timezone);
-    const [blendXPResult, proteinGoalXPOutcome, calorieGoalXPOutcome] = await Promise.all([
-      awardXP(userId, 'blend', user.timezone),
-      awardDailyBlendGoalXP(
-        userId,
-        user.timezone,
-        startOfDay,
-        user.dailyProteinTarget,
-        'proteinGoal',
-        'protein'
-      ),
-      awardDailyBlendGoalXP(
-        userId,
-        user.timezone,
-        startOfDay,
-        user.dailyCalorieTarget,
-        'calorieGoal',
-        'calories',
-        // WeightLoss: só entre 90% e 100% da meta (não premia passar dela).
-        getCalorieGoalXpRange(user.goal, user.dailyCalorieTarget)
-      ),
+
+    const blendXPResult = streakEligible ? await awardBlendXP(userId, user.timezone, localDate, log._id) : null;
+    const goals = dayEffects?.goals;
+    const { xpAwarded, leveledUp, newLevel } = mergeXpResults([
+      ...(blendXPResult ? [blendXPResult] : []),
+      ...(goals ? [{ awarded: true, amount: goals.xpAwarded, leveledUp: goals.leveledUp, newLevel: goals.newLevel }] : []),
     ]);
-    const xpResults = [blendXPResult, proteinGoalXPOutcome.xpResult, calorieGoalXPOutcome.xpResult];
+
     const fromFavoriteId =
       typeof req.body?.fromFavoriteId === 'string' && req.body.fromFavoriteId.trim().length > 0
         ? req.body.fromFavoriteId
         : undefined;
 
-    // makeBlend é aguardado (rollback parcial e cirúrgico do FIX-1B) — é a
-    // missão mais provável de ser completada em qualquer blend, e o mobile
-    // invalida dailyMissions de forma síncrona e incondicional assim que a
-    // resposta chega (handleMissionResponse). Sem aguardar aqui, esse refetch
-    // quase sempre vencia a corrida contra o fire-and-forget e mostrava a
-    // missão ainda incompleta. As demais missões condicionais (menos prováveis
-    // neste blend específico) continuam em background — não há motivo pra a
-    // requisição esperar por todas as cadeias de findOrCreate+increment+
-    // reconcile de bônus só pra cobrir os casos menos comuns.
-    await updateMissionProgress(userId, 'makeBlend', user.timezone).catch(err => {
-      logger.error('background/task-failed', '[blendLog.controller] updateMissionProgress failed for makeBlend', describeErrorForLog(err));
-    });
-
-    const backgroundMissionTypesToUpdate: string[] = [
-      ...(proteinGoalXPOutcome.goalHit ? ['hitProteinGoal'] : []),
-      ...(calorieGoalXPOutcome.goalHit ? ['hitCalorieGoal'] : []),
-      ...(fromFavoriteId !== undefined ? ['makeBlendFromFavorite'] : []),
-    ];
-
-    for (const missionType of backgroundMissionTypesToUpdate) {
-      void updateMissionProgress(userId, missionType, user.timezone).catch(err => {
-        logger.error('background/task-failed', '[blendLog.controller] updateMissionProgress failed in background', {
-          missionType,
-          ...describeErrorForLog(err),
-        });
+    if (streakEligible) {
+      // makeBlend é aguardado (rollback parcial e cirúrgico do FIX-1B) — é a
+      // missão mais provável de ser completada em qualquer blend, e o mobile
+      // invalida dailyMissions de forma síncrona e incondicional assim que a
+      // resposta chega (handleMissionResponse). Sem aguardar aqui, esse
+      // refetch quase sempre vencia a corrida contra o fire-and-forget e
+      // mostrava a missão ainda incompleta. As missões de meta já rodaram no
+      // dayGoals (aguardadas); makeBlendFromFavorite segue em background.
+      await updateMissionProgress(userId, 'makeBlend', user.timezone).catch(err => {
+        logger.error('background/task-failed', '[blendLog.controller] updateMissionProgress failed for makeBlend', describeErrorForLog(err));
       });
+
+      if (fromFavoriteId !== undefined) {
+        void updateMissionProgress(userId, 'makeBlendFromFavorite', user.timezone).catch(err => {
+          logger.error('background/task-failed', '[blendLog.controller] updateMissionProgress failed in background', {
+            missionType: 'makeBlendFromFavorite',
+            ...describeErrorForLog(err),
+          });
+        });
+      }
     }
-
-    const xpAwarded = xpResults
-      .filter(result => result.awarded)
-      .reduce((sum, result) => sum + result.amount, 0);
-    const leveledUp = xpResults.some(result => result.leveledUp);
-    const newLevel = xpResults.reduce<number | null>(
-      (highestLevel, result) => {
-        if (result.newLevel === null) {
-          return highestLevel;
-        }
-
-        return highestLevel === null ? result.newLevel : Math.max(highestLevel, result.newLevel);
-      },
-      null
-    );
 
     res.status(201).json({
       success: true,
@@ -543,10 +440,12 @@ export async function createBlendLog(
 /**
  * CP-N1.2 — DELETE /blend-logs/:id: apaga o blend do próprio usuário e o
  * registro dele no diário, na mesma transação. 204; de outra pessoa,
- * inexistente ou id inválido → 404 'blendLog/not-found'. Não devolve XP
- * nem blendCount (decisão do Gabriel). CP-N1.4a: os dias que mudaram passam
+ * inexistente ou id inválido → 404 'blendLog/not-found'. Não devolve
+ * blendCount (decisão do Gabriel). CP-N1.4a: os dias que mudaram passam
  * pelo ponto único de efeitos (o streak é recalculado pelos dias que ainda
- * têm registro), em melhor esforço.
+ * têm registro), em melhor esforço. CP-N1.4b: tira o XP do blend (só o do
+ * blend novo, com chave ligada a ele; blend antigo mantém) e o ponto único
+ * reconfere as metas do dia (pode tirar XP de meta).
  */
 export async function deleteBlendLog(
   req: Request,
@@ -571,8 +470,8 @@ export async function deleteBlendLog(
     }
 
     const id = typeof req.params.id === 'string' ? req.params.id : '';
-    const changedDates = await deleteBlendLogForUser(userId, id, owner.timezone);
-    if (!changedDates) {
+    const deleted = await deleteBlendLogForUser(userId, id, owner.timezone);
+    if (!deleted) {
       sendErrorResponse(res, {
         statusCode: 404,
         code: BLEND_LOG_ERROR_CODES.notFound,
@@ -581,7 +480,8 @@ export async function deleteBlendLog(
       return;
     }
 
-    await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: changedDates, now: new Date() });
+    await revokeBlendXPSafely(userId, deleted.blendLocalDate, id);
+    await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: deleted.localDates, now: new Date() });
     res.status(204).end();
   } catch (err) {
     next(err);

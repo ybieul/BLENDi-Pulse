@@ -15,8 +15,9 @@
 //   parcial userId+blendLogId do FoodLog). Reutilizada pela migração do
 //   CP-N1.5.
 // • Apagar (deleteBlendLogForUser): o BlendLog e o FoodLog ligado, na mesma
-//   transação, sem mexer em blendCount/XP/missões (decisão do Gabriel
-//   até o CP-N1.4).
+//   transação, sem mexer em blendCount/missões. CP-N1.4b: quem chama tira o
+//   XP do blend (dayGoals.revokeBlendXPSafely) e o ponto único reconfere as
+//   metas.
 // • CP-N1.4a: o FoodLog do blend leva streakEligible (decidido por quem
 //   chama, no instante da gravação). Na conciliação, o instante é o createdAt
 //   do BLEND (quando a pessoa registrou), não a hora em que o job rodou — um
@@ -221,6 +222,13 @@ export async function createBlendWithFoodLog(
   }
 }
 
+export interface DeletedBlend {
+  /** Dias que mudaram (CP-N1.4a). */
+  localDates: LocalDate[];
+  /** CP-N1.4b — dia gravado no blend (chave do XP dele); null no blend antigo. */
+  blendLocalDate: LocalDate | null;
+}
+
 /**
  * DELETE /blend-logs/:id: apaga o blend do próprio usuário e o FoodLog dele,
  * na mesma transação. null = não existe (ou é de outra pessoa). CP-N1.4a:
@@ -232,7 +240,7 @@ export async function deleteBlendLogForUser(
   userId: string,
   blendLogId: string,
   timezone: string
-): Promise<LocalDate[] | null> {
+): Promise<DeletedBlend | null> {
   if (!mongoose.isValidObjectId(blendLogId)) return null;
   const _id = toObjectId(blendLogId);
   return runInTransaction(async session => {
@@ -252,7 +260,10 @@ export async function deleteBlendLogForUser(
     const dates = new Set<string>(linked.map(row => row.localDate));
     if (isLocalDate(blend.localDate)) dates.add(blend.localDate);
     else if (blend.createdAt) dates.add(toLocalDateKey(new Date(blend.createdAt), timezone));
-    return [...dates].filter(isLocalDate);
+    return {
+      localDates: [...dates].filter(isLocalDate),
+      blendLocalDate: isLocalDate(blend.localDate) ? blend.localDate : null,
+    };
   });
 }
 
@@ -302,7 +313,15 @@ export async function ensureFoodLogForBlend(
     throw error;
   }
   await ensureDailyTargetSafely(user, localDate, now);
-  await onDayChangedSafely({ userId, timeZone: user.timezone, localDates: [localDate], now });
+  // CP-N1.4b: as metas do dia podem dar XP se o blend conciliado é elegível
+  // (o XP do blend em si já foi dado na criação).
+  await onDayChangedSafely({
+    userId,
+    timeZone: user.timezone,
+    localDates: [localDate],
+    now,
+    eligibleLocalDate: streakEligible ? localDate : null,
+  });
   return { created: true };
 }
 

@@ -19,5 +19,11 @@ export {
 } from './localDate';
 export type { LocalDate } from './localDate';
 // CP-N1.4a — Streak pelos dias com registro (regras no cabeçalho de streak.ts).
-export { computeStreak, effectiveStreak, isStreakEligible, longestStreakRun } from './streak';
+export {
+  computeStreak,
+  effectiveStreak,
+  isStreakEligible,
+  longestStreakRun,
+  resolveBlendEligibilityInstant,
+} from './streak';
 export type { StoredStreak, StreakComputation } from './streak';

@@ -12,6 +12,8 @@ import {
   BACKDATE_MAX_DAYS,
   DAILY_MISSIONS_PER_DAY,
   DAILY_RECIPE_OPTIONS_PER_DAY,
+  BLEND_COMPLETED_AT_MAX_AGE_HOURS,
+  BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES,
   DATE_RULES,
   FREE_CLOSE_DAY_SHAKES_PER_WEEK,
   FREE_DIET_IMPORTS_TOTAL,
@@ -95,6 +97,8 @@ describe('CP-C2a — limites do plano', () => {
       backdateMaxDays: 30,
       futureDateSlackDays: 1,
       streakGraceHour: 12,
+      blendCompletedAtMaxAgeHours: 36,
+      blendCompletedAtMaxFutureMinutes: 5,
     });
     // Cada constante nomeada é a mesma do objeto (ninguém "desliga" uma só).
     const named: Array<[number, number]> = [
@@ -113,6 +117,8 @@ describe('CP-C2a — limites do plano', () => {
       [BACKDATE_MAX_DAYS, DATE_RULES.backdateMaxDays],
       [FUTURE_DATE_SLACK_DAYS, DATE_RULES.futureDateSlackDays],
       [STREAK_GRACE_HOUR, DATE_RULES.streakGraceHour],
+      [BLEND_COMPLETED_AT_MAX_AGE_HOURS, DATE_RULES.blendCompletedAtMaxAgeHours],
+      [BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES, DATE_RULES.blendCompletedAtMaxFutureMinutes],
     ];
     for (const [constant, inObject] of named) assert.equal(constant, inObject);
     assert.equal(FREE_PULSE_AI_MESSAGES_PER_DAY, PLAN_LIMITS.freePulseAiMessagesPerDay);

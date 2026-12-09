@@ -98,6 +98,17 @@ export const createBlendLogSchema = z.object({
    * quando localDate ≠ hoje.
    */
   mealSlot: mealSlotSchema.optional(),
+  /**
+   * CP-N1.4b — Hora em que o blend TERMINOU (ISO 8601 com fuso), gerada pelo
+   * app junto com clientRequestId, localDate e mealSlot. O servidor só a usa
+   * para a elegibilidade do streak/XP, e só se estiver nas últimas 36 h
+   * (resolveBlendEligibilityInstant); fora disso, a hora do envio. Ausente
+   * (build antigo): a hora do envio.
+   */
+  completedAt: z
+    .string({ invalid_type_error: 'errors.validation.invalid_option' })
+    .datetime({ offset: true, message: 'errors.validation.invalid_option' })
+    .optional(),
   /** Parte bebida (BLEND_PORTION_FRACTIONS). Ausente: 1 (o servidor aplica). */
   portionFraction: z
     .number({ invalid_type_error: 'errors.validation.invalid_option' })

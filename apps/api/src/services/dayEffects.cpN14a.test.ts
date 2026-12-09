@@ -21,6 +21,8 @@ import { installNutritionFakes, type FakeDb } from './nutritionTestFakes';
 
 mock.module('./xp.service', {
   namedExports: {
+    // CP-N1.4b — tirar XP (fora do escopo deste teste).
+    revokeXP: async () => ({ revoked: false, amount: 0, newTotalXP: 0 }),
     awardXP: async () => ({ awarded: false, amount: 0, newTotalXP: 0, leveledUp: false, newLevel: null }),
   },
 });
@@ -181,8 +183,16 @@ function insertFood(localDate: string, overrides: Record<string, unknown> = {}) 
   return doc;
 }
 
-const recompute = (localDates: string[]) =>
-  onDayChanged({ userId: user._id, timeZone: user.timezone, localDates, now: new Date() });
+// CP-N1.4b: o resultado também leva `goals` (XP das metas); aqui só o streak.
+const recompute = async (localDates: string[]) => {
+  const { currentStreak, longestStreak } = await onDayChanged({
+    userId: user._id,
+    timeZone: user.timezone,
+    localDates,
+    now: new Date(),
+  });
+  return { currentStreak, longestStreak };
+};
 
 describe('CP-N1.4a — streak pelos dias com registro', () => {
   it('registro hoje → 1 (e o dia vira ActivityDay)', async () => {

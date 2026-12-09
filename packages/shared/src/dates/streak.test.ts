@@ -12,6 +12,7 @@ import {
   effectiveStreak,
   isStreakEligible,
   longestStreakRun,
+  resolveBlendEligibilityInstant,
   type LocalDate,
 } from './index';
 
@@ -156,5 +157,50 @@ describe('CP-N1.4a — effectiveStreak (leitura)', () => {
     assert.equal(effectiveStreak({ currentStreak: -1, lastStreakDate: '2026-12-08' }, today), 0);
     assert.equal(effectiveStreak({ currentStreak: 1.5, lastStreakDate: '2026-12-08' }, today), 0);
     assert.equal(effectiveStreak({}, today), 0);
+  });
+});
+
+// ─── CP-N1.4b — hora em que o blend terminou (completedAt) ───────────────────
+
+describe('CP-N1.4b — resolveBlendEligibilityInstant', () => {
+  const now = new Date('2026-12-08T13:00:00-03:00'); // hoje 13:00 em SP
+
+  it('blend feito ontem às 23:00 e enviado hoje às 13:00: conta (usa completedAt)', () => {
+    const instant = resolveBlendEligibilityInstant('2026-12-07T23:00:00-03:00', now);
+    assert.equal(instant.toISOString(), new Date('2026-12-07T23:00:00-03:00').toISOString());
+    assert.equal(isStreakEligible('2026-12-07', SP, instant), true);
+    // Sem completedAt seria atrasado.
+    assert.equal(isStreakEligible('2026-12-07', SP, resolveBlendEligibilityInstant(undefined, now)), false);
+  });
+
+  it('limites: exatamente 36 h atrás vale; 1 ms a mais é ignorado', () => {
+    const edge = new Date(now.getTime() - 36 * 60 * 60 * 1000);
+    assert.equal(resolveBlendEligibilityInstant(edge.toISOString(), now).getTime(), edge.getTime());
+    const older = new Date(edge.getTime() - 1);
+    assert.equal(resolveBlendEligibilityInstant(older.toISOString(), now), now);
+  });
+
+  it('3 dias atrás → ignorado (usa agora)', () => {
+    assert.equal(resolveBlendEligibilityInstant('2026-12-05T13:00:00-03:00', now), now);
+  });
+
+  it('futuro: até 5 min vale (relógio adiantado); além disso, ignorado', () => {
+    const inFive = new Date(now.getTime() + 5 * 60 * 1000);
+    assert.equal(resolveBlendEligibilityInstant(inFive.toISOString(), now).getTime(), inFive.getTime());
+    const inSix = new Date(now.getTime() + 6 * 60 * 1000);
+    assert.equal(resolveBlendEligibilityInstant(inSix.toISOString(), now), now);
+  });
+
+  it('ausente, nulo ou ilegível → agora', () => {
+    for (const value of [undefined, null, '', 'ontem', '2026-13-40T99:00:00Z']) {
+      assert.equal(resolveBlendEligibilityInstant(value, now), now, String(value));
+    }
+  });
+
+  it('Auckland: blend às 23:30 de ontem enviado hoje às 12:30 conta pelo completedAt', () => {
+    const aklNow = new Date('2026-12-08T12:30:00+13:00');
+    const completedAt = '2026-12-07T23:30:00+13:00';
+    assert.equal(isStreakEligible('2026-12-07', AKL, aklNow), false);
+    assert.equal(isStreakEligible('2026-12-07', AKL, resolveBlendEligibilityInstant(completedAt, aklNow)), true);
   });
 });

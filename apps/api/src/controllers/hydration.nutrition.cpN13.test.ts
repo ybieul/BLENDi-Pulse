@@ -37,6 +37,8 @@ const missionCalls: string[] = [];
 
 mock.module('../services/xp.service', {
   namedExports: {
+    // CP-N1.4b — tirar XP (fora do escopo deste teste).
+    revokeXP: async () => ({ revoked: false, amount: 0, newTotalXP: 0 }),
     awardXP: async (_userId: string, type: string) => {
       xpCalls.push(type);
       return { awarded: true, amount: 15, newTotalXP: 15, leveledUp: false, newLevel: null };

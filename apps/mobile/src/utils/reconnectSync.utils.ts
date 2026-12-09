@@ -50,6 +50,10 @@ function toCreateBlendLogInput(pendingBlend: PendingBlendLog): CreateBlendLogInp
     // origem (antes ficava de fora: a missão de favorito não contava para
     // blend offline — a regra da missão não mudou, só o dado chega).
     mealSlot: pendingBlend.mealSlot,
+    // CP-N1.4b: a hora em que o blend terminou (item antigo: queuedAt), para
+    // o servidor contar o streak/XP pelo dia certo — também no "Tentar de
+    // novo", que regrava o item a partir daqui.
+    completedAt: pendingBlend.completedAt,
     ...(pendingBlend.fromFavoriteId ? { fromFavoriteId: pendingBlend.fromFavoriteId } : {}),
   };
 }

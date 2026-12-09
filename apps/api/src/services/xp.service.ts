@@ -41,6 +41,17 @@ export function formatLocalDateKey(timezone: string, now: Date = new Date()): st
   return todayLocalDateKey(timezone, now);
 }
 
+/** Mesmo formato do XPLog (o schema recusa outro). */
+const XP_LOG_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:_[a-z0-9]+){0,2}$/;
+
+export interface AwardXPOptions {
+  /**
+   * CP-N1.4b — chave explícita do XPLog (dia da meta ou do blend). Ausente:
+   * como antes (hoje, com sufixo aleatório nos tipos de várias ocorrências).
+   */
+  logDate?: string;
+}
+
 function buildLogDate(xpType: XPEventType, timezone: string): string {
   const localDateKey = formatLocalDateKey(timezone);
 
@@ -77,9 +88,13 @@ export async function awardXP(
   userId: string,
   xpType: XPEventType,
   timezone: string,
-  customAmount?: number
+  customAmount?: number,
+  options: AwardXPOptions = {}
 ): Promise<AwardXPResult> {
-  const logDate = buildLogDate(xpType, timezone);
+  if (options.logDate !== undefined && !XP_LOG_DATE_PATTERN.test(options.logDate)) {
+    throw new RangeError('XP logDate has an invalid format.');
+  }
+  const logDate = options.logDate ?? buildLogDate(xpType, timezone);
   const amount = resolveAwardAmount(xpType, customAmount);
 
   try {
@@ -191,11 +206,53 @@ export async function awardXP(
       });
   }
 
+  // CP-N1.4b: o XP agora pode descer (revokeXP). Voltar a um nível já
+  // alcançado não é "subir de nível": sem push E sem a celebração do app
+  // (leveledUp/newLevel na resposta). Só um nível acima do último avisado.
   return {
     awarded: true,
     amount,
     newTotalXP,
-    leveledUp,
-    newLevel: leveledUp ? levelAfter.level : null,
+    leveledUp: shouldPersistLevelUp,
+    newLevel: shouldPersistLevelUp ? levelAfter.level : null,
   };
+}
+
+export interface RevokeXPResult {
+  revoked: boolean;
+  /** XP tirado (o amount gravado no XPLog); 0 se nada foi tirado. */
+  amount: number;
+  newTotalXP: number;
+}
+
+/**
+ * CP-N1.4b — Tira o XP de UMA chave (userId, xpType, logDate): apaga o XPLog
+ * e desconta o amount gravado nele do totalXP, sem deixar negativo.
+ * Idempotente: sem o XPLog (já tirado, nunca dado ou expirado pelo TTL), não
+ * faz nada — dois pedidos ao mesmo tempo tiram uma vez só (findOneAndDelete
+ * é atômico). O nível é derivado do totalXP e pode descer; nenhuma
+ * notificação, e lastLevelUp NÃO desce (subir de novo a um nível já avisado
+ * não avisa de novo).
+ */
+export async function revokeXP(userId: string, xpType: XPEventType, logDate: string): Promise<RevokeXPResult> {
+  const removed = await XPLogModel.findOneAndDelete({ userId, xpType, logDate })
+    .select({ amount: 1 })
+    .lean<{ amount?: number }>();
+  const amount = removed && Number.isInteger(removed.amount) && (removed.amount as number) > 0 ? (removed.amount as number) : 0;
+
+  if (!removed || amount === 0) {
+    const currentUser = await UserModel.findById(userId).select({ totalXP: 1 }).lean();
+    return { revoked: Boolean(removed), amount: 0, newTotalXP: currentUser?.totalXP ?? 0 };
+  }
+
+  // Pipeline: desconta e trava em 0 numa escrita só (sem ler antes).
+  const updatedUser = await UserModel.findOneAndUpdate(
+    { _id: userId },
+    [{ $set: { totalXP: { $max: [0, { $subtract: [{ $ifNull: ['$totalXP', 0] }, amount] }] } } }],
+    { new: true }
+  )
+    .select({ totalXP: 1 })
+    .lean();
+
+  return { revoked: true, amount, newTotalXP: updatedUser?.totalXP ?? 0 };
 }

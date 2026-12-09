@@ -5,8 +5,7 @@ import { BACKDATE_MAX_DAYS, addDays, isLocalDate, updateSupplementStackSchema } 
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
 import { onDayChangedSafely } from '../services/dayEffects.service';
-import { updateMissionProgress } from '../services/missionProgress.service';
-import { awardXP } from '../services/xp.service';
+import { EMPTY_DAY_GOALS_RESULT } from '../services/dayGoals.service';
 import {
   getSupplementConsumedCount,
   getSupplementDailyTargetCount,
@@ -17,8 +16,6 @@ import {
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
 import { toLocalDate } from '../utils/timezone.utils';
-import { describeErrorForLog } from '../utils/logSafety.utils';
-import { logger } from '../utils/logger';
 
 interface SupplementStackContext {
   timezone: string;
@@ -97,10 +94,25 @@ function formatLocalDateKey(localDate: Date): string {
 
 /**
  * CP-N1.4a — ponto único de efeitos depois de um check/uncheck/remoção, em
- * melhor esforço (a resposta não depende dele).
+ * melhor esforço. CP-N1.4b: o check passa `eligibleDate` (hoje; o check é
+ * sempre elegível) e usa o XP da meta de suplementos na resposta; uncheck e
+ * remoção não passam (só podem tirar XP).
  */
-function supplementDaysChanged(userId: string, timezone: string, logDates: readonly string[], now: Date) {
-  return onDayChangedSafely({ userId, timeZone: timezone, localDates: logDates, now });
+async function supplementDaysChanged(
+  userId: string,
+  timezone: string,
+  logDates: readonly string[],
+  now: Date,
+  eligibleDate: string | null = null
+) {
+  const effects = await onDayChangedSafely({
+    userId,
+    timeZone: timezone,
+    localDates: logDates,
+    now,
+    eligibleLocalDate: eligibleDate,
+  });
+  return effects?.goals ?? EMPTY_DAY_GOALS_RESULT;
 }
 
 function serializeSupplementItem(item: IUserSupplement) {
@@ -368,51 +380,15 @@ export async function checkSupplement(
           // CP-N1.4a: o check é sempre de hoje no fuso da conta → conta.
           streakEligible: true,
         });
-        await supplementDaysChanged(userId, context.timezone, [logDate], now);
-
-        let xpAwarded = 0;
-        let leveledUp = false;
-        let newLevel: number | null = null;
-        const activeSupplementCount = context.supplementStack.filter(item => item.isActive).length;
-
-        if (activeSupplementCount > 0) {
-          const todayLogs = await SupplementLogModel.find({
-            userId,
-            logDate,
-          })
-            .select({ supplementId: 1, consumedCount: 1 })
-            .lean();
-
-          const todayLogsBySupplementId = new Map(
-            todayLogs.map(item => [item.supplementId, item])
-          );
-          const allActiveSupplementsChecked = context.supplementStack
-            .filter(item => item.isActive)
-            .every(item => {
-              const todayLog = todayLogsBySupplementId.get(item.supplementId);
-              const consumedCount = getSupplementConsumedCount(todayLog);
-              const targetCount = getSupplementDailyTargetCount(item.dosage, item.dailyTargetCount);
-
-              return consumedCount >= targetCount;
-            });
-
-          if (allActiveSupplementsChecked) {
-            // Aguarda o resultado real do award em vez de decidir xpAwarded por
-            // uma pré-checagem de existência — mesma correção aplicada em
-            // hydration.controller.ts (logWater): elimina a janela de corrida
-            // em que duas requisições quase simultâneas viam "ainda não
-            // premiado" e ambas reportavam XP > 0 enquanto o banco credita
-            // só uma vez (índice único do XPLog).
-            const xpResult = await awardXP(userId, 'supplementGoal', context.timezone);
-            xpAwarded = xpResult.awarded ? xpResult.amount : 0;
-            leveledUp = xpResult.leveledUp;
-            newLevel = xpResult.newLevel;
-
-            Promise.resolve()
-              .then(() => updateMissionProgress(userId, 'completeSuppStack', context.timezone))
-              .catch(err => logger.error('background/task-failed', 'Mission update failed:', describeErrorForLog(err)));
-          }
-        }
+        // CP-N1.4b: XP e missão da meta (todos os ativos com a dose do dia)
+        // saem do ponto único de efeitos.
+        const { xpAwarded, leveledUp, newLevel } = await supplementDaysChanged(
+          userId,
+          context.timezone,
+          [logDate],
+          now,
+          logDate
+        );
 
         res.status(201).json({
           success: true,
@@ -450,13 +426,15 @@ export async function checkSupplement(
       log.snapshotDailyTargetCount = supplement.dailyTargetCount;
       await log.save();
     }
-    await supplementDaysChanged(userId, context.timezone, [logDate], now);
+    // CP-N1.4b: a segunda dose (ou a seguinte) também pode completar o stack
+    // — antes este caminho nunca dava XP. Mesmo formato ({ log, xpAwarded }).
+    const goals = await supplementDaysChanged(userId, context.timezone, [logDate], now, logDate);
 
     res.status(200).json({
       success: true,
       data: {
         log: serializeSupplementLog(log.toObject() as SupplementLogRecord),
-        xpAwarded: 0,
+        xpAwarded: goals.xpAwarded,
       },
     });
   } catch (err) {
