@@ -2,7 +2,8 @@ import { Router, type IRouter } from 'express';
 import { createFoodLog, deleteFoodLog, updateFoodLog } from '../controllers/foodLog.controller';
 import { authenticate } from '../middlewares/authenticate';
 
-// CP-N1.1 — registro manual (registro rápido). Sem XP, missões nem streak (CP-N1.4).
+// CP-N1.1 — registro manual (registro rápido). CP-N1.4a: criar, editar e apagar
+// passam pelo ponto único de efeitos (streak); XP e missões no CP-N1.4b.
 export const foodLogsRouter: IRouter = Router();
 
 /**

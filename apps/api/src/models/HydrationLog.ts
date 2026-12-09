@@ -22,6 +22,11 @@ export interface IHydrationLog {
   localDate?: string;
   /** CP-N1.3 — ausente no build antigo. */
   clientRequestId?: string;
+  /**
+   * CP-N1.4a — conta para o streak? Decidido na gravação (isStreakEligible no
+   * fuso da conta). Ausente só em registro anterior ao CP-N1.4a (elegível).
+   */
+  streakEligible?: boolean;
   createdAt: Date;
 }
 
@@ -54,6 +59,10 @@ const hydrationLogSchema = new mongoose.Schema<IHydrationLog>(
       required: false,
       lowercase: true,
       trim: true,
+    },
+    streakEligible: {
+      type: Boolean,
+      required: false,
     },
   },
   {

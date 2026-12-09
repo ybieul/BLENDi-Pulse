@@ -9,6 +9,7 @@ import type { IUser } from '../models/User';
 import { serializeUserName } from './userName.utils';
 import { getPantryScanStatus } from './pantryScanCycle.utils';
 import { getEntitlement } from './entitlement.utils';
+import { resolveEffectiveStreak } from './streak.utils';
 
 type NotificationPreferencesState = {
   dailyPulse: boolean;
@@ -61,9 +62,13 @@ export type SerializableUser = IUser & {
   updatedAt?: Date;
 };
 
-/** Objeto `user` de GET /users/me, com todos os campos. */
-export function serializeUserProfile(user: SerializableUser) {
+/**
+ * Objeto `user` de GET /users/me, com todos os campos. CP-N1.4a: o streak é
+ * o efetivo em `now` (zera quando o último dia ativo ficou para trás).
+ */
+export function serializeUserProfile(user: SerializableUser, now: Date = new Date()) {
   const totalXP = user.totalXP ?? 0;
+  const streak = resolveEffectiveStreak(user, now);
   const levelInfo = calculateLevel(totalXP);
 
   return {
@@ -113,8 +118,8 @@ export function serializeUserProfile(user: SerializableUser) {
     // Home e a aba do Pantry mostram antes da primeira leitura da sessão.
     pantryScans: getPantryScanStatus(user),
     createdAt: user.createdAt,
-    currentStreak: user.currentStreak,
-    streakDays: user.currentStreak,
+    currentStreak: streak,
+    streakDays: streak,
     longestStreak: user.longestStreak ?? 0,
     blendCount: user.blendCount,
     totalXP,

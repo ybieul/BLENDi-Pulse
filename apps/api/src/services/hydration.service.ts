@@ -10,9 +10,12 @@
 // • localDate enviado passa pela janela do diário (isWithinBackdateWindow no
 //   fuso da conta) com o MESMO erro do FoodLog ('foodLog/date-out-of-window'):
 //   é a mesma regra e o app já tem a tradução.
+// • CP-N1.4a: streakEligible decidido na gravação (isStreakEligible no fuso
+//   da conta); o reenvio não recalcula. O controller chama o ponto único de
+//   efeitos só quando gravou agora.
 // • Nenhum log com quantidade de água.
 
-import type { CreateHydrationLogData, LocalDate } from '@blendi/shared';
+import { isStreakEligible, type CreateHydrationLogData, type LocalDate } from '@blendi/shared';
 import mongoose from 'mongoose';
 
 import { HydrationLogModel, type IHydrationLog } from '../models/HydrationLog';
@@ -84,6 +87,7 @@ export async function createHydrationLog(
       amountMl: input.amountMl,
       localDate,
       ...(clientRequestId !== undefined && { clientRequestId }),
+      streakEligible: isStreakEligible(localDate, user.timezone, now),
     });
     log = doc.toObject() as StoredHydrationLog;
   } catch (error) {

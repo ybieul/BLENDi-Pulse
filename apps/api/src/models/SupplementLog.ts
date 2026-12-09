@@ -16,6 +16,12 @@ export interface ISupplementLog {
   snapshotDailyTargetCount?: number;
   logDate: string;
   consumedCount: number;
+  /**
+   * CP-N1.4a — conta para o streak? O check é sempre do dia de hoje (fuso da
+   * conta), então é sempre true na gravação. Ausente só em registro anterior
+   * ao CP-N1.4a (elegível).
+   */
+  streakEligible?: boolean;
   createdAt: Date;
 }
 
@@ -60,6 +66,10 @@ const supplementLogSchema = new mongoose.Schema<ISupplementLog>(
       min: 1,
       default: 1,
     },
+    streakEligible: {
+      type: Boolean,
+      required: false,
+    },
   },
   {
     collection: 'supplement_logs',
@@ -72,5 +82,7 @@ const supplementLogSchema = new mongoose.Schema<ISupplementLog>(
 // scripts/drop-history-ttl-indexes.ts (o Mongo não apaga sozinho).
 supplementLogSchema.index({ userId: 1, createdAt: -1 });
 supplementLogSchema.index({ userId: 1, supplementId: 1, logDate: 1 }, { unique: true });
+// CP-N1.4a — "o dia tem suplemento?" do ponto único de efeitos (dayEffects).
+supplementLogSchema.index({ userId: 1, logDate: 1 });
 
 export const SupplementLogModel = mongoose.model<ISupplementLog>('SupplementLog', supplementLogSchema);

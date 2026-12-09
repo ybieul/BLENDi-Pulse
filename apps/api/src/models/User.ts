@@ -216,8 +216,22 @@ export interface IUser {
   dailyFatTarget?: number;
   dailyHydrationTarget: number;
   supplementStack: IUserSupplement[];
+  /**
+   * CP-N1.4a — gravados SÓ pelo ponto único de efeitos
+   * (services/dayEffects.service.ts). Para mostrar, use resolveEffectiveStreak
+   * (utils/streak.utils.ts): o valor gravado só vale enquanto lastStreakDate
+   * é hoje ou ontem.
+   */
   currentStreak: number;
   longestStreak: number;
+  /** CP-N1.4a — último dia ativo ('YYYY-MM-DD') quando o streak foi gravado. */
+  lastStreakDate?: string;
+  /**
+   * CP-N1.4a — contador de recálculos do streak: dois recálculos ao mesmo
+   * tempo (fila offline mandando ontem e hoje) não deixam o mais velho
+   * sobrescrever o mais novo.
+   */
+  streakRevision?: number;
   blendCount: number;
   totalXP: number;
   lastLevelUp?: IUserLastLevelUp;
@@ -780,6 +794,16 @@ const userSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
         validator: Number.isInteger,
         message: 'errors.validation.integer',
       },
+    },
+    lastStreakDate: {
+      type: String,
+      required: false,
+      match: /^\d{4}-\d{2}-\d{2}$/,
+    },
+    streakRevision: {
+      type: Number,
+      required: false,
+      min: 0,
     },
     blendCount: {
       type: Number,

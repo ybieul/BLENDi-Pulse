@@ -1,7 +1,9 @@
 // apps/api/src/controllers/foodLog.controller.ts
 // CP-N1.1 — Registro manual (registro rápido): POST, PATCH e DELETE
-// /food-logs. Regras no serviço (services/foodLog.service.ts). Sem XP,
-// missões, streak nem relatório (CP-N1.4). Nenhum log com nome de item,
+// /food-logs. Regras no serviço (services/foodLog.service.ts). CP-N1.4a:
+// toda gravação nova, edição e exclusão chama o ponto único de efeitos
+// (onDayChanged) em melhor esforço — a resposta não depende dele e o formato
+// não mudou. XP, missões e relatório ficam para o CP-N1.4b/c. Nenhum log com nome de item,
 // quantidade ou valor nutricional: a linha da requisição (requestLogger) já
 // leva rota, status e o código de erro.
 
@@ -14,6 +16,7 @@ import {
   deleteFoodLog as deleteFoodLogById,
   updateManualFoodLog,
 } from '../services/foodLog.service';
+import { onDayChangedSafely } from '../services/dayEffects.service';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
 import { loadTargetUser } from './nutrition.controller';
 
@@ -44,7 +47,12 @@ export async function createFoodLog(req: Request, res: Response, next: NextFunct
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const result = await createManualFoodLog(user, parsed.data, new Date());
+    const now = new Date();
+    const result = await createManualFoodLog(user, parsed.data, now);
+    // Reenvio (200) não recalcula nada.
+    if (result.created) {
+      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [result.foodLog.localDate], now });
+    }
     res.status(result.created ? 201 : 200).json({ success: true, data: { foodLog: result.foodLog } });
   } catch (err) {
     next(err);
@@ -63,7 +71,15 @@ export async function updateFoodLog(req: Request, res: Response, next: NextFunct
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const foodLog = await updateManualFoodLog(user, routeId(req), parsed.data, new Date());
+    const now = new Date();
+    const { foodLog, previousLocalDate } = await updateManualFoodLog(user, routeId(req), parsed.data, now);
+    // Dia antigo e dia novo (o mesmo, se a data não mudou).
+    await onDayChangedSafely({
+      userId: user._id,
+      timeZone: user.timezone,
+      localDates: [previousLocalDate, foodLog.localDate],
+      now,
+    });
     res.status(200).json({ success: true, data: { foodLog } });
   } catch (err) {
     next(err);
@@ -76,7 +92,8 @@ export async function deleteFoodLog(req: Request, res: Response, next: NextFunct
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    await deleteFoodLogById(user, routeId(req));
+    const localDate = await deleteFoodLogById(user, routeId(req));
+    await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now: new Date() });
     res.status(204).end();
   } catch (err) {
     next(err);

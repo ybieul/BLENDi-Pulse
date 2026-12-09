@@ -7,16 +7,21 @@
 // • Idempotência pelo clientRequestId (índice único userId+clientRequestId):
 //   o reenvio devolve o registro já gravado, mesmo que a janela de datas já
 //   tenha fechado (resposta perdida e reenvio depois da meia-noite).
-// • Neste CP só source 'manual' é editável/apagável; sem XP, missões,
-//   streak nem relatório (CP-N1.4).
+// • Neste CP só source 'manual' é editável/apagável; sem XP, missões nem
+//   relatório (CP-N1.4b/c). Streak: ver CP-N1.4a abaixo.
 // • CP-N1.2: DELETE também aceita source 'blend' (apaga o FoodLog e o
-//   BlendLog ligado, na mesma transação, sem mexer em XP/streak/blendCount);
+//   BlendLog ligado, na mesma transação, sem mexer em XP/blendCount);
 //   PATCH de 'blend' continua 409. Teto de DAILY_FOOD_LOG_MAX registros por
 //   dia (blends e manuais juntos) no POST e no PATCH que muda a data.
+// • CP-N1.4a: streakEligible decidido aqui, na gravação (isStreakEligible no
+//   fuso da conta); o PATCH que muda o dia decide de novo com o instante da
+//   edição; o reenvio não recalcula. Quem chama (controller) passa os dias
+//   que mudaram ao ponto único de efeitos (dayEffects.onDayChanged).
 
 import {
   DAILY_FOOD_LOG_MAX,
   hasMacroCalorieMismatch,
+  isStreakEligible,
   isWithinBackdateWindow,
   roundNutrient,
   sumNutrients,
@@ -187,6 +192,7 @@ export async function createManualFoodLog(
       items,
       totals,
       clientRequestId: input.clientRequestId,
+      streakEligible: isStreakEligible(input.localDate, user.timezone, now),
     });
     created = doc.toObject() as StoredFoodLog;
   } catch (error) {
@@ -211,13 +217,19 @@ async function findOwn(user: TargetUser, id: string, allowed: ReadonlySet<IFoodL
 
 const findOwnEditable = (user: TargetUser, id: string) => findOwn(user, id, EDITABLE_SOURCES);
 
+export interface UpdateFoodLogResult {
+  foodLog: FoodLogResponse;
+  /** Dia antes da edição (igual ao de agora se a data não mudou). */
+  previousLocalDate: LocalDate;
+}
+
 /** PATCH /food-logs/:id (só do próprio usuário e só 'manual'). items substitui a lista. */
 export async function updateManualFoodLog(
   user: TargetUser,
   id: string,
   input: UpdateFoodLogInput,
   now: Date
-): Promise<FoodLogResponse> {
+): Promise<UpdateFoodLogResult> {
   const current = await findOwnEditable(user, id);
 
   const set: Partial<IFoodLog> = {};
@@ -226,6 +238,8 @@ export async function updateManualFoodLog(
     // O registro sai de um dia e entra noutro: conta o teto do dia novo.
     await assertDailyCapacity(user._id, input.localDate);
     set.localDate = input.localDate;
+    // CP-N1.4a: o registro "foi feito" de novo para o dia novo, agora.
+    set.streakEligible = isStreakEligible(input.localDate, user.timezone, now);
   }
   if (input.mealSlot !== undefined) set.mealSlot = input.mealSlot;
   if (input.items !== undefined) {
@@ -243,22 +257,24 @@ export async function updateManualFoodLog(
   if (!updated) throw notFound();
 
   await ensureDailyTargetSafely(user, updated.localDate as LocalDate, now);
-  return serializeFoodLog(updated);
+  return { foodLog: serializeFoodLog(updated), previousLocalDate: current.localDate as LocalDate };
 }
 
 /**
  * DELETE /food-logs/:id (só do próprio usuário; 'manual' ou 'blend'): apaga
  * de verdade. Registro de blend leva junto o BlendLog ligado, na mesma
- * transação — sem mexer em blendCount, streak, XP nem missões (decisão do
- * Gabriel até o CP-N1.4). Outras origens: 409 'foodLog/not-editable'.
+ * transação — sem mexer em blendCount, XP nem missões (decisão do Gabriel);
+ * o streak é recalculado por quem chama (CP-N1.4a). Outras origens: 409 'foodLog/not-editable'.
+ * Devolve o dia do registro apagado (CP-N1.4a: para o ponto único de efeitos).
  */
-export async function deleteFoodLog(user: TargetUser, id: string): Promise<void> {
+export async function deleteFoodLog(user: TargetUser, id: string): Promise<LocalDate> {
   const current = await findOwn(user, id, DELETABLE_SOURCES);
+  const localDate = current.localDate as LocalDate;
 
   if (current.source !== 'blend') {
     const result = await FoodLogModel.deleteOne({ _id: current._id, userId: user._id, source: current.source });
     if (result.deletedCount === 0) throw notFound();
-    return;
+    return localDate;
   }
 
   const deleted = await runInTransaction(async session => {
@@ -270,4 +286,5 @@ export async function deleteFoodLog(user: TargetUser, id: string): Promise<void>
     return true;
   });
   if (!deleted) throw notFound();
+  return localDate;
 }

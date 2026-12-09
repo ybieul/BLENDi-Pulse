@@ -28,6 +28,7 @@ blendLogsRouter.get('/today', authenticate, getTodayLogs);
 /**
  * DELETE /blend-logs/:id  🔒 autenticado
  * CP-N1.2 — Apaga um blend do próprio usuário e o registro dele no diário (na
- * mesma transação). Não devolve XP, streak nem blendCount (até o CP-N1.4).
+ * mesma transação). Não devolve XP nem blendCount; CP-N1.4a: o streak é
+ * recalculado pelos dias que ainda têm registro (ponto único de efeitos).
  */
 blendLogsRouter.delete('/:id', authenticate, deleteBlendLog);

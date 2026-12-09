@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { XP_EVENTS, createBlendLogSchema, diffDays, historyQuerySchema } from '@blendi/shared';
+import {
+  XP_EVENTS,
+  createBlendLogSchema,
+  endOfLocalDayUtcExclusive,
+  historyQuerySchema,
+  isStreakEligible,
+  startOfLocalDayUtc,
+} from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
 import { UserModel, type UserGoal } from '../models/User';
 import { awardXP, type AwardXPResult } from '../services/xp.service';
@@ -16,9 +23,10 @@ import {
 } from '../services/blendFoodLog.service';
 import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from '../services/dailyTarget.service';
 import { assertDailyCapacity, assertWithinWindow } from '../services/foodLog.service';
+import { onDayChangedSafely, type StreakState } from '../services/dayEffects.service';
+import { resolveEffectiveStreak, STREAK_READ_FIELDS } from '../utils/streak.utils';
 import {
   getMidnightUTC,
-  toLocalDateKey,
   todayLocalDateKey,
   toUTC,
 } from '../utils/timezone.utils';
@@ -41,9 +49,11 @@ interface BlendUserContext {
   dailyProteinTarget: number;
   dailyCalorieTarget: number;
   goal?: UserGoal;
-  /** CP-N1.2 — estado atual, para a resposta do reenvio. */
-  currentStreak: number;
-  longestStreak: number;
+  /**
+   * CP-N1.4a — streak efetivo (resolveEffectiveStreak) no instante do pedido:
+   * a resposta do reenvio, e a da criação se o recálculo falhar.
+   */
+  streak: StreakState;
   /** CP-N1.2 — metas da conta, para a meta do dia (DailyTarget). */
   targetUser: TargetUser;
 }
@@ -179,27 +189,23 @@ function roundToTwoDecimals(value: number): number {
   return Number(value.toFixed(2));
 }
 
-// CP-N0.3a (achado A1 do CP-N0.3): a versão anterior tirava 1 dia de uma
-// "data local codificada em UTC" e a tratava como instante, convertendo o
-// fuso duas vezes — em SP, blend entre 00:00 e 02:59 zerava o streak e blend
-// de anteontem contava como seguido. Agora compara os dias de calendário.
-export function isPreviousDayInTimezone(previousDate: Date, currentDate: Date, timezone: string): boolean {
-  return diffDays(toLocalDateKey(previousDate, timezone), toLocalDateKey(currentDate, timezone)) === 1;
-}
+type BlendUserRecord = TargetUser & {
+  blendCount?: number;
+  currentStreak?: number;
+  longestStreak?: number;
+  lastStreakDate?: string;
+  goal?: UserGoal;
+};
 
-export function isSameLocalDayInTimezone(dateA: Date, dateB: Date, timezone: string): boolean {
-  return toLocalDateKey(dateA, timezone) === toLocalDateKey(dateB, timezone);
-}
-
-async function getBlendUserContext(userId: string): Promise<BlendUserContext | null> {
+async function getBlendUserContext(userId: string, now: Date): Promise<BlendUserContext | null> {
   const user = await UserModel.findById(userId)
     .select({
       ...TARGET_USER_FIELDS,
+      ...STREAK_READ_FIELDS,
       blendCount: 1,
-      currentStreak: 1,
       longestStreak: 1,
     })
-    .lean<TargetUser & { blendCount?: number; currentStreak?: number; longestStreak?: number; goal?: UserGoal }>();
+    .lean<BlendUserRecord>();
 
   if (!user) {
     return null;
@@ -211,8 +217,7 @@ async function getBlendUserContext(userId: string): Promise<BlendUserContext | n
     dailyProteinTarget: user.dailyProteinTarget,
     dailyCalorieTarget: user.dailyCalorieTarget,
     goal: user.goal ?? undefined,
-    currentStreak: user.currentStreak ?? 0,
-    longestStreak: user.longestStreak ?? 0,
+    streak: { currentStreak: resolveEffectiveStreak(user, now), longestStreak: user.longestStreak ?? 0 },
     targetUser: user,
   };
 }
@@ -280,96 +285,16 @@ async function awardDailyBlendGoalXP(
   };
 }
 
-export async function updateCurrentStreak(
-  userId: string,
-  currentCreatedAt: Date,
-  timezone: string
-): Promise<{ currentStreak: number; longestStreak: number }> {
-  const previousLog = await BlendLogModel.findOne({
-    userId,
-    createdAt: { $lt: currentCreatedAt },
-  })
-    .sort({ createdAt: -1 })
-    .select({ createdAt: 1 })
-    .lean();
-
-  const isSameDay = previousLog
-    ? isSameLocalDayInTimezone(previousLog.createdAt, currentCreatedAt, timezone)
-    : false;
-  const isPreviousDay = previousLog
-    ? isPreviousDayInTimezone(previousLog.createdAt, currentCreatedAt, timezone)
-    : false;
-
-  let updatedUser: { currentStreak?: number; longestStreak?: number } | null;
-
-  if (isSameDay) {
-    // Já há blend hoje: só garante o piso de 1, nunca reduz. $max é idempotente
-    // e seguro sob concorrência sem precisar reler o valor atual antes de escrever.
-    updatedUser = await UserModel.findByIdAndUpdate(
-      userId,
-      {
-        $max: {
-          currentStreak: 1,
-          longestStreak: 1,
-        },
-      },
-      { new: true }
-    )
-      .select({ currentStreak: 1, longestStreak: 1 })
-      .lean();
-  } else if (isPreviousDay) {
-    // Sequência contínua: $inc é atômico (sem lost update). longestStreak
-    // referencia o currentStreak já incrementado dentro do próprio pipeline
-    // de update — não depende de um valor lido antes da escrita.
-    updatedUser = await UserModel.findByIdAndUpdate(
-      userId,
-      [
-        {
-          $set: {
-            currentStreak: { $add: ['$currentStreak', 1] },
-          },
-        },
-        {
-          $set: {
-            longestStreak: { $max: ['$longestStreak', '$currentStreak'] },
-          },
-        },
-      ],
-      { new: true }
-    )
-      .select({ currentStreak: 1, longestStreak: 1 })
-      .lean();
-  } else {
-    // Gap: reset para 1 é idempotente sob concorrência.
-    updatedUser = await UserModel.findByIdAndUpdate(
-      userId,
-      {
-        $set: {
-          currentStreak: 1,
-        },
-        $max: {
-          longestStreak: 1,
-        },
-      },
-      { new: true }
-    )
-      .select({ currentStreak: 1, longestStreak: 1 })
-      .lean();
-  }
-
-  return {
-    currentStreak: updatedUser?.currentStreak ?? 1,
-    longestStreak: updatedUser?.longestStreak ?? 1,
-  };
-}
-
 interface CreateBlendResponseState {
-  currentStreak: number;
-  longestStreak: number;
+  streak: StreakState;
   blendCount: number;
   xpAwarded: number;
   leveledUp: boolean;
   newLevel: number | null;
+}
+
+function pickStreak({ currentStreak, longestStreak }: StreakState): StreakState {
+  return { currentStreak, longestStreak };
 }
 
 /** Corpo do 201 da criação — e do 200 do reenvio (mesmo formato). */
@@ -387,8 +312,8 @@ function buildCreateBlendResponseData(log: StoredBlendLog, state: CreateBlendRes
       rating: log.rating,
       createdAt: log.createdAt,
     },
-    currentStreak: state.currentStreak,
-    longestStreak: state.longestStreak,
+    // currentStreak, longestStreak (mesma posição e chaves de antes).
+    ...pickStreak(state.streak),
     blendCount: state.blendCount,
     xpAwarded: state.xpAwarded,
     leveledUp: state.leveledUp,
@@ -406,8 +331,7 @@ function sendBlendReplay(res: Response, log: StoredBlendLog, user: BlendUserCont
   res.status(200).json({
     success: true,
     data: buildCreateBlendResponseData(log, {
-      currentStreak: user.currentStreak,
-      longestStreak: user.longestStreak,
+      streak: user.streak,
       blendCount: user.blendCount,
       xpAwarded: 0,
       leveledUp: false,
@@ -437,7 +361,8 @@ export async function createBlendLog(
     // CP-N1.2: o contexto vem ANTES de gravar (fuso da conta para o dia e a
     // refeição, metas para o DailyTarget). Antes rodava em paralelo com a
     // criação, e um usuário sumido deixava um blend órfão para apagar.
-    const user = await getBlendUserContext(userId);
+    const now = new Date();
+    const user = await getBlendUserContext(userId, now);
     if (!user) {
       sendErrorResponse(res, {
         statusCode: 404,
@@ -447,7 +372,6 @@ export async function createBlendLog(
       return;
     }
 
-    const now = new Date();
     // Fuso corrompido → 400 timezone/invalid (mesmo erro de antes).
     const today = todayLocalDateKey(user.timezone, now);
     const {
@@ -490,6 +414,8 @@ export async function createBlendLog(
       localDate,
       mealSlot,
       portionFraction: sentPortionFraction ?? 1,
+      // CP-N1.4a: decidido agora (o fuso já foi validado pelo `today`).
+      streakEligible: isStreakEligible(localDate, user.timezone, now),
       blend: blendFields,
     });
 
@@ -505,8 +431,10 @@ export async function createBlendLog(
     // blend.
     await ensureDailyTargetSafely(user.targetUser, localDate, now);
 
-    // ── Efeitos de sempre, uma vez só (regras inalteradas até o CP-N1.4) ──
-    const [updatedUser, updatedStreaks] = await Promise.all([
+    // ── Efeitos, uma vez só ──
+    // CP-N1.4a: o streak sai do ponto único de efeitos (dias com registro);
+    // XP e missões continuam como antes até o CP-N1.4b.
+    const [updatedUser, dayEffects] = await Promise.all([
       UserModel.findByIdAndUpdate(
         userId,
         {
@@ -520,8 +448,10 @@ export async function createBlendLog(
       )
         .select({ blendCount: 1 })
         .lean(),
-      updateCurrentStreak(userId, log.createdAt, user.timezone),
+      onDayChangedSafely({ userId, timeZone: user.timezone, localDates: [localDate], now }),
     ]);
+    // Recálculo falhou (já logado): o streak efetivo que a conta tinha.
+    const updatedStreak = dayEffects ?? user.streak;
 
     const updatedBlendCount = updatedUser?.blendCount ?? user.blendCount + 1;
     const startOfDay = getMidnightUTC(user.timezone);
@@ -598,8 +528,7 @@ export async function createBlendLog(
     res.status(201).json({
       success: true,
       data: buildCreateBlendResponseData(log, {
-        currentStreak: updatedStreaks.currentStreak,
-        longestStreak: updatedStreaks.longestStreak,
+        streak: updatedStreak,
         blendCount: updatedBlendCount,
         xpAwarded,
         leveledUp,
@@ -614,8 +543,10 @@ export async function createBlendLog(
 /**
  * CP-N1.2 — DELETE /blend-logs/:id: apaga o blend do próprio usuário e o
  * registro dele no diário, na mesma transação. 204; de outra pessoa,
- * inexistente ou id inválido → 404 'blendLog/not-found'. Não devolve XP,
- * streak nem blendCount (decisão do Gabriel até o CP-N1.4).
+ * inexistente ou id inválido → 404 'blendLog/not-found'. Não devolve XP
+ * nem blendCount (decisão do Gabriel). CP-N1.4a: os dias que mudaram passam
+ * pelo ponto único de efeitos (o streak é recalculado pelos dias que ainda
+ * têm registro), em melhor esforço.
  */
 export async function deleteBlendLog(
   req: Request,
@@ -629,9 +560,8 @@ export async function deleteBlendLog(
       return;
     }
 
-    const id = typeof req.params.id === 'string' ? req.params.id : '';
-    const deleted = await deleteBlendLogForUser(userId, id);
-    if (!deleted) {
+    const owner = await UserModel.findById(userId).select({ timezone: 1 }).lean<{ timezone: string }>();
+    if (!owner) {
       sendErrorResponse(res, {
         statusCode: 404,
         code: BLEND_LOG_ERROR_CODES.notFound,
@@ -640,6 +570,18 @@ export async function deleteBlendLog(
       return;
     }
 
+    const id = typeof req.params.id === 'string' ? req.params.id : '';
+    const changedDates = await deleteBlendLogForUser(userId, id, owner.timezone);
+    if (!changedDates) {
+      sendErrorResponse(res, {
+        statusCode: 404,
+        code: BLEND_LOG_ERROR_CODES.notFound,
+        message: 'Blend log not found.',
+      });
+      return;
+    }
+
+    await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: changedDates, now: new Date() });
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -668,10 +610,22 @@ export async function getTodayLogs(
       return;
     }
 
-    const startOfDay = getMidnightUTC(user.timezone);
+    // CP-N1.4a: pelo dia GRAVADO no blend (hoje no fuso da conta). Blend
+    // antigo sem localDate entra pelo createdAt dentro de hoje — só até a
+    // migração do CP-N1.5.
+    const today = todayLocalDateKey(user.timezone, new Date());
     const logs = await BlendLogModel.find({
       userId,
-      createdAt: { $gte: startOfDay },
+      $or: [
+        { localDate: today },
+        {
+          localDate: null,
+          createdAt: {
+            $gte: startOfLocalDayUtc(today, user.timezone),
+            $lt: endOfLocalDayUtcExclusive(today, user.timezone),
+          },
+        },
+      ],
     })
       .sort({ createdAt: -1 })
       .lean();

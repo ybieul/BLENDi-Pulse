@@ -55,6 +55,13 @@ export interface IFoodLog {
   clientRequestId: string;
   /** Reservado para o CP-N1.2 (blend gravado no FoodLog). */
   blendLogId?: mongoose.Types.ObjectId;
+  /**
+   * CP-N1.4a — conta para o streak? Decidido pelo servidor quando o registro
+   * é gravado (isStreakEligible no fuso da conta); o PATCH que muda o dia
+   * decide de novo. Ausente só em registro anterior ao CP-N1.4a (tratado
+   * como elegível e marcado pelo script backfill-activity-days).
+   */
+  streakEligible?: boolean;
   /** Reservados para a dieta. */
   dietPlanId?: mongoose.Types.ObjectId;
   dietPlanVersion?: number;
@@ -127,6 +134,7 @@ const foodLogSchema = new mongoose.Schema<IFoodLog>(
     totals: { type: totalsSchema, required: true },
     clientRequestId: { type: String, required: true },
     blendLogId: { type: mongoose.Schema.Types.ObjectId, ref: 'BlendLog', required: false },
+    streakEligible: { type: Boolean, required: false },
     dietPlanId: { type: mongoose.Schema.Types.ObjectId, required: false },
     dietPlanVersion: { type: Number, required: false },
   },

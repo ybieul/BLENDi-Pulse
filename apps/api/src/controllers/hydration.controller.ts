@@ -24,6 +24,7 @@ import {
   sumHydrationByDay,
   type StoredHydrationLog,
 } from '../services/hydration.service';
+import { onDayChangedSafely } from '../services/dayEffects.service';
 import { updateMissionProgress } from '../services/missionProgress.service';
 import { awardXP } from '../services/xp.service';
 import {
@@ -177,7 +178,12 @@ export async function logWater(
 
     const userId = String(user._id);
     const goalMl = hydrationGoalMl(user);
-    const result = await createHydrationLog(user, parsed.data, new Date());
+    const now = new Date();
+    const result = await createHydrationLog(user, parsed.data, now);
+    // CP-N1.4a: só gravação nova passa pelo ponto único (o reenvio não).
+    if (result.created && result.log.localDate) {
+      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [result.log.localDate], now });
+    }
     const summary = await getDaySummary(user, result.today);
     let xpAwarded = 0;
     let leveledUp = false;

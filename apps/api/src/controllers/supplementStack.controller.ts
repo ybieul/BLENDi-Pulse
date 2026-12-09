@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { updateSupplementStackSchema } from '@blendi/shared';
+import { BACKDATE_MAX_DAYS, addDays, isLocalDate, updateSupplementStackSchema } from '@blendi/shared';
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
+import { onDayChangedSafely } from '../services/dayEffects.service';
 import { updateMissionProgress } from '../services/missionProgress.service';
 import { awardXP } from '../services/xp.service';
 import {
@@ -92,6 +93,14 @@ function formatLocalDateKey(localDate: Date): string {
   const day = String(localDate.getUTCDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * CP-N1.4a — ponto único de efeitos depois de um check/uncheck/remoção, em
+ * melhor esforço (a resposta não depende dele).
+ */
+function supplementDaysChanged(userId: string, timezone: string, logDates: readonly string[], now: Date) {
+  return onDayChangedSafely({ userId, timeZone: timezone, localDates: logDates, now });
 }
 
 function serializeSupplementItem(item: IUserSupplement) {
@@ -333,7 +342,8 @@ export async function checkSupplement(
       return;
     }
 
-    const localDate = toLocalDate(new Date(), context.timezone);
+    const now = new Date();
+    const localDate = toLocalDate(now, context.timezone);
     const logDate = formatLocalDateKey(localDate);
     const dailyTargetCount = getSupplementDailyTargetCount(
       supplement.dosage,
@@ -355,7 +365,10 @@ export async function checkSupplement(
           snapshotDailyTargetCount: supplement.dailyTargetCount,
           logDate,
           consumedCount: 1,
+          // CP-N1.4a: o check é sempre de hoje no fuso da conta → conta.
+          streakEligible: true,
         });
+        await supplementDaysChanged(userId, context.timezone, [logDate], now);
 
         let xpAwarded = 0;
         let leveledUp = false;
@@ -437,6 +450,7 @@ export async function checkSupplement(
       log.snapshotDailyTargetCount = supplement.dailyTargetCount;
       await log.save();
     }
+    await supplementDaysChanged(userId, context.timezone, [logDate], now);
 
     res.status(200).json({
       success: true,
@@ -474,7 +488,8 @@ export async function uncheckSupplement(
       return;
     }
 
-    const localDate = toLocalDate(new Date(), context.timezone);
+    const now = new Date();
+    const localDate = toLocalDate(now, context.timezone);
     const logDate = formatLocalDateKey(localDate);
 
     const existingLog = await SupplementLogModel.findOne({
@@ -496,6 +511,7 @@ export async function uncheckSupplement(
       existingLog.consumedCount = currentConsumedCount - 1;
       await existingLog.save();
     }
+    await supplementDaysChanged(userId, context.timezone, [logDate], now);
 
     res.status(200).json({
       success: true,
@@ -537,6 +553,21 @@ export async function deleteFromStack(
       return;
     }
 
+    // CP-N1.4a (decisão do Gabriel, 08/12): remover do stack apaga o
+    // histórico do suplemento (como antes) e os dias da janela de registro
+    // (BACKDATE_MAX_DAYS) que ele tocava passam pelo ponto único de efeitos —
+    // um dia que só tinha esse suplemento deixa de ser ativo.
+    const now = new Date();
+    const todayKey = formatLocalDateKey(toLocalDate(now, context.timezone));
+    const windowStart = isLocalDate(todayKey) ? addDays(todayKey, -BACKDATE_MAX_DAYS) : todayKey;
+    const touchedDates = (
+      await SupplementLogModel.find({ userId, supplementId, logDate: { $gte: windowStart } })
+        .select({ logDate: 1 })
+        .lean<Array<{ logDate: string }>>()
+    )
+      .map(row => row.logDate)
+      .filter(isLocalDate);
+
     const [updatedUser] = await Promise.all([
       UserModel.findByIdAndUpdate(
         userId,
@@ -564,6 +595,8 @@ export async function deleteFromStack(
       sendUserNotFound(res);
       return;
     }
+
+    if (touchedDates.length > 0) await supplementDaysChanged(userId, context.timezone, touchedDates, now);
 
     res.status(200).json({
       success: true,

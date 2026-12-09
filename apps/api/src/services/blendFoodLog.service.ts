@@ -15,8 +15,14 @@
 //   parcial userId+blendLogId do FoodLog). Reutilizada pela migração do
 //   CP-N1.5.
 // • Apagar (deleteBlendLogForUser): o BlendLog e o FoodLog ligado, na mesma
-//   transação, sem mexer em blendCount/streak/XP/missões (decisão do Gabriel
+//   transação, sem mexer em blendCount/XP/missões (decisão do Gabriel
 //   até o CP-N1.4).
+// • CP-N1.4a: o FoodLog do blend leva streakEligible (decidido por quem
+//   chama, no instante da gravação). Na conciliação, o instante é o createdAt
+//   do BLEND (quando a pessoa registrou), não a hora em que o job rodou — um
+//   blend de ontem conciliado hoje à tarde continua contando. Apagar devolve
+//   os dias que mudaram, e a conciliação chama o ponto único de efeitos
+//   (dayEffects.onDayChanged) quando cria o FoodLog.
 //
 // Logs: só contagens e códigos — nunca nome da receita, macros, data ou id.
 
@@ -24,6 +30,7 @@ import {
   NUTRIENT_LIMITS,
   isBlendPortionFraction,
   isLocalDate,
+  isStreakEligible,
   localHour,
   mealSlotForLocalHour,
   roundNutrient,
@@ -42,6 +49,7 @@ import { logger } from '../utils/logger';
 import { toLocalDateKey, todayLocalDateKey } from '../utils/timezone.utils';
 import { runInTransaction } from '../utils/transaction.utils';
 import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from './dailyTarget.service';
+import { onDayChangedSafely } from './dayEffects.service';
 import { buildItemsAndTotals, isDuplicateKeyError } from './foodLog.service';
 
 /** Nome do item quando o blend não tem receita (ou o nome some no saneamento). */
@@ -108,7 +116,7 @@ function portionOf(blend: { portionFraction?: unknown }): BlendPortionFraction {
 /** Campos do FoodLog de um blend (um item 'serving' com a parte bebida). */
 export function buildBlendFoodLogFields(
   blend: BlendForFoodLog,
-  placement: { localDate: string; mealSlot: MealSlot; clientRequestId: string }
+  placement: { localDate: string; mealSlot: MealSlot; clientRequestId: string; streakEligible: boolean }
 ): Omit<IFoodLog, 'createdAt' | 'updatedAt'> {
   const fraction = portionOf(blend);
   const { items, totals } = buildItemsAndTotals([
@@ -132,6 +140,7 @@ export function buildBlendFoodLogFields(
     totals,
     clientRequestId: placement.clientRequestId,
     blendLogId: toObjectId(blend._id),
+    streakEligible: placement.streakEligible,
   };
 }
 
@@ -148,6 +157,8 @@ export interface CreateBlendWithFoodLogInput {
   localDate: LocalDate;
   mealSlot: MealSlot;
   portionFraction: BlendPortionFraction;
+  /** CP-N1.4a — isStreakEligible(localDate, fuso da conta, agora). */
+  streakEligible: boolean;
   blend: Pick<
     IBlendLog,
     'recipeName' | 'protein' | 'carbs' | 'fat' | 'calories' | 'blendiModel' | 'durationSeconds' | 'rating'
@@ -189,7 +200,14 @@ export async function createBlendWithFoodLog(
       const blendLog = blendDoc.toObject() as StoredBlendLog;
 
       await FoodLogModel.create(
-        [buildBlendFoodLogFields(blendLog, { localDate: input.localDate, mealSlot: input.mealSlot, clientRequestId })],
+        [
+          buildBlendFoodLogFields(blendLog, {
+            localDate: input.localDate,
+            mealSlot: input.mealSlot,
+            clientRequestId,
+            streakEligible: input.streakEligible,
+          }),
+        ],
         { session }
       );
       return { created: true, blendLog };
@@ -205,16 +223,36 @@ export async function createBlendWithFoodLog(
 
 /**
  * DELETE /blend-logs/:id: apaga o blend do próprio usuário e o FoodLog dele,
- * na mesma transação. false = não existe (ou é de outra pessoa).
+ * na mesma transação. null = não existe (ou é de outra pessoa). CP-N1.4a:
+ * devolve os dias que mudaram (o do FoodLog e o do blend; blend antigo sem
+ * localDate → o dia do createdAt no fuso da conta), para o ponto único de
+ * efeitos.
  */
-export async function deleteBlendLogForUser(userId: string, blendLogId: string): Promise<boolean> {
-  if (!mongoose.isValidObjectId(blendLogId)) return false;
+export async function deleteBlendLogForUser(
+  userId: string,
+  blendLogId: string,
+  timezone: string
+): Promise<LocalDate[] | null> {
+  if (!mongoose.isValidObjectId(blendLogId)) return null;
   const _id = toObjectId(blendLogId);
   return runInTransaction(async session => {
+    const blend = await BlendLogModel.findOne({ _id, userId })
+      .select({ localDate: 1, createdAt: 1 })
+      .session(session)
+      .lean<{ localDate?: string; createdAt?: Date }>();
+    if (!blend) return null;
+    const linked = await FoodLogModel.find({ userId, blendLogId: _id })
+      .select({ localDate: 1 })
+      .session(session)
+      .lean<Array<{ localDate: string }>>();
     const result = await BlendLogModel.deleteOne({ _id, userId }, { session });
-    if (result.deletedCount === 0) return false;
+    if (result.deletedCount === 0) return null;
     await FoodLogModel.deleteMany({ userId, blendLogId: _id }, { session });
-    return true;
+
+    const dates = new Set<string>(linked.map(row => row.localDate));
+    if (isLocalDate(blend.localDate)) dates.add(blend.localDate);
+    else if (blend.createdAt) dates.add(toLocalDateKey(new Date(blend.createdAt), timezone));
+    return [...dates].filter(isLocalDate);
   });
 }
 
@@ -252,13 +290,19 @@ export async function ensureFoodLogForBlend(
   // execuções; o índice único userId+clientRequestId também protege).
   const clientRequestId = blendLog.clientRequestId ?? `blend-${String(blendLogId)}`;
 
+  // CP-N1.4a: elegível pelo instante em que o BLEND foi registrado.
+  const streakEligible = isStreakEligible(localDate, user.timezone, createdAt);
+
   try {
-    await FoodLogModel.create(buildBlendFoodLogFields(blendLog, { localDate, mealSlot, clientRequestId }));
+    await FoodLogModel.create(
+      buildBlendFoodLogFields(blendLog, { localDate, mealSlot, clientRequestId, streakEligible })
+    );
   } catch (error) {
     if (isDuplicateKeyError(error)) return { created: false };
     throw error;
   }
   await ensureDailyTargetSafely(user, localDate, now);
+  await onDayChangedSafely({ userId, timeZone: user.timezone, localDates: [localDate], now });
   return { created: true };
 }
 

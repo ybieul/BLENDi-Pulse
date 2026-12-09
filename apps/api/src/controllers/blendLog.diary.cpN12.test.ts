@@ -532,15 +532,19 @@ describe('CP-N1.2 — apagar blend', () => {
     return { blendId, foodLogId };
   }
 
-  it('DELETE /blend-logs/:id apaga o blend e o registro (204); de novo → 404; efeitos intactos', async () => {
+  it('DELETE /blend-logs/:id apaga o blend e o registro (204); de novo → 404; XP/blendCount/missões intactos', async () => {
     const { blendId } = await createOne();
     const before = effectCounts();
     const deleted = await call(`/blend-logs/${blendId}`, { method: 'DELETE' });
     assert.equal(deleted.status, 204);
     assert.equal(db.blendLogs.length, 0);
     assert.equal(db.foodLogs.length, 0);
-    assert.deepEqual(effectCounts(), before);
+    // CP-N1.4a: o streak é recalculado pelos dias que ainda têm registro
+    // (era o único de hoje → 0); XP, blendCount e missões não mudam.
+    assert.deepEqual(effectCounts(), { ...before, streakUpdates: before.streakUpdates + 1 });
     assert.equal((db.users[0] as Record<string, unknown>).blendCount, 5);
+    assert.equal((db.users[0] as Record<string, unknown>).currentStreak, 0);
+    assert.equal(db.activityDays.length, 0);
 
     const again = await call(`/blend-logs/${blendId}`, { method: 'DELETE' });
     assert.equal(again.status, 404);

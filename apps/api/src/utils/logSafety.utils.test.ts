@@ -192,7 +192,7 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
     assert.deepEqual(hits, []);
   });
 
-  it('CP-N1.1/N1.2: logs do contador de calorias (e do blend no diário) não levam alimento, receita, quantidade, valor nutricional nem meta', () => {
+  it('CP-N1.1/N1.2/N1.4a: logs do contador de calorias (blend, água, suplemento e streak) não levam alimento, receita, quantidade, valor nutricional nem meta', () => {
     const nutritionFiles = new Set([
       'controllers/foodLog.controller.ts',
       'controllers/nutrition.controller.ts',
@@ -207,6 +207,14 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       'jobs/nutrition.jobs.ts',
       'utils/transaction.utils.ts',
       'models/BlendLog.ts',
+      // CP-N1.4a — ponto único de efeitos, streak, água/suplemento no streak e o script.
+      'services/dayEffects.service.ts',
+      'services/activityBackfill.service.ts',
+      'services/hydration.service.ts',
+      'controllers/hydration.controller.ts',
+      'controllers/supplementStack.controller.ts',
+      'models/ActivityDay.ts',
+      'utils/streak.utils.ts',
     ]);
     // O guarda enxerga os arquivos (um arquivo renomeado não some em silêncio).
     const seen = new Set(sourceFiles(SRC).map(path => relative(SRC, path)));

@@ -7,8 +7,11 @@
 //   • hydrationHistory (7d) → GET /hydration-logs/history
 //
 // Mutations:
-//   • logWater         → invalida hydrationToday + hydrationHistory
-//   • toggleSupplement → UI otimista no cache do supplementStack
+//   • logWater         → invalida hydrationToday + hydrationHistory + userProfile
+//   • toggleSupplement → UI otimista no cache do supplementStack; invalida
+//                        também o userProfile
+//   CP-N1.4a: água e suplemento contam para o streak (dias com registro), e
+//   o streak vem no perfil — sem invalidar, a Home mostrava o valor velho.
 //   • updateStack      → invalida supplementStack (add/delete/toggleActive)
 
 import { useCallback, useMemo } from 'react';
@@ -263,6 +266,7 @@ export function TrackScreen({ navigation }: TrackStackScreenProps<'TrackMain'>) 
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationToday });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationHistory });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
     },
   });
 
@@ -332,6 +336,7 @@ export function TrackScreen({ navigation }: TrackStackScreenProps<'TrackMain'>) 
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.supplementStack });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.supplementHistory });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
     },
   });
 

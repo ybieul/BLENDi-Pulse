@@ -32,6 +32,7 @@ import { AiUsageModel } from '../models/AiUsage';
 import { UsageCounterModel } from '../models/UsageCounter';
 import { FoodLogModel } from '../models/FoodLog';
 import { DailyTargetModel } from '../models/DailyTarget';
+import { ActivityDayModel } from '../models/ActivityDay';
 import { recordTargetChangeSafely, touchesDailyTargets } from '../services/dailyTarget.service';
 import { invalidateUserCache } from '../services/cache.service';
 import { revokeAppleRefreshToken } from '../services/apple.service';
@@ -550,6 +551,8 @@ export async function deleteAccount(
           // CP-N1.1 — contador de calorias: registros e meta de cada dia.
           FoodLogModel.deleteMany({ userId }, { session }),
           DailyTargetModel.deleteMany({ userId }, { session }),
+          // CP-N1.4a — dias de atividade do streak.
+          ActivityDayModel.deleteMany({ userId }, { session }),
           ...(owner?.email ? [OtpModel.deleteMany({ email: owner.email }, { session })] : []),
           invalidateUserCache(userId, session),
         ]);

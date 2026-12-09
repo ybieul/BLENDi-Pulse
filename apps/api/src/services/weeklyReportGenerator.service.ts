@@ -7,6 +7,7 @@ import { XPLogModel } from '../models/XPLog';
 import { DailyMissionModel } from '../models/DailyMission';
 import { UserModel } from '../models/User';
 import { getSupplementConsumedCount, getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
+import { resolveEffectiveStreak } from '../utils/streak.utils';
 import { toUTC } from '../utils/timezone.utils';
 
 interface BlendDailyTotal {
@@ -388,7 +389,10 @@ export async function generateWeeklyReport(
       supplementStack: 1,
       totalXP: 1,
       lastLevelUp: 1,
+      // CP-N1.4a: streak efetivo (resolveEffectiveStreak) na geração; o
+      // timezone já está acima.
       currentStreak: 1,
+      lastStreakDate: 1,
     })
     .lean();
 
@@ -432,7 +436,7 @@ export async function generateWeeklyReport(
       currentLevel,
       missionsCompleted,
       blendDaysInWeek: nutritionResult.daysWithBlend.size,
-      currentStreak: user.currentStreak,
+      currentStreak: resolveEffectiveStreak(user),
       ...(streakBrokenOnDate && { streakBrokenOnDate }),
       levelUpOccurred,
     },

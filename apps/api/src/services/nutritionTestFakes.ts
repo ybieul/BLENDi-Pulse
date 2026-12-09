@@ -13,10 +13,15 @@
 // CP-N1.3 — também HydrationLog (índice único parcial userId+clientRequestId,
 // find com skip/limit, countDocuments e o aggregate $match+$group por
 // localDate) e SupplementLog (aggregate por logDate).
+//
+// CP-N1.4a — também ActivityDay (índice único userId+localDate, find com
+// sort/limit, upsert, deleteOne), exists em todas as coleções de registro,
+// $or no filtro, updateOne do User (streak com streakRevision) e exec().
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
 
+import { ActivityDayModel } from '../models/ActivityDay';
 import { BlendLogModel } from '../models/BlendLog';
 import { DailyTargetModel } from '../models/DailyTarget';
 import { FoodLogModel } from '../models/FoodLog';
@@ -69,7 +74,11 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
 }
 
 export function matches(doc: Doc, filter: Filter): boolean {
-  return Object.entries(filter).every(([key, condition]) => matchesCondition(doc[key], condition));
+  return Object.entries(filter).every(([key, condition]) =>
+    key === '$or'
+      ? (condition as Filter[]).some(option => matches(doc, option))
+      : matchesCondition(doc[key], condition)
+  );
 }
 
 // Cópia profunda que mantém ObjectId e Date (structuredClone perderia a classe).
@@ -113,6 +122,7 @@ function chain<T>(resolve: (sort?: Record<string, 1 | -1>) => T) {
     skip(count: number) { skipCount = count; return query; },
     limit(count: number) { limitCount = count; return query; },
     lean() { return Promise.resolve(run()); },
+    exec() { return Promise.resolve(run()); },
     then(onFulfilled: (value: T) => unknown, onRejected?: (reason: unknown) => unknown) {
       return Promise.resolve().then(run).then(onFulfilled, onRejected);
     },
@@ -133,6 +143,8 @@ export interface FakeDb {
   /** CP-N1.3 */
   hydrationLogs: Doc[];
   supplementLogs: Doc[];
+  /** CP-N1.4a */
+  activityDays: Doc[];
   /** Chamadas de updateOne/updateMany/aggregate (para conferir quantas consultas). */
   calls: {
     dailyTargetFind: number;
@@ -174,6 +186,7 @@ export function installNutritionFakes(): FakeDb {
     blendLogs: [],
     hydrationLogs: [],
     supplementLogs: [],
+    activityDays: [],
     calls: emptyCalls(),
     raceOnNextCreate: null,
     raceOnNextBlendCreate: null,
@@ -185,6 +198,7 @@ export function installNutritionFakes(): FakeDb {
       this.blendLogs.length = 0;
       this.hydrationLogs.length = 0;
       this.supplementLogs.length = 0;
+      this.activityDays.length = 0;
       this.calls = emptyCalls();
       this.raceOnNextCreate = null;
       this.raceOnNextBlendCreate = null;
@@ -229,26 +243,70 @@ export function installNutritionFakes(): FakeDb {
   mock.method(UserModel, 'find', (filter: Filter) =>
     chain(() => clone(db.users.filter(item => matches(item, filter))))
   );
-  // CP-N1.2 — blendCount ($inc) e streak ($max/$set ou pipeline de "soma 1").
+  // CP-N1.2 — blendCount ($inc). CP-N1.4a — streak: $inc streakRevision
+  // (findByIdAndUpdate) e a gravação condicional (updateOne). streakUpdates
+  // conta as gravações de currentStreak.
+  const applyUserUpdate = (user: Doc, update: unknown) => {
+    const record = update as { $inc?: Doc; $max?: Doc; $set?: Doc; $unset?: Doc };
+    if (record.$inc?.blendCount) db.calls.blendCountInc += 1;
+    if (record.$set && 'currentStreak' in record.$set) db.calls.streakUpdates += 1;
+    for (const [key, value] of Object.entries(record.$inc ?? {})) user[key] = Number(user[key] ?? 0) + Number(value);
+    for (const [key, value] of Object.entries(record.$set ?? {})) user[key] = clone(value);
+    for (const [key, value] of Object.entries(record.$max ?? {})) user[key] = Math.max(Number(user[key] ?? 0), Number(value));
+    for (const key of Object.keys(record.$unset ?? {})) delete user[key];
+  };
   mock.method(UserModel, 'findByIdAndUpdate', (id: unknown, update: unknown) =>
     chain(() => {
       const user = db.users.find(doc => same(doc._id, id));
       if (!user) return null;
-      if (Array.isArray(update)) {
-        db.calls.streakUpdates += 1;
-        user.currentStreak = Number(user.currentStreak ?? 0) + 1;
-        user.longestStreak = Math.max(Number(user.longestStreak ?? 0), Number(user.currentStreak));
-        return clone(user);
-      }
-      const record = update as { $inc?: Doc; $max?: Doc; $set?: Doc };
-      if (record.$inc?.blendCount) db.calls.blendCountInc += 1;
-      else db.calls.streakUpdates += 1;
-      for (const [key, value] of Object.entries(record.$inc ?? {})) user[key] = Number(user[key] ?? 0) + Number(value);
-      for (const [key, value] of Object.entries(record.$set ?? {})) user[key] = value;
-      for (const [key, value] of Object.entries(record.$max ?? {})) user[key] = Math.max(Number(user[key] ?? 0), Number(value));
+      applyUserUpdate(user, update);
       return clone(user);
     })
   );
+  mock.method(UserModel, 'updateOne', (filter: Filter, update: unknown) =>
+    chain(() => {
+      const user = db.users.find(doc => matches(doc, filter));
+      if (!user) return { matchedCount: 0, modifiedCount: 0 };
+      applyUserUpdate(user, update);
+      return { matchedCount: 1, modifiedCount: 1 };
+    })
+  );
+
+  // ─── ActivityDay (CP-N1.4a) ────────────────────────────────────────────────
+  mock.method(ActivityDayModel, 'find', (filter: Filter) =>
+    chain(sort => {
+      const found = db.activityDays.filter(item => matches(item, filter));
+      return clone(sort ? sortDocs(found, sort) : found);
+    })
+  );
+  mock.method(ActivityDayModel, 'exists', (filter: Filter) =>
+    chain(() => {
+      const doc = db.activityDays.find(item => matches(item, filter));
+      return doc ? { _id: doc._id } : null;
+    })
+  );
+  mock.method(
+    ActivityDayModel,
+    'updateOne',
+    async (filter: Filter, update: { $setOnInsert?: Doc }, options?: { upsert?: boolean }) => {
+      if (db.activityDays.some(item => matches(item, filter))) return { matchedCount: 1, upsertedCount: 0 };
+      if (!options?.upsert) return { matchedCount: 0, upsertedCount: 0 };
+      db.activityDays.push({
+        _id: new mongoose.Types.ObjectId(),
+        ...clone(update.$setOnInsert ?? {}),
+        userId: new mongoose.Types.ObjectId(String(filter.userId)),
+        localDate: filter.localDate,
+        createdAt: new Date(),
+      });
+      return { matchedCount: 0, upsertedCount: 1 };
+    }
+  );
+  mock.method(ActivityDayModel, 'deleteOne', async (filter: Filter) => {
+    const index = db.activityDays.findIndex(item => matches(item, filter));
+    if (index === -1) return { deletedCount: 0 };
+    db.activityDays.splice(index, 1);
+    return { deletedCount: 1 };
+  });
 
   // ─── BlendLog (CP-N1.2) ────────────────────────────────────────────────────
   const insertBlendLog = (input: Doc): Doc => {
@@ -307,6 +365,12 @@ export function installNutritionFakes(): FakeDb {
     chain(sort => {
       const found = db.blendLogs.filter(item => matches(item, filter));
       return clone(sort ? sortDocs(found, sort) : found);
+    })
+  );
+  mock.method(BlendLogModel, 'exists', (filter: Filter) =>
+    chain(() => {
+      const doc = db.blendLogs.find(item => matches(item, filter));
+      return doc ? { _id: doc._id } : null;
     })
   );
   mock.method(BlendLogModel, 'deleteOne', async (filter: Filter) => {
@@ -502,6 +566,18 @@ export function installNutritionFakes(): FakeDb {
     chain(sort => {
       const found = db.hydrationLogs.filter(item => matches(item, filter));
       return clone(sort ? sortDocs(found, sort) : found);
+    })
+  );
+  mock.method(HydrationLogModel, 'exists', (filter: Filter) =>
+    chain(() => {
+      const doc = db.hydrationLogs.find(item => matches(item, filter));
+      return doc ? { _id: doc._id } : null;
+    })
+  );
+  mock.method(SupplementLogModel, 'exists', (filter: Filter) =>
+    chain(() => {
+      const doc = db.supplementLogs.find(item => matches(item, filter));
+      return doc ? { _id: doc._id } : null;
     })
   );
   mock.method(HydrationLogModel, 'countDocuments', (filter: Filter) =>

@@ -4,7 +4,7 @@ import {
   type WeeklyReportComparison,
   type WeeklyReportData,
 } from '@blendi/shared';
-import { BlendLogModel } from '../models/BlendLog';
+import { ActivityDayModel } from '../models/ActivityDay';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { NotificationLogModel, type NotificationType } from '../models/NotificationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
@@ -29,8 +29,9 @@ import {
   sendNotificationBatch,
   type PushNotificationPayload,
 } from '../services/pushNotification.service';
-import { getMidnightUTC, getNextOccurrenceUTC, toLocalDate } from '../utils/timezone.utils';
+import { getNextOccurrenceUTC, toLocalDate } from '../utils/timezone.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
+import { resolveEffectiveStreak } from '../utils/streak.utils';
 import { logger } from '../utils/logger';
 import { runScheduledJob } from '../utils/scheduledJob.utils';
 
@@ -66,6 +67,8 @@ interface StreakReminderUserCandidate {
   _id: unknown;
   pushToken?: string;
   currentStreak: number;
+  /** CP-N1.4a — para o streak efetivo (resolveEffectiveStreak). */
+  lastStreakDate?: string;
   locale: UserLocale;
   timezone: string;
 }
@@ -291,8 +294,13 @@ async function runDailyPulseJob(): Promise<void> {
   }
 }
 
-async function runStreakReminderJob(): Promise<void> {
-  const nowUtc = new Date();
+/**
+ * Lembrete de streak (19:00–19:30 local). CP-N1.4a: só para streak EFETIVO
+ * > 0 (o gravado pode estar velho) e sem dia de atividade hoje (qualquer
+ * registro elegível, não só blend); o texto usa o streak efetivo.
+ * Exportado para os testes.
+ */
+export async function runStreakReminderJob(nowUtc: Date = new Date()): Promise<void> {
   const notifications: PushNotificationPayload[] = [];
   const pendingReservations = new Map<string, PendingNotificationReservation>();
 
@@ -307,6 +315,7 @@ async function runStreakReminderJob(): Promise<void> {
       .select({
         pushToken: 1,
         currentStreak: 1,
+        lastStreakDate: 1,
         locale: 1,
         timezone: 1,
       })
@@ -334,17 +343,22 @@ async function runStreakReminderJob(): Promise<void> {
         continue;
       }
 
-      const startOfDayUtc = getMidnightUTC(user.timezone);
-      const blendCount = await BlendLogModel.countDocuments({
-        userId: user._id,
-        createdAt: { $gte: startOfDayUtc },
-      }).exec();
-
-      if (blendCount > 0) {
+      const streak = resolveEffectiveStreak(user, nowUtc);
+      if (streak <= 0) {
         continue;
       }
 
-      const content = getStreakReminderContent(user.currentStreak, user.locale);
+      // Já tem atividade hoje (comida, blend, água ou suplemento): nada a lembrar.
+      const activeToday = await ActivityDayModel.exists({
+        userId: user._id,
+        localDate: notificationDate,
+      }).exec();
+
+      if (activeToday) {
+        continue;
+      }
+
+      const content = getStreakReminderContent(streak, user.locale);
 
       notifications.push(
         buildPushPayload(user.pushToken, 'streakReminder', content.title, content.body)
