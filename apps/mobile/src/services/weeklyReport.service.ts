@@ -1,5 +1,8 @@
 import axios from 'axios';
-import type { WeeklyReportSummary } from '@blendi/shared';
+import type {
+  LatestWeeklyReportResponse,
+  WeeklyReportResponse,
+} from '@blendi/shared';
 
 import { api } from '../config/api';
 import { getAxiosErrorTranslationKey } from '../utils/error.utils';
@@ -10,16 +13,12 @@ interface ApiErrorResponse {
   message?: string;
 }
 
-export interface WeeklyReportEmptyState {
-  hasReport: false;
-  nextReportDate: string;
-}
-
-export interface WeeklyReportWithFlag extends WeeklyReportSummary {
-  hasReport: true;
-}
-
-export type LatestWeeklyReport = WeeklyReportEmptyState | WeeklyReportWithFlag;
+// CP-N2.1: tipos do shared — o recorte que a API realmente responde (o
+// documento guardado tem campos que a rota não manda; ver weeklyReport.ts).
+export type WeeklyReportSummary = WeeklyReportResponse;
+export type LatestWeeklyReport = LatestWeeklyReportResponse;
+export type WeeklyReportEmptyState = Extract<LatestWeeklyReport, { hasReport: false }>;
+export type WeeklyReportWithFlag = Extract<LatestWeeklyReport, { hasReport: true }>;
 
 interface LatestReportApiResponse {
   success: true;

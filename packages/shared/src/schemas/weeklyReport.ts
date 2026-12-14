@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface WeeklyReportBestDay {
   date: string;
   proteinAmount: number;
@@ -77,3 +79,73 @@ export interface WeeklyReportSummary {
   previousWeekComparison?: WeeklyReportComparison;
   createdAt: string;
 }
+
+// ─── CP-N2.1 — Resposta das rotas /weekly-reports (Zod) ─────────────────────
+// As interfaces acima são o documento GUARDADO; a API responde com um recorte
+// (serializeWeeklyReport, apps/api/src/controllers/weeklyReport.controller.ts)
+// sem calorieGoalHitDays, bySupplementName, blendDaysInWeek, isProAtGeneration
+// e com só avgProteinPerDayDeltaPercent na comparação. O app tipa por aqui.
+
+
+const localDateTextSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoDateTimeSchema = z.string().datetime({ offset: true });
+
+export const weeklyReportResponseSchema = z.object({
+  id: z.string(),
+  weekStartDate: localDateTextSchema,
+  weekEndDate: localDateTextSchema,
+  data: z.object({
+    nutrition: z.object({
+      blendCount: z.number().int(),
+      avgProteinPerDay: z.number(),
+      proteinGoalHitDays: z.number().int(),
+      bestDay: z.object({ date: z.string(), proteinAmount: z.number() }),
+      highlightRecipe: z
+        .object({
+          name: z.string(),
+          protein: z.number(),
+          carbs: z.number(),
+          fat: z.number(),
+          calories: z.number(),
+          rating: z.number().nullable().optional(),
+        })
+        .nullable()
+        .optional(),
+      loggedDays: z.number().int().optional(),
+      avgCalories: z.number().optional(),
+      avgCarbs: z.number().optional(),
+      avgFat: z.number().optional(),
+    }),
+    hydration: z.object({
+      totalMl: z.number(),
+      avgDailyMl: z.number(),
+      goalHitDays: z.number().int(),
+      dailyBreakdown: z.array(z.number()),
+    }),
+    supplements: z.object({
+      adherenceRate: z.number(),
+      perfectDays: z.number().int(),
+      topSupplement: z.string(),
+      bottomSupplement: z.string(),
+    }),
+    gamification: z.object({
+      xpEarned: z.number(),
+      currentLevel: z.number().int(),
+      missionsCompleted: z.number().int(),
+      currentStreak: z.number().int(),
+      streakBrokenOnDate: z.string().nullable().optional(),
+      levelUpOccurred: z.boolean(),
+      activeDaysInWeek: z.number().int().optional(),
+    }),
+  }),
+  previousWeekComparison: z.object({ avgProteinPerDayDeltaPercent: z.number() }).optional(),
+  createdAt: isoDateTimeSchema,
+});
+export type WeeklyReportResponse = z.infer<typeof weeklyReportResponseSchema>;
+
+/** GET /weekly-reports/latest: o último relatório, ou a próxima data de geração. */
+export const latestWeeklyReportSchema = z.discriminatedUnion('hasReport', [
+  z.object({ hasReport: z.literal(false), nextReportDate: isoDateTimeSchema }),
+  weeklyReportResponseSchema.extend({ hasReport: z.literal(true) }),
+]);
+export type LatestWeeklyReportResponse = z.infer<typeof latestWeeklyReportSchema>;

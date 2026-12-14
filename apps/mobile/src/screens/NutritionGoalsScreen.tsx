@@ -363,6 +363,9 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile }),
+        // CP-N2.1: a meta do dia de hoje (Diário) e o período mudam junto.
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay }),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionHistory }),
         // hydrationToday (GET /hydration-logs/today) é a fonte da meta que a
         // Home e o Track mostram; sem isso as duas ficam com a meta antiga.
         ...(patch.dailyHydrationTarget !== undefined

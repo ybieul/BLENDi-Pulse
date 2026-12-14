@@ -15,6 +15,8 @@ foodLogsRouter.post('/', authenticate, createFoodLog);
 /**
  * PATCH /food-logs/:id  🔒 autenticado
  * Edita data, refeição ou itens de um registro manual do próprio usuário.
+ * CP-N2.1: registro de blend aceita SÓ refeição e porção (portionFraction);
+ * os macros saem do BlendLog × fração. Qualquer outro campo → 409.
  */
 foodLogsRouter.patch('/:id', authenticate, updateFoodLog);
 

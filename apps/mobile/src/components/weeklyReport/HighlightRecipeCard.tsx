@@ -1,6 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import type { WeeklyReportHighlightRecipe } from '@blendi/shared';
+import type { WeeklyReportResponse } from '@blendi/shared';
+
+// CP-N2.1: o formato que a rota responde (rating pode vir null).
+type WeeklyReportHighlightRecipe = NonNullable<WeeklyReportResponse['data']['nutrition']['highlightRecipe']>;
 
 import { colors, fonts, fontWeights } from '@blendi/shared';
 import { useColors } from '../../hooks/useColors';

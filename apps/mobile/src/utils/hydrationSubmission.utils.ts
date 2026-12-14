@@ -25,6 +25,10 @@ function deviceToday(instant: Date): LocalDate {
   }
 }
 
-export function createHydrationSubmissionIds(now: Date = new Date()): HydrationSubmissionIds {
-  return { clientRequestId: generateClientRequestId(), localDate: deviceToday(now) };
+export function createHydrationSubmissionIds(
+  now: Date = new Date(),
+  /** CP-N2.1 — copo registrado num dia passado pelo Diário (dentro da janela). */
+  localDate?: LocalDate,
+): HydrationSubmissionIds {
+  return { clientRequestId: generateClientRequestId(), localDate: localDate ?? deviceToday(now) };
 }

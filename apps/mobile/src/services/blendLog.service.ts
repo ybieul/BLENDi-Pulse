@@ -1,5 +1,12 @@
 import axios, { type AxiosError } from 'axios';
-import { calculateLevel, type CreateBlendLogInput } from '@blendi/shared';
+import {
+  calculateLevel,
+  type BlendHistoryResponse,
+  type BlendLogEntry as SharedBlendLogEntry,
+  type BlendLogsTodayResponse,
+  type CreateBlendLogInput,
+  type CreateBlendLogResponse,
+} from '@blendi/shared';
 
 import { api } from '../config/api';
 import { trackEvent } from './analytics.service';
@@ -16,79 +23,22 @@ interface ApiErrorResponse {
   message?: string;
 }
 
-interface CreateBlendLogResponse {
+interface ApiEnvelope<T> {
   success: true;
-  data: CreateBlendLogResult;
+  data: T;
 }
+type CreateBlendLogApiResponse = ApiEnvelope<CreateBlendLogResult>;
+type GetTodayLogsResponse = ApiEnvelope<BlendLogsTodayData>;
+type GetBlendHistoryResponse = ApiEnvelope<BlendHistoryData>;
 
-interface GetTodayLogsResponse {
-  success: true;
-  data: BlendLogsTodayData;
-}
-
-interface GetBlendHistoryResponse {
-  success: true;
-  data: BlendHistoryData;
-}
-
-export interface BlendLogEntry {
-  id: string;
-  recipeName: string | null;
-  protein: number;
-  carbs: number;
-  fat: number;
-  calories: number;
-  blendiModel: 'Lite' | 'ProPlus' | 'Steel';
-  durationSeconds: number;
-  rating?: number;
-  createdAt: string;
-}
-
-export interface CreateBlendLogResult {
-  log: BlendLogEntry;
-  currentStreak: number;
-  longestStreak: number;
-  blendCount: number;
-  xpAwarded: number;
-  leveledUp: boolean;
-  newLevel: number | null;
-  totalBlends: number;
-}
-
-export interface BlendLogsTodayData {
-  totalProtein: number;
-  totalCarbs: number;
-  totalCalories: number;
-  blendCount: number;
-  logs: BlendLogEntry[];
-}
-
-export interface BlendHistoryDailyBreakdownItem {
-  date: string;
-  count: number;
-  protein: number;
-  carbs: number;
-  calories: number;
-}
-
-export interface BlendHistorySummary {
-  totalProtein: number;
-  totalCarbs: number;
-  totalFat: number;
-  totalCalories: number;
-  blendCount: number;
-  averageDailyProtein: number;
-  averageDailyCalories: number;
-}
-
-export interface BlendHistoryData {
-  logs: BlendLogEntry[];
-  summary: BlendHistorySummary;
-  dailyBreakdown: BlendHistoryDailyBreakdownItem[];
-  total: number;
-  page: number;
-  totalPages: number;
-}
+// CP-N2.1: formatos vêm do shared (os mesmos que a API testa no contrato e que
+// validam o cache restaurado). Os nomes antigos ficam como apelidos.
+export type BlendLogEntry = SharedBlendLogEntry;
+export type CreateBlendLogResult = CreateBlendLogResponse;
+export type BlendLogsTodayData = BlendLogsTodayResponse;
+export type BlendHistoryData = BlendHistoryResponse;
+export type BlendHistoryDailyBreakdownItem = BlendHistoryData['dailyBreakdown'][number];
+export type BlendHistorySummary = BlendHistoryData['summary'];
 
 const BLEND_LOG_ERROR_TRANSLATION_KEYS = {
   'validation/invalid-input': 'errors.validation_invalid_input',
@@ -188,7 +138,7 @@ export async function createBlendLog(input: CreateBlendLogInput): Promise<Create
     portionFraction: input.portionFraction ?? 1,
   };
   try {
-    const response = await api.post<CreateBlendLogResponse>('/blend-logs', body);
+    const response = await api.post<CreateBlendLogApiResponse>('/blend-logs', body);
     const result = response.data.data;
     handleXPResponse(result);
     handleMissionResponse(result);

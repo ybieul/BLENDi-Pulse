@@ -47,15 +47,13 @@
       }
     }
   },
-
   "navigation": {
     "home": "Home",
     "pulseAI": "Pulse AI",
     "blend": "Blend",
-    "track": "Track",
+    "track": "Diary",
     "me": "Me"
   },
-
   "onboarding": {
     "nameStep": {
       "title": "What should we call you?",
@@ -149,7 +147,7 @@
     "proteinPlaceholder": "Daily protein (g)",
     "caloriesPlaceholder": "Daily calories (kcal)",
     "carbTarget": "Daily carbs (g)",
-    "macroRecommendation": "For {{goal}}, we recommend {{proteinMin}}\u2013{{proteinMax}}g protein, {{caloriesMin}}\u2013{{caloriesMax}} kcal, and {{carbsMin}}\u2013{{carbsMax}}g carbs",
+    "macroRecommendation": "For {{goal}}, we recommend {{proteinMin}}–{{proteinMax}}g protein, {{caloriesMin}}–{{caloriesMax}} kcal, and {{carbsMin}}–{{carbsMax}}g carbs",
     "finishSetup": "Finish setup",
     "buildingPlan": {
       "title": "Building your plan",
@@ -173,7 +171,6 @@
       }
     }
   },
-
   "home": {
     "dailyRecipes": {
       "title": "Today's Blends",
@@ -1361,7 +1358,6 @@
       "travel": "Create a BLENDi Pulse travel protocol with portable blends that are quick to prepare and easy to repeat on the go."
     }
   },
-
   "missions": {
     "makeBlend": {
       "title": "Make a blend",
@@ -1400,7 +1396,6 @@
       "description": "Blend one of your saved recipes today to complete this mission."
     }
   },
-
   "blend": {
     "ready": "Ready to blend",
     "blending": "Blending...",
@@ -1424,13 +1419,11 @@
     "pulseButton": "Pulse",
     "pulseCounter": "Pulse {{current}} of {{target}}"
   },
-
   "recipes": {
     "favorites": {
       "toggle_error": "Couldn't update favorite. Try again."
     }
   },
-
   "favorites": {
     "title": "Favorites",
     "emptyTitle": "No favorites yet",
@@ -1438,7 +1431,6 @@
     "discoverRecipes": "Discover Recipes",
     "moreIngredients": "+{{count}} more"
   },
-
   "shoppingList": {
     "title": "Shopping List",
     "emptyTitle": "No lists yet",
@@ -1478,12 +1470,10 @@
     "savedLocally": "Saved locally — will sync when connected",
     "syncFailedPersistent": "Couldn't sync after 3 attempts"
   },
-
   "track": {
-    "title": "Track",
+    "title": "Diary",
     "hydration": "Hydration",
     "logWater": "Log Water",
-    "viewHistory": "View full history",
     "myStack": "My Stack",
     "manageStack": "Manage Stack",
     "supplementCheckHint": "Tap to add a dose. Hold to undo a dose.",
@@ -1501,7 +1491,7 @@
     "save": "Save",
     "delete": "Delete",
     "deleteConfirmTitle": "Remove supplement?",
-    "deleteConfirmMessage": "This will remove all history for this supplement.",
+    "deleteConfirmMessage": "It leaves your stack. Doses already logged stay in your history.",
     "last7Days": "Last 7 days",
     "goalReached": "Goal reached",
     "supplementNameRequired": "Supplement name is required.",
@@ -1518,7 +1508,6 @@
       "empty_message": "Your blends will appear here after your first session."
     }
   },
-
   "history": {
     "title": "History",
     "days7": "7 days",
@@ -1548,7 +1537,6 @@
     "good": "Good",
     "perfect": "Perfect"
   },
-
   "profile": {
     "fields": {
       "model": "My BLENDi",
@@ -1563,7 +1551,6 @@
     },
     "unitSystem": "Unit system"
   },
-
   "pulseAi": {
     "tabs": {
       "chat": "Pulse AI",
@@ -1707,7 +1694,6 @@
       }
     }
   },
-
   "pantryScanner": {
     "galleryA11yLabel": "Choose a photo from the gallery",
     "captureA11yLabel": "Take photo",
@@ -1806,7 +1792,6 @@
       "close": "Close"
     }
   },
-
   "auth": {
     "brandWordmark": "BLENDi",
     "loginTitle": "Welcome back.",
@@ -1853,7 +1838,6 @@
     "google_sign_in": "Continue with Google",
     "apple_sign_in": "Continue with Apple"
   },
-
   "errors": {
     "validation": {
       "required": "This field is required.",
@@ -1957,9 +1941,11 @@
     "request_invalid_json": "The data sent is invalid.",
     "resource_not_found": "The requested resource was not found.",
     "pulseai_allergy_confirmation_required": "This request includes an item you listed as an allergy. Confirm to continue.",
-    "scanner_allergy_confirmation_required": "There is an item you listed as an allergy. Confirm to continue."
+    "scanner_allergy_confirmation_required": "There is an item you listed as an allergy. Confirm to continue.",
+    "foodlog_not_found": "This entry no longer exists.",
+    "foodlog_not_editable": "This field can't be changed for this entry.",
+    "hydrationlog_not_found": "This water entry no longer exists."
   },
-
   "gamification": {
     "levelUpTitle": "Level Up! 🎉",
     "xpToNextLevel": "{{xp}} XP to {{levelName}}",
@@ -1967,7 +1953,6 @@
     "levelPrefix": "Lv.",
     "levelDetail": "Level {{level}}"
   },
-
   "share": {
     "shareRecipe": "Share recipe",
     "shareWeek": "Share my week",
@@ -1981,7 +1966,6 @@
     "defaultUser": "BLENDi User",
     "brandName": "BLENDi Pulse"
   },
-
   "levels": {
     "beginner": "Blend Beginner",
     "explorer": "Nutrition Explorer",
@@ -1995,7 +1979,6 @@
     "legend": "Nutrition Legend",
     "guru": "Blend Guru ({{level}})"
   },
-
   "me": {
     "name": {
       "rowLabel": "Name",
@@ -2328,5 +2311,100 @@
     "stepA11y": "Step {{current}} of {{total}}",
     "skipA11yHint": "Ends the tour. You can replay it from Me.",
     "replayRow": "Replay tutorial"
+  },
+  "diary": {
+    "segments": {
+      "label": "Diary sections",
+      "day": "Day",
+      "progress": "Progress",
+      "lists": "Lists"
+    },
+    "dateNav": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "goToToday": "Today",
+      "goToTodayA11y": "Go to today",
+      "previousDay": "Previous day",
+      "nextDay": "Next day",
+      "currentDay": "Showing {{date}}"
+    },
+    "summary": {
+      "kcalOf": "{{consumed}} of {{target}} kcal",
+      "kcalNoTarget": "{{consumed}} kcal",
+      "macroOf": "{{value}} of {{target}} g",
+      "macroNoTarget": "{{value}} g",
+      "a11y": "{{consumed}} of {{target}} kilocalories. Protein {{protein}} of {{proteinTarget}} grams. Carbs {{carbs}} of {{carbsTarget}} grams. Fat {{fat}} of {{fatTarget}} grams."
+    },
+    "meals": {
+      "breakfast": "Breakfast",
+      "morning_snack": "Morning snack",
+      "lunch": "Lunch",
+      "afternoon_snack": "Afternoon snack",
+      "dinner": "Dinner",
+      "supper": "Late snack",
+      "other": "Other"
+    },
+    "entry": {
+      "skipped": "Skipped",
+      "macroMismatch": "Calories and macros don't add up",
+      "pendingSync": "Waiting to send",
+      "kcal": "{{value}} kcal",
+      "macros": "P {{protein}} g · C {{carbs}} g · F {{fat}} g",
+      "sourceBlend": "Blend",
+      "a11y": "{{name}}, {{kcal}} kilocalories, protein {{protein}} grams, carbs {{carbs}} grams, fat {{fat}} grams",
+      "swipeHint": "Swipe left to delete. Actions menu has Edit and Delete."
+    },
+    "loadError": "We couldn't load this day.",
+    "water": {
+      "entries": "Water entries",
+      "entry": "{{amount}} at {{time}}",
+      "entryA11y": "{{amount}} of water at {{time}}",
+      "empty": "No water logged on this day."
+    },
+    "supplements": {
+      "title": "Supplements",
+      "pastSummary": "{{taken}} of {{planned}} doses",
+      "pastHint": "Past days are read only.",
+      "manage": "Manage Stack"
+    },
+    "actions": {
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "deleted": "Entry deleted",
+    "undo": "Undo",
+    "deleteFailed": "We couldn't delete it. The entry is back.",
+    "edit": {
+      "title": "Edit entry",
+      "blendTitle": "Edit blend",
+      "name": "Name",
+      "calories": "Calories (kcal)",
+      "protein": "Protein (g)",
+      "carbs": "Carbs (g)",
+      "fat": "Fat (g)",
+      "meal": "Meal",
+      "day": "Day",
+      "portion": "How much you drank",
+      "portionQuarter": "¼",
+      "portionHalf": "½",
+      "portionThreeQuarters": "¾",
+      "portionAll": "All",
+      "portionQuarterA11y": "A quarter",
+      "portionHalfA11y": "Half",
+      "portionThreeQuartersA11y": "Three quarters",
+      "portionAllA11y": "All of it",
+      "multipleItems": "This entry has several items. You can change the meal and the day here.",
+      "mismatchWarning": "Calories don't match the macros (protein and carbs × 4, fat × 9). You can still save.",
+      "invalidNumber": "Enter a number between {{min}} and {{max}}.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "Entry updated",
+      "saveFailed": "We couldn't save. Try again.",
+      "offline": "Editing needs a connection."
+    },
+    "progress": {
+      "weeklyReport": "Weekly report",
+      "weeklyReportHint": "Your week in one page"
+    }
   }
 }

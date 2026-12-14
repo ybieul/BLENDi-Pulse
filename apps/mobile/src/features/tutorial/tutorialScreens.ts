@@ -17,7 +17,9 @@ const TUTORIAL_SCREEN_NAVIGATORS = {
     ref.navigate('AppFlow', { screen: 'PulseAI', params: pulseAiChatRoute() }),
   Blend: (ref: NavigationRef) => ref.navigate('AppFlow', { screen: 'Blend' }),
   TrackMain: (ref: NavigationRef) =>
-    ref.navigate('AppFlow', { screen: 'Track', params: { screen: 'TrackMain' } }),
+    // CP-N2.1: no segmento Dia (onde estão água e stack; os botões de
+    // Progresso e Listas ficam sempre à vista no topo).
+    ref.navigate('AppFlow', { screen: 'Track', params: { screen: 'TrackMain', params: { segment: 'day' } } }),
   Me: (ref: NavigationRef) => ref.navigate('AppFlow', { screen: 'Me' }),
 } as const;
 

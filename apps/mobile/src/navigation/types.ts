@@ -59,11 +59,17 @@ export type PulseAIStackParamList = {
   ConversationHistory: undefined;
 };
 
+/** CP-N2.1 — Segmentos do Diário (aba Track). */
+export type DiarySegment = 'day' | 'progress' | 'lists';
+
 export type TrackStackParamList = {
-  TrackMain: undefined;
+  /**
+   * CP-N2.1 — o Diário sempre abre em Dia; `segment` abre outro uma vez
+   * (deep link do histórico, "criar lista", tutorial) e é limpo em seguida.
+   * History e ShoppingLists deixaram de ser rotas (viraram segmentos).
+   */
+  TrackMain: { segment?: DiarySegment } | undefined;
   ManageStack: undefined;
-  History: undefined;
-  ShoppingLists: undefined;
   ShoppingListDetail: {
     listId: string;
     listName: string;

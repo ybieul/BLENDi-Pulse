@@ -405,18 +405,21 @@ describe('CP-N1.3 — /nutrition/day e /history com água e suplementos', () => 
     const result = await call('/nutrition/day');
     assert.equal(result.status, 200);
     const day = nutritionDaySchema.parse(result.body?.data);
-    assert.deepEqual(day.hydration, { totalMl: 1500, targetMl: 2000, remainingMl: 500, goalHit: false });
+    // CP-N2.1: entries (os registros do dia) conferidos nos testes do Diário.
+    assert.deepEqual({ ...day.hydration, entries: undefined }, { totalMl: 1500, targetMl: 2000, remainingMl: 500, goalHit: false, entries: undefined });
     // planejado: 2 (dailyTargetCount) + 2 (dosage "2") — o inativo não conta.
     assert.deepEqual(day.supplements, { taken: 3, planned: 4 });
 
     storeWater(today(), 600);
     const hit = nutritionDaySchema.parse((await call('/nutrition/day')).body?.data);
-    assert.deepEqual(hit.hydration, { totalMl: 2100, targetMl: 2000, remainingMl: -100, goalHit: true });
+    // CP-N2.1: entries (os registros do dia) conferidos nos testes do Diário.
+    assert.deepEqual({ ...hit.hydration, entries: undefined }, { totalMl: 2100, targetMl: 2000, remainingMl: -100, goalHit: true, entries: undefined });
   });
 
   it('/day sem stack nem registros: zeros', async () => {
     const day = nutritionDaySchema.parse((await call('/nutrition/day')).body?.data);
-    assert.deepEqual(day.hydration, { totalMl: 0, targetMl: 2500, remainingMl: 2500, goalHit: false });
+    // CP-N2.1: entries (os registros do dia) conferidos nos testes do Diário.
+    assert.deepEqual({ ...day.hydration, entries: undefined }, { totalMl: 0, targetMl: 2500, remainingMl: 2500, goalHit: false, entries: undefined });
     assert.deepEqual(day.supplements, { taken: 0, planned: 0 });
   });
 

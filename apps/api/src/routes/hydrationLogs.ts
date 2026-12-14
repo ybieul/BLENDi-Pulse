@@ -1,6 +1,6 @@
 import { Router, type IRouter } from 'express';
 import { authenticate } from '../middlewares/authenticate';
-import { getHydrationHistory, getTodayHydration, logWater } from '../controllers/hydration.controller';
+import { deleteWater, getHydrationHistory, getTodayHydration, logWater } from '../controllers/hydration.controller';
 
 export const hydrationLogsRouter: IRouter = Router();
 
@@ -21,3 +21,10 @@ hydrationLogsRouter.get('/history', authenticate, getHydrationHistory);
  * Retorna o total de água do dia atual no timezone do usuário e sua meta diária.
  */
 hydrationLogsRouter.get('/today', authenticate, getTodayHydration);
+
+/**
+ * DELETE /hydration-logs/:id  🔒 autenticado
+ * CP-N2.1 — Apaga um registro de água do próprio usuário (204). Outro
+ * usuário, inexistente ou id inválido → 404 'hydrationLog/not-found'.
+ */
+hydrationLogsRouter.delete('/:id', authenticate, deleteWater);

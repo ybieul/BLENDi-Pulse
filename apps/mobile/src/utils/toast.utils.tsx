@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   Pressable,
   StyleSheet,
@@ -9,7 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderRadius, colors, fontSizes, fonts, shadows, spacing } from '@blendi/shared';
 
-import { subscribeToToasts, type ToastPayload } from './toast.events';
+import { subscribeToToastDismissals, subscribeToToasts, type ToastPayload } from './toast.events';
 
 export { showPersistentToast, showToast } from './toast.events';
 
@@ -51,8 +52,20 @@ export function ToastViewport() {
   useEffect(() => {
     return subscribeToToasts((payload) => {
       setToast(payload);
+      // CP-N2.1: leitor de tela ouve o aviso (ex.: "Registro apagado").
+      AccessibilityInfo.announceForAccessibility?.(payload.message);
     });
   }, []);
+
+  // CP-N2.1: fechar por código (o "Desfazer" venceu ou foi confirmado antes).
+  const toastRef = useRef<ToastPayload | null>(null);
+  toastRef.current = toast;
+  useEffect(() => {
+    return subscribeToToastDismissals((key) => {
+      const current = toastRef.current;
+      if (current?.key === key) dismissToast(current.id);
+    });
+  }, [dismissToast]);
 
   useEffect(() => {
     if (!toast) {
@@ -121,7 +134,13 @@ export function ToastViewport() {
           {toast.title ? <Text style={styles.toastTitle}>{toast.title}</Text> : null}
           <Text style={styles.toastText}>{toast.message}</Text>
           {toast.action ? (
-            <Pressable onPress={handleActionPress} style={styles.actionButton}>
+            <Pressable
+              onPress={handleActionPress}
+              style={styles.actionButton}
+              accessibilityRole="button"
+              accessibilityLabel={toast.action.label}
+              hitSlop={8}
+            >
               <Text style={styles.actionButtonText}>{toast.action.label}</Text>
             </Pressable>
           ) : null}

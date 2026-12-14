@@ -53,6 +53,30 @@ export const CACHE_CONFIG = {
   DAILY_MISSIONS_TTL: 60 * 1000,
 
   /**
+   * CP-N2.1 — 60 segundos. O dia do Diário (GET /nutrition/day) muda a cada
+   * registro, inclusive feito em outra tela (Home, Blend, fila offline) —
+   * quem grava invalida, e este prazo curto cobre o que escapar (ex.: um
+   * registro feito em outro aparelho).
+   */
+  NUTRITION_DAY_TTL: 60 * 1000,
+
+  /**
+   * CP-N2.1 — 7 dias: por quanto tempo um dia do Diário guardado no aparelho
+   * ainda é reidratado (prazo pelo dataUpdatedAt). Só os dias recentes são
+   * guardados (NUTRITION_DAY_PERSISTED_DAYS): o uso offline é abrir o Diário
+   * de hoje/ontem sem rede; um dia lido há mais de uma semana já está velho
+   * demais para mostrar como "o que você comeu" e só ocuparia o MMKV (um dia
+   * pode ter até 100 registros). Igual ao prazo do histórico de blends.
+   */
+  NUTRITION_DAY_PERSIST_MAX_AGE: 7 * 24 * 60 * 60 * 1000,
+
+  /**
+   * CP-N2.1 — Quantos dias para trás (além de hoje) o Diário guarda no
+   * aparelho. Os outros dias da janela de 30 ficam só na memória da sessão.
+   */
+  NUTRITION_DAY_PERSISTED_DAYS: 7,
+
+  /**
    * Limite de receitas persistidas localmente para modo offline.
    * Aumentar melhora cobertura offline, mas consome mais armazenamento no dispositivo.
    */
@@ -81,6 +105,10 @@ export const QUERY_KEYS = {
   weeklyReportLatest: ['weeklyReportLatest'],
   weeklyReport: ['weeklyReport'],
   weeklyReportDates: ['weeklyReportDates'],
+  /** CP-N2.1 — ['nutritionDay', localDate] (GET /nutrition/day). */
+  nutritionDay: ['nutritionDay'],
+  /** CP-N2.1 — ['nutritionHistory', from, to] (GET /nutrition/history). */
+  nutritionHistory: ['nutritionHistory'],
 } as const;
 
 // `pantryScans` e `conversations` ficam fora da persistência em MMKV: quota
@@ -104,7 +132,12 @@ export const QUERY_KEYS = {
 // (offline, mostra vazio até a rede voltar). Por isso, só quando precisar.
 // A versão 1 (primeiro build com buster) já descarta uma vez o cache antigo,
 // que foi gravado sem versão.
-export const CACHE_SCHEMA_VERSION = 1;
+// 2 (CP-N2.1): o formato muda — entra o dia do Diário (nutritionDay), e as
+// chaves dos históricos (blend, água, suplementos) trocam o fuso pelo DIA de
+// hoje (a janela vira junto com o dia). Desde a 2, cada query reidratada
+// também é conferida pelo schema do shared (config/persistedQueryValidation.ts):
+// dado de formato velho é descartado sozinho, só aquela query.
+export const CACHE_SCHEMA_VERSION = 2;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
@@ -120,11 +153,15 @@ export const PERSISTABLE_QUERY_KEYS = [
   'supplementStack',
   'supplementHistory',
   'pulseAiHistory',
+  // CP-N2.1 — só os dias recentes (NUTRITION_DAY_PERSISTED_DAYS): ver
+  // shouldPersistQuery em queryClient.ts.
+  'nutritionDay',
 ] as const satisfies ReadonlyArray<keyof typeof QUERY_KEYS>;
 
 export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, number>> = {
   shoppingLists: CACHE_CONFIG.SHOPPING_LISTS_TTL,
   shoppingListDetail: CACHE_CONFIG.SHOPPING_LISTS_TTL,
+  nutritionDay: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
 };
 
 export const HOME_INTERACTION_DELAY = 100;

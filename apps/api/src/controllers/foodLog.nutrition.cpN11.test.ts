@@ -369,9 +369,9 @@ describe('CP-N1.1 — PATCH e DELETE /food-logs/:id', () => {
     }
   });
 
-  it('registro não manual → 409 foodLog/not-editable (CP-N1.2: DELETE de blend passou a valer)', async () => {
+  it('registro não manual → 409 foodLog/not-editable (CP-N1.2: DELETE de blend passou a valer; CP-N2.1: blend só refeição e porção)', async () => {
     const blend = insertStored({ source: 'blend', blendLogId: new mongoose.Types.ObjectId() });
-    const patch = await call(`/food-logs/${String(blend._id)}`, { method: 'PATCH', body: { mealSlot: 'dinner' } });
+    const patch = await call(`/food-logs/${String(blend._id)}`, { method: 'PATCH', body: { mealSlot: 'dinner', items: [{ name: 'X', calories: 1, protein: 0, carbs: 0, fat: 0 }] } });
     assert.equal(patch.status, 409);
     assert.equal(patch.body?.code, 'foodLog/not-editable');
 

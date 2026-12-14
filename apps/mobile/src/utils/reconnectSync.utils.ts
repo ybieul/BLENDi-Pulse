@@ -15,9 +15,13 @@ import { useNetworkStore } from '../store/network.store';
 import {
   addPendingBlend,
   getPendingBlends,
+  isPendingBlendHeld,
+  isPendingBlendQueued,
+  isPendingBlendTombstoned,
   removePendingBlend,
   type PendingBlendLog,
 } from './pendingBlends.utils';
+import { deleteServerBlendByClientRequestId } from './diaryServerDelete.utils';
 import { getDirtyLists, markListClean, markListDirty } from './shoppingListSync.utils';
 import { showPersistentToast, showToast } from './toast.events';
 
@@ -81,6 +85,8 @@ function getPermanentFailureMessage(pendingBlend: PendingBlendLog, translationKe
 }
 
 function requeueForManualRetry(pendingBlend: PendingBlendLog): void {
+  // CP-N2.1: apagado no Diário depois do aviso → não volta.
+  if (isPendingBlendTombstoned(pendingBlend.clientRequestId)) return;
   addPendingBlend(toCreateBlendLogInput(pendingBlend));
 }
 
@@ -115,6 +121,18 @@ async function processPendingBlendQueue(): Promise<void> {
       return;
     }
 
+    // CP-N2.1: a lista acima é uma cópia. Confere o item AGORA: apagado no
+    // Diário (fora da fila ou com lápide) não é enviado; segurado pelo
+    // "Desfazer" fica na fila para o próximo envio.
+    const requestId = pendingBlend.clientRequestId;
+    if (isPendingBlendTombstoned(requestId)) {
+      removePendingBlend(pendingBlend.localId);
+      continue;
+    }
+    if (!isPendingBlendQueued(requestId) || isPendingBlendHeld(requestId)) {
+      continue;
+    }
+
     try {
       // 201 (gravado agora) e 200 (já estava gravado) são sucesso.
       await createBlendLog(toCreateBlendLogInput(pendingBlend));
@@ -122,9 +140,20 @@ async function processPendingBlendQueue(): Promise<void> {
         return;
       }
       removePendingBlend(pendingBlend.localId);
+      // Apagado enquanto o envio estava no ar: o blend chegou ao servidor
+      // depois do apagar — remove de lá também (best-effort; a lápide segue).
+      if (isPendingBlendTombstoned(requestId)) {
+        await deleteServerBlendByClientRequestId(requestId, pendingBlend.localDate).catch(() => undefined);
+      }
     } catch (error) {
       if (currentUserId() !== ownerId) {
         return;
+      }
+
+      // CP-N2.1: apagado no meio do envio — a falha não o devolve à fila.
+      if (isPendingBlendTombstoned(requestId)) {
+        removePendingBlend(pendingBlend.localId);
+        continue;
       }
 
       // CP-N1.2: o servidor recusou de vez — tentar de novo nunca daria certo.
@@ -170,6 +199,9 @@ async function invalidateCriticalQueries(queryClient: QueryClient): Promise<void
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile }),
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationToday }),
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.supplementStack }),
+    // CP-N2.1: o blend enviado entra no Diário (dia e período).
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay }),
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionHistory }),
   ]);
 }
 

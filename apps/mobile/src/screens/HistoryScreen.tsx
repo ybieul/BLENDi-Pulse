@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   type NativeScrollEvent,
@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   DEFAULT_DAILY_HYDRATION_TARGET_ML,
@@ -33,7 +32,6 @@ import { useColors } from '../hooks/useColors';
 import { useFormatNumbers } from '../hooks/useFormatNumbers';
 import { useHistoryData, type HistoryPeriod } from '../hooks/useHistoryData';
 import { useUnits } from '../hooks/useUnits';
-import type { TrackStackScreenProps } from '../navigation/types';
 import { useAuthStore } from '../store/auth.store';
 
 const ERROR_ICON_COLOR = colors.overlay.error[70];
@@ -104,18 +102,19 @@ function SectionError({ onRetry }: SectionErrorProps) {
   );
 }
 
-export function HistoryScreen({ navigation }: TrackStackScreenProps<'History'>) {
+// CP-N2.1 — Mora no segmento Progresso do Diário (sem rota própria): sem
+// voltar nem título (o Diário tem os dois) e sem a margem do topo. Sem
+// redesenho (N4.1); só a janela de datas, que agora vira com o dia
+// (useHistoryData → useToday).
+export function HistoryScreen({ header }: { header?: ReactNode } = {}) {
   const colors = useColors();
   const SECTION_HEADER_COLOR = colors.overlay.plum[90];
   const SUBTITLE_COLOR = colors.overlay.plum[65];
   const LOAD_MORE_BACKGROUND = colors.overlay.plum[5];
   const LOAD_MORE_BORDER = colors.overlay.plum[12];
-  const BACK_BUTTON_BACKGROUND = colors.overlay.plum[5];
-  const BACK_BUTTON_BORDER = colors.overlay.plum[12];
   const EMPTY_STATE_BACKGROUND = colors.overlay.plum[4];
   const EMPTY_STATE_BORDER = colors.overlay.plum[8];
 
-  const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
   const calorieTarget = useAuthStore((state) => state.user?.dailyCalorieTarget ?? 2000);
@@ -259,29 +258,8 @@ export function HistoryScreen({ navigation }: TrackStackScreenProps<'History'>) 
     },
     contentContainer: {
       paddingHorizontal: 24,
+      paddingTop: 16,
       paddingBottom: 32,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      marginBottom: 4,
-    },
-    backButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: BACK_BUTTON_BACKGROUND,
-      borderWidth: 1,
-      borderColor: BACK_BUTTON_BORDER,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: 20,
-      color: colors.text.primary,
     },
     periodRow: {
       paddingTop: 16,
@@ -395,20 +373,9 @@ export function HistoryScreen({ navigation }: TrackStackScreenProps<'History'>) 
             tintColor={colors.brand.pulse}
           />
         }
-        contentContainerStyle={[styles.contentContainer, { paddingTop: insets.top + 16 }]}
+        contentContainerStyle={styles.contentContainer}
       >
-        {/* ── Header ────────────────────────────────────────────────────── */}
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.actions.back')}
-            onPress={navigation.goBack}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={18} color={colors.text.primary} />
-          </Pressable>
-          <Text style={styles.title}>{t('history.title')}</Text>
-        </View>
+        {header}
 
         {/* ── Period Selector ───────────────────────────────────────────── */}
         <View style={styles.periodRow}>

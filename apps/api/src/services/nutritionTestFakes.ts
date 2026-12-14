@@ -30,6 +30,8 @@
 //
 // CP-N1.5 — aggregate do BlendLog do histórico de blends ($match + $facet,
 // agrupando pelo localDate gravado).
+//
+// CP-N2.1 — updateOne do BlendLog (porção) e deleteOne do HydrationLog.
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -545,6 +547,13 @@ export function installNutritionFakes(): FakeDb {
     db.blendLogs.splice(index, 1);
     return { deletedCount: 1 };
   });
+  // CP-N2.1 — PATCH da porção do blend: $set no BlendLog (com sessão).
+  mock.method(BlendLogModel, 'updateOne', async (filter: Filter, update: { $set?: Doc }) => {
+    const doc = db.blendLogs.find(item => matches(item, filter));
+    if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+    Object.assign(doc, clone(update.$set ?? {}));
+    return { matchedCount: 1, modifiedCount: 1 };
+  });
   // CP-N1.5 — GET /blend-logs/history: [$match, $facet { summary, dailyBreakdown, total }]
   // agrupando pelo localDate gravado (só o que esse pipeline usa).
   mock.method(BlendLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
@@ -755,6 +764,13 @@ export function installNutritionFakes(): FakeDb {
       return clone(sort ? sortDocs(found, sort) : found);
     })
   );
+  // CP-N2.1 — DELETE /hydration-logs/:id.
+  mock.method(HydrationLogModel, 'deleteOne', async (filter: Filter) => {
+    const index = db.hydrationLogs.findIndex(item => matches(item, filter));
+    if (index === -1) return { deletedCount: 0 };
+    db.hydrationLogs.splice(index, 1);
+    return { deletedCount: 1 };
+  });
   mock.method(HydrationLogModel, 'exists', (filter: Filter) =>
     chain(() => {
       const doc = db.hydrationLogs.find(item => matches(item, filter));

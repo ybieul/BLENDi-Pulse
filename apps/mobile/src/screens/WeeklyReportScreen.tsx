@@ -5,7 +5,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { WeeklyReportSummary } from '@blendi/shared';
+import type { WeeklyReportResponse as WeeklyReportSummary } from '@blendi/shared';
 
 import { DEFAULT_DAILY_HYDRATION_TARGET_ML, colors, fonts, fontWeights } from '@blendi/shared';
 import { AuroraBackground } from '../components/ui/AuroraBackground';

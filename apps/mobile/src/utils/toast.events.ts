@@ -14,10 +14,14 @@ export interface ToastOptions {
   action?: ToastAction;
   dismissOnPress?: boolean;
   forceCustom?: boolean;
+  /** CP-N2.1 — chave para fechar este toast por código (ex.: "Desfazer" vencido). */
+  key?: string;
 }
 
 export interface ToastPayload {
   id: number;
+  /** CP-N2.1 — quem abriu o toast pode fechá-lo por esta chave (dismissToastByKey). */
+  key?: string;
   title?: string;
   message: string;
   duration: number | null;
@@ -26,8 +30,29 @@ export interface ToastPayload {
 }
 
 type ToastListener = (payload: ToastPayload) => void;
+type ToastDismissListener = (key: string) => void;
 
 const toastListeners = new Set<ToastListener>();
+const dismissListeners = new Set<ToastDismissListener>();
+
+let lastToastId = 0;
+/** Ids crescentes: dois toasts no mesmo milissegundo não se confundem. */
+function nextToastId(): number {
+  lastToastId = Math.max(lastToastId + 1, Date.now());
+  return lastToastId;
+}
+
+/** CP-N2.1 — Fecha o toast aberto com esta chave (se ainda for o da tela). */
+export function dismissToastByKey(key: string): void {
+  dismissListeners.forEach(listener => listener(key));
+}
+
+export function subscribeToToastDismissals(listener: ToastDismissListener): () => void {
+  dismissListeners.add(listener);
+  return () => {
+    dismissListeners.delete(listener);
+  };
+}
 
 function emitToast(payload: ToastPayload): void {
   toastListeners.forEach((listener) => {
@@ -67,7 +92,8 @@ export function showToast(input: string | ToastOptions, duration = IOS_TOAST_DUR
   }
 
   emitToast({
-    id: Date.now(),
+    id: nextToastId(),
+    key: options.key,
     title: options.title,
     message: options.message,
     duration: toastDuration,
@@ -78,7 +104,7 @@ export function showToast(input: string | ToastOptions, duration = IOS_TOAST_DUR
 
 export function showPersistentToast(message: string, action: ToastAction): void {
   emitToast({
-    id: Date.now(),
+    id: nextToastId(),
     message,
     duration: null,
     action,

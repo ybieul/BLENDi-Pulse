@@ -16,8 +16,10 @@ import type { ZodError } from 'zod';
 import {
   createManualFoodLog,
   deleteFoodLog as deleteFoodLogById,
+  findOwnFoodLogForUpdate,
   updateManualFoodLog,
 } from '../services/foodLog.service';
+import { updateBlendFoodLog } from '../services/blendFoodLog.service';
 import { onDayChangedSafely } from '../services/dayEffects.service';
 import { revokeBlendXPSafely } from '../services/dayGoals.service';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
@@ -70,7 +72,7 @@ export async function createFoodLog(req: Request, res: Response, next: NextFunct
   }
 }
 
-/** PATCH /food-logs/:id */
+/** PATCH /food-logs/:id — manual (data, refeição, itens) ou, CP-N2.1, blend (refeição e porção). */
 export async function updateFoodLog(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const parsed = updateFoodLogSchema.safeParse(req.body);
@@ -83,7 +85,13 @@ export async function updateFoodLog(req: Request, res: Response, next: NextFunct
     if (!user) return;
 
     const now = new Date();
-    const { foodLog, previousLocalDate, streakEligible } = await updateManualFoodLog(user, routeId(req), parsed.data, now);
+    // CP-N2.1 — blend: só refeição e porção (macros pelo BlendLog × fração);
+    // manual: como antes.
+    const current = await findOwnFoodLogForUpdate(user, routeId(req));
+    const { foodLog, previousLocalDate, streakEligible } =
+      current.source === 'blend'
+        ? await updateBlendFoodLog(user._id, current, parsed.data)
+        : await updateManualFoodLog(user, routeId(req), parsed.data, now, current);
     // Dia antigo e dia novo (o mesmo, se a data não mudou).
     // CP-N1.4b: a edição só dá XP/missão se o registro conta (streakEligible)
     // E a edição é feita a tempo (hoje, ou ontem até as 12:00) — editar um

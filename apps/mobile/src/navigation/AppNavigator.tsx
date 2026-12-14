@@ -36,7 +36,8 @@ const TAB_ICONS: Record<keyof AppTabParamList, { active: IoniconName; inactive: 
   Home: { active: 'home', inactive: 'home-outline' },
   PulseAI: { active: 'chatbubble-ellipses', inactive: 'chatbubble-ellipses-outline' },
   Blend: { active: 'flash', inactive: 'flash-outline' },
-  Track: { active: 'analytics', inactive: 'analytics-outline' },
+  // CP-N2.1: a aba virou Diário (rota segue "Track").
+  Track: { active: 'book', inactive: 'book-outline' },
   Me: { active: 'person', inactive: 'person-outline' },
 };
 

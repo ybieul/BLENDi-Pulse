@@ -19,6 +19,7 @@ import {
   FOOD_LOG_STATUSES,
   FOOD_UNITS,
   MEAL_SLOTS,
+  isBlendPortionFraction,
 } from '../calorieCounter';
 import { localDateSchema } from '../dates';
 import { sanitizeSingleLineText } from '../utils/textMatching';
@@ -190,6 +191,14 @@ export const clientRequestIdSchema = z
 
 export const mealSlotSchema = z.enum(MEAL_SLOTS, { message: 'errors.validation.invalid_option' });
 
+/**
+ * CP-N2.1 — Parte bebida de um blend (BLEND_PORTION_FRACTIONS). A MESMA
+ * validação no POST /blend-logs e no PATCH /food-logs/:id de um blend.
+ */
+export const blendPortionFractionSchema = z
+  .number({ invalid_type_error: 'errors.validation.invalid_option' })
+  .refine(isBlendPortionFraction, { message: 'errors.validation.invalid_option' });
+
 /** POST /food-logs. source/status/totais não existem aqui (o servidor decide). */
 export const createFoodLogSchema = z.object({
   localDate: localDateSchema,
@@ -199,17 +208,35 @@ export const createFoodLogSchema = z.object({
 });
 export type CreateFoodLogInput = z.infer<typeof createFoodLogSchema>;
 
-/** PATCH /food-logs/:id. items substitui a lista inteira. Pelo menos um campo. */
+/**
+ * PATCH /food-logs/:id. items substitui a lista inteira. Pelo menos um campo.
+ *
+ * CP-N2.1 — Quem pode mudar o quê (o servidor decide pela origem do registro,
+ * não pelo schema):
+ * • manual: localDate, mealSlot e items. portionFraction → 409
+ *   'foodLog/not-editable' (porção é só de blend).
+ * • blend: SÓ mealSlot e portionFraction. Os macros são refeitos pelo
+ *   servidor (macros cheios do BlendLog × fração); localDate ou items → 409.
+ */
 export const updateFoodLogSchema = z
   .object({
     localDate: localDateSchema.optional(),
     mealSlot: mealSlotSchema.optional(),
     items: foodLogItemsSchema.optional(),
+    portionFraction: blendPortionFractionSchema.optional(),
   })
-  .refine(value => value.localDate !== undefined || value.mealSlot !== undefined || value.items !== undefined, {
-    message: 'errors.validation.required',
-  });
+  .refine(
+    value =>
+      value.localDate !== undefined ||
+      value.mealSlot !== undefined ||
+      value.items !== undefined ||
+      value.portionFraction !== undefined,
+    { message: 'errors.validation.required' }
+  );
 export type UpdateFoodLogInput = z.infer<typeof updateFoodLogSchema>;
+
+/** CP-N2.1 — Campos que o PATCH aceita num registro de blend (o resto é 409). */
+export const BLEND_FOOD_LOG_EDITABLE_FIELDS = ['mealSlot', 'portionFraction'] as const;
 
 // ─── Respostas (API → app e cache do aparelho) ────────────────────────────────
 
@@ -288,6 +315,14 @@ export const nutritionRemainingSchema = z.object({
   fat: z.number(),
 });
 
+/** CP-N2.1 — Um registro de água do dia (o mesmo formato do POST e do /today). */
+export const hydrationLogEntrySchema = z.object({
+  id: z.string(),
+  amountMl: z.number().int(),
+  createdAt: isoDateTimeSchema,
+});
+export type HydrationLogEntry = z.infer<typeof hydrationLogEntrySchema>;
+
 /** CP-N1.3 — Água do dia (soma dos registros pelo localDate gravado). */
 export const nutritionDayHydrationSchema = z.object({
   totalMl: z.number().int(),
@@ -296,6 +331,12 @@ export const nutritionDayHydrationSchema = z.object({
   /** meta − total; negativo = passou. */
   remainingMl: z.number(),
   goalHit: z.boolean(),
+  /**
+   * CP-N2.1 — Os registros do dia (pelo localDate gravado), do mais antigo
+   * para o mais novo. Opcional: a API anterior ao CP-N2.1 não manda (o app
+   * mostra só o total).
+   */
+  entries: z.array(hydrationLogEntrySchema).optional(),
 });
 
 /** CP-N1.3 — Suplementos do dia (pelo logDate dos registros). */

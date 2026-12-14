@@ -154,8 +154,9 @@ export function processDeepLink(data: NotificationData): NotificationRouteResult
     return buildNestedRoute('Track', 'TrackMain');
   }
 
+  // CP-N2.1: o Histórico virou o segmento Progresso do Diário.
   if (normalizedPath === 'track/history') {
-    return buildNestedRoute('Track', 'History');
+    return buildNestedRoute('Track', 'TrackMain', { segment: 'progress' });
   }
 
   if (normalizedPath === 'track/manage-stack') {

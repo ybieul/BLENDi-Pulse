@@ -135,13 +135,34 @@ function isPendingBlendLog(value: unknown): value is PendingBlendLog {
   );
 }
 
+// CP-N2.1 — quem mostra a fila (Diário: "Aguardando envio") é avisado a cada
+// mudança, sem ficar relendo o armazenamento.
+const pendingBlendListeners = new Set<() => void>();
+
+export function subscribePendingBlends(listener: () => void): () => void {
+  pendingBlendListeners.add(listener);
+  return () => {
+    pendingBlendListeners.delete(listener);
+  };
+}
+
+function notifyPendingBlendListeners(): void {
+  pendingBlendListeners.forEach(listener => {
+    try {
+      listener();
+    } catch {
+      // Um ouvinte com erro não impede os outros nem a gravação.
+    }
+  });
+}
+
 function persistPendingBlends(blends: PendingBlendLog[]): void {
   if (blends.length === 0) {
     pendingBlendStorage.delete(PENDING_BLEND_STORAGE_KEY);
-    return;
+  } else {
+    pendingBlendStorage.set(PENDING_BLEND_STORAGE_KEY, JSON.stringify(blends));
   }
-
-  pendingBlendStorage.set(PENDING_BLEND_STORAGE_KEY, JSON.stringify(blends));
+  notifyPendingBlendListeners();
 }
 
 function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): PendingBlendLog {
@@ -210,6 +231,98 @@ export function removePendingBlend(localId: string): void {
 
 export function clearAllPendingBlends(): void {
   pendingBlendStorage.delete(PENDING_BLEND_STORAGE_KEY);
+  notifyPendingBlendListeners();
+}
+
+// ─── CP-N2.1 — Apagar um blend que ainda está na fila ────────────────────────
+// Achado: o envio da fila (reconnectSync) percorre uma CÓPIA lida no início;
+// um item apagado no meio do envio seria mandado mesmo assim, e uma falha
+// devolvia o item à fila — o blend "voltava" depois de apagado.
+//
+// Três peças:
+//   • retenção (hold, só em memória): enquanto o "Desfazer" está na tela, o
+//     item fica na fila mas o envio o pula — desfazer não fala com o servidor;
+//   • lápide (tombstone, gravada): o clientRequestId apagado. O envio confere
+//     antes de mandar e depois de voltar: se a resposta chegou depois do
+//     apagar, quem apagou o remove do servidor; nada volta à fila;
+//   • remoção pelo clientRequestId.
+
+const PENDING_BLEND_TOMBSTONE_KEY = 'pending_blend_tombstones';
+/** Uma lápide só precisa durar enquanto um envio antigo ainda pode chegar. */
+const TOMBSTONE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface PendingBlendTombstone {
+  clientRequestId: string;
+  at: number;
+}
+
+function readTombstones(now = Date.now()): PendingBlendTombstone[] {
+  const serialized = pendingBlendStorage.getString(PENDING_BLEND_TOMBSTONE_KEY);
+  if (!serialized) return [];
+  try {
+    const parsed: unknown = JSON.parse(serialized);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PendingBlendTombstone =>
+        !!item
+        && typeof item === 'object'
+        && typeof (item as PendingBlendTombstone).clientRequestId === 'string'
+        && typeof (item as PendingBlendTombstone).at === 'number'
+        && now - (item as PendingBlendTombstone).at <= TOMBSTONE_TTL_MS,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeTombstones(items: PendingBlendTombstone[]): void {
+  if (items.length === 0) pendingBlendStorage.delete(PENDING_BLEND_TOMBSTONE_KEY);
+  else pendingBlendStorage.set(PENDING_BLEND_TOMBSTONE_KEY, JSON.stringify(items));
+}
+
+export function isPendingBlendTombstoned(clientRequestId: string): boolean {
+  const id = clientRequestId.toLowerCase();
+  return readTombstones().some(item => item.clientRequestId === id);
+}
+
+/** Tira o blend da fila pelo id do envio e grava a lápide. true = estava na fila. */
+export function removePendingBlendByClientRequestId(clientRequestId: string): boolean {
+  const id = clientRequestId.toLowerCase();
+  const current = getPendingBlends();
+  const next = current.filter(item => item.clientRequestId !== id);
+  writeTombstones([...readTombstones().filter(item => item.clientRequestId !== id), { clientRequestId: id, at: Date.now() }]);
+  heldClientRequestIds.delete(id);
+  if (next.length === current.length) return false;
+  persistPendingBlends(next);
+  return true;
+}
+
+const heldClientRequestIds = new Set<string>();
+
+/** Segura o envio deste blend (janela do "Desfazer"). */
+export function holdPendingBlend(clientRequestId: string): void {
+  heldClientRequestIds.add(clientRequestId.toLowerCase());
+}
+
+/** Solta (Desfazer): o próximo envio da fila manda normalmente. */
+export function releasePendingBlend(clientRequestId: string): void {
+  heldClientRequestIds.delete(clientRequestId.toLowerCase());
+}
+
+export function isPendingBlendHeld(clientRequestId: string): boolean {
+  return heldClientRequestIds.has(clientRequestId.toLowerCase());
+}
+
+/** O item ainda está na fila agora (não só na cópia que o envio leu)? */
+export function isPendingBlendQueued(clientRequestId: string): boolean {
+  const id = clientRequestId.toLowerCase();
+  return getPendingBlends().some(item => item.clientRequestId === id);
+}
+
+/** Só para testes. */
+export function resetPendingBlendDeletionStateForTests(): void {
+  heldClientRequestIds.clear();
+  pendingBlendStorage.delete(PENDING_BLEND_TOMBSTONE_KEY);
 }
 
 // ─── CP-N0.3a — Fila por conta no logout ─────────────────────────────────────

@@ -1,5 +1,7 @@
 // apps/mobile/src/navigation/TrackNavigator.tsx
-// Stack navigator do fluxo Track: tela principal + gerenciamento de stack.
+// Stack navigator da aba Diário (rota "Track"): Diário (Dia | Progresso |
+// Listas), gerenciar stack e detalhe de uma lista. CP-N2.1: Histórico e
+// Listas deixaram de ser rotas — são segmentos do Diário.
 
 import { useCallback } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -12,10 +14,8 @@ import {
   SupplementStackServiceError,
 } from '../services/supplementStack.service';
 import type { SupplementStackItem } from '../services/supplementStack.service';
-import { TrackScreen } from '../screens/TrackScreen';
+import { DiaryScreen } from '../screens/DiaryScreen';
 import { ManageStackScreen } from '../screens/ManageStackScreen';
-import { HistoryScreen } from '../screens/HistoryScreen';
-import { ShoppingListsScreen } from '../screens/ShoppingListsScreen';
 import { ShoppingListDetailScreen } from '../screens/ShoppingListDetailScreen';
 import type { NewSupplementFormData } from '../screens/ManageStackScreen';
 import type { TrackStackParamList } from './types';
@@ -45,6 +45,8 @@ function ManageStackRoute() {
     mutationFn: (newStack: SupplementStackItem[]) => updateStack(newStack),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.supplementStack });
+      // CP-N2.1: as doses previstas do dia (Diário) vêm do stack ativo.
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay });
     },
     onError: (error: unknown) => {
       const translationKey =
@@ -109,10 +111,8 @@ function ManageStackRoute() {
 export function TrackNavigator() {
   return (
     <Stack.Navigator initialRouteName="TrackMain" screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="TrackMain" component={TrackScreen} />
+      <Stack.Screen name="TrackMain" component={DiaryScreen} />
       <Stack.Screen name="ManageStack" component={ManageStackRoute} />
-      <Stack.Screen name="History" component={HistoryScreen} />
-      <Stack.Screen name="ShoppingLists" component={ShoppingListsScreen} />
       <Stack.Screen name="ShoppingListDetail" component={ShoppingListDetailScreen} />
     </Stack.Navigator>
   );

@@ -1,0 +1,327 @@
+// CP-N2.1 — Aba Diário: segmentos (abre em Dia, tab acessível com seleção),
+// navegação de data com limites e "Ontem", resumo com a meta DO DIA,
+// suplementos de dia passado só leitura, blend editável só refeição/porção,
+// apagar → toast (sem API na janela), item da fila apagado só da fila e
+// âncoras do tutorial no lugar.
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import type { FoodLogResponse, NutritionDayResponse } from '@blendi/shared';
+
+const TODAY = '2026-12-11';
+
+jest.mock('../hooks/useColors', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- factory do jest.mock
+  const { lightColors } = require('@blendi/shared');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- idem
+  return { useColors: () => lightColors };
+});
+jest.mock('../hooks/useAppTranslation', () => ({
+  useAppTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => (options ? `${key}:${JSON.stringify(options)}` : key),
+    locale: 'pt-BR',
+  }),
+}));
+jest.mock('../hooks/useToday', () => ({ useToday: () => '2026-12-11' }));
+jest.mock('../store/auth.store', () => ({
+  useAuthStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({ user: { timezone: 'America/Sao_Paulo', unitSystem: 'metric' } }),
+}));
+jest.mock('../store/network.store', () => ({
+  useNetworkStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ isConnected: true }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock('@react-navigation/native', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const React = require('react') as typeof import('react');
+  return { useFocusEffect: (effect: () => (() => void) | void) => React.useEffect(effect, [effect]) };
+});
+jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
+jest.mock('../components/ui', () => ({ RecipeCardSkeleton: () => null }));
+jest.mock('../features/tutorial/TutorialAnchor', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { View: MockView } = require('react-native') as typeof import('react-native');
+  return {
+    TutorialAnchor: ({ id, children }: { id: string; children: ReactNode }) => (
+      <MockView testID={`anchor-${id}`}>{children}</MockView>
+    ),
+  };
+});
+jest.mock('../features/tutorial/useTutorialScrollRef', () => ({ useTutorialScrollRef: () => ({ current: null }) }));
+jest.mock('../features/tutorial/useTutorialBlockingSurface', () => ({ useTutorialBlockingSurface: () => undefined }));
+jest.mock('../components/track/HydrationSection', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Text: MockText } = require('react-native') as typeof import('react-native');
+  return {
+    HydrationSection: ({ todayTotal, dailyTarget }: { todayTotal: number; dailyTarget: number }) => (
+      <MockText testID="hydration-section">{String(todayTotal) + '/' + String(dailyTarget)}</MockText>
+    ),
+  };
+});
+jest.mock('../components/track/MyStackSection', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Text: MockText } = require('react-native') as typeof import('react-native');
+  return { MyStackSection: () => <MockText testID="today-stack" /> };
+});
+jest.mock('./HistoryScreen', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { View: MockView } = require('react-native') as typeof import('react-native');
+  return { HistoryScreen: ({ header }: { header: ReactNode }) => <MockView testID="history-screen">{header}</MockView> };
+});
+jest.mock('./ShoppingListsScreen', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { View: MockView } = require('react-native') as typeof import('react-native');
+  return { ShoppingListsScreen: () => <MockView testID="shopping-lists-screen" /> };
+});
+
+const mockGetNutritionDay = jest.fn<Promise<NutritionDayResponse>, [string]>();
+const mockUpdateFoodLog = jest.fn();
+const mockDeleteFoodLog = jest.fn();
+jest.mock('../services/nutrition.service', () => ({
+  getNutritionDay: (date: string) => mockGetNutritionDay(date),
+  updateFoodLog: (...args: unknown[]) => mockUpdateFoodLog(...args) as unknown,
+  deleteFoodLog: (...args: unknown[]) => mockDeleteFoodLog(...args) as unknown,
+  toNutritionServiceError: (error: unknown) => error,
+}));
+jest.mock('../services/hydration.service', () => ({
+  getHydrationHistory: () => Promise.resolve({ dailyBreakdown: [] }),
+  logWater: jest.fn(),
+  deleteHydrationLog: jest.fn(),
+}));
+jest.mock('../services/supplementStack.service', () => ({
+  getStack: () => Promise.resolve([]),
+  checkSupplement: jest.fn(),
+  uncheckSupplement: jest.fn(),
+}));
+jest.mock('../services/analytics.service', () => ({ trackEvent: jest.fn() }));
+const mockShowToast = jest.fn<void, unknown[]>();
+jest.mock('../utils/toast.events', () => ({
+  showToast: (...args: unknown[]) => mockShowToast(...args),
+  dismissToastByKey: jest.fn(),
+}));
+jest.mock('../locales/i18n', () => ({ __esModule: true, default: { t: (key: string) => key } }));
+
+const mockPending: unknown[] = [];
+const mockRemoveByRequestId = jest.fn((_id: string) => true);
+jest.mock('../utils/pendingBlends.utils', () => ({
+  getPendingBlends: () => mockPending,
+  subscribePendingBlends: () => () => undefined,
+  removePendingBlendByClientRequestId: (id: string) => mockRemoveByRequestId(id),
+  holdPendingBlend: jest.fn(),
+  releasePendingBlend: jest.fn(),
+}));
+
+import { DiaryScreen } from './DiaryScreen';
+import { flushDiaryDeletions, resetDiaryUndoForTests } from '../features/diary/diaryUndo';
+
+function makeLog(overrides: Partial<FoodLogResponse>): FoodLogResponse {
+  return {
+    id: 'f1',
+    localDate: TODAY,
+    mealSlot: 'lunch',
+    source: 'manual',
+    status: 'eaten',
+    items: [{ id: 'i1', name: 'Arroz', calories: 200, protein: 4, carbs: 44, fat: 0.4 }],
+    totals: { calories: 200, protein: 4, carbs: 44, fat: 0.4 },
+    clientRequestId: '11111111-1111-4111-8111-111111111111',
+    blendLogId: null,
+    macroMismatch: false,
+    createdAt: '2026-12-11T15:00:00.000Z',
+    updatedAt: '2026-12-11T15:00:00.000Z',
+    ...overrides,
+  } as FoodLogResponse;
+}
+
+function makeDay(localDate: string, overrides: Partial<NutritionDayResponse> = {}): NutritionDayResponse {
+  return {
+    localDate,
+    logs: [],
+    totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+    targets: {
+      localDate, calories: 2000, protein: 150, carbs: 200, fat: 60, hydrationMl: 2500,
+      goal: 'Wellness', source: 'user_profile', resolution: 'day',
+    },
+    remaining: { calories: 2000, protein: 150, carbs: 200, fat: 60 },
+    calorieGoal: { hit: false, range: { min: 1800, max: 2200 } },
+    hydration: { totalMl: 0, targetMl: 2500, remainingMl: 2500, goalHit: false, entries: [] },
+    supplements: { taken: 0, planned: 0 },
+    ...overrides,
+  } as NutritionDayResponse;
+}
+
+function renderDiary(params?: { segment?: 'day' | 'progress' | 'lists' }) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const navigation = { navigate: jest.fn(), setParams: jest.fn(), getParent: jest.fn(() => undefined) };
+  const utils = render(
+    <QueryClientProvider client={queryClient}>
+      <DiaryScreen navigation={navigation as never} route={{ key: 'k', name: 'TrackMain', params } as never} />
+    </QueryClientProvider>,
+  );
+  return { ...utils, navigation, queryClient };
+}
+
+beforeEach(() => {
+  resetDiaryUndoForTests();
+  mockGetNutritionDay.mockReset();
+  mockUpdateFoodLog.mockReset();
+  mockDeleteFoodLog.mockReset().mockResolvedValue(undefined);
+  mockShowToast.mockReset();
+  mockRemoveByRequestId.mockClear();
+  mockPending.length = 0;
+  mockGetNutritionDay.mockImplementation(date => Promise.resolve(makeDay(date)));
+});
+
+afterEach(() => {
+  resetDiaryUndoForTests();
+});
+
+describe('CP-N2.1 — Diário', () => {
+  it('abre em Dia; segmentos são tabs com a seleção anunciada', async () => {
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+    expect(utils.getByTestId('diary-segment-day').props.accessibilityState).toEqual({ selected: true });
+    expect(utils.getByTestId('diary-segment-progress').props.accessibilityState).toEqual({ selected: false });
+    expect(utils.getAllByRole('tab')).toHaveLength(3);
+
+    fireEvent.press(utils.getByTestId('diary-segment-progress'));
+    expect(utils.getByTestId('history-screen')).toBeTruthy();
+    expect(utils.getByTestId('diary-weekly-report')).toBeTruthy();
+    fireEvent.press(utils.getByTestId('diary-segment-lists'));
+    expect(utils.getByTestId('shopping-lists-screen')).toBeTruthy();
+  });
+
+  it('parâmetro segment abre o segmento pedido uma vez e é limpo', async () => {
+    const utils = renderDiary({ segment: 'progress' });
+    await waitFor(() => expect(utils.getByTestId('history-screen')).toBeTruthy());
+    expect(utils.navigation.setParams).toHaveBeenCalledWith({ segment: undefined });
+  });
+
+  it('navegação de data: Hoje → Ontem → data; sem futuro; "Hoje" volta', async () => {
+    const utils = renderDiary();
+    await waitFor(() => expect(mockGetNutritionDay).toHaveBeenCalledWith(TODAY));
+    expect(utils.getByTestId('diary-date-title').props.children).toBe('diary.dateNav.today');
+    expect(utils.getByTestId('diary-date-next').props.accessibilityState).toEqual({ disabled: true });
+
+    fireEvent.press(utils.getByTestId('diary-date-previous'));
+    expect(utils.getByTestId('diary-date-title').props.children).toBe('diary.dateNav.yesterday');
+    await waitFor(() => expect(mockGetNutritionDay).toHaveBeenCalledWith('2026-12-10'));
+
+    fireEvent.press(utils.getByTestId('diary-date-previous'));
+    expect(utils.getByTestId('diary-date-title').props.children).not.toMatch(/diary\.dateNav/);
+
+    fireEvent.press(utils.getByTestId('diary-date-today'));
+    expect(utils.getByTestId('diary-date-title').props.children).toBe('diary.dateNav.today');
+  });
+
+  it('limite antigo: hoje − 30 desabilita o ‹', async () => {
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+    for (let i = 0; i < 30; i += 1) fireEvent.press(utils.getByTestId('diary-date-previous'));
+    expect(utils.getByTestId('diary-date-previous').props.accessibilityState).toEqual({ disabled: true });
+    await waitFor(() => expect(mockGetNutritionDay).toHaveBeenCalledWith('2026-11-11'));
+    expect(mockGetNutritionDay).not.toHaveBeenCalledWith('2026-11-10');
+  });
+
+  it('resumo usa a meta DO DIA (de /nutrition/day)', async () => {
+    mockGetNutritionDay.mockImplementation(date =>
+      Promise.resolve(
+        makeDay(date, {
+          totals: { calories: 500, protein: 40, carbs: 50, fat: 10 },
+          targets: { ...makeDay(date).targets, calories: 1750 },
+        }),
+      ),
+    );
+    const utils = renderDiary();
+    const summary = await waitFor(() => utils.getByTestId('diary-summary'));
+    expect(within(summary).getByText(/diary\.summary\.kcalOf/).props.children).toContain('"target":"1.750"');
+  });
+
+  it('dia passado: suplementos só leitura ("X de Y doses"); hoje: o stack com check', async () => {
+    mockGetNutritionDay.mockImplementation(date =>
+      Promise.resolve(makeDay(date, { supplements: { taken: 2, planned: 3 } })),
+    );
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('today-stack')).toBeTruthy());
+    fireEvent.press(utils.getByTestId('diary-date-previous'));
+    const past = await waitFor(() => utils.getByTestId('diary-past-supplements'));
+    expect(within(past).getByText(/diary\.supplements\.pastSummary/).props.children).toContain('"taken":"2"');
+    expect(utils.queryByTestId('today-stack')).toBeNull();
+  });
+
+  it('âncoras do tutorial: água e stack no Dia; Progresso e Listas nos botões', async () => {
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+    expect(utils.getByTestId('anchor-track.hydration')).toBeTruthy();
+    expect(utils.getByTestId('anchor-track.stack')).toBeTruthy();
+    expect(within(utils.getByTestId('anchor-track.history')).getByTestId('diary-segment-progress')).toBeTruthy();
+    expect(within(utils.getByTestId('anchor-track.shoppingLists')).getByTestId('diary-segment-lists')).toBeTruthy();
+  });
+
+  it('blend: a folha só deixa mudar refeição e porção', async () => {
+    const blend = makeLog({
+      id: 'b-food',
+      source: 'blend',
+      blendLogId: 'b1',
+      items: [{ id: 'i', name: 'Verde', calories: 145, protein: 10, carbs: 15, fat: 5, quantity: 0.5, unit: 'serving' }] as never,
+    });
+    mockGetNutritionDay.mockImplementation(date => Promise.resolve(makeDay(date, { logs: [blend] })));
+    const utils = renderDiary();
+    fireEvent.press(await waitFor(() => utils.getByTestId('diary-row-food:b-food')));
+    const sheet = utils.getByTestId('diary-edit-sheet');
+    expect(within(sheet).queryByTestId('diary-edit-name')).toBeNull();
+    expect(within(sheet).queryByTestId('diary-edit-calories')).toBeNull();
+    expect(within(sheet).getByTestId('diary-edit-chip-portion-0.5').props.accessibilityState).toMatchObject({ selected: true });
+    expect(within(sheet).getByTestId('diary-edit-chip-dinner')).toBeTruthy();
+  });
+
+  it('apagar: some, toast com Desfazer e nenhuma API na janela; confirmado chama DELETE', async () => {
+    mockGetNutritionDay.mockImplementation(date => Promise.resolve(makeDay(date, { logs: [makeLog({})] })));
+    const utils = renderDiary();
+    const row = await waitFor(() => utils.getByTestId('diary-row-food:f1'));
+    act(() => {
+      (row.props as { onAccessibilityAction: (event: unknown) => void }).onAccessibilityAction({
+        nativeEvent: { actionName: 'delete' },
+      });
+    });
+    expect(utils.queryByTestId('diary-row-food:f1')).toBeNull();
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'diary.deleted' }),
+    );
+    const toast = mockShowToast.mock.calls[0]?.[0] as { action?: { label: string } };
+    expect(toast.action?.label).toBe('diary.undo');
+    expect(mockDeleteFoodLog).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await flushDiaryDeletions();
+    });
+    expect(mockDeleteFoodLog).toHaveBeenCalledWith('f1');
+  });
+
+  it('blend "Aguardando envio": aparece com selo e, apagado, sai só da fila', async () => {
+    mockPending.push({
+      localId: 'l1', queuedAt: '2026-12-11T10:00:00.000Z', attemptCount: 0,
+      clientRequestId: '22222222-2222-4222-8222-222222222222', localDate: TODAY, mealSlot: 'breakfast',
+      completedAt: '2026-12-11T10:00:00.000Z', recipeName: 'Verde', protein: 20, carbs: 30, fat: 10,
+      calories: 290, blendiModel: 'Lite', durationSeconds: 60, portionFraction: 1,
+    });
+    const utils = renderDiary();
+    const row = await waitFor(() => utils.getByTestId('diary-row-queue:22222222-2222-4222-8222-222222222222'));
+    expect(utils.getByTestId('diary-pending-badge')).toBeTruthy();
+    act(() => {
+      (row.props as { onAccessibilityAction: (event: unknown) => void }).onAccessibilityAction({
+        nativeEvent: { actionName: 'delete' },
+      });
+    });
+    await act(async () => {
+      await flushDiaryDeletions();
+    });
+    expect(mockRemoveByRequestId).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222');
+    expect(mockDeleteFoodLog).not.toHaveBeenCalled();
+  });
+});
+
+// Evita aviso de import não usado quando o JSX do mock não usa View diretamente.
+void View;

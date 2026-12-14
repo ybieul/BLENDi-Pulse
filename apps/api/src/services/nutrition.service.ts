@@ -12,6 +12,7 @@
 // • Registros com status 'skipped' (refeição da dieta pulada, blocos
 //   seguintes) aparecem na lista do dia mas NÃO somam nos totais.
 // • Sem limite de plano aqui (o limite do grátis é do CP-N7.2).
+// • CP-N2.1: /day leva também os registros de água do dia (hydration.entries).
 
 import {
   getCalorieGoalXpRange,
@@ -34,7 +35,7 @@ import { UserModel, type IUserSupplement } from '../models/User';
 import { getRemovedSupplementDailyTargetCount, getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
 import { getTargetsForDate, getTargetsForDates, type TargetUser } from './dailyTarget.service';
 import { serializeFoodLog } from './foodLog.service';
-import { sumHydrationByDay } from './hydration.service';
+import { findHydrationEntriesForDay, sumHydrationByDay } from './hydration.service';
 
 /** Status que não somam nas calorias do dia. */
 const NOT_COUNTED_STATUSES: ReadonlyArray<IFoodLog['status']> = ['skipped'];
@@ -95,18 +96,23 @@ async function plannedSupplementsOn(user: TargetUser, localDate: LocalDate): Pro
 }
 
 export async function getDay(user: TargetUser, localDate: LocalDate): Promise<NutritionDayResponse> {
-  const [logs, targets, hydrationByDay, supplementsByDay, planned] = await Promise.all([
+  const [logs, targets, hydrationEntries, supplementsByDay, planned] = await Promise.all([
     FoodLogModel.find({ userId: user._id, localDate })
       .sort({ createdAt: 1, _id: 1 })
       .lean<Array<IFoodLog & { _id: mongoose.Types.ObjectId }>>(),
     getTargetsForDate(user, localDate),
-    sumHydrationByDay(user._id, localDate, localDate),
+    // CP-N2.1 — os registros do dia (o Diário lista e apaga); o total é a
+    // soma deles, a mesma do aggregate do histórico.
+    findHydrationEntriesForDay(user._id, localDate),
     sumSupplementsByDay(user, localDate, localDate),
     plannedSupplementsOn(user, localDate),
   ]);
 
   const totals = sumNutrients(logs.filter(log => !NOT_COUNTED_STATUSES.includes(log.status)).map(log => log.totals));
-  const hydrationTotalMl = hydrationByDay.get(localDate) ?? 0;
+  const hydrationTotalMl = hydrationEntries.reduce(
+    (sum, entry) => sum + (typeof entry.amountMl === 'number' ? entry.amountMl : 0),
+    0
+  );
 
   return {
     localDate,
@@ -124,7 +130,14 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
       totalMl: hydrationTotalMl,
       targetMl: targets.hydrationMl,
       remainingMl: roundNutrient(targets.hydrationMl - hydrationTotalMl),
-      goalHit: hydrationTotalMl >= targets.hydrationMl,
+      // CP-N2.1: meta 0 nunca conta (a mesma regra do XP — dayGoals — e do
+      // relatório). Antes, 0 ml com meta 0 dava "batida" só aqui.
+      goalHit: targets.hydrationMl > 0 && hydrationTotalMl >= targets.hydrationMl,
+      entries: hydrationEntries.map(entry => ({
+        id: String(entry._id),
+        amountMl: entry.amountMl,
+        createdAt: new Date(entry.createdAt).toISOString(),
+      })),
     },
     supplements: {
       taken: supplementsByDay.get(localDate) ?? 0,

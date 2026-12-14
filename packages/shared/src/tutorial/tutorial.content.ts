@@ -42,11 +42,11 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       text: {
         en: {
           title: 'Welcome to BLENDi Pulse',
-          body: 'Here is a quick tour of the app. We will go through Home, Pulse AI, Blend, Track and Me and show what each part does. It takes about two minutes. You can skip at any time and replay it later from Me.',
+          body: 'Here is a quick tour of the app. We will go through Home, Pulse AI, Blend, Diary and Me and show what each part does. It takes about two minutes. You can skip at any time and replay it later from Me.',
         },
         'pt-BR': {
           title: 'Boas-vindas ao BLENDi Pulse',
-          body: 'Este é um tour rápido pelo app. Vamos passar por Início, Pulse AI, Blend, Acompanhar e Perfil e mostrar o que cada parte faz. Leva uns dois minutos. Você pode pular quando quiser e rever depois em Perfil.',
+          body: 'Este é um tour rápido pelo app. Vamos passar por Início, Pulse AI, Blend, Diário e Perfil e mostrar o que cada parte faz. Leva uns dois minutos. Você pode pular quando quiser e rever depois em Perfil.',
         },
       },
     },
@@ -77,11 +77,11 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       text: {
         en: {
           title: 'Log Water in One Tap',
-          body: 'Each tap logs one {{waterGlass}} glass of water toward your daily hydration goal. The water ring fills as you drink, and Track shows your whole day.',
+          body: 'Each tap logs one {{waterGlass}} glass of water toward your daily hydration goal. The water ring fills as you drink, and Diary shows your whole day.',
         },
         'pt-BR': {
           title: 'Registre água com um toque',
-          body: 'Cada toque registra um copo de {{waterGlass}} na sua meta diária de hidratação. O anel de água enche conforme você bebe, e a aba Acompanhar mostra o seu dia inteiro.',
+          body: 'Cada toque registra um copo de {{waterGlass}} na sua meta diária de hidratação. O anel de água enche conforme você bebe, e a aba Diário mostra o seu dia inteiro.',
         },
       },
     },
@@ -397,10 +397,16 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       },
     },
 
-    // ─── Track ─────────────────────────────────────────────────────────────
+    // ─── Diário (rota Track) ────────────────────────────────────────────────
+    // CP-N2.1: a aba virou Diário com Dia | Progresso | Listas. As âncoras
+    // ficam (pedido do CP): track.history no botão Progresso e
+    // track.shoppingLists no botão Listas, no topo; água e stack no Dia.
+    // A ordem passa a seguir a tela de cima para baixo (botões primeiro).
+    // Textos valem para o app antigo e o novo; contentVersion não sobe
+    // (o motor não exige: o ETag vem do conteúdo; ver relatório do CP).
     {
       id: 'track.shoppingLists',
-      order: 300,
+      order: 305,
       screen: 'TrackMain',
       anchor: 'track.shoppingLists',
       placement: 'below',
@@ -452,10 +458,10 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'track.history',
-      order: 330,
+      order: 300,
       screen: 'TrackMain',
       anchor: 'track.history',
-      placement: 'above',
+      placement: 'below',
       addedInVersion: 1,
       text: {
         en: {

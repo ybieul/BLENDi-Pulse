@@ -54,7 +54,7 @@ import {
   fontWeights,
 } from "@blendi/shared";
 import type { BlendiOwnership, DietaryPreference, UserAllergies, UserGoal } from "@blendi/shared";
-import { hasAllergies } from "@blendi/shared";
+import { hasAllergies, resolveDailyTargets } from "@blendi/shared";
 
 import { useColors } from "../hooks/useColors";
 import { api } from "../config/api";
@@ -65,6 +65,7 @@ import { useAppTranslation } from "../hooks/useAppTranslation";
 import { useDateFormat } from "../hooks/useDateFormat";
 import { useFormatNumbers } from "../hooks/useFormatNumbers";
 import { buildHistoryRange } from "../utils/historyRange.utils";
+import { useToday } from "../hooks/useToday";
 import { useAuthStore } from "../store/auth.store";
 import { useGamificationStore } from "../store/gamification.store";
 import type { SupportedLocale, TranslationKey } from "../locales/i18n";
@@ -637,21 +638,26 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     if (!createdAt) return "";
     return formatMonthYear(createdAt);
   }, [createdAt, formatMonthYear]);
-  const weeklyHistoryRange = useMemo(() => buildHistoryRange(7, historyTimezone), [historyTimezone]);
+  // CP-N2.1 — a janela de 7 dias sai de hoje (useToday) e vira na meia-noite
+  // e na volta ao app; as chaves são as mesmas do Histórico (useHistoryData).
+  const today = useToday();
+  const weeklyHistoryRange = useMemo(() => buildHistoryRange(7, today), [today]);
   const canShareWeekly = useMemo(() => {
     if (!createdAt) {
       return false;
     }
 
-    return getLocalDateKey(createdAt, historyTimezone) <= getLocalDateKey(weeklyHistoryRange.from, historyTimezone);
+    // CP-N2.1: `from` já é o dia local (meia-noite UTC só no texto enviado à
+    // API); convertê-lo de novo pelo fuso voltava um dia nos fusos negativos.
+    return getLocalDateKey(createdAt, historyTimezone) <= weeklyHistoryRange.from.slice(0, 10);
   }, [createdAt, historyTimezone, weeklyHistoryRange.from]);
   const weeklyBlendQueryKey = useMemo(
-    () => [...QUERY_KEYS.blendHistory, historyTimezone, 7] as const,
-    [historyTimezone],
+    () => [...QUERY_KEYS.blendHistory, today, 7] as const,
+    [today],
   );
   const weeklySupplementQueryKey = useMemo(
-    () => [...QUERY_KEYS.supplementHistory, historyTimezone, 7] as const,
-    [historyTimezone],
+    () => [...QUERY_KEYS.supplementHistory, today, 7] as const,
+    [today],
   );
 
   const upgradePriceSummary = useMemo(() => {
@@ -768,7 +774,13 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       case "goal":
         return displayGoal;
       case "fat":
-        return profile?.dailyFatTarget ?? authUser?.dailyFatTarget ?? 67;
+        // CP-N2.1: sem meta salva, a mesma meta derivada que o resto do app
+        // usa (resolveDailyTargets), não mais um 67 fixo.
+        return resolveDailyTargets({
+          dailyCalorieTarget: profile?.dailyCalorieTarget ?? authUser?.dailyCalorieTarget ?? 0,
+          dailyProteinTarget: profile?.dailyProteinTarget ?? authUser?.dailyProteinTarget ?? 0,
+          dailyFatTarget: profile?.dailyFatTarget ?? authUser?.dailyFatTarget ?? null,
+        }).fat;
       case "unitSystem":
         return displayUnitSystem;
       case "language":

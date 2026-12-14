@@ -14,11 +14,15 @@
 //   da conta); o reenvio não recalcula. O controller chama o ponto único de
 //   efeitos só quando gravou agora.
 // • Nenhum log com quantidade de água.
+// • CP-N2.1: os registros do dia em ordem de hora (o Diário lista) e apagar
+//   um registro do próprio usuário (DELETE /hydration-logs/:id). Sem janela
+//   de datas para apagar — a mesma regra do DELETE /food-logs.
 
-import { isStreakEligible, type CreateHydrationLogData, type LocalDate } from '@blendi/shared';
+import { isLocalDate, isStreakEligible, type CreateHydrationLogData, type LocalDate } from '@blendi/shared';
 import mongoose from 'mongoose';
 
 import { HydrationLogModel, type IHydrationLog } from '../models/HydrationLog';
+import type { ApiError } from '../utils/error.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 import { ensureDailyTargetSafely, type TargetUser } from './dailyTarget.service';
 import { assertWithinWindow, isDuplicateKeyError } from './foodLog.service';
@@ -34,6 +38,48 @@ export async function findHydrationLogsForDay(userId: unknown, localDate: LocalD
   return HydrationLogModel.find({ userId: toObjectId(userId), localDate })
     .sort({ createdAt: -1 })
     .lean<StoredHydrationLog[]>();
+}
+
+/** CP-N2.1 — Registros de um dia em ordem de hora (mais antigo primeiro), só os campos da resposta. */
+export async function findHydrationEntriesForDay(
+  userId: unknown,
+  localDate: LocalDate
+): Promise<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt'>>> {
+  return HydrationLogModel.find({ userId: toObjectId(userId), localDate })
+    .sort({ createdAt: 1, _id: 1 })
+    .select({ amountMl: 1, createdAt: 1 })
+    .lean<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt'>>>();
+}
+
+export const HYDRATION_LOG_ERROR_CODES = {
+  /** CP-N2.1 — não existe, é de outra pessoa ou o id não é um ObjectId. */
+  notFound: 'hydrationLog/not-found',
+} as const;
+
+function hydrationNotFound(): ApiError {
+  return Object.assign(new Error('Hydration log not found.'), {
+    statusCode: 404,
+    code: HYDRATION_LOG_ERROR_CODES.notFound,
+  }) as ApiError;
+}
+
+/**
+ * CP-N2.1 — DELETE /hydration-logs/:id: apaga de verdade um registro do
+ * próprio usuário. Devolve o dia gravado (null em registro anterior ao
+ * backfill, sem localDate: não conta para dia nenhum) para quem chama rodar
+ * o ponto único de efeitos. Outro usuário, inexistente ou id inválido → 404.
+ */
+export async function deleteHydrationLog(userId: unknown, id: string): Promise<{ localDate: LocalDate | null }> {
+  if (!/^[a-f0-9]{24}$/i.test(id)) throw hydrationNotFound();
+  const owner = toObjectId(userId);
+  const current = await HydrationLogModel.findOne({ _id: new mongoose.Types.ObjectId(id), userId: owner })
+    .select({ localDate: 1 })
+    .lean<{ _id: mongoose.Types.ObjectId; localDate?: string }>();
+  if (!current) throw hydrationNotFound();
+  const result = await HydrationLogModel.deleteOne({ _id: current._id, userId: owner });
+  // Apagado por outro pedido entre a leitura e a escrita.
+  if (result.deletedCount === 0) throw hydrationNotFound();
+  return { localDate: isLocalDate(current.localDate) ? current.localDate : null };
 }
 
 /** Soma (ml) de um dia. */

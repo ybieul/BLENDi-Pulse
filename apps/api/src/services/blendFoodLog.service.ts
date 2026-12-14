@@ -25,9 +25,18 @@
 //   os dias que mudaram, e a conciliação chama o ponto único de efeitos
 //   (dayEffects.onDayChanged) quando cria o FoodLog.
 //
+// • CP-N2.1 — Editar (updateBlendFoodLog, PATCH /food-logs/:id de um blend):
+//   SÓ refeição e porção. A porção refaz os macros do FoodLog pelos macros
+//   CHEIOS do BlendLog × fração (nunca pelo corpo) e grava a fração no
+//   BlendLog, na mesma transação. O dia não muda por PATCH: o blend é
+//   registrado no dia em que terminou, o XP do blend tem a chave desse dia e
+//   o BlendLog.localDate também é lido pelo histórico de blends e pelo
+//   relatório — mudar só o FoodLog deixaria os dois em dias diferentes.
+//
 // Logs: só contagens e códigos — nunca nome da receita, macros, data ou id.
 
 import {
+  BLEND_FOOD_LOG_EDITABLE_FIELDS,
   NUTRIENT_LIMITS,
   isBlendPortionFraction,
   isLocalDate,
@@ -39,6 +48,7 @@ import {
   type BlendPortionFraction,
   type LocalDate,
   type MealSlot,
+  type UpdateFoodLogInput,
 } from '@blendi/shared';
 import mongoose from 'mongoose';
 
@@ -51,7 +61,15 @@ import { toLocalDateKey, todayLocalDateKey } from '../utils/timezone.utils';
 import { runInTransaction } from '../utils/transaction.utils';
 import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from './dailyTarget.service';
 import { onDayChangedSafely } from './dayEffects.service';
-import { buildItemsAndTotals, isDuplicateKeyError } from './foodLog.service';
+import {
+  buildItemsAndTotals,
+  foodLogNotFound,
+  isDuplicateKeyError,
+  notEditable,
+  serializeFoodLog,
+  type StoredFoodLog,
+  type UpdateFoodLogResult,
+} from './foodLog.service';
 
 /** Nome do item quando o blend não tem receita (ou o nome some no saneamento). */
 export const BLEND_FOOD_LOG_FALLBACK_NAME = 'Blend';
@@ -373,4 +391,71 @@ export async function reconcileRecentBlendFoodLogs(now: Date = new Date()): Prom
     }
   }
   return summary;
+}
+
+// ─── CP-N2.1 — Editar o registro de um blend (refeição e porção) ────────────
+
+/**
+ * PATCH /food-logs/:id de um registro de blend (`current` já lido e do
+ * próprio usuário). Só mealSlot e portionFraction; localDate ou items → 409
+ * 'foodLog/not-editable'. Apagado no meio (o FoodLog ou o BlendLog) → 404.
+ * Devolve o mesmo formato do PATCH manual; o dia não muda.
+ */
+export async function updateBlendFoodLog(
+  userId: unknown,
+  current: StoredFoodLog,
+  input: UpdateFoodLogInput
+): Promise<UpdateFoodLogResult> {
+  const sent = Object.entries(input)
+    .filter(([, value]) => value !== undefined)
+    .map(([key]) => key);
+  if (current.source !== 'blend' || sent.some(key => !(BLEND_FOOD_LOG_EDITABLE_FIELDS as readonly string[]).includes(key))) {
+    throw notEditable();
+  }
+
+  const owner = toObjectId(userId);
+  const filter = { _id: current._id, userId: owner, source: 'blend' as const };
+  const mealSlot = input.mealSlot ?? current.mealSlot;
+  let updated: StoredFoodLog | null;
+
+  if (input.portionFraction === undefined) {
+    updated = await FoodLogModel.findOneAndUpdate(filter, { $set: { mealSlot } }, { new: true, runValidators: true })
+      .lean<StoredFoodLog>();
+  } else {
+    // Sem BlendLog ligado não há macros cheios para refazer a porção.
+    if (!current.blendLogId) throw notEditable();
+    const fraction = input.portionFraction;
+    const blendLogId = toObjectId(current.blendLogId);
+    updated = await runInTransaction(async session => {
+      const blend = await BlendLogModel.findOne({ _id: blendLogId, userId: owner })
+        .select(BLEND_FOR_FOOD_LOG_FIELDS)
+        .session(session)
+        .lean<BlendForFoodLog>();
+      if (!blend) return null;
+      const fields = buildBlendFoodLogFields(
+        { ...blend, portionFraction: fraction },
+        {
+          localDate: current.localDate,
+          mealSlot,
+          clientRequestId: current.clientRequestId,
+          streakEligible: current.streakEligible !== false,
+        }
+      );
+      const foodLog = await FoodLogModel.findOneAndUpdate(
+        filter,
+        { $set: { mealSlot, items: fields.items, totals: fields.totals } },
+        { new: true, runValidators: true, session }
+      ).lean<StoredFoodLog>();
+      if (!foodLog) return null;
+      await BlendLogModel.updateOne({ _id: blendLogId, userId: owner }, { $set: { portionFraction: fraction } }, { session });
+      return foodLog;
+    });
+  }
+
+  if (!updated) throw foodLogNotFound();
+  return {
+    foodLog: serializeFoodLog(updated),
+    previousLocalDate: current.localDate as LocalDate,
+    streakEligible: updated.streakEligible !== false,
+  };
 }

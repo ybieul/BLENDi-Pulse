@@ -10,6 +10,9 @@
 //   ganho nesta ação.
 // • /today e /history somam pelo localDate GRAVADO (sem conta de fuso aqui).
 // • Formatos de resposta iguais aos de antes.
+// • CP-N2.1: DELETE /hydration-logs/:id (204; só o dono — o resto 404) passa
+//   pelo ponto único de efeitos com o dia gravado do registro: XP da meta de
+//   água, missão e streak se recalculam como em qualquer exclusão.
 
 import {
   createHydrationLogSchema,
@@ -23,6 +26,7 @@ import { HydrationLogModel } from '../models/HydrationLog';
 import type { TargetUser } from '../services/dailyTarget.service';
 import {
   createHydrationLog,
+  deleteHydrationLog,
   findHydrationLogsForDay,
   sumHydrationByDay,
   type StoredHydrationLog,
@@ -297,6 +301,27 @@ export async function getHydrationHistory(
         totalPages: Math.ceil(total / limit),
       },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * CP-N2.1 — DELETE /hydration-logs/:id → 204 sem corpo. Sem janela de datas
+ * (a mesma regra do DELETE /food-logs): apagar um registro antigo só pode
+ * TIRAR — o ponto único roda sem dia elegível, então nada dá XP.
+ */
+export async function deleteWater(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await loadTargetUser(req, res);
+    if (!user) return;
+
+    const id = typeof req.params.id === 'string' ? req.params.id : '';
+    const { localDate } = await deleteHydrationLog(user._id, id);
+    if (localDate) {
+      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now: new Date() });
+    }
+    res.status(204).end();
   } catch (err) {
     next(err);
   }

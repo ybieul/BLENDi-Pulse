@@ -198,8 +198,10 @@ export function AddToListSheet({
 
   const handleCreateNewList = () => {
     closeSheet();
+    // CP-N2.1: as listas moram no segmento Listas do Diário.
     navigation.getParent<BottomTabNavigationProp<AppTabParamList>>()?.navigate('Track', {
-      screen: 'ShoppingLists',
+      screen: 'TrackMain',
+      params: { segment: 'lists' },
     });
   };
 

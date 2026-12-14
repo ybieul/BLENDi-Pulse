@@ -17,6 +17,9 @@ import {
   PERSISTED_QUERY_MAX_AGES,
   QUERY_KEYS,
 } from './cache.config';
+import { addDays, isLocalDate, todayLocalDate } from '@blendi/shared';
+
+import { dropInvalidPersistedQueries } from './persistedQueryValidation';
 import { createAppStorage } from './storage';
 import { reportAppError } from '../services/errorReporting';
 
@@ -40,9 +43,33 @@ function getQueryRoot(queryKey: QueryKey): PersistableQueryRoot | null {
   return isPersistableQueryRoot(rootKey) ? rootKey : null;
 }
 
-function shouldPersistQuery(queryKey: QueryKey): boolean {
+function deviceToday(now: Date): string {
+  try {
+    return todayLocalDate(Intl.DateTimeFormat().resolvedOptions().timeZone, now);
+  } catch {
+    return todayLocalDate('UTC', now);
+  }
+}
+
+/**
+ * CP-N2.1 — Do Diário (['nutritionDay', localDate]) só se guardam os últimos
+ * NUTRITION_DAY_PERSISTED_DAYS dias (o uso offline é abrir hoje e os dias
+ * recentes); dia antigo navegado fica só em memória.
+ */
+export function isRecentNutritionDayKey(queryKey: QueryKey, now = new Date()): boolean {
+  const [, localDate] = queryKey;
+  if (typeof localDate !== 'string' || !isLocalDate(localDate)) return false;
+  const today = deviceToday(now);
+  if (!isLocalDate(today)) return false;
+  const oldest = addDays(today, -(CACHE_CONFIG.NUTRITION_DAY_PERSISTED_DAYS - 1));
+  return localDate >= oldest;
+}
+
+export function shouldPersistQuery(queryKey: QueryKey, now = new Date()): boolean {
   const rootKey = getQueryRoot(queryKey);
-  return rootKey !== null && persistableQueryRoots.has(rootKey);
+  if (rootKey === null || !persistableQueryRoots.has(rootKey)) return false;
+  if (rootKey === 'nutritionDay') return isRecentNutritionDayKey(queryKey, now);
+  return true;
 }
 
 function getPersistedQueryMaxAge(queryKey: QueryKey): number {
@@ -131,13 +158,17 @@ export function createMMKVPersister() {
     serialize: persistedClient => JSON.stringify(pruneExpiredPersistedQueries(persistedClient)),
     // CP-N0.1: cache persistido corrompido. O React Query já descarta o cache
     // e segue (comportamento de antes); agora o PostHog fica sabendo.
+    // CP-N2.1: depois, cada query restaurada é conferida pelo schema do shared;
+    // a de formato inválido sai sozinha (persistedQueryValidation.ts).
     deserialize: value => {
+      let parsed: PersistedClient;
       try {
-        return pruneExpiredPersistedQueries(JSON.parse(value) as PersistedClient);
+        parsed = pruneExpiredPersistedQueries(JSON.parse(value) as PersistedClient);
       } catch (error) {
         reportAppError(error, { area: 'storage', operation: 'query-cache-restore' });
         throw error;
       }
+      return dropInvalidPersistedQueries(parsed);
     },
   });
 }

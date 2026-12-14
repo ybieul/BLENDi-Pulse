@@ -162,7 +162,8 @@ describe('CP-C2a — limites do plano', () => {
       'apps/mobile/src/components/home/QuickActionTrigger.tsx': ['QUICK_WATER_GLASS_ML'],
       'apps/mobile/src/components/track/HydrationSection.tsx': ['QUICK_WATER_GLASS_ML'],
       'apps/mobile/src/services/hydration.service.ts': ['QUICK_WATER_GLASS_ML'],
-      'apps/mobile/src/screens/TrackScreen.tsx': ['QUICK_WATER_GLASS_ML'],
+      // CP-N2.1: a aba Track virou o Diário; o copo sai do Dia.
+      'apps/mobile/src/components/diary/DiaryDayView.tsx': ['QUICK_WATER_GLASS_ML'],
       'apps/mobile/src/screens/HomeScreen.tsx': ['DAILY_MISSIONS_PER_DAY'],
       'apps/api/src/controllers/dailyMission.controller.ts': ['XP_EVENTS'],
     };

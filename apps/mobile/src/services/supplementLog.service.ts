@@ -1,7 +1,8 @@
 import axios, { type AxiosError } from 'axios';
 
+import type { SupplementHistoryResponse } from '@blendi/shared';
+
 import { api } from '../config/api';
-import type { SupplementStackItem } from './supplementStack.service';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
 
 interface ApiErrorResponse {
@@ -10,7 +11,7 @@ interface ApiErrorResponse {
   message?: string;
 }
 
-interface SupplementHistoryResponse {
+interface SupplementHistoryApiResponse {
   success: true;
   data: SupplementHistoryData;
 }
@@ -21,19 +22,9 @@ const SUPPLEMENT_HISTORY_ERROR_TRANSLATION_KEYS = {
   'validation/invalid-input': 'errors.validation_invalid_input',
 } as const;
 
-export interface SupplementHistoryDay {
-  date: string;
-  checkedSupplements: SupplementStackItem[];
-  missedSupplements: SupplementStackItem[];
-  adherenceRate: number;
-}
-
-export interface SupplementHistoryData {
-  history: SupplementHistoryDay[];
-  summary: {
-    averageAdherence: number;
-  };
-}
+// CP-N2.1: formato do shared (o mesmo do contrato da API e do cache).
+export type SupplementHistoryData = SupplementHistoryResponse;
+export type SupplementHistoryDay = SupplementHistoryData['history'][number];
 
 export class SupplementLogServiceError extends Error {
   constructor(
@@ -90,7 +81,7 @@ export async function getSupplementHistory(
   limit: number = 30
 ): Promise<SupplementHistoryData> {
   try {
-    const response = await api.get<SupplementHistoryResponse>('/supplement-logs/history', {
+    const response = await api.get<SupplementHistoryApiResponse>('/supplement-logs/history', {
       params: {
         from,
         to,

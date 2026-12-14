@@ -1509,6 +1509,25 @@ Returns paginated hydration logs for a date range plus total and average daily h
 
 ---
 
+### DELETE /hydration-logs/:id
+
+CP-N2.1 — Deletes one of the authenticated user's water logs. The day of the log (its stored `localDate`) goes through the single effects point (`onDayChanged`): active day, streak, the water-goal XP and the stale flag of a closed week's report are recomputed, exactly as for any other deletion. There is no date window for deleting (same rule as `DELETE /food-logs/:id`).
+
+**JWT required:** Yes
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `204` | Deleted (no body) |
+| `401` | Missing, invalid, or expired Bearer token |
+| `404` | `hydrationLog/not-found`: the log does not exist, belongs to another user, or the id is not an ObjectId |
+| `500` | Unexpected server error |
+
+> CP-N2.1 — `GET /nutrition/day` now also returns `hydration.entries` (`[{ id, amountMl, createdAt }]`, oldest first, by the stored `localDate`) and `PATCH /food-logs/:id` accepts, for a blend log, only `{ mealSlot?, portionFraction? }` (macros recomputed from the BlendLog × fraction; anything else → `409 foodLog/not-editable`). `/food-logs` and `/nutrition` are not yet documented in this file; the schemas are in `packages/shared/src/schemas/nutrition.ts`.
+
+---
+
 ## Supplement Stack
 
 Supplement day-based operations use the authenticated user's timezone.

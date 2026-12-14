@@ -19,6 +19,7 @@
 // timezone.service.ts.
 
 import { useMemo } from 'react';
+import { addDays, type LocalDate } from '@blendi/shared';
 import { useAppTranslation } from './useAppTranslation';
 import type { SupportedLocale } from '../locales/i18n';
 import { useAuthStore } from '../store/auth.store';
@@ -340,9 +341,10 @@ export function useDateFormat(): UseDateFormatReturn {
       const dateKey = getLocalDateKey(date, timezone);
       const todayKey = getLocalDateKey(now, timezone);
 
-      // Calcular a chave de ontem no timezone do dispositivo
-      const yesterdayUtc = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      const yesterdayKey = getLocalDateKey(yesterdayUtc, timezone);
+      // CP-N2.1: "ontem" é o dia de calendário anterior, não "agora − 24h"
+      // (no dia em que o horário de verão começa/termina o dia tem 23h/25h e
+      // a subtração caía em anteontem ou em hoje).
+      const yesterdayKey = addDays(todayKey as LocalDate, -1);
 
       if (dateKey === todayKey) {
         return locale === 'en' ? 'Today' : 'Hoje';

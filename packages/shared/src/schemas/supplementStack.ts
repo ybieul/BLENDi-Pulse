@@ -104,3 +104,29 @@ export const historyQuerySchema = z
 export type SupplementItem = z.infer<typeof supplementItemSchema>;
 export type UpdateSupplementStackInput = z.infer<typeof updateSupplementStackSchema>;
 export type HistoryQuery = z.infer<typeof historyQuerySchema>;
+// ─── CP-N2.1 — Resposta de GET /supplement-logs/history (API → app e cache) ──
+
+/** Um suplemento num dia do histórico (o removido do stack vem do snapshot do registro). */
+export const supplementHistoryItemSchema = z.object({
+  supplementId: z.string(),
+  name: z.string(),
+  dosage: z.string(),
+  timing: z.enum(supplementTimingValues),
+  isActive: z.boolean(),
+  order: z.number(),
+  dailyTargetCount: z.number().int(),
+});
+
+export const supplementHistorySchema = z.object({
+  history: z.array(
+    z.object({
+      date: z.string(),
+      checkedSupplements: z.array(supplementHistoryItemSchema),
+      missedSupplements: z.array(supplementHistoryItemSchema),
+      /** 0–100 (percentual). */
+      adherenceRate: z.number(),
+    })
+  ),
+  summary: z.object({ averageAdherence: z.number() }),
+});
+export type SupplementHistoryResponse = z.infer<typeof supplementHistorySchema>;

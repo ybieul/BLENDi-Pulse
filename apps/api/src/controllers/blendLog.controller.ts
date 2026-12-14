@@ -517,7 +517,8 @@ export async function getTodayLogs(
         blendCount: logs.length,
         logs: logs.map(log => ({
           id: String(log._id),
-          recipeName: log.recipeName,
+          // CP-N2.1: null sem nome (antes a chave sumia), como no POST e no /history.
+          recipeName: log.recipeName ?? null,
           protein: log.protein,
           carbs: log.carbs,
           fat: log.fat,

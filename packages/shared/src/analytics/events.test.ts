@@ -88,6 +88,8 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       subscription_renewed: ['product_id', 'store'],
       subscription_cancel_requested: ['product_id', 'store'],
       subscription_expired: ['product_id', 'store'],
+      // CP-N2.1 — Diário: "Desfazer" de uma exclusão.
+      log_undone: [],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);

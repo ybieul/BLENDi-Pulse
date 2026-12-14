@@ -27,7 +27,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NavigationProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -466,12 +465,16 @@ function ListNameSheet({
 
 // ─── ShoppingListsScreen ──────────────────────────────────────────────────────
 
+// CP-N2.1 — Mora no segmento Listas do Diário (sem rota própria): sem voltar
+// nem título (o Diário tem), o "+" fica. "Meus alimentos", refeições salvas
+// e dieta entram aqui no bloco 3.
 export function ShoppingListsScreen({
   navigation,
-}: TrackStackScreenProps<'ShoppingLists'>) {
+}: {
+  navigation: TrackStackScreenProps<'TrackMain'>['navigation'];
+}) {
   const colors = useColors();
   const { t } = useAppTranslation();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const isConnected = useNetworkStore((state) => state.isConnected);
 
@@ -930,16 +933,7 @@ export function ShoppingListsScreen({
       <AuroraBackground intensity="reduced" />
 
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-        <Pressable
-          accessibilityLabel={t('common.actions.back')}
-          accessibilityRole="button"
-          onPress={() => navigation.goBack()}
-          style={styles.headerButton}
-        >
-          <Ionicons color={colors.text.primary} name="chevron-back" size={24} />
-        </Pressable>
-
+      <View style={[styles.header, { paddingTop: spacing.sm }]}>
         <Text style={styles.headerTitle}>{t('shoppingList.title')}</Text>
 
         <Pressable

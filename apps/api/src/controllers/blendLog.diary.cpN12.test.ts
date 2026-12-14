@@ -576,11 +576,13 @@ describe('CP-N1.2 — apagar blend', () => {
     assert.equal((await call('/blend-logs/abc', { method: 'DELETE' })).status, 404);
   });
 
-  it('PATCH em registro de blend → 409 foodLog/not-editable', async () => {
+  it('PATCH em registro de blend: data ou itens → 409 foodLog/not-editable (CP-N2.1: refeição e porção passam)', async () => {
     const { foodLogId } = await createOne();
-    const patch = await call(`/food-logs/${foodLogId}`, { method: 'PATCH', body: { mealSlot: 'dinner' } });
+    const patch = await call(`/food-logs/${foodLogId}`, { method: 'PATCH', body: { localDate: today() } });
     assert.equal(patch.status, 409);
     assert.equal(patch.body?.code, 'foodLog/not-editable');
+    const meal = await call(`/food-logs/${foodLogId}`, { method: 'PATCH', body: { mealSlot: 'dinner' } });
+    assert.equal(meal.status, 200);
   });
 
   it('DELETE /blend-logs exige token', async () => {

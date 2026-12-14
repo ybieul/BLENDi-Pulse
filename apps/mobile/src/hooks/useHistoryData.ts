@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import type { LocalDate } from '@blendi/shared';
 import {
   useInfiniteQuery,
   useQuery,
@@ -20,40 +21,40 @@ import {
   getSupplementHistory,
   type SupplementHistoryData,
 } from '../services/supplementLog.service';
-import { getDeviceTimezone } from '../services/timezone.service';
-import { useAuthStore } from '../store/auth.store';
+import { useToday } from './useToday';
 
 export type { HistoryPeriod } from '../utils/historyRange.utils';
 
-type BlendSummaryQueryKey = readonly [...typeof QUERY_KEYS.blendHistory, string, HistoryPeriod];
-type HydrationSummaryQueryKey = readonly [...typeof QUERY_KEYS.hydrationHistory, string, HistoryPeriod];
-type SupplementSummaryQueryKey = readonly [...typeof QUERY_KEYS.supplementHistory, string, HistoryPeriod];
-type BlendInfiniteQueryKey = readonly [...typeof QUERY_KEYS.blendHistory, string, HistoryPeriod, 'infinite'];
+// CP-N2.1 — o DIA de hoje (e não mais o fuso) na chave: a janela vira junto
+// com o dia e a virada dispara busca nova (hooks/useToday).
+type BlendSummaryQueryKey = readonly [...typeof QUERY_KEYS.blendHistory, LocalDate, HistoryPeriod];
+type HydrationSummaryQueryKey = readonly [...typeof QUERY_KEYS.hydrationHistory, LocalDate, HistoryPeriod];
+type SupplementSummaryQueryKey = readonly [...typeof QUERY_KEYS.supplementHistory, LocalDate, HistoryPeriod];
+type BlendInfiniteQueryKey = readonly [...typeof QUERY_KEYS.blendHistory, LocalDate, HistoryPeriod, 'infinite'];
 
 export function useHistoryData(period: HistoryPeriod) {
-  const userTimezone = useAuthStore((state) => state.user?.timezone);
-  const timezone = userTimezone ?? getDeviceTimezone();
+  const today = useToday();
 
   const { from, to } = useMemo(
-    () => buildHistoryRange(period, timezone),
-    [period, timezone],
+    () => buildHistoryRange(period, today),
+    [period, today],
   );
 
   const blendSummaryQueryKey = useMemo(
-    () => [...QUERY_KEYS.blendHistory, timezone, period] as const,
-    [period, timezone],
+    () => [...QUERY_KEYS.blendHistory, today, period] as const,
+    [period, today],
   );
   const hydrationSummaryQueryKey = useMemo(
-    () => [...QUERY_KEYS.hydrationHistory, timezone, period] as const,
-    [period, timezone],
+    () => [...QUERY_KEYS.hydrationHistory, today, period] as const,
+    [period, today],
   );
   const supplementSummaryQueryKey = useMemo(
-    () => [...QUERY_KEYS.supplementHistory, timezone, period] as const,
-    [period, timezone],
+    () => [...QUERY_KEYS.supplementHistory, today, period] as const,
+    [period, today],
   );
   const blendInfiniteQueryKey = useMemo(
-    () => [...QUERY_KEYS.blendHistory, timezone, period, 'infinite'] as const,
-    [period, timezone],
+    () => [...QUERY_KEYS.blendHistory, today, period, 'infinite'] as const,
+    [period, today],
   );
 
   const fetchBlendSummary: () => Promise<BlendHistoryData> = useCallback(

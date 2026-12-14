@@ -196,7 +196,8 @@ export const ANALYTICS_EVENTS = {
   meal_marked: { source: 'app', planned: true, properties: { option: enumOf(MEAL_OPTIONS), on_time: bool } },
   meal_skipped: { source: 'app', planned: true, properties: {} },
   meal_logged: { source: 'app', planned: true, properties: { source: enumOf(FOOD_LOG_SOURCES) } },
-  log_undone: { source: 'app', planned: true, properties: {} },
+  // CP-N2.1 — enviado pelo Diário ao tocar "Desfazer" (sem dado do registro).
+  log_undone: { source: 'app', properties: {} },
   ai_quota_shown: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
   ai_quota_exhausted: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
   ai_value_edited: { source: 'app', planned: true, properties: { delta_bucket: enumOf(DELTA_BUCKETS) } },

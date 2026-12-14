@@ -5,7 +5,14 @@
 // arquivo por domínio adotado no resto da camada de serviços.
 
 import axios, { type AxiosError } from 'axios';
-import { calculateLevel, QUICK_WATER_GLASS_ML } from '@blendi/shared';
+import {
+  calculateLevel,
+  QUICK_WATER_GLASS_ML,
+  type CreateHydrationLogResponse,
+  type HydrationHistoryData,
+  type HydrationLogEntry,
+  type HydrationTodayData,
+} from '@blendi/shared';
 
 import { api } from '../config/api';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
@@ -25,49 +32,21 @@ interface ApiErrorResponse {
 
 // ─── Tipos de resposta ────────────────────────────────────────────────────────
 
-export interface HydrationLogEntry {
-  id: string;
-  amountMl: number;
-  createdAt: string;
-}
+// CP-N2.1: formatos do shared (contrato da API e validação do cache).
+export type { HydrationLogEntry };
 
-export interface LogWaterResponse {
+export type LogWaterResponse = {
   success: true;
-  data: {
-    log: HydrationLogEntry;
-    totalMl: number;
-    goalMl: number;
-    xpAwarded: number;
-    missionsUpdated?: string[];
-  };
-}
+  data: CreateHydrationLogResponse & { missionsUpdated?: string[] };
+};
 
 export interface HydrationTodayResponse {
   success: true;
-  data: {
-    totalMl: number;
-    goalMl: number;
-    logs: HydrationLogEntry[];
-  };
+  data: HydrationTodayData;
 }
 
-export interface HydrationHistoryDailyBreakdownItem {
-  date: string;
-  totalMl: number;
-}
-
-export interface HydrationHistoryData {
-  logs: HydrationLogEntry[];
-  summary: {
-    totalMl: number;
-    averageDailyMl: number;
-  };
-  dailyBreakdown: HydrationHistoryDailyBreakdownItem[];
-  dailyHydrationTarget: number;
-  total: number;
-  page: number;
-  totalPages: number;
-}
+export type { HydrationHistoryData };
+export type HydrationHistoryDailyBreakdownItem = HydrationHistoryData['dailyBreakdown'][number];
 
 interface HydrationHistoryResponse {
   success: true;
@@ -145,6 +124,9 @@ export async function logWater(
   amountMl: number = QUICK_WATER_GLASS_ML,
   ids: HydrationSubmissionIds = createHydrationSubmissionIds()
 ): Promise<LogWaterResponse> {
+  // CP-N2.1: o Diário passa ids com o dia navegado (copo num dia passado).
+  // A resposta traz o total de HOJE (não do dia do registro): quem registra
+  // em outro dia invalida o dia e não usa totalMl da resposta.
   try {
     const response = await api.post<LogWaterResponse>('/hydration-logs', {
       amountMl,
@@ -190,6 +172,19 @@ export async function getHydrationHistory(
 
     return response.data.data;
   } catch (error) {
+    throw toHydrationServiceError(error);
+  }
+}
+
+/**
+ * CP-N2.1 — DELETE /hydration-logs/:id (só o dono; 404 conta como apagado:
+ * o registro já não existe).
+ */
+export async function deleteHydrationLog(id: string): Promise<void> {
+  try {
+    await api.delete(`/hydration-logs/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) return;
     throw toHydrationServiceError(error);
   }
 }

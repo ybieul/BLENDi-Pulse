@@ -47,15 +47,13 @@
       }
     }
   },
-
   "navigation": {
     "home": "Início",
     "pulseAI": "Pulse AI",
     "blend": "Blend",
-    "track": "Acompanhar",
+    "track": "Diário",
     "me": "Perfil"
   },
-
   "onboarding": {
     "nameStep": {
       "title": "Como podemos te chamar?",
@@ -149,7 +147,7 @@
     "proteinPlaceholder": "Proteína diária (g)",
     "caloriesPlaceholder": "Calorias diárias (kcal)",
     "carbTarget": "Carboidratos diários (g)",
-    "macroRecommendation": "Para {{goal}}, recomendamos {{proteinMin}}\u2013{{proteinMax}}g de proteína, {{caloriesMin}}\u2013{{caloriesMax}} kcal e {{carbsMin}}\u2013{{carbsMax}}g de carboidratos",
+    "macroRecommendation": "Para {{goal}}, recomendamos {{proteinMin}}–{{proteinMax}}g de proteína, {{caloriesMin}}–{{caloriesMax}} kcal e {{carbsMin}}–{{carbsMax}}g de carboidratos",
     "finishSetup": "Finalizar configuração",
     "buildingPlan": {
       "title": "Montando seu plano",
@@ -173,7 +171,6 @@
       }
     }
   },
-
   "home": {
     "dailyRecipes": {
       "title": "Blends de hoje",
@@ -1361,7 +1358,6 @@
       "travel": "Crie um protocolo BLENDi Pulse para viagens com blends portáteis, rápidos de preparar e fáceis de repetir no dia a dia."
     }
   },
-
   "missions": {
     "makeBlend": {
       "title": "Faça um blend",
@@ -1400,7 +1396,6 @@
       "description": "Bata hoje uma das suas receitas salvas para completar esta missão."
     }
   },
-
   "blend": {
     "ready": "Pronto para bater",
     "blending": "Batendo...",
@@ -1424,13 +1419,11 @@
     "pulseButton": "Pulsar",
     "pulseCounter": "Pulso {{current}} de {{target}}"
   },
-
   "recipes": {
     "favorites": {
       "toggle_error": "Não foi possível atualizar o favorito. Tente novamente."
     }
   },
-
   "favorites": {
     "title": "Favoritos",
     "emptyTitle": "Nenhum favorito ainda",
@@ -1438,7 +1431,6 @@
     "discoverRecipes": "Descobrir Receitas",
     "moreIngredients": "+{{count}} itens"
   },
-
   "shoppingList": {
     "title": "Lista de Compras",
     "emptyTitle": "Nenhuma lista ainda",
@@ -1478,12 +1470,10 @@
     "savedLocally": "Salvo localmente — será sincronizado com conexão",
     "syncFailedPersistent": "Não foi possível sincronizar após 3 tentativas"
   },
-
   "track": {
-    "title": "Acompanhar",
+    "title": "Diário",
     "hydration": "Hidratação",
     "logWater": "Registrar Água",
-    "viewHistory": "Ver histórico completo",
     "myStack": "Meu Stack",
     "manageStack": "Gerenciar Stack",
     "supplementCheckHint": "Toque para adicionar uma dose. Segure para desfazer uma dose.",
@@ -1501,7 +1491,7 @@
     "save": "Salvar",
     "delete": "Excluir",
     "deleteConfirmTitle": "Remover suplemento?",
-    "deleteConfirmMessage": "Isso removerá todo o histórico deste suplemento.",
+    "deleteConfirmMessage": "Ele sai do seu stack. As doses já registradas continuam no seu histórico.",
     "last7Days": "Últimos 7 dias",
     "goalReached": "Meta atingida",
     "supplementNameRequired": "O nome do suplemento é obrigatório.",
@@ -1518,7 +1508,6 @@
       "empty_message": "Seus blends aparecerão aqui após a primeira sessão."
     }
   },
-
   "history": {
     "title": "Histórico",
     "days7": "7 dias",
@@ -1548,7 +1537,6 @@
     "good": "Bom",
     "perfect": "Perfeito"
   },
-
   "profile": {
     "fields": {
       "model": "Meu BLENDi",
@@ -1563,7 +1551,6 @@
     },
     "unitSystem": "Sistema de unidades"
   },
-
   "pulseAi": {
     "tabs": {
       "chat": "Pulse AI",
@@ -1707,7 +1694,6 @@
       }
     }
   },
-
   "pantryScanner": {
     "galleryA11yLabel": "Escolher uma foto da galeria",
     "captureA11yLabel": "Tirar foto",
@@ -1806,7 +1792,6 @@
       "close": "Fechar"
     }
   },
-
   "auth": {
     "brandWordmark": "BLENDi",
     "loginTitle": "Bem-vindo de volta.",
@@ -1853,7 +1838,6 @@
     "google_sign_in": "Continuar com Google",
     "apple_sign_in": "Continuar com Apple"
   },
-
   "errors": {
     "validation": {
       "required": "Este campo é obrigatório.",
@@ -1957,9 +1941,11 @@
     "request_invalid_json": "Os dados enviados são inválidos.",
     "resource_not_found": "O recurso solicitado não foi encontrado.",
     "pulseai_allergy_confirmation_required": "Este pedido inclui um item que você cadastrou como alergia. Confirme para continuar.",
-    "scanner_allergy_confirmation_required": "Há um item que você cadastrou como alergia. Confirme para continuar."
+    "scanner_allergy_confirmation_required": "Há um item que você cadastrou como alergia. Confirme para continuar.",
+    "foodlog_not_found": "Este registro não existe mais.",
+    "foodlog_not_editable": "Este campo não pode ser alterado neste registro.",
+    "hydrationlog_not_found": "Este registro de água não existe mais."
   },
-
   "gamification": {
     "levelUpTitle": "Subiu de Nível! 🎉",
     "xpToNextLevel": "{{xp}} XP para {{levelName}}",
@@ -1967,7 +1953,6 @@
     "levelPrefix": "Nv.",
     "levelDetail": "Nível {{level}}"
   },
-
   "share": {
     "shareRecipe": "Compartilhar receita",
     "shareWeek": "Compartilhar minha semana",
@@ -1981,7 +1966,6 @@
     "defaultUser": "Usuário BLENDi",
     "brandName": "BLENDi Pulse"
   },
-
   "levels": {
     "beginner": "Iniciante no Blend",
     "explorer": "Explorador Nutricional",
@@ -1995,7 +1979,6 @@
     "legend": "Lenda da Nutrição",
     "guru": "Guru do Blend ({{level}})"
   },
-
   "me": {
     "name": {
       "rowLabel": "Nome",
@@ -2328,5 +2311,100 @@
     "stepA11y": "Etapa {{current}} de {{total}}",
     "skipA11yHint": "Encerra o tour. Você pode rever em Perfil.",
     "replayRow": "Ver tutorial de novo"
+  },
+  "diary": {
+    "segments": {
+      "label": "Seções do diário",
+      "day": "Dia",
+      "progress": "Progresso",
+      "lists": "Listas"
+    },
+    "dateNav": {
+      "today": "Hoje",
+      "yesterday": "Ontem",
+      "goToToday": "Hoje",
+      "goToTodayA11y": "Ir para hoje",
+      "previousDay": "Dia anterior",
+      "nextDay": "Próximo dia",
+      "currentDay": "Mostrando {{date}}"
+    },
+    "summary": {
+      "kcalOf": "{{consumed}} de {{target}} kcal",
+      "kcalNoTarget": "{{consumed}} kcal",
+      "macroOf": "{{value}} de {{target}} g",
+      "macroNoTarget": "{{value}} g",
+      "a11y": "{{consumed}} de {{target}} quilocalorias. Proteína {{protein}} de {{proteinTarget}} gramas. Carboidratos {{carbs}} de {{carbsTarget}} gramas. Gordura {{fat}} de {{fatTarget}} gramas."
+    },
+    "meals": {
+      "breakfast": "Café da manhã",
+      "morning_snack": "Lanche da manhã",
+      "lunch": "Almoço",
+      "afternoon_snack": "Lanche da tarde",
+      "dinner": "Jantar",
+      "supper": "Ceia",
+      "other": "Outros"
+    },
+    "entry": {
+      "skipped": "Pulei",
+      "macroMismatch": "Calorias e macros não batem",
+      "pendingSync": "Aguardando envio",
+      "kcal": "{{value}} kcal",
+      "macros": "P {{protein}} g · C {{carbs}} g · G {{fat}} g",
+      "sourceBlend": "Blend",
+      "a11y": "{{name}}, {{kcal}} quilocalorias, proteína {{protein}} gramas, carboidratos {{carbs}} gramas, gordura {{fat}} gramas",
+      "swipeHint": "Deslize para a esquerda para apagar. O menu de ações tem Editar e Apagar."
+    },
+    "loadError": "Não conseguimos carregar este dia.",
+    "water": {
+      "entries": "Registros de água",
+      "entry": "{{amount}} às {{time}}",
+      "entryA11y": "{{amount}} de água às {{time}}",
+      "empty": "Nenhuma água registrada neste dia."
+    },
+    "supplements": {
+      "title": "Suplementos",
+      "pastSummary": "{{taken}} de {{planned}} doses",
+      "pastHint": "Dias passados são só para consulta.",
+      "manage": "Gerenciar Stack"
+    },
+    "actions": {
+      "edit": "Editar",
+      "delete": "Apagar"
+    },
+    "deleted": "Registro apagado",
+    "undo": "Desfazer",
+    "deleteFailed": "Não conseguimos apagar. O registro voltou.",
+    "edit": {
+      "title": "Editar registro",
+      "blendTitle": "Editar blend",
+      "name": "Nome",
+      "calories": "Calorias (kcal)",
+      "protein": "Proteína (g)",
+      "carbs": "Carboidratos (g)",
+      "fat": "Gordura (g)",
+      "meal": "Refeição",
+      "day": "Dia",
+      "portion": "Quanto você bebeu",
+      "portionQuarter": "¼",
+      "portionHalf": "½",
+      "portionThreeQuarters": "¾",
+      "portionAll": "Tudo",
+      "portionQuarterA11y": "Um quarto",
+      "portionHalfA11y": "Metade",
+      "portionThreeQuartersA11y": "Três quartos",
+      "portionAllA11y": "Tudo",
+      "multipleItems": "Este registro tem vários itens. Aqui dá para mudar a refeição e o dia.",
+      "mismatchWarning": "As calorias não batem com os macros (proteína e carboidratos × 4, gordura × 9). Dá para salvar mesmo assim.",
+      "invalidNumber": "Informe um número entre {{min}} e {{max}}.",
+      "save": "Salvar",
+      "cancel": "Cancelar",
+      "saved": "Registro atualizado",
+      "saveFailed": "Não conseguimos salvar. Tente de novo.",
+      "offline": "Editar precisa de conexão."
+    },
+    "progress": {
+      "weeklyReport": "Relatório semanal",
+      "weeklyReportHint": "Sua semana em uma página"
+    }
   }
 }

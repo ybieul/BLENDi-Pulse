@@ -11,7 +11,8 @@
 //   relatório (CP-N1.4b/c). Streak: ver CP-N1.4a abaixo.
 // • CP-N1.2: DELETE também aceita source 'blend' (apaga o FoodLog e o
 //   BlendLog ligado, na mesma transação, sem mexer em XP/blendCount);
-//   PATCH de 'blend' continua 409. Teto de DAILY_FOOD_LOG_MAX registros por
+//   PATCH de 'blend' continua 409 (CP-N2.1: só para localDate e items —
+//   refeição e porção do blend passam, em blendFoodLog.service). Teto de DAILY_FOOD_LOG_MAX registros por
 //   dia (blends e manuais juntos) no POST e no PATCH que muda a data.
 // • CP-N1.4a: streakEligible decidido aqui, na gravação (isStreakEligible no
 //   fuso da conta); o PATCH que muda o dia decide de novo com o instante da
@@ -49,6 +50,8 @@ export const FOOD_LOG_ERROR_CODES = {
 } as const;
 
 const EDITABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual']);
+/** CP-N2.1 — PATCH: manual (tudo) e blend (só refeição e porção, em blendFoodLog.service). */
+const PATCHABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'blend']);
 /** CP-N1.2 — apagar: manual e blend (o blend vai junto). */
 const DELETABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'blend']);
 const DUPLICATE_KEY_ERROR = 11000;
@@ -58,7 +61,7 @@ function foodLogError(statusCode: number, code: string, message: string): ApiErr
 }
 
 const notFound = () => foodLogError(404, FOOD_LOG_ERROR_CODES.notFound, 'Food log not found.');
-const notEditable = () =>
+export const notEditable = () =>
   foodLogError(409, FOOD_LOG_ERROR_CODES.notEditable, 'This food log cannot be changed here.');
 const outOfWindow = () =>
   foodLogError(400, FOOD_LOG_ERROR_CODES.dateOutOfWindow, 'The date is outside the allowed logging window.');
@@ -114,7 +117,7 @@ export function buildItemsAndTotals(items: readonly FoodLogItemInput[]) {
   return { items: normalized, totals: sumNutrients(normalized) };
 }
 
-type StoredFoodLog = IFoodLog & { _id: mongoose.Types.ObjectId };
+export type StoredFoodLog = IFoodLog & { _id: mongoose.Types.ObjectId };
 
 /** Formato de resposta (foodLogSchema do shared). */
 export function serializeFoodLog(log: StoredFoodLog): FoodLogResponse {
@@ -217,6 +220,16 @@ async function findOwn(user: TargetUser, id: string, allowed: ReadonlySet<IFoodL
 
 const findOwnEditable = (user: TargetUser, id: string) => findOwn(user, id, EDITABLE_SOURCES);
 
+/**
+ * CP-N2.1 — O registro do próprio usuário que o PATCH pode mexer (manual ou
+ * blend); quem chama decide pela origem. Outras origens → 409; de outra
+ * pessoa, inexistente ou id inválido → 404.
+ */
+export const findOwnFoodLogForUpdate = (user: TargetUser, id: string) => findOwn(user, id, PATCHABLE_SOURCES);
+
+/** CP-N2.1 — 404 'foodLog/not-found' (apagado entre a leitura e a escrita). */
+export const foodLogNotFound = notFound;
+
 export interface UpdateFoodLogResult {
   foodLog: FoodLogResponse;
   /** Dia antes da edição (igual ao de agora se a data não mudou). */
@@ -225,14 +238,20 @@ export interface UpdateFoodLogResult {
   streakEligible: boolean;
 }
 
-/** PATCH /food-logs/:id (só do próprio usuário e só 'manual'). items substitui a lista. */
+/**
+ * PATCH /food-logs/:id (só do próprio usuário e só 'manual'). items substitui a lista.
+ * CP-N2.1: `loaded` = o registro já lido por quem chama (sem ler de novo);
+ * portionFraction num manual → 409 'foodLog/not-editable' (porção é de blend).
+ */
 export async function updateManualFoodLog(
   user: TargetUser,
   id: string,
   input: UpdateFoodLogInput,
-  now: Date
+  now: Date,
+  loaded?: StoredFoodLog
 ): Promise<UpdateFoodLogResult> {
-  const current = await findOwnEditable(user, id);
+  const current = loaded ?? (await findOwnEditable(user, id));
+  if (!EDITABLE_SOURCES.has(current.source) || input.portionFraction !== undefined) throw notEditable();
 
   const set: Partial<IFoodLog> = {};
   if (input.localDate !== undefined && input.localDate !== current.localDate) {

@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-import { isBlendPortionFraction } from '../calorieCounter';
 import { localDateSchema } from '../dates';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
-import { NUTRIENT_LIMITS, clientRequestIdSchema, mealSlotSchema } from './nutrition';
+import { NUTRIENT_LIMITS, blendPortionFractionSchema, clientRequestIdSchema, mealSlotSchema } from './nutrition';
 
 const blendiModelValues = ['Lite', 'ProPlus', 'Steel'] as const;
 
@@ -110,10 +109,78 @@ export const createBlendLogSchema = z.object({
     .datetime({ offset: true, message: 'errors.validation.invalid_option' })
     .optional(),
   /** Parte bebida (BLEND_PORTION_FRACTIONS). Ausente: 1 (o servidor aplica). */
-  portionFraction: z
-    .number({ invalid_type_error: 'errors.validation.invalid_option' })
-    .refine(isBlendPortionFraction, { message: 'errors.validation.invalid_option' })
-    .optional(),
+  portionFraction: blendPortionFractionSchema.optional(),
 });
 
 export type CreateBlendLogInput = z.infer<typeof createBlendLogSchema>;
+
+// ─── CP-N2.1 — Respostas das rotas de blend (API → app e cache do aparelho) ──
+// Formatos que já existiam (antes só travados pelas chaves nos testes da
+// API). Campos opcionais aqui são os que a API omite quando não há valor.
+
+const isoDateTimeSchema = z.string().datetime({ offset: true });
+
+/** Um blend como as rotas devolvem (macros CHEIOS da receita, não a parte bebida). */
+export const blendLogEntrySchema = z.object({
+  id: z.string(),
+  recipeName: z.string().nullable().optional(),
+  protein: z.number(),
+  carbs: z.number(),
+  fat: z.number(),
+  calories: z.number(),
+  blendiModel: z.enum(blendiModelValues),
+  durationSeconds: z.number(),
+  rating: z.number().nullable().optional(),
+  createdAt: isoDateTimeSchema,
+});
+export type BlendLogEntry = z.infer<typeof blendLogEntrySchema>;
+
+/** POST /blend-logs (201 gravado e 200 reenvio: mesmo formato). */
+export const createBlendLogResponseSchema = z.object({
+  log: blendLogEntrySchema,
+  currentStreak: z.number().int(),
+  longestStreak: z.number().int(),
+  blendCount: z.number().int(),
+  xpAwarded: z.number(),
+  leveledUp: z.boolean(),
+  newLevel: z.number().int().nullable(),
+  totalBlends: z.number().int(),
+});
+export type CreateBlendLogResponse = z.infer<typeof createBlendLogResponseSchema>;
+
+/** GET /blend-logs/today (blends de hoje no fuso da conta, pelo dia gravado). */
+export const blendLogsTodaySchema = z.object({
+  totalProtein: z.number(),
+  totalCarbs: z.number(),
+  totalCalories: z.number(),
+  blendCount: z.number().int(),
+  logs: z.array(blendLogEntrySchema),
+});
+export type BlendLogsTodayResponse = z.infer<typeof blendLogsTodaySchema>;
+
+export const blendHistoryDailyBreakdownItemSchema = z.object({
+  date: z.string(),
+  count: z.number().int(),
+  protein: z.number(),
+  carbs: z.number(),
+  calories: z.number(),
+});
+
+/** GET /blend-logs/history (paginado; resumo e dias pelo dia gravado). */
+export const blendHistorySchema = z.object({
+  logs: z.array(blendLogEntrySchema),
+  summary: z.object({
+    totalProtein: z.number(),
+    totalCarbs: z.number(),
+    totalFat: z.number(),
+    totalCalories: z.number(),
+    blendCount: z.number().int(),
+    averageDailyProtein: z.number(),
+    averageDailyCalories: z.number(),
+  }),
+  dailyBreakdown: z.array(blendHistoryDailyBreakdownItemSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  totalPages: z.number().int(),
+});
+export type BlendHistoryResponse = z.infer<typeof blendHistorySchema>;
