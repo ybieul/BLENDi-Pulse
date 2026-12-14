@@ -11,6 +11,7 @@ import {
   NUTRIENT_LIMITS,
   hasMacroCalorieMismatch,
   isBlendPortionFraction,
+  roundNutrient,
   updateFoodLogSchema,
   type BlendPortionFraction,
   type FoodLogResponse,
@@ -153,12 +154,15 @@ export const PORTION_OPTIONS: ReadonlyArray<BlendPortionFraction> = BLEND_PORTIO
 
 /**
  * Porção atual do blend: o servidor grava o item com quantity = fração e
- * unit 'serving' (buildBlendFoodLogFields). Fora disso, 1 (receita toda).
+ * unit 'serving' (buildBlendFoodLogFields). Registro antigo tem a fração
+ * arredondada a 1 casa (0,25 → 0,3; 0,75 → 0,8) e também é reconhecido.
+ * Fora disso, 1 (receita toda).
  */
 export function currentBlendPortion(log: FoodLogResponse): BlendPortionFraction {
   const item = log.items[0];
-  if (item?.unit === 'serving' && isBlendPortionFraction(item.quantity)) return item.quantity;
-  return 1;
+  if (item?.unit !== 'serving') return 1;
+  if (isBlendPortionFraction(item.quantity)) return item.quantity;
+  return PORTION_OPTIONS.find(fraction => roundNutrient(fraction) === item.quantity) ?? 1;
 }
 
 /** PATCH do blend com só o que mudou (refeição e/ou porção). null = nada mudou. */

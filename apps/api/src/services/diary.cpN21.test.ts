@@ -386,6 +386,38 @@ describe('CP-N2.1 — PATCH /food-logs/:id de blend (refeição e porção)', ()
     assert.equal(foodLogSchema.parse(back.body?.data?.foodLog).totals.calories, 351);
   });
 
+  it('a fração volta exata no item (¼ e ¾ sem arredondar), na edição, na leitura do dia e na criação', async () => {
+    const account = addAccount();
+    const { foodLogId } = await postBlend(account);
+    for (const portionFraction of [0.25, 0.5, 0.75, 1]) {
+      const result = await call<{ foodLog: unknown }>(account, `/food-logs/${foodLogId}`, {
+        method: 'PATCH',
+        body: { portionFraction },
+      });
+      assert.equal(foodLogSchema.parse(result.body?.data?.foodLog).items[0]?.quantity, portionFraction);
+      assert.equal((await getDay(account, today())).logs[0]?.items[0]?.quantity, portionFraction);
+    }
+    const { buildBlendFoodLogFields } = await import('./blendFoodLog.service.js');
+    for (const portionFraction of [0.25, 0.75] as const) {
+      const fields = buildBlendFoodLogFields(
+        {
+          _id: new mongoose.Types.ObjectId(),
+          userId: account._id,
+          recipeName: 'Verde',
+          calories: 351,
+          protein: 30,
+          carbs: 41,
+          fat: 9,
+          createdAt: new Date(),
+          portionFraction,
+        },
+        { localDate: today(), mealSlot: 'lunch', clientRequestId: randomUUID(), streakEligible: true }
+      );
+      assert.equal(fields.items[0]?.quantity, portionFraction);
+      assert.equal(fields.totals.calories, roundNutrient(351 * portionFraction));
+    }
+  });
+
   it('refeição sozinha e refeição + porção juntas', async () => {
     const account = addAccount();
     const { foodLogId } = await postBlend(account);

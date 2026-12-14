@@ -155,7 +155,9 @@ export function buildBlendFoodLogFields(
     mealSlot: placement.mealSlot,
     source: 'blend',
     status: 'eaten',
-    items: items as IFoodLog['items'],
+    // quantity = a fração EXATA: normalizeItem arredonda a 1 casa (0,25 → 0,3)
+    // e o app lê daqui a porção atual.
+    items: items.map(item => ({ ...item, quantity: fraction })) as IFoodLog['items'],
     totals,
     clientRequestId: placement.clientRequestId,
     blendLogId: toObjectId(blend._id),

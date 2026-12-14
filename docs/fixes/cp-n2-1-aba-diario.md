@@ -82,14 +82,15 @@ Usam o hook: os históricos (`useHistoryData`, a semana do Me, os 7 dias de águ
 - A ordem agora segue a tela de cima para baixo (Progresso, Listas, água, stack).
 - Textos: só "Track/Acompanhar" virou "Diary/Diário" em `home.welcome` e `home.logWater`. Os textos de `track.*` valem para a tela antiga e a nova.
 - **`contentVersion` não subiu.** O motor não exige: o ETag vem do conteúdo, e ids iguais não reaparecem para quem já viu.
-- ⚠️ **Contradição a decidir:** o `docs/tutorial/README.md` manda subir a versão quando muda texto e criar âncora nova quando o elemento muda de lugar. Segui o CP (âncoras mantidas, versão igual). Consequência: o app antigo, recebendo o roteiro novo, mostra "Diário" num texto da Home enquanto a aba dele ainda se chama "Acompanhar".
+- **Contradição (decidida pelo Gabriel: fica como está; o tutorial será refeito no bloco 10):** o `docs/tutorial/README.md` manda subir a versão quando muda texto e criar âncora nova quando o elemento muda de lugar. Segui o CP (âncoras mantidas, versão igual). Consequência: o app antigo, recebendo o roteiro novo, mostra "Diário" num texto da Home enquanto a aba dele ainda se chama "Acompanhar".
 
 ## 5. Problemas relacionados encontrados (para não voltarem)
 - **`supplements.planned` de dia passado** usa o stack ativo **hoje** (o stack não guarda histórico). Por isso "X de Y" de um dia antigo pode ter um Y diferente do que era. Fica documentado; para resolver, é preciso guardar um retrato do stack por dia.
 - **`POST /hydration-logs` devolve o total de hoje**, mesmo quando o registro é de outro dia. O Diário invalida o dia e não usa esse total.
 - **`DELETE /food-logs` não tem limite de janela.** O de água seguiu a mesma regra. Se a regra mudar, mude nos dois.
 - **Histórico (`HistoryScreen`)** usa `calorieTarget ?? 2000` como meta de reserva. Não mexi (N4.1).
-- **`docs/api/endpoints.md`** não tem as seções de `/food-logs` e `/nutrition` (lacuna anterior ao CP).
+- **`docs/api/endpoints.md`** não tinha as seções de `/food-logs` e `/nutrition` (lacuna anterior ao CP). **Resolvido:** incluídas no fechamento do CP.
+- **Porção ¼ e ¾ do blend (corrigido antes do commit).** O servidor arredondava a `quantity` do item para 1 casa (0,25 → 0,3; 0,75 → 0,8); o app não reconhecia o valor, marcava a receita toda ao reabrir a edição e não deixava voltar para ela. Agora o servidor grava a fração exata (`buildBlendFoodLogFields`) e o app também reconhece os registros antigos arredondados (`currentBlendPortion`). Calorias, macros e `BlendLog.portionFraction` sempre estiveram certos. Testes com as quatro porções na API e no app.
 - **Kcal × macros**: o aviso some quando o servidor marca `macroMismatch: false`; o app usa a mesma regra do shared.
 - O arquivo `claude/contador-calorias-plano-mestre.md`, citado no prompt, não existe no disco; segui o prompt.
 - O resumo do Dia vem do servidor e **não soma** os blends "Aguardando envio" (eles aparecem na lista com o selo). Somar exigiria duplicar a regra de porção e de status do servidor.

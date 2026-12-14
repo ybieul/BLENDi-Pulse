@@ -45,6 +45,23 @@ describe('blend: só refeição e porção', () => {
     expect(Object.keys(patch).sort()).toEqual(['mealSlot', 'portionFraction']);
   });
 
+  it.each([
+    [0.25, 0.25],
+    [0.5, 0.5],
+    [0.75, 0.75],
+    [1, 1],
+    // Registros gravados com a fração arredondada a 1 casa.
+    [0.3, 0.25],
+    [0.8, 0.75],
+  ])('quantity %s → porção %s, e dá para voltar para a receita toda', (quantity, portion) => {
+    const blend = log({ ...BLEND, items: [{ ...BLEND.items[0], quantity }] });
+    expect(currentBlendPortion(blend)).toBe(portion);
+    expect(buildBlendPatch(blend, { mealSlot: 'lunch', portionFraction: portion as 1 })).toBeNull();
+    expect(buildBlendPatch(blend, { mealSlot: 'lunch', portionFraction: 1 })).toEqual(
+      portion === 1 ? null : { portionFraction: 1 },
+    );
+  });
+
   it('itens de blend nunca são editáveis aqui', () => {
     expect(canEditItems(BLEND)).toBe(false);
   });
