@@ -6,7 +6,7 @@
 //
 // Volume: a FONTE DA VERDADE é o ml — o volume máximo recomendado para bater,
 // ou seja, a linha de MAX do copo (não a capacidade total), confirmado pelo
-// Jon: Lite e Pro+ 400 ml, Steel 600 ml. O fl oz é só a forma de mostrar o
+// Jon: Lite e Pro+ 400 ml, Steel 600 ml (CP-N2.2a: Burst 400 ml, como o Pro+). O fl oz é só a forma de mostrar o
 // mesmo limite a quem usa o sistema imperial: é derivado do ml e arredondado
 // PARA BAIXO na 1ª casa decimal, para que o valor em oz, convertido de volta,
 // nunca passe do limite em ml (Lite e Pro+ 13,5 oz ≈ 399,2 ml; Steel 20,2 oz
@@ -22,7 +22,23 @@
 // leite ≈ 390 ml cabem no Lite). Macros e calorias seguem o pedido da
 // pessoa, desde que caibam no copo.
 
-export type BlenderModel = 'Lite' | 'ProPlus' | 'Steel';
+// CP-N2.2a — lista ÚNICA dos modelos BLENDi, na ordem de exibição (onboarding,
+// Perfil). Todo enum de modelo (schemas, analytics, Mongoose, tipos do app)
+// deriva daqui: um modelo novo entra só nesta linha (e no que o TypeScript
+// cobrar por causa dos Record<BlenderModel, …>).
+//   • Burst: substituto do Lite na linha atual — o Pro+ sem a peça extra da
+//     caixa. Mesmo copo (400 ml) e tritura gelo e fruta congelada como o Pro+.
+//   • Lite: saiu de linha, mas continua para quem já tem. É o único que não
+//     recebe gelo nem congelado; "outro modelo" e "sem BLENDi" gravam Lite.
+export const BLENDI_MODELS = ['Burst', 'ProPlus', 'Steel', 'Lite'] as const;
+
+export type BlenderModel = (typeof BLENDI_MODELS)[number];
+/** Mesmo tipo que BlenderModel, com o nome usado no app e na API. */
+export type BlendiModel = BlenderModel;
+
+export function isBlendiModel(value: unknown): value is BlenderModel {
+  return typeof value === 'string' && (BLENDI_MODELS as readonly string[]).includes(value);
+}
 
 export interface BlenderLimit {
   maxVolumeMl: number;
@@ -43,7 +59,8 @@ function blenderLimit(maxVolumeMl: number): BlenderLimit {
 }
 
 export const BLENDER_LIMITS: Readonly<Record<BlenderModel, BlenderLimit>> = {
-  Lite: blenderLimit(400), // 13,5 oz
+  Burst: blenderLimit(400), // 13,5 oz — o copo do Pro+
   ProPlus: blenderLimit(400), // 13,5 oz
   Steel: blenderLimit(600), // 20,2 oz
+  Lite: blenderLimit(400), // 13,5 oz
 };

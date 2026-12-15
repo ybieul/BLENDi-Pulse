@@ -129,7 +129,10 @@ jest.mock('../../components/blend/RatingBottomSheet', () => {
   };
 });
 jest.mock('../../components/blend/CleaningReminder', () => ({ CleaningReminder: () => null }));
-jest.mock('expo-keep-awake', () => ({ useKeepAwake: () => undefined }));
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(() => Promise.resolve()),
+  deactivateKeepAwake: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),
@@ -137,11 +140,24 @@ jest.mock('expo-haptics', () => ({
   NotificationFeedbackType: {},
 }));
 const mockCreateBlendLog = jest.fn();
-jest.mock('../../services/blendLog.service', () => ({
-  BlendLogServiceError: class extends Error {},
-  createBlendLog: (...args: unknown[]) => mockCreateBlendLog(...args) as unknown,
-  isPermanentBlendLogError: () => false,
-}));
+jest.mock('../../services/blendLog.service', () => {
+  /** Como o real: sem httpStatus = não houve resposta (rede). */
+  class BlendLogServiceError extends Error {
+    translationKey: string;
+    httpStatus?: number;
+    constructor(message: string, translationKey: string, httpStatus?: number) {
+      super(message);
+      this.translationKey = translationKey;
+      this.httpStatus = httpStatus;
+    }
+  }
+  return {
+    BlendLogServiceError,
+    createBlendLog: (...args: unknown[]) => mockCreateBlendLog(...args) as unknown,
+    isPermanentBlendLogError: () => false,
+    isNetworkBlendLogError: (error: unknown) => error instanceof BlendLogServiceError && error.httpStatus === undefined,
+  };
+});
 
 const mockCreateFoodLog = jest.fn();
 const mockUpdateFoodLog = jest.fn();
@@ -242,6 +258,7 @@ beforeEach(async () => {
     Promise.resolve({ success: true, data: { log: { id: 'w1', amountMl } } }));
   useBlendStore.setState({
     activeRecipe: null, activeFavoriteId: null, timerStartedAt: null, isTimerRunning: false, timerDuration: 30, lastBlend: null,
+    submission: null,
   });
   clearAllPendingBlends();
   resetBlendHandOffForTests();
@@ -348,6 +365,8 @@ describe('CP-N2.2 — Painel', () => {
   });
 
   it.each([
+    // CP-N2.2a
+    [{ blendiModel: 'Burst', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Burst'],
     [{ blendiModel: 'ProPlus', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Pro+'],
     [{ blendiModel: 'Steel', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Steel'],
     [{ blendiModel: 'Lite', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Lite'],
@@ -435,10 +454,14 @@ describe('CP-N2.2 — caminhos para o Blend e a volta', () => {
     }
   });
 
-  it('gravação online falha na tela: o blend vai para a fila e o "+" abre o Painel', async () => {
+  it('gravação online falha sem resposta (rede): o blend vai para a fila, sai do estado ativo e o "+" abre o Painel', async () => {
     jest.useFakeTimers();
     try {
-      mockCreateBlendLog.mockRejectedValue(new Error('timeout'));
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- a classe do mock acima
+      const { BlendLogServiceError } = require('../../services/blendLog.service') as {
+        BlendLogServiceError: new (message: string, translationKey: string) => Error;
+      };
+      mockCreateBlendLog.mockRejectedValue(new BlendLogServiceError('timeout', 'errors.network.timeout'));
       const ref = renderApp();
       act(() => {
         useBlendStore.setState({ isTimerRunning: true, timerStartedAt: new Date(Date.now() - 31_000), timerDuration: 30 });
@@ -447,7 +470,10 @@ describe('CP-N2.2 — caminhos para o Blend e a volta', () => {
       act(() => { jest.advanceTimersByTime(900); });
       fireEvent.press(screen.getByTestId('avaliar-pular'));
       await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-      expect(useBlendStore.getState().isTimerRunning).toBe(true);
+      // CP-N2.2a: na fila, o blend sai do estado ativo (antes o timer ficava
+      // marcado e a tela, sem botões).
+      expect(useBlendStore.getState().isTimerRunning).toBe(false);
+      expect(mockShowToast).toHaveBeenCalledWith('Blend salvo localmente — será sincronizado com conexão');
       fireEvent.press(screen.getByTestId('blend-back'));
       expect(currentTab(ref)).toBe('Home');
       pressPlus();

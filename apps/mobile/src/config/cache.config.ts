@@ -140,7 +140,10 @@ export const QUERY_KEYS = {
 // `nutritionDay`, a mesma query do Diário) e o que já estava guardado de
 // `userProfile` e `dailyMissions` passa a ser conferido por schema. Sem subir,
 // as duas chaves mortas continuariam gravadas no aparelho até vencer.
-export const CACHE_SCHEMA_VERSION = 3;
+// 4 (CP-N2.2a): `blendiModel` ganhou 'Burst' (lista fechada no schema do
+// perfil). Sem subir, um perfil já guardado continuaria valendo, mas o
+// formato aceito mudou — a regra acima pede a versão nova.
+export const CACHE_SCHEMA_VERSION = 4;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',

@@ -8,7 +8,7 @@
 // (dados de teste anteriores ao CP-N1.2) ficam no banco, mas são ignorados em
 // todo lugar — toda leitura filtra pelo localDate.
 
-import { isBlendPortionFraction, type BlendPortionFraction } from '@blendi/shared';
+import { BLENDI_MODELS, isBlendPortionFraction, type BlendPortionFraction } from '@blendi/shared';
 import mongoose, { type Document } from 'mongoose';
 import type { BlendiModel } from './User';
 
@@ -74,7 +74,7 @@ const blendLogSchema = new mongoose.Schema<IBlendLog>(
     },
     blendiModel: {
       type: String,
-      enum: ['Lite', 'ProPlus', 'Steel'] satisfies BlendiModel[],
+      enum: BLENDI_MODELS,
       required: true,
       trim: true,
     },

@@ -199,3 +199,17 @@ describe('CP-N1.3 — POST /auth/register grava e devolve carbo e gordura de res
     assert.equal(user?.dailyFatTarget, expected.fat);
   });
 });
+
+describe('CP-N2.2a — cadastro com o BLENDi Burst', () => {
+  it('POST /auth/register aceita e grava blendiModel Burst', async () => {
+    const result = await callRegister({ ...BASE, goal: 'Muscle', blendiModel: 'Burst' });
+    assert.equal(result.status, 201);
+    assert.equal(createdDocs[0]?.blendiModel, 'Burst');
+  });
+
+  it('modelo fora da lista continua recusado', async () => {
+    const result = await callRegister({ ...BASE, goal: 'Muscle', blendiModel: 'Turbo' });
+    assert.equal(result.status, 400);
+    assert.equal(createdDocs.length, 0);
+  });
+});

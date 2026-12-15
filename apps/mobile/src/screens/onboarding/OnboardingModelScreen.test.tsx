@@ -63,21 +63,26 @@ beforeEach(() => {
 });
 
 describe('OnboardingModelScreen', () => {
-  it('mostra as 5 opções e os badges de potência corretos (70W, 120W, 180W), sem "Starter"', () => {
-    const { getByText, queryByText } = renderScreen();
+  it('mostra as 6 opções na ordem certa e os badges de potência corretos (120W, 120W, 180W, 70W), sem "Starter"', () => {
+    const { getAllByText, getByText, queryByText } = renderScreen();
 
-    for (const title of [
-      'onboarding.model.lite.name',
+    // CP-N2.2a: Burst, Pro+, Steel, Lite, outro, nenhum — nesta ordem na tela.
+    const titles = [
+      'onboarding.model.burst.name',
       'onboarding.model.pro_plus.name',
       'onboarding.model.steel.name',
+      'onboarding.model.lite.name',
       'onboarding.modelOtherTitle',
       'onboarding.modelNoneTitle',
-    ]) {
+    ];
+    for (const title of titles) {
       expect(getByText(title)).toBeTruthy();
     }
+    const shown = getAllByText(/^onboarding\.(model\.\w+\.name|modelOtherTitle|modelNoneTitle)$/).map(node => node.props.children as string);
+    expect(shown).toEqual(titles);
 
     expect(getByText('70W')).toBeTruthy();
-    expect(getByText('120W')).toBeTruthy();
+    expect(getAllByText('120W')).toHaveLength(2); // Burst e Pro+
     expect(getByText('180W')).toBeTruthy();
     expect(queryByText('Starter')).toBeNull();
 
@@ -104,6 +109,15 @@ describe('OnboardingModelScreen', () => {
     expect(store().selectedModel).toBe('Steel');
     expect(store().blendiOwnership).toBe('blendi');
     expect(UNSAFE_queryAllByType(TextInput)).toHaveLength(0);
+  });
+
+  it('CP-N2.2a: BLENDi Burst grava Burst com posse "blendi"', () => {
+    const { getByText } = renderScreen();
+
+    fireEvent.press(getByText('onboarding.model.burst.name'));
+
+    expect(store().selectedModel).toBe('Burst');
+    expect(store().blendiOwnership).toBe('blendi');
   });
 
   it('"Other or older model": grava Lite + posse "other" e mostra o campo opcional (máx. 60)', () => {

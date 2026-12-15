@@ -21,14 +21,27 @@
 // Recuperação: ao montar com isTimerRunning = true, setElapsedSeconds é chamado
 // ANTES de setTimerStatus('running'). O React 18 batcha os dois no mesmo render,
 // garantindo que TimerCircle receba o `remainingSeconds` correto na transição.
+//
+// ─── CP-N2.2a: um blend = um registro ────────────────────────────────────────
+//
+// • O id do envio nasce UMA vez, quando o timer termina, e fica no blend.store
+//   (persistido junto com o timer, a receita e o favorito do blend ativo).
+//   Envio, "Tentar de novo", fila e a avaliação que reaparece depois de
+//   reabrir o app usam o mesmo id. Só um timer novo gera outro.
+// • Falha com resposta do servidor (5xx etc.): mensagem e "Tentar de novo" na
+//   tela, o blend continua ativo. Sem resposta (rede): vai para a fila. Recusa
+//   definitiva: avisa. Nos dois últimos o blend sai do estado ativo.
+// • Com o blend ativo (timer contando ou avaliação pendente), receita nova só
+//   entra depois de confirmar; confirmando, o blend é descartado sem gravar.
+// • Tela acesa só com o timer contando e o Blend em foco.
 
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, BackHandler, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { useKeepAwake } from 'expo-keep-awake';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CreateBlendLogInput, PulseAiRecipe } from '@blendi/shared';
 
@@ -46,12 +59,14 @@ import { TimerControls } from '../components/blend/TimerControls';
 import { StepModeView } from '../components/blend/StepModeView';
 import { RatingBottomSheet } from '../components/blend/RatingBottomSheet';
 import { CleaningReminder } from '../components/blend/CleaningReminder';
+import { AuthButton } from '../components/ui/AuthButton';
 import { useBlendStore, useHasBlendStoreHydrated } from '../store/blend.store';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
 import {
   BlendLogServiceError,
   createBlendLog,
+  isNetworkBlendLogError,
   isPermanentBlendLogError,
 } from '../services/blendLog.service';
 import { BlendReturnTabContext, useRegister } from '../features/register/registerContext';
@@ -60,8 +75,9 @@ import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { invalidateAfterDiaryChange } from '../utils/diaryInvalidation.utils';
-import { addPendingBlend, createBlendSubmissionIds } from '../utils/pendingBlends.utils';
+import { addPendingBlend, wasBlendHandedOff } from '../utils/pendingBlends.utils';
 import { showToast } from '../utils/toast.utils';
+import type { TranslationKey } from '../locales/i18n';
 
 type BlendViewMode = 'timer' | 'steps';
 
@@ -72,6 +88,8 @@ const COMPLETE_SHOW_RATING_DELAY_MS = 800;
 const LOG_CLEAN_CHECK_DELAY_MS = 300;
 const HAPTIC_SEQUENCE_DELAY_MS = 100;
 const CLEANING_STALE_DAYS = 7;
+/** CP-N2.2a: tag própria — só esta tela liga e desliga a tela acesa. */
+const KEEP_AWAKE_TAG = 'blendi-blend-timer';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -150,6 +168,35 @@ function getIncomingRecipe(routeParams: unknown): PulseAiRecipe | null {
   return isPulseAiRecipe(candidate) ? candidate : null;
 }
 
+/** CP-N2.2a: favorito que veio junto com a receita; sem ele, null (receita comum). */
+function getIncomingFavoriteId(routeParams: unknown): string | null {
+  if (!routeParams || typeof routeParams !== 'object') {
+    return null;
+  }
+
+  const candidate = (routeParams as { favoriteId?: unknown }).favoriteId;
+  return typeof candidate === 'string' && candidate.length > 0 ? candidate : null;
+}
+
+/** Início do timer em ms (Date na sessão, texto ISO depois de relido do aparelho). */
+function startedAtMs(timerStartedAt: Date | string | null): number | null {
+  if (timerStartedAt === null) return null;
+  const ms = new Date(timerStartedAt).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
+ * CP-N2.2a: quando o blend terminou — início + duração, nunca depois de agora.
+ * Num blend que acabou com o app fechado, o dia e a refeição são os do fim
+ * real, não os da hora em que a tela descobriu.
+ */
+function blendEndedAt(timerStartedAt: Date | string | null, durationSeconds: number): Date {
+  const now = Date.now();
+  const startedAt = startedAtMs(timerStartedAt);
+  if (startedAt === null) return new Date(now);
+  return new Date(Math.min(startedAt + durationSeconds * 1000, now));
+}
+
 function shouldShowCleaningReminder(lastCleanedAt?: string | null): boolean {
   if (!lastCleanedAt) {
     return true;
@@ -168,8 +215,6 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
-
-  useKeepAwake();
 
   // ── Voltar (CP-N2.2) ─────────────────────────────────────────────────────
   // O timer continua: a tela não desmonta ao sair.
@@ -196,7 +241,6 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   // ── Blend store ──────────────────────────────────────────────────────────
 
   const activeRecipe = useBlendStore((s) => s.activeRecipe);
-  const activeFavoriteId = useBlendStore((s) => s.activeFavoriteId);
   const timerDuration = useBlendStore((s) => s.timerDuration);
   const isTimerRunning = useBlendStore((s) => s.isTimerRunning);
   const timerStartedAt = useBlendStore((s) => s.timerStartedAt);
@@ -204,9 +248,11 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   const startTimer = useBlendStore((s) => s.startTimer);
   const stopTimer = useBlendStore((s) => s.stopTimer);
   const completeBlend = useBlendStore((s) => s.completeBlend);
+  const ensureSubmission = useBlendStore((s) => s.ensureSubmission);
   const setActiveRecipe = useBlendStore((s) => s.setActiveRecipe);
   const setActiveFavoriteId = useBlendStore((s) => s.setActiveFavoriteId);
   const setTimerDuration = useBlendStore((s) => s.setTimerDuration);
+  const resetToFree = useBlendStore((s) => s.resetToFree);
 
   // ── Auth store ───────────────────────────────────────────────────────────
 
@@ -219,15 +265,32 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showRating, setShowRating] = useState(false);
   const [showCleaningReminder, setShowCleaningReminder] = useState(false);
-  const [isLogging, setIsLogging] = useState(false);
   const [viewMode, setViewMode] = useState<BlendViewMode>('timer');
+  // CP-N2.2a: falha com resposta do servidor — a mensagem e "Tentar de novo".
+  const [logError, setLogError] = useState<TranslationKey | null>(null);
+  // CP-N2.2a: pergunta de troca de receita aberta (a avaliação espera).
+  const [isConfirmingReplace, setIsConfirmingReplace] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // CP-N1.2: id do envio, dia e (CP-N1.2a) refeição do blend, gerados UMA
-  // vez quando o blend termina. O envio online, a fila offline e qualquer
-  // reenvio usam o mesmo trio — um timeout com o blend já gravado não vira
-  // blend duplicado, e a refeição é a da hora do blend, não a do envio.
-  const submissionIdsRef = useRef<ReturnType<typeof createBlendSubmissionIds> | null>(null);
+  const isLoggingRef = useRef(false);
+  const isConfirmingReplaceRef = useRef(false);
+  /** Nota dada na avaliação: o "Tentar de novo" reenvia com ela. */
+  const lastRatingRef = useRef<number | undefined>(undefined);
+
+  // ── Tela acesa (CP-N2.2a) ────────────────────────────────────────────────
+  // Só com o timer contando E o Blend na frente. A tela não desmonta (a rota
+  // fica nas abas), então o useKeepAwake de antes valia a sessão inteira.
+  const isFocused = useIsFocused();
+  const shouldKeepAwake = timerStatus === 'running' && isFocused;
+
+  useEffect(() => {
+    if (!shouldKeepAwake) return undefined;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
+    };
+  }, [shouldKeepAwake]);
 
   // ── Timer helpers ─────────────────────────────────────────────────────────
 
@@ -238,11 +301,29 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
     }
   }, []);
 
+  /** Volta ao "pronto": o blend ativo (e o id dele) some sem gravar. */
+  const resetBlend = useCallback(() => {
+    clearTimer();
+    stopTimer();
+    setShowRating(false);
+    setLogError(null);
+    lastRatingRef.current = undefined;
+    setTimerStatus('stopped');
+    setElapsedSeconds(0);
+
+    setTimeout(() => {
+      setTimerStatus('ready');
+    }, STOP_RESET_DELAY_MS);
+  }, [clearTimer, stopTimer]);
+
   // ── Handlers ─────────────────────────────────────────────────────────────
 
   const handleComplete = useCallback(() => {
     clearTimer();
-    submissionIdsRef.current = createBlendSubmissionIds();
+    // CP-N2.2a: o id nasce aqui, uma vez por blend; se já existe (avaliação
+    // que reaparece depois de reabrir o app), é o mesmo.
+    const { timerStartedAt: startedAt, timerDuration: duration } = useBlendStore.getState();
+    ensureSubmission(blendEndedAt(startedAt, duration));
 
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setTimeout(() => {
@@ -257,11 +338,12 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
     setTimeout(() => {
       setShowRating(true);
     }, COMPLETE_SHOW_RATING_DELAY_MS);
-  }, [clearTimer]);
+  }, [clearTimer, ensureSubmission]);
 
   const handleStart = useCallback(() => {
-    // Blend novo: id novo no fim dele.
-    submissionIdsRef.current = null;
+    // Blend novo: startTimer apaga o id do anterior; o novo nasce no fim.
+    setLogError(null);
+    lastRatingRef.current = undefined;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     startTimer();
     setTimerStatus('running');
@@ -272,101 +354,109 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
 
   const handleStop = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    clearTimer();
-    stopTimer();
-    setTimerStatus('stopped');
-    setElapsedSeconds(0);
+    resetBlend();
+  }, [resetBlend]);
+
+  /** O blend saiu do estado ativo (gravado, na fila ou recusado): volta ao "pronto". */
+  const finishBlend = useCallback(() => {
+    completeBlend();
+    lastRatingRef.current = undefined;
 
     setTimeout(() => {
-      setTimerStatus('ready');
-    }, STOP_RESET_DELAY_MS);
-  }, [clearTimer, stopTimer]);
+      const currentLastCleanedAt = getLastCleanedAt(useAuthStore.getState().user);
 
-  const handleRateOrSkip = useCallback(
-    async (rating?: number) => {
-      if (isLogging) return;
+      if (shouldShowCleaningReminder(currentLastCleanedAt)) {
+        setShowCleaningReminder(true);
+      }
+      setTimerStatus('ready');
+      setElapsedSeconds(0);
+    }, LOG_CLEAN_CHECK_DELAY_MS);
+  }, [completeBlend]);
+
+  const submitBlend = useCallback(
+    async (rating: number | undefined) => {
+      if (isLoggingRef.current) return;
+      isLoggingRef.current = true;
+      setIsSending(true);
 
       setShowRating(false);
-      setIsLogging(true);
+      setLogError(null);
+      lastRatingRef.current = rating;
 
-      submissionIdsRef.current ??= createBlendSubmissionIds();
+      // Tudo do blend ativo, lido na hora: receita e favorito não mudam com o
+      // blend ativo (CP-N2.2a), e o id é o do fim do timer.
+      const state = useBlendStore.getState();
+      const submission = state.ensureSubmission(blendEndedAt(state.timerStartedAt, state.timerDuration));
+      const recipe = state.activeRecipe;
       const blendLogInput: CreateBlendLogInput = {
-        recipeName: activeRecipe?.title,
-        protein: activeRecipe?.macros.protein ?? 0,
-        carbs: activeRecipe?.macros.carbs ?? 0,
-        fat: activeRecipe?.macros.fat ?? 0,
-        calories: activeRecipe?.macros.calories ?? 0,
+        recipeName: recipe?.title,
+        protein: recipe?.macros.protein ?? 0,
+        carbs: recipe?.macros.carbs ?? 0,
+        fat: recipe?.macros.fat ?? 0,
+        calories: recipe?.macros.calories ?? 0,
         blendiModel: blendiModel ?? 'Lite',
-        durationSeconds: timerDuration,
-        ...(activeFavoriteId !== null ? { fromFavoriteId: activeFavoriteId } : {}),
+        durationSeconds: state.timerDuration,
+        ...(state.activeFavoriteId !== null ? { fromFavoriteId: state.activeFavoriteId } : {}),
         ...(rating !== undefined ? { rating } : {}),
-        clientRequestId: submissionIdsRef.current.clientRequestId,
-        localDate: submissionIdsRef.current.localDate,
+        clientRequestId: submission.clientRequestId,
+        localDate: submission.localDate,
         // CP-N1.2a: refeição da hora em que o blend terminou (não do envio).
-        mealSlot: submissionIdsRef.current.mealSlot,
+        mealSlot: submission.mealSlot,
         // CP-N1.4b: a hora do fim do blend (online, fila e "Tentar de novo").
-        completedAt: submissionIdsRef.current.completedAt,
+        completedAt: submission.completedAt,
         portionFraction: 1,
       };
 
       try {
-        if (isConnected) {
-          await createBlendLog(blendLogInput);
-
-          // CP-N2.2: o dia do blend (anéis da Home e Diário), missões,
-          // históricos e relatório — o mesmo conjunto de qualquer registro.
-          await invalidateAfterDiaryChange(queryClient, [submissionIdsRef.current.localDate], 'food');
-        } else {
+        if (!isConnected) {
           addPendingBlend(blendLogInput);
           showToast(t('blend.savedLocally'));
+          finishBlend();
+          return;
         }
 
-        completeBlend();
-        setIsLogging(false);
-
-        setTimeout(() => {
-          const currentLastCleanedAt = getLastCleanedAt(useAuthStore.getState().user);
-
-          if (shouldShowCleaningReminder(currentLastCleanedAt)) {
-            setShowCleaningReminder(true);
+        try {
+          await createBlendLog(blendLogInput);
+        } catch (error) {
+          if (isPermanentBlendLogError(error)) {
+            // Recusa definitiva (dia com 100 registros, fora da janela, corpo
+            // inválido): reenviar nunca daria certo. Avisa e encerra o blend.
+            showToast(t(error.translationKey));
+            finishBlend();
+            return;
           }
-          setTimerStatus('ready');
-          setElapsedSeconds(0);
-        }, LOG_CLEAN_CHECK_DELAY_MS);
-      } catch (error) {
-        setIsLogging(false);
 
-        // A requisição foi tentada online (isConnected era true) e falhou —
-        // cai no mesmo offline queue do branch acima, para não depender só
-        // do usuário tentar de novo manualmente pra não perder o blend.
-        // CP-N1.2: com o mesmo clientRequestId (se o servidor gravou e só a
-        // resposta se perdeu, o reenvio não duplica). Recusa definitiva (dia
-        // com 100 registros, dia fora da janela, corpo inválido) não entra na
-        // fila: nunca daria certo.
-        if (!isPermanentBlendLogError(error)) {
-          addPendingBlend(blendLogInput);
+          if (isNetworkBlendLogError(error)) {
+            // Sem resposta (rede caiu, timeout): para a fila, com o MESMO id —
+            // se o servidor gravou e só a resposta se perdeu, não duplica.
+            addPendingBlend(blendLogInput);
+            showToast(t('blend.savedLocally'));
+            finishBlend();
+            return;
+          }
+
+          // O servidor respondeu com erro (5xx, 429…): o blend continua ativo,
+          // com a mensagem e "Tentar de novo" (mesmo id) na tela.
+          setLogError(error instanceof BlendLogServiceError ? error.translationKey : 'errors.network.server');
+          return;
         }
 
-        const translationKey =
-          error instanceof BlendLogServiceError
-            ? error.translationKey
-            : 'errors.network.server';
-        showToast(t(translationKey));
-        // timerStatus permanece 'completed' para o usuário poder tentar novamente
+        finishBlend();
+        // CP-N2.2: o dia do blend (anéis da Home e Diário), missões,
+        // históricos e relatório — o mesmo conjunto de qualquer registro.
+        // Já gravado: uma falha aqui não vira "Tentar de novo".
+        await invalidateAfterDiaryChange(queryClient, [submission.localDate], 'food').catch(() => undefined);
+      } finally {
+        isLoggingRef.current = false;
+        setIsSending(false);
       }
     },
-    [
-      isLogging,
-      activeRecipe,
-      activeFavoriteId,
-      blendiModel,
-      isConnected,
-      timerDuration,
-      queryClient,
-      completeBlend,
-      t,
-    ],
+    [blendiModel, isConnected, queryClient, finishBlend, t],
   );
+
+  const handleRetry = useCallback(() => {
+    void submitBlend(lastRatingRef.current);
+  }, [submitBlend]);
 
   const handleAdjust = useCallback(
     (delta: 5 | -5) => {
@@ -374,6 +464,61 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
     },
     [timerDuration, setTimerDuration],
   );
+
+  // ── Troca de receita com o blend ativo (CP-N2.2a) ─────────────────────────
+  // Blend ativo = timer contando OU terminado e ainda não registrado. Nos dois,
+  // nada troca a receita (ou o favorito) sem confirmar: o blend é gravado com
+  // a receita com que foi feito. Confirmando, ele é descartado sem gravar.
+
+  /** true = há blend ativo e a pergunta foi feita; false = pode trocar direto. */
+  const confirmReplaceIfBlendActive = useCallback(
+    (onConfirm: () => void, onCancel: () => void): boolean => {
+      const state = useBlendStore.getState();
+      if (!state.isTimerRunning) return false;
+
+      const startedAt = startedAtMs(state.timerStartedAt);
+      const hasFinished =
+        state.submission !== null
+        || (startedAt !== null && startedAt + state.timerDuration * 1000 <= Date.now());
+
+      isConfirmingReplaceRef.current = true;
+      setIsConfirmingReplace(true);
+      let answered = false;
+      const answer = (confirmed: boolean) => {
+        if (answered) return;
+        answered = true;
+        isConfirmingReplaceRef.current = false;
+        setIsConfirmingReplace(false);
+        if (confirmed) {
+          resetBlend();
+          onConfirm();
+        } else {
+          onCancel();
+        }
+      };
+
+      Alert.alert(
+        t(hasFinished ? 'blend.replace.discardTitle' : 'blend.replace.stopTitle'),
+        t(hasFinished ? 'blend.replace.discardMessage' : 'blend.replace.stopMessage'),
+        [
+          { text: t('common.actions.cancel'), style: 'cancel', onPress: () => answer(false) },
+          { text: t('blend.replace.confirm'), style: 'destructive', onPress: () => answer(true) },
+        ],
+        // Android: tocar fora = Cancelar.
+        { cancelable: true, onDismiss: () => answer(false) },
+      );
+      return true;
+    },
+    [resetBlend, t],
+  );
+
+  /** O "x" da receita: com blend ativo, pergunta antes de tirar. */
+  const handleCloseRecipe = useCallback(() => {
+    if (isConfirmingReplaceRef.current) return;
+    if (!confirmReplaceIfBlendActive(resetToFree, () => undefined)) {
+      resetToFree();
+    }
+  }, [confirmReplaceIfBlendActive, resetToFree]);
 
   // ── Recuperação de timer em andamento (montagem ou hidratação) ────────────
   // Aplica-se quando isTimerRunning = true no store, seja numa remontagem
@@ -395,22 +540,27 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
       return undefined;
     }
 
-    // timerStartedAt agora é persistido no MMKV (blend.store.ts) e sobrevive
-    // a um crash/restart do processo — mas createJSONStorage serializa via
-    // JSON.stringify/parse sem reviver customizado, então depois de
-    // reidratado ele chega aqui como STRING (ISO), não como instância de
-    // Date. `new Date(...)` aceita os dois casos (Date ou string) sem
-    // diferença de comportamento dentro do mesmo processo (remontagem de
-    // tela, valor ainda é Date de verdade).
-    const timerStartedAtMs = new Date(timerStartedAt).getTime();
+    // timerStartedAt é persistido no MMKV (blend.store.ts) e, reidratado,
+    // chega como texto ISO — startedAtMs aceita Date ou texto.
+    const timerStartedAtMs = startedAtMs(timerStartedAt);
 
-    if (Number.isNaN(timerStartedAtMs)) {
+    if (timerStartedAtMs === null) {
+      return undefined;
+    }
+
+    // CP-N2.2a: blend que um build anterior já pôs na fila (ou o servidor
+    // recusou) com o timer ainda marcado: não pede a avaliação de novo, que
+    // geraria um segundo registro.
+    if (wasBlendHandedOff(timerStartedAtMs)) {
+      completeBlend();
       return undefined;
     }
 
     const elapsed = Math.floor((Date.now() - timerStartedAtMs) / 1000);
 
-    if (elapsed >= timerDuration) {
+    // CP-N2.2a: com o id já criado, o blend terminou (o id nasce no fim) —
+    // mesmo que o relógio do aparelho tenha mudado depois.
+    if (useBlendStore.getState().submission !== null || elapsed >= timerDuration) {
       // Blend já terminou enquanto a tela estava fora do foco
       handleComplete();
     } else {
@@ -429,24 +579,41 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   }, [hasBlendStoreHydrated]);
 
   // ── Receita via parâmetro de navegação ────────────────────────────────────
-  // Chamado quando o usuário vem do Pulse AI ou da Home via "Start Blend".
+  // Home, Pulse AI, Pantry, Favoritos, "repetir o último" e notificações.
+  //
+  // CP-N2.2a — receita e favorito andam juntos:
+  //   • receita COM favoriteId (Favoritos): o favorito é definido;
+  //   • receita SEM favoriteId (todo o resto): o favorito é limpo — senão o
+  //     blend contaria para um favorito escolhido antes;
+  //   • SEM receita (notificação, "+ Registrar", "repetir" sem último blend):
+  //     nada muda. A pessoa volta à tela que deixou, com a receita (e o
+  //     favorito) que já estavam nela.
+  // Com o blend ativo, a troca só acontece depois de confirmar (Cancelar
+  // limpa os parâmetros, para não perguntar de novo).
 
   useEffect(() => {
-    const incomingRecipe = getIncomingRecipe(route.params);
+    if (!hasBlendStoreHydrated || isConfirmingReplaceRef.current) return;
 
-    if (incomingRecipe !== null && incomingRecipe !== activeRecipe) {
+    const incomingRecipe = getIncomingRecipe(route.params);
+    if (incomingRecipe === null) return;
+
+    const incomingFavoriteId = getIncomingFavoriteId(route.params);
+    const state = useBlendStore.getState();
+    if (incomingRecipe === state.activeRecipe && incomingFavoriteId === state.activeFavoriteId) return;
+
+    const load = () => {
       setActiveRecipe(incomingRecipe);
+      setActiveFavoriteId(incomingFavoriteId);
+    };
+    const keepCurrent = () => {
+      navigation.setParams({ recipe: undefined, favoriteId: undefined });
+    };
+
+    if (!confirmReplaceIfBlendActive(load, keepCurrent)) {
+      load();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.params]);
-
-  useEffect(() => {
-    const favoriteId = route.params?.favoriteId;
-
-    if (typeof favoriteId === 'string' && favoriteId.length > 0) {
-      setActiveFavoriteId(favoriteId);
-    }
-  }, [route.params?.favoriteId, setActiveFavoriteId]);
+  }, [route.params, hasBlendStoreHydrated]);
 
   // ── Derivados ─────────────────────────────────────────────────────────────
   // remainingSeconds é passado ao TimerCircle como `duration`.
@@ -530,7 +697,7 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
           </TutorialAnchor>
         )}
 
-        {activeRecipe !== null && <ActiveRecipeHeader recipe={activeRecipe} />}
+        {activeRecipe !== null && <ActiveRecipeHeader recipe={activeRecipe} onClose={handleCloseRecipe} />}
 
         <View style={styles.timerArea}>
           {showStepMode ? (
@@ -557,6 +724,17 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
                 onStop={handleStop}
               />
             </TutorialAnchor>
+            {/* CP-N2.2a: a gravação falhou com resposta do servidor. */}
+            {timerStatus === 'completed' && logError !== null && (
+              <View style={styles.retryArea} testID="blend-log-error">
+                <Text style={[styles.retryMessage, { color: colors.text.primary }]} accessibilityLiveRegion="polite">
+                  {t(logError)}
+                </Text>
+                <AuthButton testID="blend-retry" onPress={handleRetry} loading={isSending} disabled={isSending}>
+                  {t('blend.retry')}
+                </AuthButton>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -564,13 +742,14 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
       <RatingBottomSheet
         // A folha de registro aberta por cima: espera ela sair (o iOS não
         // mostra duas janelas, e sem avaliar o blend não é gravado).
-        visible={showRating && !isSheetPresented}
+        // CP-N2.2a: e espera a pergunta de troca de receita ser respondida.
+        visible={showRating && !isSheetPresented && !isConfirmingReplace}
         recipeName={activeRecipe?.title}
         onRate={(r) => {
-          void handleRateOrSkip(r);
+          void submitBlend(r);
         }}
         onSkip={() => {
-          void handleRateOrSkip(undefined);
+          void submitBlend(undefined);
         }}
       />
 
@@ -637,5 +816,13 @@ const styles = StyleSheet.create({
   controlsArea: {
     flex: 0,
     paddingBottom: 24,
+  },
+  retryArea: {
+    gap: spacing.md,
+  },
+  retryMessage: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.sm,
+    textAlign: 'center',
   },
 });

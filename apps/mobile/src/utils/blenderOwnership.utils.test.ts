@@ -8,18 +8,25 @@ import {
   isBlenderOptionKey,
   resolveBlenderOption,
 } from './blenderOwnership.utils';
+import { BLENDI_MODELS } from '@blendi/shared';
 
 describe('BLENDER_OPTIONS', () => {
-  it('tem as 5 opções, nesta ordem, e só os BLENDi atuais têm badge de potência', () => {
-    expect(BLENDER_OPTIONS.map((option) => option.key)).toEqual(['Lite', 'ProPlus', 'Steel', 'other', 'none']);
-    expect(BLENDER_OPTIONS.map((option) => option.badge)).toEqual(['70W', '120W', '180W', undefined, undefined]);
+  // CP-N2.2a (decisão do Gabriel): Burst, Pro+, Steel, Lite, outro, nenhum.
+  it('tem as 6 opções, nesta ordem, e só os BLENDi têm badge de potência', () => {
+    expect(BLENDER_OPTIONS.map((option) => option.key)).toEqual(['Burst', 'ProPlus', 'Steel', 'Lite', 'other', 'none']);
+    expect(BLENDER_OPTIONS.map((option) => option.badge)).toEqual(['120W', '120W', '180W', '70W', undefined, undefined]);
+  });
+
+  it('os modelos são os de BLENDI_MODELS do shared, na mesma ordem', () => {
+    expect(BLENDER_OPTIONS.slice(0, BLENDI_MODELS.length).map((option) => option.key)).toEqual([...BLENDI_MODELS]);
   });
 
   it('usa as chaves de i18n do onboarding (inclusive as duas novas)', () => {
     expect(BLENDER_OPTIONS.map((option) => option.titleKey)).toEqual([
-      'onboarding.model.lite.name',
+      'onboarding.model.burst.name',
       'onboarding.model.pro_plus.name',
       'onboarding.model.steel.name',
+      'onboarding.model.lite.name',
       'onboarding.modelOtherTitle',
       'onboarding.modelNoneTitle',
     ]);
@@ -28,6 +35,7 @@ describe('BLENDER_OPTIONS', () => {
 
 describe('resolveBlenderOption', () => {
   it.each([
+    ['Burst', { blendiModel: 'Burst', blendiOwnership: 'blendi' }],
     ['Lite', { blendiModel: 'Lite', blendiOwnership: 'blendi' }],
     ['ProPlus', { blendiModel: 'ProPlus', blendiOwnership: 'blendi' }],
     ['Steel', { blendiModel: 'Steel', blendiOwnership: 'blendi' }],
@@ -70,6 +78,11 @@ describe('getModelDisplay (linha "Meu BLENDi" do Me)', () => {
     expect(getModelDisplay('Lite', 'blendi', null)).toEqual({ key: 'onboarding.model.lite.name' });
     expect(getModelDisplay('ProPlus', 'blendi', null)).toEqual({ key: 'onboarding.model.pro_plus.name' });
     expect(getModelDisplay('Steel', 'blendi', null)).toEqual({ key: 'onboarding.model.steel.name' });
+    expect(getModelDisplay('Burst', 'blendi', null)).toEqual({ key: 'onboarding.model.burst.name' });
+  });
+
+  it('CP-N2.2a: modelo que este app não conhece (servidor mais novo) aparece como Pro+', () => {
+    expect(getModelDisplay('Turbo' as never, 'blendi', null)).toEqual({ key: 'onboarding.model.pro_plus.name' });
   });
 
   it('conta antiga sem posse mostra o modelo, ignorando texto solto', () => {

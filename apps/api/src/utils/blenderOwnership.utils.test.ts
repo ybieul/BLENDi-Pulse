@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 
 import { updateUserSchema } from '@blendi/shared';
 
-import { UserModel } from '../models/User';
+import { UserModel, type BlendiModel } from '../models/User';
 import { resolveBlenderOwnershipUpdates } from './blenderOwnership.utils';
 
 function buildValidUserDoc(overrides: Record<string, unknown> = {}) {
@@ -214,7 +214,7 @@ describe('resolveBlenderOwnershipUpdates — regras de coerência', () => {
 // concorrentes × todos os intercalamentos das operações atômicas de cada uma.
 // Cada requisição lê a posse ANTES (do estado inicial), como o controller faz.
 
-type OwnershipState = { own: 'blendi' | 'other' | 'none'; model: 'Lite' | 'ProPlus' | 'Steel'; text?: string };
+type OwnershipState = { own: 'blendi' | 'other' | 'none'; model: BlendiModel; text?: string };
 type PatchCase = Parameters<typeof resolveBlenderOwnershipUpdates>[0];
 type AtomicOp = (state: OwnershipState) => OwnershipState;
 

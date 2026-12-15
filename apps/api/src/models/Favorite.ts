@@ -1,9 +1,9 @@
 import mongoose, { type Document } from 'mongoose';
-import { USER_GOAL_VALUES, type UserGoal } from '@blendi/shared';
+import { BLENDI_MODELS, USER_GOAL_VALUES, type UserGoal } from '@blendi/shared';
 
 import type { BlendiModel } from './User';
 
-const blendiModelValues = ['Lite', 'ProPlus', 'Steel'] as const satisfies readonly BlendiModel[];
+const blendiModelValues = BLENDI_MODELS;
 const userGoalValues = USER_GOAL_VALUES;
 
 export interface IFavoriteIngredient {

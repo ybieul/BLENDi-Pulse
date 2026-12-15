@@ -25,9 +25,14 @@ const INSTRUCTION_OPACITY = 0.8;
 
 interface ActiveRecipeHeaderProps {
   recipe: PulseAiRecipe;
+  /**
+   * CP-N2.2a: tirar a receita. Ausente = tira direto (resetToFree); a tela do
+   * Blend passa o seu, que pergunta antes quando há um blend em andamento.
+   */
+  onClose?: () => void;
 }
 
-export function ActiveRecipeHeader({ recipe }: ActiveRecipeHeaderProps) {
+export function ActiveRecipeHeader({ recipe, onClose }: ActiveRecipeHeaderProps) {
   const colors = useColors();
   const HEADER_BACKGROUND = colors.overlay.plum[7];
   const HEADER_BORDER = colors.overlay.plum[10];
@@ -180,7 +185,7 @@ export function ActiveRecipeHeader({ recipe }: ActiveRecipeHeaderProps) {
         <Pressable
           accessibilityLabel={t('common.actions.close')}
           accessibilityRole="button"
-          onPress={resetToFree}
+          onPress={onClose ?? resetToFree}
           style={styles.closeButton}
         >
           <Ionicons color={colors.text.primary} name="close" size={18} />

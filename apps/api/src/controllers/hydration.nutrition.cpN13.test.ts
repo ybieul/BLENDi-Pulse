@@ -269,13 +269,35 @@ describe('CP-N1.3 — POST /hydration-logs com id do envio e dia local', () => {
   });
 
   it('água de um dia passado (dentro da janela) grava no dia dele e não mexe na meta de hoje', async () => {
-    const yesterday = addDays(today(), -1);
-    const result = await postWater({ amountMl: 3000, clientRequestId: randomUUID(), localDate: yesterday });
+    // CP-N2.2a: anteontem, não ontem. Ontem antes das 12h locais ainda conta
+    // (STREAK_GRACE_HOUR) e dá XP de verdade — com "ontem" o teste dependia da
+    // hora em que rodava (falhava toda manhã). O caso de ontem está abaixo,
+    // com relógio fixo.
+    const dayBefore = addDays(today(), -2);
+    const result = await postWater({ amountMl: 3000, clientRequestId: randomUUID(), localDate: dayBefore });
     assert.equal(result.status, 201);
-    assert.equal(db.hydrationLogs[0]?.localDate, yesterday);
+    assert.equal(db.hydrationLogs[0]?.localDate, dayBefore);
     assert.equal((result.body?.data as { totalMl: number }).totalMl, 0, 'o total da resposta é o de hoje');
     assert.deepEqual(xpCalls, []);
     assert.deepEqual(missionCalls, []);
+  });
+
+  it('água de ontem: às 11h locais dá XP de meta de água (tolerância do meio-dia); às 13h não dá', async () => {
+    // 08/12 em SP (UTC−3): 14:00 UTC = 11:00 locais; 16:00 UTC = 13:00 locais.
+    for (const [instant, expectedXp] of [
+      ['2026-12-08T14:00:00Z', ['hydrationGoal']],
+      ['2026-12-08T16:00:00Z', []],
+    ] as const) {
+      db.reset();
+      xpCalls.length = 0;
+      ({ user, token } = addUser());
+      mock.timers.enable({ apis: ['Date'], now: new Date(instant) });
+      const result = await postWater({ amountMl: 3000, clientRequestId: randomUUID(), localDate: '2026-12-07' });
+      mock.timers.reset();
+      assert.equal(result.status, 201, instant);
+      assert.equal(db.hydrationLogs[0]?.localDate, '2026-12-07', instant);
+      assert.deepEqual(xpCalls, expectedXp, instant);
+    }
   });
 
   it('primeiro registro de água do dia grava a meta do dia (mesma regra do FoodLog)', async () => {

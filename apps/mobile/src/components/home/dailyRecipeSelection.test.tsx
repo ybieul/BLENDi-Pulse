@@ -9,6 +9,7 @@ import {
   DIETARY_PREFERENCE_VALUES,
   USER_GOAL_VALUES,
   getForbiddenHomeRecipeContents,
+  type BlendiModel,
   type DietaryPreference,
   type PulseAiRecipe,
   type UserGoal,
@@ -50,7 +51,7 @@ function violates(recipe: DailyRecipe, diets: readonly DietaryPreference[], blen
   return recipe.contains.some((content) => forbidden.has(content));
 }
 
-function renderCard(props: { goal: UserGoal; dietaryPreferences: DietaryPreference[]; blendiModel?: 'Lite' | 'ProPlus' | 'Steel' }) {
+function renderCard(props: { goal: UserGoal; dietaryPreferences: DietaryPreference[]; blendiModel?: BlendiModel }) {
   const onStartBlend = jest.fn<void, [PulseAiRecipe]>();
   const onAskPulseAi = jest.fn<void, [string]>();
   const utils = render(

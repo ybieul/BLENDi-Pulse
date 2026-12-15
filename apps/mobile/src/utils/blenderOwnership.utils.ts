@@ -3,12 +3,13 @@
 // na troca de modelo do Me (EditSettingSheet). "other" e "none" gravam
 // blendiModel 'Lite' — o backend aplica a mesma regra em PATCH /users/me.
 
-import type { BlendiOwnership } from '@blendi/shared';
+import type { BlendiModel as SharedBlendiModel, BlendiOwnership } from '@blendi/shared';
 
 import type { TranslationKey } from '../locales/i18n';
 import { isGenericBlenderOwnership } from './blenderText.utils';
 
-export type BlendiModel = 'Lite' | 'ProPlus' | 'Steel';
+/** CP-N2.2a: a lista é a do shared (BLENDI_MODELS). */
+export type BlendiModel = SharedBlendiModel;
 export type BlenderOptionKey = BlendiModel | 'other' | 'none';
 
 export interface BlenderOption {
@@ -19,10 +20,13 @@ export interface BlenderOption {
   badge?: string;
 }
 
+// CP-N2.2a (decisão do Gabriel, 15/12): Burst, Pro+, Steel, Lite — a ordem de
+// BLENDI_MODELS. O Lite saiu de linha, mas continua para quem já tem.
 export const BLENDER_OPTIONS: readonly BlenderOption[] = [
-  { key: 'Lite', titleKey: 'onboarding.model.lite.name', descKey: 'onboarding.modelLiteDesc', badge: '70W' },
+  { key: 'Burst', titleKey: 'onboarding.model.burst.name', descKey: 'onboarding.modelBurstDesc', badge: '120W' },
   { key: 'ProPlus', titleKey: 'onboarding.model.pro_plus.name', descKey: 'onboarding.modelProDesc', badge: '120W' },
   { key: 'Steel', titleKey: 'onboarding.model.steel.name', descKey: 'onboarding.modelSteelDesc', badge: '180W' },
+  { key: 'Lite', titleKey: 'onboarding.model.lite.name', descKey: 'onboarding.modelLiteDesc', badge: '70W' },
   { key: 'other', titleKey: 'onboarding.modelOtherTitle', descKey: 'onboarding.modelOtherDesc' },
   { key: 'none', titleKey: 'onboarding.modelNoneTitle', descKey: 'onboarding.modelNoneDesc' },
 ];
@@ -76,8 +80,11 @@ export function getModelDisplay(
       : { key: 'me.blenderOwnership.other' };
   }
 
+  // CP-N2.2a: modelo que este app ainda não conhece (o servidor ganhou um
+  // novo) aparece como Pro+, o comportamento que as regras dão a ele (só o
+  // Lite tem restrição). Antes caía no nome do Lite.
   const option = BLENDER_OPTIONS.find(candidate => candidate.key === blendiModel);
-  return { key: option?.titleKey ?? 'onboarding.model.lite.name' };
+  return { key: option?.titleKey ?? 'onboarding.model.pro_plus.name' };
 }
 
 /**

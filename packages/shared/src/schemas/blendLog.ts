@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
+import { BLENDI_MODELS } from '../blenderLimits';
 import { localDateSchema } from '../dates';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
 import { NUTRIENT_LIMITS, blendPortionFractionSchema, clientRequestIdSchema, mealSlotSchema } from './nutrition';
 
-const blendiModelValues = ['Lite', 'ProPlus', 'Steel'] as const;
+const blendiModelValues = BLENDI_MODELS;
 
 export const createBlendLogSchema = z.object({
   recipeName: z

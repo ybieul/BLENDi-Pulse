@@ -172,7 +172,10 @@ describe('CP-N2.1 — cache restaurado conferido pelo schema', () => {
   });
 
   it('só os dias recentes do diário são gravados no aparelho', () => {
-    const now = new Date('2026-12-11T15:00:00Z');
+    // CP-N2.2a: meio-dia NO FUSO do aparelho que roda o teste — dia 11 em
+    // qualquer fuso (com 15:00 UTC fixo, em Tóquio já era dia 12 e o dia 05
+    // saía da janela).
+    const now = new Date(2026, 11, 11, 12);
     expect(isRecentNutritionDayKey(['nutritionDay', '2026-12-11'], now)).toBe(true);
     expect(isRecentNutritionDayKey(['nutritionDay', '2026-12-05'], now)).toBe(true);
     expect(isRecentNutritionDayKey(['nutritionDay', '2026-11-20'], now)).toBe(false);

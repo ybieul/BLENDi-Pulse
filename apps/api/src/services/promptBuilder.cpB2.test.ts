@@ -45,6 +45,8 @@ function pantry(overrides: Partial<PulseAiPromptUserContext> = {}) {
 }
 
 const MODELS: ReadonlyArray<[BlendiModel, string, string, string]> = [
+  // CP-N2.2a: o Burst tem o copo do Pro+.
+  ['Burst', 'BLENDi Burst', '400ml', '13.5 fl oz, about 1 2/3 cups'],
   ['Lite', 'BLENDi Lite', '400ml', '13.5 fl oz, about 1 2/3 cups'],
   ['ProPlus', 'BLENDi Pro+', '400ml', '13.5 fl oz, about 1 2/3 cups'],
   ['Steel', 'BLENDi Steel', '600ml', '20.2 fl oz, about 2 1/2 cups'],

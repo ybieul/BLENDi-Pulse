@@ -5,7 +5,7 @@ import mongoose, { type Document, type Model } from 'mongoose';
 import argon2 from 'argon2';
 
 // Exceção pontual à convenção deste arquivo de não importar de
-// @blendi/shared (os outros tipos redeclarados aqui — UserGoal, BlendiModel
+// @blendi/shared (os outros tipos redeclarados aqui — UserGoal
 // etc. — continuam como estão). Só pros limites numéricos de validação dos
 // campos de macro, centralizados no Zod desde o CP-A.1/CP-A.2.2 — evita uma
 // cópia solta dos mesmos números só neste arquivo. DAILY_PROTEIN_TARGET_
@@ -15,6 +15,8 @@ import argon2 from 'argon2';
 // do clamp do cálculo automático.
 import {
   ALLERGY_CODE_VALUES,
+  BLENDI_MODELS,
+  type BlendiModel as SharedBlendiModel,
   ALLERGY_CUSTOM_ITEM_MAX_LENGTH,
   ALLERGY_CUSTOM_MAX_ITEMS,
   type AllergyCode,
@@ -49,7 +51,8 @@ import { calculateAge } from '../utils/macroCalculation.utils';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
-export type BlendiModel = 'Lite' | 'ProPlus' | 'Steel';
+// CP-N2.2a: a lista é a do shared (BLENDI_MODELS), a mesma dos schemas.
+export type BlendiModel = SharedBlendiModel;
 export type BlendiOwnership = 'blendi' | 'other' | 'none';
 export type DietaryPreference = 'dairy_free' | 'vegan' | 'nut_free' | 'no_added_sugar';
 // Lista única no shared (USER_GOAL_VALUES) desde o CP-1.1.9.
@@ -639,7 +642,7 @@ const userSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
     },
     blendiModel: {
       type: String,
-      enum: ['Lite', 'ProPlus', 'Steel'] satisfies BlendiModel[],
+      enum: BLENDI_MODELS,
       required: [true, 'errors.validation.required'],
     },
     blendiOwnership: {

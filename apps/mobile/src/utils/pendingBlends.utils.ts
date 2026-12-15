@@ -187,10 +187,13 @@ function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): Pe
 }
 
 // ─── CP-N2.2 — "Este blend já foi entregue?" ────────────────────────────────
-// O botão "+ Registrar" leva ao Blend enquanto houver blend por avaliar. Se a
-// gravação online falha, o blend vai para a fila mas o timer da store segue
-// ligado e a tela do Blend fica sem botões: sem esta marca, o "+" prenderia a
-// pessoa lá. A marca é a hora do fim (completedAt) do último blend entregue:
+// O botão "+ Registrar" leva ao Blend enquanto houver blend por avaliar. Até o
+// CP-N2.2a, uma gravação online que falhava punha o blend na fila mas deixava
+// o timer da store ligado (tela sem botões); hoje a tela encerra o blend, e a
+// marca segue para o estado gravado por builds anteriores e para a tela do
+// Blend não pedir de novo a avaliação de um blend já entregue (o que
+// duplicaria o registro). A marca é a hora do fim (completedAt) do último
+// blend entregue:
 //   • na fila: gravada no aparelho (vale depois de reabrir e de a fila enviar);
 //   • recusado de vez pelo servidor: só em memória. Reaberto o app, a tela do
 //     Blend pede a avaliação de novo, e o "+" volta a levar até ela.

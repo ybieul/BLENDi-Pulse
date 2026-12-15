@@ -167,7 +167,11 @@ describe('CP-N1.2 — itens da fila', () => {
   });
 
   it('item antigo (sem os campos) ganha os dois UMA vez, com o dia do queuedAt, e é regravado', () => {
-    const queuedAt = '2026-11-20T15:00:00.000Z';
+    // CP-N2.2a: meio-dia UTC — o mesmo dia 20 em qualquer fuso de −11 a +11
+    // (com 15:00 UTC o teste falhava num aparelho a leste, como Tóquio).
+    // CP-N2.2a: meio-dia NO FUSO do aparelho que roda o teste — dia 20 em
+    // qualquer fuso (com 15:00 UTC fixo, falhava em Tóquio e Auckland).
+    const queuedAt = new Date(2026, 10, 20, 12).toISOString();
     queueStore().set(QUEUE_KEY, JSON.stringify([{ ...blendInput, localId: '1700000000000', queuedAt, attemptCount: 1 }]));
 
     const [first] = getPendingBlends();
@@ -184,7 +188,7 @@ describe('CP-N1.2 — itens da fila', () => {
   it('item antigo guardado no logout também ganha os campos ao voltar no login', () => {
     queueStore().set(
       'pending_blend_logs:user-A',
-      JSON.stringify([{ ...blendInput, localId: '1', queuedAt: '2026-12-01T12:00:00.000Z', attemptCount: 0 }])
+      JSON.stringify([{ ...blendInput, localId: '1', queuedAt: new Date(2026, 11, 1, 12).toISOString(), attemptCount: 0 }])
     );
     expect(restorePendingBlendsForUser('user-A')).toBe(1);
     const [restored] = getPendingBlends();

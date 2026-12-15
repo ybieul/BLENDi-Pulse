@@ -13,6 +13,8 @@
 
 import { z } from 'zod';
 
+import { BLENDI_MODELS } from '../blenderLimits';
+
 import {
   BLENDI_OWNERSHIP_VALUES,
   USER_GOAL_VALUES,
@@ -32,7 +34,7 @@ export const userProfileSchema = z.object({
   hasProfilePhoto: z.boolean().optional(),
   profilePhotoUpdatedAt: z.string().nullish(),
 
-  blendiModel: z.enum(['Lite', 'ProPlus', 'Steel']),
+  blendiModel: z.enum(BLENDI_MODELS),
   blendiOwnership: z.enum(BLENDI_OWNERSHIP_VALUES),
   otherBlenderModel: z.string().nullable(),
   // Códigos como texto: um código novo do servidor não derruba o perfil.

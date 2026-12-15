@@ -701,3 +701,24 @@ describe('CP-N1.2 — nada de receita, macros ou id nos logs', () => {
     await call(`/blend-logs/${blendId}`, { method: 'DELETE' });
   });
 });
+
+describe('CP-N2.2a — favorito certo e BLENDi Burst', () => {
+  it('blend com fromFavoriteId conta a missão "blend de favorito"; o mesmo blend sem ele (receita comum) não', async () => {
+    assert.equal((await postBlend(newBlend({ fromFavoriteId: 'fav-1' }))).status, 201);
+    assert.deepEqual(missionCalls.filter(type => type === 'makeBlendFromFavorite'), ['makeBlendFromFavorite']);
+
+    missionCalls.length = 0;
+    // O app limpa o favorito quando chega uma receita que não é favorita: o
+    // blend seguinte vai sem o campo.
+    assert.equal((await postBlend(newBlend())).status, 201);
+    assert.deepEqual(missionCalls, ['makeBlend']);
+    assert.equal(db.blendLogs.at(-1)?.fromFavoriteId, undefined);
+  });
+
+  it('blendiModel Burst é aceito e gravado', async () => {
+    const result = await postBlend(newBlend({ blendiModel: 'Burst' }));
+    assert.equal(result.status, 201);
+    assert.equal(db.blendLogs.at(-1)?.blendiModel, 'Burst');
+    assert.equal(((result.body?.data as { log: { blendiModel: string } }).log).blendiModel, 'Burst');
+  });
+});

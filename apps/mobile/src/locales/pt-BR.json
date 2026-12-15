@@ -62,6 +62,9 @@
       "lastNameLabel": "Sobrenome (opcional)"
     },
     "model": {
+      "burst": {
+        "name": "BLENDi Burst"
+      },
       "lite": {
         "name": "BLENDi Lite"
       },
@@ -78,6 +81,7 @@
     },
     "modelTitle": "Qual BLENDi\nvocê tem?",
     "modelSubtitle": "Vamos otimizar as receitas para a potência do seu motor.",
+    "modelBurstDesc": "120W — gelo e frutas congeladas sem esforço",
     "modelLiteDesc": "70W — ideal para smoothies e blends leves",
     "modelProDesc": "120W — frutas congeladas e sementes sem esforço",
     "modelSteelDesc": "180W — potência total para qualquer ingrediente",
@@ -1423,7 +1427,15 @@
     "stepBack": "Voltar",
     "stepNext": "Avançar",
     "pulseButton": "Pulsar",
-    "pulseCounter": "Pulso {{current}} de {{target}}"
+    "pulseCounter": "Pulso {{current}} de {{target}}",
+    "retry": "Tentar de novo",
+    "replace": {
+      "stopTitle": "Parar este blend e trocar de receita?",
+      "stopMessage": "O tempo zera e este blend não é registrado.",
+      "discardTitle": "Descartar este blend sem registrar?",
+      "discardMessage": "Ele terminou, mas ainda não foi registrado.",
+      "confirm": "Trocar"
+    }
   },
   "recipes": {
     "favorites": {
@@ -2049,6 +2061,8 @@
       "streakMasterDescription": "Mantenha sua consistência e transforme longas sequências em status.",
       "earlyAdopterTitle": "Adotante Inicial",
       "earlyAdopterDesc": "Concedido a usuários fundadores",
+      "blendiBurstTitle": "BLENDi Burst",
+      "blendiBurstDescription": "Desbloqueado para usuários com o BLENDi Burst.",
       "blendiLiteTitle": "BLENDi Lite",
       "blendiLiteDescription": "Desbloqueado para usuários com o BLENDi Lite.",
       "blendiProPlusTitle": "BLENDi Pro+",
@@ -2070,6 +2084,7 @@
         "streakMasterGold_one": "{{count}} dia",
         "streakMasterGold_other": "{{count}} dias",
         "earlyAdopter": "Acesso fundador",
+        "blendiBurst": "Dono do BLENDi Burst",
         "blendiLite": "Dono do BLENDi Lite",
         "blendiProPlus": "Dono do BLENDi Pro+",
         "blendiSteel": "Dono do BLENDi Steel"

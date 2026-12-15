@@ -281,6 +281,14 @@ const PANTRY_RECIPE_WITH_ALCOHOL_JSON_STRUCTURE =
   '{"title": string, "ingredients": [{"name": string, "amount": string}], "macros": {"protein": number, "carbs": number, "fat": number, "calories": number}, "alcoholGrams": number (optional), "prepTimeSeconds": integer, "blendInstruction": string, "tip": string (optional), "capacityNotice": string (optional), "hasSubstitutes": boolean, "steps": [{"text": string, "pulseCount": integer (optional)}]}';
 
 const MODEL_CONTEXT: Record<BlendiModel, PulseAiModelContext> = {
+  // CP-N2.2a: o Burst é o Pro+ sem a peça extra da caixa — mesmo motor, mesmo
+  // copo e as mesmas regras (gelo e congelado liberados). A peça não é citada.
+  Burst: {
+    displayName: 'BLENDi Burst',
+    wattage: 120,
+    hardwareGuidance:
+      'Can process frozen fruit and tougher fiber with confidence. Moderate-density ingredients are acceptable when liquid balance is adequate.',
+  },
   Lite: {
     displayName: 'BLENDi Lite',
     wattage: 70,
@@ -524,16 +532,19 @@ function buildCalorieEquationCheckSection(responseMode: PulseAiResponseMode, pan
 // CP-B3: no imperial o exemplo usa fl oz (pt-BR com vírgula: o lote 4 trouxe
 // "comporta até 13.5 fl oz" numa conta pt-BR); sem BLENDi, o aparelho é
 // "seu liquidificador portátil".
-function capacityNoticeExample(context: RecipeTextContext): string {
-  // O exemplo é sempre o do copo de 400 ml (Lite), em ml ou em fl oz.
+function capacityNoticeExample(context: RecipeTextContext, blendiModel: BlendiModel): string {
+  // CP-N2.2a: o copo do exemplo é o do aparelho da pessoa (antes, sempre o do
+  // Lite — um Burst ou Pro+ lia "seu BLENDi Lite"). Os números do pedido não mudam.
+  const limits = BLENDER_LIMITS[blendiModel];
   const cupLimit = context.unitSystem === 'imperial'
-    ? `${formatDecimal(BLENDER_LIMITS.Lite.maxVolumeOz, context.locale)} fl oz`
-    : '400 ml';
+    ? `${formatDecimal(limits.maxVolumeOz, context.locale)} fl oz`
+    : `${limits.maxVolumeMl} ml`;
+  const modelName = MODEL_CONTEXT[blendiModel].displayName;
   if (context.locale === 'pt-BR') {
-    const cup = context.genericBlender ? `o copo do ${GENERIC_BLENDER_NAME['pt-BR']}` : 'o copo do seu BLENDi Lite';
+    const cup = context.genericBlender ? `o copo do ${GENERIC_BLENDER_NAME['pt-BR']}` : `o copo do seu ${modelName}`;
     return `Você pediu 900 kcal, mas ${cup} comporta até ${cupLimit}; esta receita tem 610 kcal. Para chegar lá, faça dois blends.`;
   }
-  const cup = context.genericBlender ? `the cup of ${GENERIC_BLENDER_NAME.en}` : 'your BLENDi Lite cup';
+  const cup = context.genericBlender ? `the cup of ${GENERIC_BLENDER_NAME.en}` : `your ${modelName} cup`;
   return `You asked for 900 kcal, but ${cup} holds up to ${cupLimit}; this recipe has 610 kcal. To get there, make two blends.`;
 }
 
@@ -571,7 +582,7 @@ function buildServingSizeSection(params: {
           '- For a high protein request, get the protein from protein powder (it takes little room in the cup) before bulky foods, respecting the dietary restrictions and the goal.',
           // CP-B4 (lote 7 ao vivo): "70 g of protein" virou 70 g de whey (~60 g de proteína).
           '- A requested amount of a macro is the grams of that macro in the macros field, not the weight of an ingredient: protein powder is not 100% protein, so 70 g of protein needs more than 70 g of protein powder.',
-          `- If the request cannot fit the cup, build the closest recipe that fits and fill capacityNotice with one short sentence (at most ${RECIPE_CAPACITY_NOTICE_MAX_LENGTH} characters) in ${responseLanguage} saying what was asked, what this recipe delivers and that the cup volume is the reason. Example: "${capacityNoticeExample(textContext)}"`,
+          `- If the request cannot fit the cup, build the closest recipe that fits and fill capacityNotice with one short sentence (at most ${RECIPE_CAPACITY_NOTICE_MAX_LENGTH} characters) in ${responseLanguage} saying what was asked, what this recipe delivers and that the cup volume is the reason. Example: "${capacityNoticeExample(textContext, blendiModel)}"`,
           '- When a request does not fit, the closest recipe uses nearly the whole cup (about 90% of the volume budget) with the densest suitable ingredients, so it gets as close as possible to the requested value.',
           '- Fill capacityNotice only when you actually had to reduce what the user asked for. Otherwise omit the field.',
         ]

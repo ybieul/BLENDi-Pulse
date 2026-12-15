@@ -25,6 +25,7 @@
 // lança) — usado pelo trackEvent do app e pelo captureServerEvent da API.
 
 import { AI_FEATURES } from '../aiFeatures';
+import { BLENDI_MODELS } from '../blenderLimits';
 import {
   DIET_FORMATS,
   DIET_SOURCES,
@@ -134,7 +135,7 @@ export const ANALYTICS_EVENTS = {
   sign_up: { source: 'app', properties: { method: enumOf(['email', 'google', 'apple']) } },
   blend_completed: {
     source: 'app',
-    properties: { blendiModel: enumOf(['Lite', 'ProPlus', 'Steel']), durationSeconds: num },
+    properties: { blendiModel: enumOf(BLENDI_MODELS), durationSeconds: num },
   },
   ai_message_sent: { source: 'app', properties: { fromCache: bool } },
   pantry_scan_completed: { source: 'app', properties: {} },

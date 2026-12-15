@@ -10,7 +10,7 @@ import Purchases, {
   type PurchasesPackage,
 } from 'react-native-purchases';
 
-import type { BlendiOwnership, DietaryPreference, UserGoal } from '@blendi/shared';
+import type { BlendiModel, BlendiOwnership, DietaryPreference, UserGoal } from '@blendi/shared';
 import { api } from '../config/api';
 import { normalizeProductId, PRICING_CONFIG } from '../config/pricing.config';
 import { getRevenueCatApiKey, isRevenueCatNativePlatform } from '../config/revenuecat.config';
@@ -36,7 +36,7 @@ interface PurchaseVerifiedUser {
   profilePhoto?: string;
   lastCleanedAt?: string | null;
   pushToken?: string | null;
-  blendiModel: 'Lite' | 'ProPlus' | 'Steel';
+  blendiModel: BlendiModel;
   blendiOwnership: BlendiOwnership;
   otherBlenderModel: string | null;
   dietaryPreferences: DietaryPreference[];

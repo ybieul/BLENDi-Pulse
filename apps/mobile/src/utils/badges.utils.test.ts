@@ -27,6 +27,7 @@ describe('calculateUserBadges — badges de modelo e posse', () => {
   });
 
   it.each([
+    ['Burst', 'blendi_model_burst'],
     ['ProPlus', 'blendi_model_proplus'],
     ['Steel', 'blendi_model_steel'],
   ] as const)('%s com posse "blendi" ganha só o badge do próprio modelo', (model, badgeId) => {
@@ -46,5 +47,19 @@ describe('calculateUserBadges — badges de modelo e posse', () => {
     expect(stage('streak_master')).toBe('silver');
     expect(stage('early_adopter')).toBe('bronze');
     expect(stage('blendi_model_lite')).toBe('locked');
+  });
+});
+
+describe('CP-N2.2a — selo do BLENDi Burst', () => {
+  it('tem a cor do selo do Pro+ e os textos próprios', () => {
+    const byId = new Map(calculateUserBadges(BASE_PROFILE).map((badge) => [badge.id, badge]));
+    const burst = byId.get('blendi_model_burst');
+    expect(burst?.iconColor).toBe(byId.get('blendi_model_proplus')?.iconColor);
+    expect(burst?.titleKey).toBe('me.badges.blendiBurstTitle');
+    expect(burst?.stages[0]?.requirementKey).toBe('me.badges.requirements.blendiBurst');
+  });
+
+  it('modelo que o app não conhece não ganha nenhum selo de modelo (e não quebra)', () => {
+    expect(unlockedModelBadgeIds({ ...BASE_PROFILE, blendiModel: 'Turbo' as never, blendiOwnership: 'blendi' })).toEqual([]);
   });
 });

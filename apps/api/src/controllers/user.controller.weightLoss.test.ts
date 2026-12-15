@@ -397,3 +397,18 @@ describe('CP-N1.1 — PATCH /users/me grava a meta do dia quando as metas mudam'
     assert.equal(targetChangeCalls.length, 0);
   });
 });
+
+describe('CP-N2.2a — BLENDi Burst no perfil', () => {
+  it('PATCH com blendiModel Burst (posse blendi) grava Burst; "outro modelo" continua gravando Lite', async () => {
+    storedUser = fullBodyUser({ blendiModel: 'Lite', blendiOwnership: 'none' });
+    const result = await patch({ blendiModel: 'Burst', blendiOwnership: 'blendi' });
+    assert.equal(result.status, 200);
+    assert.equal(storedUser?.blendiModel, 'Burst');
+    assert.equal(storedUser?.blendiOwnership, 'blendi');
+
+    // Decisão 2: "Outro modelo" grava Lite, mesmo se o corpo mandar Burst.
+    assert.equal((await patch({ blendiModel: 'Burst', blendiOwnership: 'other' })).status, 200);
+    assert.equal(storedUser?.blendiModel, 'Lite');
+    assert.equal(storedUser?.blendiOwnership, 'other');
+  });
+});

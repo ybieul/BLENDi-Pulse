@@ -63,7 +63,7 @@ interface ToggleOption {
 
 interface EditSettingSheetProps {
   type: EditSettingType;
-  /** Em 'model', é a chave da opção: 'Lite' | 'ProPlus' | 'Steel' | 'other' | 'none'. */
+  /** Em 'model', é a chave da opção: um modelo de BLENDI_MODELS, 'other' ou 'none'. */
   currentValue: EditSettingValue;
   /** Só para 'model': marca/modelo já salvo, para pré-preencher o campo de "outro modelo". */
   currentOtherBlenderModel?: string | null;

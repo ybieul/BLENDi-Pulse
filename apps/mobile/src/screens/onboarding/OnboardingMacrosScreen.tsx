@@ -29,7 +29,7 @@ import {
   hasAllergies,
   spacing,
 } from '@blendi/shared';
-import type { UserGoal } from '@blendi/shared';
+import type { BlendiModel as SharedBlendiModel, UserGoal } from '@blendi/shared';
 import { api } from '../../config/api';
 import { AuthButton } from '../../components/ui/AuthButton';
 import { AuthInput } from '../../components/ui/AuthInput';
@@ -47,7 +47,7 @@ import type { TranslationKey } from '../../locales/i18n';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-type BlendiModel = 'Lite' | 'ProPlus' | 'Steel';
+type BlendiModel = SharedBlendiModel;
 
 type ValidationIssue = { message: string; code?: string; minimum?: number | bigint; maximum?: number | bigint };
 

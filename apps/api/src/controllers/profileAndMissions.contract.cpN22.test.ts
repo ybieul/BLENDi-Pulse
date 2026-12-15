@@ -153,6 +153,14 @@ describe('CP-N2.2 — contrato de GET /users/me', () => {
     const { body } = await call(getMe);
     assert.deepEqual(userProfileResponseSchema.safeParse(body.data).error?.issues ?? [], []);
   });
+
+  it('CP-N2.2a: conta com o BLENDi Burst', async () => {
+    storedUser = legacyUser({ blendiModel: 'Burst', blendiOwnership: 'blendi' });
+    const { body } = await call(getMe);
+    const parsed = userProfileResponseSchema.safeParse(body.data);
+    assert.deepEqual(parsed.error?.issues ?? [], []);
+    assert.equal(parsed.data?.user.blendiModel, 'Burst');
+  });
 });
 
 describe('CP-N2.2 — contrato de GET /daily-missions', () => {

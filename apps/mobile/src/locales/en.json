@@ -62,6 +62,9 @@
       "lastNameLabel": "Last name (optional)"
     },
     "model": {
+      "burst": {
+        "name": "BLENDi Burst"
+      },
       "lite": {
         "name": "BLENDi Lite"
       },
@@ -78,6 +81,7 @@
     },
     "modelTitle": "Which BLENDi\ndo you have?",
     "modelSubtitle": "We'll optimize recipes for your motor power.",
+    "modelBurstDesc": "120W — crushes ice and frozen fruit with ease",
     "modelLiteDesc": "70W — perfect for smoothies and light blends",
     "modelProDesc": "120W — handles frozen fruit and seeds with ease",
     "modelSteelDesc": "180W — full-power blending for any ingredient",
@@ -1423,7 +1427,15 @@
     "stepBack": "Back",
     "stepNext": "Next",
     "pulseButton": "Pulse",
-    "pulseCounter": "Pulse {{current}} of {{target}}"
+    "pulseCounter": "Pulse {{current}} of {{target}}",
+    "retry": "Try again",
+    "replace": {
+      "stopTitle": "Stop this blend and switch recipes?",
+      "stopMessage": "The timer resets and this blend won't be logged.",
+      "discardTitle": "Discard this blend without logging it?",
+      "discardMessage": "It's done, but it hasn't been logged yet.",
+      "confirm": "Switch"
+    }
   },
   "recipes": {
     "favorites": {
@@ -2049,6 +2061,8 @@
       "streakMasterDescription": "Keep your consistency alive and turn long streaks into status.",
       "earlyAdopterTitle": "Early Adopter",
       "earlyAdopterDesc": "Awarded to founding users",
+      "blendiBurstTitle": "BLENDi Burst",
+      "blendiBurstDescription": "Unlocked for users currently blending with BLENDi Burst.",
       "blendiLiteTitle": "BLENDi Lite",
       "blendiLiteDescription": "Unlocked for users currently blending with BLENDi Lite.",
       "blendiProPlusTitle": "BLENDi Pro+",
@@ -2070,6 +2084,7 @@
         "streakMasterGold_one": "{{count}} day",
         "streakMasterGold_other": "{{count}} days",
         "earlyAdopter": "Founding access",
+        "blendiBurst": "BLENDi Burst owner",
         "blendiLite": "BLENDi Lite owner",
         "blendiProPlus": "BLENDi Pro+ owner",
         "blendiSteel": "BLENDi Steel owner"

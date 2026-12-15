@@ -1,7 +1,7 @@
 // apps/mobile/src/screens/onboarding/OnboardingModelScreen.tsx
 // Passo 1 do fluxo de onboarding: seleção do modelo BLENDi.
 //
-// O usuário escolhe entre Lite, Pro+, Steel, "outro modelo ou modelo antigo"
+// O usuário escolhe entre Burst, Pro+, Steel, Lite, "outro modelo ou modelo antigo"
 // e "ainda não tenho um BLENDi" (as duas últimas gravam blendiModel 'Lite' e a
 // posse correspondente). Em "outro modelo", um campo opcional aceita marca e
 // modelo. O CTA só fica habilitado após a seleção; ao confirmar, o valor é

@@ -1,10 +1,10 @@
 import { colors } from '@blendi/shared';
-import type { BlendiOwnership } from '@blendi/shared';
+import type { BlendiModel as SharedBlendiModel, BlendiOwnership } from '@blendi/shared';
 import type { TranslationKey } from '../locales/i18n';
 
 export type BadgeStageName = 'bronze' | 'silver' | 'gold';
 export type UserBadgeStage = BadgeStageName | 'locked';
-export type BlendiModel = 'Lite' | 'ProPlus' | 'Steel';
+export type BlendiModel = SharedBlendiModel;
 
 export interface BadgeStage {
   stage: BadgeStageName;
@@ -45,8 +45,11 @@ const STREAK_MASTER_ICON_COLOR = colors.feedback.warning;
 const EARLY_ADOPTER_ICON_COLOR = colors.overlay.success[90];
 const MODEL_LITE_ICON_COLOR = colors.overlay.neutralGray[90];
 const MODEL_STEEL_ICON_COLOR = colors.overlay.warning[90];
+// CP-N2.2a (decisão do Gabriel): o selo do Burst tem a cor do Pro+.
+const MODEL_PRO_PLUS_ICON_COLOR = colors.brand.pulse;
 
 const MODEL_BADGE_IDS: Record<string, BlendiModel> = {
+  blendi_model_burst: 'Burst',
   blendi_model_lite: 'Lite',
   blendi_model_proplus: 'ProPlus',
   blendi_model_steel: 'Steel',
@@ -126,6 +129,22 @@ export const BADGE_DEFINITIONS: Badge[] = [
     ],
   },
   {
+    id: 'blendi_model_burst',
+    category: 'blendi_model',
+    titleKey: 'me.badges.blendiBurstTitle',
+    descriptionKey: 'me.badges.blendiBurstDescription',
+    icon: 'cafe-outline',
+    iconColor: MODEL_PRO_PLUS_ICON_COLOR,
+    stages: [
+      {
+        stage: 'bronze',
+        requirementKey: 'me.badges.requirements.blendiBurst',
+        requirement: 1,
+        unlocked: false,
+      },
+    ],
+  },
+  {
     id: 'blendi_model_lite',
     category: 'blendi_model',
     titleKey: 'me.badges.blendiLiteTitle',
@@ -147,7 +166,7 @@ export const BADGE_DEFINITIONS: Badge[] = [
     titleKey: 'me.badges.blendiProPlusTitle',
     descriptionKey: 'me.badges.blendiProPlusDescription',
     icon: 'cafe-outline',
-    iconColor: colors.brand.pulse,
+    iconColor: MODEL_PRO_PLUS_ICON_COLOR,
     stages: [
       {
         stage: 'bronze',

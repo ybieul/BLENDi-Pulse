@@ -8,7 +8,7 @@ import type {
   BottomTabScreenProps,
 } from '@react-navigation/bottom-tabs';
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { BlendiOwnership, DietaryPreference, PulseAiRecipe, UserGoal } from '@blendi/shared';
+import type { BlendiModel, BlendiOwnership, DietaryPreference, PulseAiRecipe, UserGoal } from '@blendi/shared';
 import type { ConversationDetail } from '../services/conversation.service';
 import type { PulseAITabsNavigationProp } from './PulseAITabNavigator';
 
@@ -99,7 +99,7 @@ export type OnboardingStackParamList = {
  * store) porque o resetOnboarding() no fim da tela limpa o store.
  */
 export type OnboardingBuildingPlanParams = {
-  blendiModel: 'Lite' | 'ProPlus' | 'Steel';
+  blendiModel: BlendiModel;
   blendiOwnership: BlendiOwnership;
   goal: UserGoal;
   dailyProteinTarget: number;

@@ -4,6 +4,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import type { PulseAiRecipe } from '@blendi/shared';
 
 import { createAppStorage } from '../config/storage';
+import { createBlendSubmissionIds, type BlendSubmissionIds } from '../utils/pendingBlends.utils';
 
 // Namespace DEDICADO (não o 'blendi-pulse' compartilhado pelo resto do app):
 // o middleware `persist` do Zustand lê este storage de forma SÍNCRONA no
@@ -40,6 +41,13 @@ interface BlendState {
   timerStartedAt: Date | null;
   isTimerRunning: boolean;
   lastBlend: PulseAiRecipe | null;
+  /**
+   * CP-N2.2a — id do envio, dia, refeição e hora do fim do blend ativo.
+   * Nasce UMA vez, quando o timer termina (ensureSubmission), e vale para o
+   * envio, o "Tentar de novo", a fila e a avaliação que reaparece depois de
+   * reabrir o app. Só um timer novo (startTimer) o apaga.
+   */
+  submission: BlendSubmissionIds | null;
 }
 
 interface BlendActions {
@@ -47,7 +55,10 @@ interface BlendActions {
   setActiveFavoriteId: (favoriteId: string | null) => void;
   setTimerDuration: (durationSeconds: number) => void;
   startTimer: () => void;
+  /** Parar ou descartar: o blend em andamento (e o id dele) some, sem gravar. */
   stopTimer: () => void;
+  /** CP-N2.2a: o id do blend que terminou em `endedAt` — o guardado, se já existe. */
+  ensureSubmission: (endedAt?: Date) => BlendSubmissionIds;
   completeBlend: () => void;
   resetToFree: () => void;
   /** CP-N0.3a: logout — esquece receita ativa, último blend e timer da conta (mantém a duração escolhida). */
@@ -61,6 +72,7 @@ const initialState: BlendState = {
   timerStartedAt: null,
   isTimerRunning: false,
   lastBlend: null,
+  submission: null,
 };
 
 function isValidTimerDuration(durationSeconds: number): boolean {
@@ -96,6 +108,8 @@ export const useBlendStore = create<BlendState & BlendActions>()(
         set({
           isTimerRunning: true,
           timerStartedAt: new Date(),
+          // Blend novo: id novo quando ele terminar.
+          submission: null,
         });
       },
 
@@ -103,7 +117,16 @@ export const useBlendStore = create<BlendState & BlendActions>()(
         set({
           isTimerRunning: false,
           timerStartedAt: null,
+          submission: null,
         });
+      },
+
+      ensureSubmission: (endedAt) => {
+        const current = get().submission;
+        if (current !== null) return current;
+        const submission = createBlendSubmissionIds(endedAt);
+        set({ submission });
+        return submission;
       },
 
       completeBlend: () => {
@@ -115,6 +138,7 @@ export const useBlendStore = create<BlendState & BlendActions>()(
           lastBlend: activeRecipe ?? lastBlend,
           activeRecipe: null,
           activeFavoriteId: null,
+          submission: null,
         });
       },
 
@@ -129,6 +153,7 @@ export const useBlendStore = create<BlendState & BlendActions>()(
           timerStartedAt: null,
           isTimerRunning: false,
           lastBlend: null,
+          submission: null,
         });
       },
     }),
@@ -150,10 +175,19 @@ export const useBlendStore = create<BlendState & BlendActions>()(
       // antes de chamar `.getTime()`, já que `"...".getTime is not a
       // function` quebraria a recuperação exatamente no cenário que esta
       // correção deveria resolver.
+      //
+      // CP-N2.2a: com um blend ativo (timer contando ou avaliação pendente),
+      // também a receita, o favorito e o id do envio — reaberto o app, o blend
+      // é gravado com a receita dele, o favorito dele e o MESMO id (sem
+      // duplicar se a primeira tentativa chegou ao servidor). Sem blend ativo,
+      // nada disso fica guardado: a receita escolhida continua só da sessão.
       partialize: (state) => ({
         timerDuration: state.timerDuration,
         isTimerRunning: state.isTimerRunning,
         timerStartedAt: state.timerStartedAt,
+        activeRecipe: state.isTimerRunning ? state.activeRecipe : null,
+        activeFavoriteId: state.isTimerRunning ? state.activeFavoriteId : null,
+        submission: state.isTimerRunning ? state.submission : null,
       }),
       // skipHydration: a hidratação automática do persist rodaria em
       // import-time — antes do bridge nativo terminar de inicializar no

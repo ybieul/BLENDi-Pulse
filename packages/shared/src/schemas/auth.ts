@@ -18,6 +18,8 @@
 
 import { z } from 'zod';
 
+import { BLENDI_MODELS } from '../blenderLimits';
+
 import {
   cleanPersonNamePart,
   FIRST_NAME_MAX_LENGTH,
@@ -93,7 +95,7 @@ export const registerSchema = z.object({
 
   lastName: lastNameSchema.optional(),
 
-  blendiModel: z.enum(['Lite', 'ProPlus', 'Steel'], {
+  blendiModel: z.enum(BLENDI_MODELS, {
     required_error: 'errors.validation.required',
     message: 'errors.validation.invalid_option',
   }),

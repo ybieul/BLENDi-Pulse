@@ -53,7 +53,7 @@ import {
   fonts,
   fontWeights,
 } from "@blendi/shared";
-import type { BlendiOwnership, DietaryPreference, UserAllergies, UserGoal } from "@blendi/shared";
+import type { BlendiModel as SharedBlendiModel, BlendiOwnership, DietaryPreference, UserAllergies, UserGoal } from "@blendi/shared";
 import { hasAllergies, resolveDailyTargets } from "@blendi/shared";
 
 import { useColors } from "../hooks/useColors";
@@ -228,7 +228,7 @@ function SwitchRow({ label, description, value, onValueChange }: SwitchRowProps)
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type BlendiModel = "Lite" | "ProPlus" | "Steel";
+type BlendiModel = SharedBlendiModel;
 
 interface UserProfileData {
   id: string;

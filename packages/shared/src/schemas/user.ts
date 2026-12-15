@@ -15,6 +15,8 @@
 
 import { z } from 'zod';
 
+import { BLENDI_MODELS } from '../blenderLimits';
+
 import { firstNameSchema, lastNameSchema } from '../utils/personName';
 import { UNSAFE_TEXT_CHARS_PATTERN } from '../utils/textMatching';
 import { isValidIanaTimezone } from '../utils/timezone.utils';
@@ -59,7 +61,7 @@ const activityLevelValues = [
 const weightTargetEtaUnavailableReasonValues = ['weightGoal_is_maintain', 'contradictory_direction'] as const;
 
 // Posse de liquidificador (Onboarding Additions). 'blendi' = tem um BLENDi
-// atual (Lite/Pro+/Steel); 'other' = modelo antigo ou outra marca; 'none' =
+// atual (BLENDI_MODELS); 'other' = modelo antigo ou outra marca; 'none' =
 // ainda não tem. Nos dois últimos o blendiModel gravado é sempre 'Lite' (os
 // limites mais conservadores de BLENDER_LIMITS) — a regra é aplicada no
 // backend (resolveBlenderOwnershipUpdates, apps/api), não só no app.
@@ -240,7 +242,7 @@ export const updateUserSchema = z
 
     lastName: lastNameSchema,
 
-    blendiModel: z.enum(['Lite', 'ProPlus', 'Steel'], {
+    blendiModel: z.enum(BLENDI_MODELS, {
       required_error: 'errors.validation.required',
       message: 'errors.validation.invalid_option',
     }),

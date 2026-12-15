@@ -12,6 +12,7 @@ import type {
   BlendiOwnership,
   DietaryPreference,
   ForgotPasswordInput,
+  BlendiModel,
   GoogleExchangeInput,
   RegisterInput,
   LoginInput,
@@ -57,7 +58,7 @@ export interface AuthUser {
   profilePhotoUpdatedAt?: string | null;
   lastCleanedAt?: string | null;
   pushToken?: string | null;
-  blendiModel: 'Lite' | 'ProPlus' | 'Steel';
+  blendiModel: BlendiModel;
   /**
    * Opcionais: um usuário salvo localmente antes destes campos existirem não
    * os tem até a próxima hidratação via GET /users/me. Ausente = 'blendi' / [].
