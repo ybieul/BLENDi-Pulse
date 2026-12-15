@@ -47,13 +47,21 @@ export const FOOD_LOG_ERROR_CODES = {
   notEditable: 'foodLog/not-editable',
   /** CP-N1.2 — o dia já tem DAILY_FOOD_LOG_MAX registros. */
   dailyLimit: 'foodLog/daily-limit',
+  /**
+   * CP-N2.3 — o clientRequestId já é de OUTRO tipo de registro (ex.: o id de
+   * um blend mandado como registro manual, ou o contrário). Antes: 500 (E11000)
+   * ou, pior, o blend devolvido como "reenvio" do manual.
+   */
+  clientRequestIdConflict: 'foodLog/client-request-id-conflict',
 } as const;
 
-const EDITABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual']);
-/** CP-N2.1 — PATCH: manual (tudo) e blend (só refeição e porção, em blendFoodLog.service). */
-const PATCHABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'blend']);
-/** CP-N1.2 — apagar: manual e blend (o blend vai junto). */
-const DELETABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'blend']);
+// CP-N2.3: a cópia (source 'copy') é um retrato dos itens, sem BlendLog —
+// edita e apaga como o manual (sem isso ficaria presa no diário).
+const EDITABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'copy']);
+/** CP-N2.1 — PATCH: manual e cópia (tudo) e blend (só refeição e porção, em blendFoodLog.service). */
+const PATCHABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'copy', 'blend']);
+/** CP-N1.2 — apagar: manual, cópia (CP-N2.3) e blend (o blend vai junto). */
+const DELETABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'copy', 'blend']);
 const DUPLICATE_KEY_ERROR = 11000;
 
 function foodLogError(statusCode: number, code: string, message: string): ApiError {
@@ -65,6 +73,12 @@ export const notEditable = () =>
   foodLogError(409, FOOD_LOG_ERROR_CODES.notEditable, 'This food log cannot be changed here.');
 const outOfWindow = () =>
   foodLogError(400, FOOD_LOG_ERROR_CODES.dateOutOfWindow, 'The date is outside the allowed logging window.');
+export const clientRequestIdConflict = () =>
+  foodLogError(
+    409,
+    FOOD_LOG_ERROR_CODES.clientRequestIdConflict,
+    'This clientRequestId is already used by another kind of log.'
+  );
 const dailyLimitReached = () =>
   foodLogError(409, FOOD_LOG_ERROR_CODES.dailyLimit, 'This day already has the maximum number of food logs.');
 
@@ -150,6 +164,7 @@ export function serializeFoodLog(log: StoredFoodLog): FoodLogResponse {
     },
     clientRequestId: log.clientRequestId,
     blendLogId: log.blendLogId ? String(log.blendLogId) : null,
+    ...(log.copiedFromId != null && { copiedFromId: String(log.copiedFromId) }),
     macroMismatch: log.items.some(item => hasMacroCalorieMismatch(item)),
     createdAt: new Date(log.createdAt).toISOString(),
     updatedAt: new Date(log.updatedAt).toISOString(),
@@ -163,6 +178,14 @@ function isObjectId(value: string): boolean {
 export interface CreateFoodLogResult {
   created: boolean;
   foodLog: FoodLogResponse;
+  /** CP-N2.3 — elegibilidade GRAVADA (no reenvio, a da primeira gravação). */
+  streakEligible: boolean;
+}
+
+/** Reenvio só vale para um registro manual; outro tipo com o mesmo id → 409. */
+function manualReplay(existing: StoredFoodLog): CreateFoodLogResult {
+  if (existing.source !== 'manual') throw clientRequestIdConflict();
+  return { created: false, foodLog: serializeFoodLog(existing), streakEligible: existing.streakEligible !== false };
 }
 
 /** POST /food-logs: 201 quando grava, 200 com o registro existente no reenvio. */
@@ -178,12 +201,13 @@ export async function createManualFoodLog(
   // Reenvio ANTES da janela: a resposta do primeiro POST pode ter se perdido
   // e o reenvio chegar depois da meia-noite, com o dia já fora da janela.
   const existing = await findExisting();
-  if (existing) return { created: false, foodLog: serializeFoodLog(existing) };
+  if (existing) return manualReplay(existing);
 
   assertWithinWindow(input.localDate, user.timezone, now);
   await assertDailyCapacity(userId, input.localDate);
 
   const { items, totals } = buildItemsAndTotals(input.items);
+  const streakEligible = isStreakEligible(input.localDate, user.timezone, now);
   let created: StoredFoodLog;
   try {
     const doc = await FoodLogModel.create({
@@ -195,19 +219,20 @@ export async function createManualFoodLog(
       items,
       totals,
       clientRequestId: input.clientRequestId,
-      streakEligible: isStreakEligible(input.localDate, user.timezone, now),
+      streakEligible,
     });
     created = doc.toObject() as StoredFoodLog;
   } catch (error) {
     // Dois envios iguais ao mesmo tempo: o outro gravou primeiro.
     if (!isDuplicateKeyError(error)) throw error;
     const winner = await findExisting();
-    if (!winner) throw error;
-    return { created: false, foodLog: serializeFoodLog(winner) };
+    // E11000 sem registro com o id: colidiu com outro índice único → nunca 500.
+    if (!winner) throw clientRequestIdConflict();
+    return manualReplay(winner);
   }
 
   await ensureDailyTargetSafely(user, input.localDate, now);
-  return { created: true, foodLog: serializeFoodLog(created) };
+  return { created: true, foodLog: serializeFoodLog(created), streakEligible };
 }
 
 async function findOwn(user: TargetUser, id: string, allowed: ReadonlySet<IFoodLog['source']>): Promise<StoredFoodLog> {

@@ -262,7 +262,7 @@ describe('CP-N1.4a — streak pelos dias com registro', () => {
     assert.deepEqual(activeDays(), ['2026-12-08']);
   });
 
-  it('só água conta (POST /hydration-logs); o reenvio não recalcula', async () => {
+  it('só água conta (POST /hydration-logs); CP-N2.3: o reenvio recalcula de novo e o streak não muda', async () => {
     const body = { amountMl: 250, clientRequestId: randomUUID(), localDate: '2026-12-08' };
     const first = await call('/hydration-logs', { method: 'POST', body });
     assert.equal(first.status, 201);
@@ -273,8 +273,12 @@ describe('CP-N1.4a — streak pelos dias com registro', () => {
 
     const again = await call('/hydration-logs', { method: 'POST', body });
     assert.equal(again.status, 200);
-    assert.equal(db.calls.streakUpdates, updatesAfterFirst);
-    assert.equal(stored().streakRevision, revisionAfterFirst);
+    // Passou de novo pelo ponto único (acerta o dia se a 1ª vez tivesse caído
+    // no meio), e o resultado é o mesmo: idempotente.
+    assert.equal(db.calls.streakUpdates, updatesAfterFirst + 1);
+    assert.equal(stored().streakRevision, Number(revisionAfterFirst) + 1);
+    assert.equal(stored().currentStreak, 1);
+    assert.equal(db.hydrationLogs.length, 1);
   });
 
   it('água de ontem depois das 12:00 → não conta', async () => {
@@ -454,20 +458,29 @@ describe('CP-N1.4a — apagar e mudar a data recalculam', () => {
     assert.equal(stored().currentStreak, 1);
   });
 
-  it('reenvio do POST /food-logs não recalcula', async () => {
+  it('CP-N2.3: reenvio do POST /food-logs recalcula de novo (idempotente) e conserta um dia que ficou sem recálculo', async () => {
     const body = { localDate: '2026-12-08', mealSlot: 'lunch', clientRequestId: randomUUID(), items: [ITEM] };
     await call('/food-logs', { method: 'POST', body });
+    const streak = stored().currentStreak;
     const revision = stored().streakRevision;
     const again = await call('/food-logs', { method: 'POST', body });
     assert.equal(again.status, 200);
-    assert.equal(stored().streakRevision, revision);
+    assert.equal(stored().streakRevision, Number(revision) + 1);
+    assert.equal(stored().currentStreak, streak);
+
+    // A 1ª vez gravou e caiu antes de recalcular (simulado: o dia ativo some).
+    db.activityDays.length = 0;
+    const repaired = await call('/food-logs', { method: 'POST', body });
+    assert.equal(repaired.status, 200);
+    assert.equal(stored().currentStreak, streak);
+    assert.ok(db.activityDays.length > 0, 'o reenvio refez o dia ativo');
   });
 });
 
 describe('CP-N1.4a — blend', () => {
   const BLEND = { recipeName: SECRET, protein: 31, carbs: 45, fat: 9, calories: 387, blendiModel: 'ProPlus', durationSeconds: 60 };
 
-  it('criação: resposta com o streak novo, no mesmo formato; reenvio 200 não recalcula', async () => {
+  it('criação: resposta com o streak novo, no mesmo formato; CP-N2.3: reenvio 200 recalcula de novo com o mesmo resultado', async () => {
     setClockSP('2026-12-07T20:00');
     await postFood('2026-12-07');
     setClockSP('2026-12-08T15:00');
@@ -488,9 +501,11 @@ describe('CP-N1.4a — blend', () => {
     const updates = db.calls.streakUpdates;
     const replay = await call('/blend-logs', { method: 'POST', body });
     assert.equal(replay.status, 200);
-    assert.equal(stored().streakRevision, revision);
-    assert.equal(db.calls.streakUpdates, updates);
+    assert.equal(stored().streakRevision, Number(revision) + 1);
+    assert.equal(db.calls.streakUpdates, updates + 1);
     assert.equal((replay.body?.data as Record<string, unknown>).currentStreak, 2);
+    assert.equal((replay.body?.data as Record<string, unknown>).xpAwarded, 0);
+    assert.equal(db.blendLogs.length, 1);
   });
 
   it('reenvio com o streak gravado velho responde o efetivo (0)', async () => {

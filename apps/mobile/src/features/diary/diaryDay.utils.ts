@@ -14,7 +14,13 @@ import {
   type NutritionDayResponse,
 } from '@blendi/shared';
 
-import type { PendingBlendLog } from '../../utils/pendingBlends.utils';
+import {
+  pendingLogType,
+  type PendingBlendLog,
+  type PendingFoodLog,
+  type PendingHydrationLog,
+  type PendingLog,
+} from '../../utils/pendingBlends.utils';
 import { diaryItemKey } from './diaryUndo';
 
 // ─── Datas ───────────────────────────────────────────────────────────────────
@@ -59,8 +65,9 @@ export interface DiaryFoodRow {
 export interface DiaryPendingRow {
   kind: 'pending';
   key: string;
-  pending: PendingBlendLog;
-  /** Parte bebida (receita cheia × porção), como o servidor vai gravar. */
+  /** CP-N2.3 — blend ou registro rápido da fila. */
+  pending: PendingBlendLog | PendingFoodLog;
+  /** Blend: parte bebida (receita cheia × porção); registro rápido: soma dos itens — como o servidor vai gravar. */
   totals: NutrientTotals;
 }
 
@@ -71,7 +78,12 @@ export interface DiaryMealGroup {
   rows: DiaryRow[];
 }
 
-function pendingTotals(pending: PendingBlendLog): NutrientTotals {
+function pendingTotals(pending: PendingBlendLog | PendingFoodLog): NutrientTotals {
+  if (pending.type === 'food') {
+    const sum = (field: keyof NutrientTotals) =>
+      roundNutrient(pending.body.items.reduce((total, item) => total + roundNutrient(item[field]), 0));
+    return { calories: sum('calories'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
+  }
   const fraction = pending.portionFraction ?? 1;
   return {
     calories: roundNutrient(pending.calories * fraction),
@@ -89,7 +101,7 @@ function pendingTotals(pending: PendingBlendLog): NutrientTotals {
  */
 export function buildMealGroups(
   logs: ReadonlyArray<FoodLogResponse>,
-  pendingBlends: ReadonlyArray<PendingBlendLog>,
+  pendingBlends: ReadonlyArray<PendingLog>,
   localDate: LocalDate,
   hidden: ReadonlySet<string>,
 ): DiaryMealGroup[] {
@@ -104,6 +116,8 @@ export function buildMealGroups(
 
   const seenPending = new Set<string>();
   for (const pending of pendingBlends) {
+    // CP-N2.3: água pendente aparece na lista de água (pendingWaterEntries).
+    if (pending.type === 'hydration') continue;
     if (pending.localDate !== localDate) continue;
     const requestId = pending.clientRequestId.toLowerCase();
     if (serverRequestIds.has(requestId) || seenPending.has(requestId)) continue;
@@ -116,7 +130,7 @@ export function buildMealGroups(
       pending,
       totals: pendingTotals(pending),
       mealSlot: pending.mealSlot,
-      sortKey: pending.completedAt,
+      sortKey: pending.type === 'food' ? pending.loggedAt ?? pending.queuedAt : pending.completedAt,
     });
   }
 
@@ -127,6 +141,33 @@ export function buildMealGroups(
       .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
       .map(({ mealSlot: _slot, sortKey: _sort, ...row }) => row),
   }));
+}
+
+// ─── CP-N2.3 — água da fila ──────────────────────────────────────────────────
+
+/**
+ * Copos da fila no dia `localDate` com "Aguardando envio", sem os que o
+ * servidor já tem (mesmo clientRequestId em hydration.entries) e sem os
+ * escondidos (Desfazer). NÃO entram no total (decisão 2).
+ */
+export function pendingWaterEntries(
+  pending: ReadonlyArray<PendingLog>,
+  serverEntries: ReadonlyArray<HydrationLogEntry> | undefined,
+  localDate: LocalDate,
+  hidden: ReadonlySet<string>,
+): PendingHydrationLog[] {
+  const serverIds = new Set((serverEntries ?? []).map(entry => entry.clientRequestId?.toLowerCase()).filter(Boolean));
+  const seen = new Set<string>();
+  const result: PendingHydrationLog[] = [];
+  for (const item of pending) {
+    if (pendingLogType(item) !== 'hydration' || item.localDate !== localDate) continue;
+    const id = item.clientRequestId.toLowerCase();
+    if (serverIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    if (hidden.has(diaryItemKey({ kind: 'queue', clientRequestId: id, localDate }))) continue;
+    result.push(item as PendingHydrationLog);
+  }
+  return result.sort((a, b) => (a.loggedAt ?? a.queuedAt).localeCompare(b.loggedAt ?? b.queuedAt));
 }
 
 // ─── Somas (tirando o que está sendo apagado) ────────────────────────────────
@@ -174,5 +215,16 @@ export function targetProgress(value: number, target: number): number {
 
 /** Registro que a tela deixa editar/apagar (o servidor só aceita estes). */
 export function isEditableSource(source: FoodLogResponse['source']): boolean {
-  return source === 'manual' || source === 'blend';
+  // CP-N2.3: a cópia edita e apaga como o manual (a API aceita).
+  return source === 'manual' || source === 'blend' || source === 'copy';
+}
+
+/** CP-N2.3 — o dia tem algum registro de comida (blend, manual, cópia…) do servidor ou da fila? */
+export function dayHasFood(logs: ReadonlyArray<FoodLogResponse>, pending: ReadonlyArray<PendingLog>, localDate: LocalDate): boolean {
+  return logs.length > 0 || pending.some(item => pendingLogType(item) !== 'hydration' && item.localDate === localDate);
+}
+
+/** CP-N2.3 — registros copiáveis de um dia (o servidor copia só eaten e deviated). */
+export function copyableLogs(logs: ReadonlyArray<FoodLogResponse>): FoodLogResponse[] {
+  return logs.filter(log => log.status === 'eaten' || log.status === 'deviated');
 }

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from 'express';
-import { createFoodLog, deleteFoodLog, updateFoodLog } from '../controllers/foodLog.controller';
+import { copyFoodLogs, createFoodLog, deleteFoodLog, updateFoodLog } from '../controllers/foodLog.controller';
 import { authenticate } from '../middlewares/authenticate';
 
 // CP-N1.1 — registro manual (registro rápido). CP-N1.4a: criar, editar e apagar
@@ -11,6 +11,14 @@ export const foodLogsRouter: IRouter = Router();
  * Grava um registro manual. Mesmo clientRequestId → 200 com o já gravado.
  */
 foodLogsRouter.post('/', authenticate, createFoodLog);
+
+/**
+ * POST /food-logs/copy  🔒 autenticado · só Pro (403 plan/pro-required)
+ * CP-N2.3 — Copia registros (dia inteiro, uma refeição ou logIds) de
+ * fromDate para toDate, tudo ou nada. Mesmo clientRequestId → 200 com as
+ * cópias já gravadas. Antes do '/:id' (não colide: este é POST).
+ */
+foodLogsRouter.post('/copy', authenticate, copyFoodLogs);
 
 /**
  * PATCH /food-logs/:id  🔒 autenticado

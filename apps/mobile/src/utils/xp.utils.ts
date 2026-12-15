@@ -2,6 +2,7 @@ import { LEVEL_NAMES } from '@blendi/shared';
 import { QUERY_KEYS } from '../config/cache.config';
 import { queryClient } from '../config/queryClient';
 import { useGamificationStore } from '../store/gamification.store';
+import { onSessionEnd } from './sessionEnd.utils';
 
 interface XPResponsePayload {
   xpAwarded?: number;
@@ -64,18 +65,38 @@ const MISSION_SECOND_REFETCH_DELAY_MS = 2000;
 // Dois invalidateQueries, não um: o primeiro (imediato) já pega o caso comum
 // (makeBlend, agora aguardado no backend antes da resposta — FIX-4 Tarefa 6
 // Parte A). O segundo (2s depois, também incondicional) dá tempo às missões
-// condicionais que continuam fire-and-forget. handleMissionResponse é um
-// utilitário puro sem acesso ao ciclo de vida de nenhum componente — não há
-// como cancelar o setTimeout em desmontagem, mas invalidar uma query cujo
-// componente já desmontou é um no-op seguro no React Query.
+// condicionais que continuam fire-and-forget.
+//
+// CP-N2.3 (achado #13): o segundo refetch agora é UM timer só (vários
+// registros em seguida — a fila mandando 20 itens — reaproveitam o mesmo, em
+// vez de empilhar 20 timers) e é cancelado quando a árvore logada desmonta e
+// no fim da sessão (cancelPendingMissionRefetch): antes ele disparava depois
+// do logout, já com o cache da conta seguinte.
+let missionRefetchTimer: ReturnType<typeof setTimeout> | null = null;
+
 export function handleMissionResponse(_payload?: unknown): void {
   try {
     void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyMissions });
 
-    setTimeout(() => {
+    if (missionRefetchTimer !== null) clearTimeout(missionRefetchTimer);
+    missionRefetchTimer = setTimeout(() => {
+      missionRefetchTimer = null;
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyMissions });
     }, MISSION_SECOND_REFETCH_DELAY_MS);
   } catch {
     return;
   }
 }
+
+/** CP-N2.3 — Cancela o segundo refetch das missões ainda agendado (desmontagem, fim da sessão). */
+export function cancelPendingMissionRefetch(): void {
+  if (missionRefetchTimer === null) return;
+  clearTimeout(missionRefetchTimer);
+  missionRefetchTimer = null;
+}
+
+/** CP-N2.3 — Há um segundo refetch agendado? (testes) */
+export function hasPendingMissionRefetch(): boolean {
+  return missionRefetchTimer !== null;
+}
+onSessionEnd(cancelPendingMissionRefetch);

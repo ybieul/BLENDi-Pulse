@@ -753,7 +753,7 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
                     </View>
                     <Text style={styles.paywallTitle}>{t('weeklyReport.paywallTitle')}</Text>
                     <Text style={styles.paywallSubtitle}>{t('weeklyReport.paywallSubtitle')}</Text>
-                    <AuthButton onPress={() => navigation.navigate('Upgrade')} style={styles.paywallButton}>
+                    <AuthButton onPress={() => navigation.navigate('Upgrade', { trigger: 'pro_feature' })} style={styles.paywallButton}>
                       {t('weeklyReport.paywallButton')}
                     </AuthButton>
                   </View>

@@ -270,6 +270,11 @@ export const foodLogSchema = z.object({
   blendLogId: z.string().nullable(),
   /** Aviso: kcal × macros de algum item fora da tolerância. Nunca bloqueia. */
   macroMismatch: z.boolean(),
+  /**
+   * CP-N2.3 — registro de origem de uma cópia (source 'copy'). Opcional:
+   * ausente nas respostas de antes e nos registros que não são cópia.
+   */
+  copiedFromId: z.string().nullable().optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });
@@ -323,6 +328,12 @@ export const hydrationLogEntrySchema = z.object({
   id: z.string(),
   amountMl: z.number().int(),
   createdAt: isoDateTimeSchema,
+  /**
+   * CP-N2.3 — id do envio (minúsculo), para o Diário não mostrar duas vezes
+   * um copo da fila offline que já chegou. Opcional: registro de build antigo
+   * (sem id) e respostas de antes não têm.
+   */
+  clientRequestId: z.string().optional(),
 });
 export type HydrationLogEntry = z.infer<typeof hydrationLogEntrySchema>;
 

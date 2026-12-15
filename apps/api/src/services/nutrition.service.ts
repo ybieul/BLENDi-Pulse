@@ -137,6 +137,8 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
         id: String(entry._id),
         amountMl: entry.amountMl,
         createdAt: new Date(entry.createdAt).toISOString(),
+        // CP-N2.3: o Diário não mostra duas vezes um copo da fila que já chegou.
+        ...(typeof entry.clientRequestId === 'string' && { clientRequestId: entry.clientRequestId }),
       })),
     },
     supplements: {

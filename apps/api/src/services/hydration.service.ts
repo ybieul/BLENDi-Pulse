@@ -44,11 +44,11 @@ export async function findHydrationLogsForDay(userId: unknown, localDate: LocalD
 export async function findHydrationEntriesForDay(
   userId: unknown,
   localDate: LocalDate
-): Promise<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt'>>> {
+): Promise<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt' | 'clientRequestId'>>> {
   return HydrationLogModel.find({ userId: toObjectId(userId), localDate })
     .sort({ createdAt: 1, _id: 1 })
-    .select({ amountMl: 1, createdAt: 1 })
-    .lean<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt'>>>();
+    .select({ amountMl: 1, createdAt: 1, clientRequestId: 1 })
+    .lean<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt' | 'clientRequestId'>>>();
 }
 
 export const HYDRATION_LOG_ERROR_CODES = {

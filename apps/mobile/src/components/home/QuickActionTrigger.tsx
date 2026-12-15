@@ -24,7 +24,6 @@ import { useUnits } from '../../hooks/useUnits';
 import type { AppTabNavigationProp } from '../../navigation/types';
 import { useBlendStore } from '../../store/blend.store';
 import { useNetworkStore } from '../../store/network.store';
-import { showToast } from '../../utils/toast.utils';
 
 const BUTTON_GAP = 12;
 const BUTTON_HEIGHT = 52;
@@ -125,11 +124,8 @@ export function QuickActionTrigger({
 
     animateWaterConfirmation(isOffline);
 
-    if (isOffline) {
-      showToast(t('common.actionRequiresConnection'));
-      return;
-    }
-
+    // CP-N2.3: sem internet o copo vai para a fila (quem registra avisa
+    // "Salvo — será enviado quando houver internet").
     void onLogWater();
   };
 

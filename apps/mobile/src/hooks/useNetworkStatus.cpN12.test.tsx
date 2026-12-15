@@ -34,7 +34,11 @@ jest.mock('expo-crypto', () => {
   const nodeCrypto = require('crypto') as typeof import('crypto');
   return { getRandomBytes: (count: number) => new Uint8Array(nodeCrypto.randomBytes(count)) };
 });
-jest.mock('../utils/reconnectSync.utils', () => ({ triggerReconnectSync: jest.fn(() => Promise.resolve()) }));
+jest.mock('../utils/reconnectSync.utils', () => ({
+  triggerReconnectSync: jest.fn(() => Promise.resolve()),
+  // CP-N2.3: o hook registra o QueryClient para o "Tentar enviar agora".
+  bindQueueQueryClient: jest.fn(),
+}));
 jest.mock('../utils/shoppingListSync.utils', () => ({ getDirtyLists: () => [] }));
 jest.mock('../store/auth.store', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock não pode usar import

@@ -2227,7 +2227,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
               <AuthButton
                 loading={false}
                 onPress={() => {
-                  navigation.getParent<RootNavigationProp<"Upgrade">>()?.navigate("Upgrade");
+                  navigation.getParent<RootNavigationProp<"Upgrade">>()?.navigate("Upgrade", { trigger: "settings" });
                 }}
               >
                 {t("me.upgrade.button")}

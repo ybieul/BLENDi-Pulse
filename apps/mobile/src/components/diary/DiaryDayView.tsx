@@ -11,7 +11,7 @@
 // "Aguardando envio" (e apagam só da fila, sem servidor).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -25,19 +25,29 @@ import {
   type FoodLogResponse,
   type HydrationLogEntry,
   type LocalDate,
+  type MealSlot,
 } from '@blendi/shared';
 
 import { CACHE_CONFIG, QUERY_KEYS } from '../../config/cache.config';
 import {
   buildMealGroups,
   clampDiaryDate,
+  copyableLogs,
+  dayHasFood,
+  pendingWaterEntries,
   visibleTotals,
   visibleWaterEntries,
   visibleWaterTotal,
 } from '../../features/diary/diaryDay.utils';
 import { scheduleDiaryDeletion, useHiddenDiaryKeys } from '../../features/diary/diaryUndo';
 import { getNormalizedSupplementProgress } from '../../features/diary/supplementProgress.utils';
-import { usePendingBlends } from '../../features/diary/usePendingBlends';
+import { usePendingLogs } from '../../features/diary/usePendingBlends';
+import { useCopyLogs } from '../../features/copy/useCopyLogs';
+import {
+  dismissSameAsYesterday,
+  isSameAsYesterdayDismissed,
+  summarizeYesterday,
+} from '../../features/copy/sameAsYesterday.utils';
 import { useRegister } from '../../features/register/registerContext';
 import { TutorialAnchor } from '../../features/tutorial/TutorialAnchor';
 import { useTutorialScrollRef } from '../../features/tutorial/useTutorialScrollRef';
@@ -45,7 +55,15 @@ import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { useNutritionDay } from '../../hooks/useNutritionDay';
-import { getHydrationHistory, logWater, type HydrationHistoryData } from '../../services/hydration.service';
+import { HydrationServiceError, getHydrationHistory, type HydrationHistoryData } from '../../services/hydration.service';
+import { useAuthStore } from '../../store/auth.store';
+import { logWaterOrQueue } from '../../utils/offlineSubmit.utils';
+import type { PendingLogType } from '../../utils/pendingBlends.utils';
+import { showToast } from '../../utils/toast.events';
+import type { TranslationKey } from '../../locales/i18n';
+import { PendingQueueNotice } from '../queue/PendingQueueNotice';
+import { CopyDayPickerSheet } from './CopyDayPickerSheet';
+import { SameAsYesterdayCard } from './SameAsYesterdayCard';
 import {
   checkSupplement,
   getStack,
@@ -66,11 +84,15 @@ import { DiaryWaterEntries } from './DiaryWaterEntries';
 export interface DiaryDayViewProps {
   today: LocalDate;
   onManageStack: () => void;
+  /** CP-N2.3 — paywall do recurso Pro (cadeado de copiar). */
+  onOpenPaywall?: () => void;
 }
+
+const noop = () => undefined;
 
 type HydrationWeekKey = readonly [...typeof QUERY_KEYS.hydrationHistory, LocalDate, '7days'];
 
-export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
+export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: DiaryDayViewProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
@@ -78,7 +100,9 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
   const { openQuickLog } = useRegister();
   const tutorialScrollRef = useTutorialScrollRef('TrackMain');
   const hidden = useHiddenDiaryKeys();
-  const pendingBlends = usePendingBlends();
+  const pendingLogs = usePendingLogs();
+  const userId = useAuthStore(state => state.user?.id ?? null);
+  const { copy, isCopying, isPro } = useCopyLogs(onOpenPaywall);
 
   // ── Dia navegado (segue o "hoje" na virada da meia-noite) ─────────────────
   const [date, setDate] = useState<LocalDate>(today);
@@ -114,13 +138,34 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
 
   const day = dayQuery.data;
 
+  // ── CP-N2.3 — "Igual a ontem?" ───────────────────────────────────────────
+  const yesterday = addDays(today, -1);
+  const [dismissedFor, setDismissedFor] = useState<LocalDate | null>(() =>
+    isSameAsYesterdayDismissed(userId, today) ? today : null,
+  );
+  const todayIsEmpty = isToday && !!day && !dayHasFood(day.logs, pendingLogs, today);
+  const wantsYesterday = todayIsEmpty && dismissedFor !== today && !isSameAsYesterdayDismissed(userId, today);
+  // Só busca ontem quando o card pode aparecer (hoje vazio e não dispensado).
+  const yesterdayQuery = useNutritionDay(yesterday, { enabled: wantsYesterday });
+  const yesterdaySummary = wantsYesterday ? summarizeYesterday(yesterdayQuery.data?.logs) : null;
+
   // ── Água ─────────────────────────────────────────────────────────────────
   const { mutate: mutateLogWater, isPending: isLogWaterPending } = useMutation({
     // A resposta traz o total de HOJE: o dia navegado é invalidado e relido.
+    // CP-N2.3: sem internet (ou servidor fora) o copo vai para a fila, no
+    // dia navegado (inclusive dia passado).
     mutationFn: (localDate: LocalDate) =>
-      logWater(QUICK_WATER_GLASS_ML, createHydrationSubmissionIds(new Date(), localDate)),
-    onSuccess: (_data, localDate) => {
+      logWaterOrQueue(QUICK_WATER_GLASS_ML, createHydrationSubmissionIds(new Date(), localDate)),
+    onSuccess: (outcome, localDate) => {
+      if (outcome.status === 'queued') {
+        showToast({ message: t('register.queued'), forceCustom: true });
+        return;
+      }
       void invalidateAfterDiaryChange(queryClient, [localDate], 'water');
+    },
+    onError: error => {
+      const key = error instanceof HydrationServiceError ? error.translationKey : 'errors.network.server';
+      showToast({ message: t(key as TranslationKey), forceCustom: true });
     },
   });
 
@@ -194,9 +239,58 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
     [],
   );
   const handleDeletePending = useCallback(
-    (clientRequestId: string) => scheduleDiaryDeletion({ kind: 'queue', clientRequestId, localDate: date }),
+    (clientRequestId: string, logType: PendingLogType) =>
+      scheduleDiaryDeletion({ kind: 'queue', clientRequestId, localDate: date, logType }),
     [date],
   );
+  const handleDeletePendingWater = useCallback(
+    (clientRequestId: string) => handleDeletePending(clientRequestId, 'hydration'),
+    [handleDeletePending],
+  );
+  // CP-N2.3 (decisão 1): item da fila não se edita.
+  const handleEditPending = useCallback(() => {
+    showToast({ message: t('diary.entry.pendingEditBlocked'), forceCustom: true });
+  }, [t]);
+
+  // ── CP-N2.3 — copiar ──────────────────────────────────────────────────────
+  const [picker, setPicker] = useState<{ mealSlot?: MealSlot } | null>(null);
+  const handleMealOptions = useCallback(
+    (mealSlot: MealSlot) => {
+      if (!isPro) {
+        void copy({ fromDate: date, toDate: today, mealSlot });
+        return;
+      }
+      const buttons = [
+        ...(isToday ? [] : [{ text: t('copy.toToday'), onPress: () => void copy({ fromDate: date, toDate: today, mealSlot }) }]),
+        { text: t('copy.toOtherDay'), onPress: () => setPicker({ mealSlot }) },
+        { text: t('copy.cancel'), style: 'cancel' as const },
+      ];
+      Alert.alert(t(`diary.meals.${mealSlot}`), undefined, buttons);
+    },
+    [copy, date, isPro, isToday, t, today],
+  );
+  const handleCopyDay = useCallback(() => {
+    if (!isPro) {
+      void copy({ fromDate: date, toDate: today });
+      return;
+    }
+    setPicker({});
+  }, [copy, date, isPro, today]);
+  const handlePick = useCallback(
+    (toDate: LocalDate) => {
+      const mealSlot = picker?.mealSlot;
+      setPicker(null);
+      void copy({ fromDate: date, toDate, ...(mealSlot ? { mealSlot } : {}) });
+    },
+    [copy, date, picker],
+  );
+  const handleCopyYesterday = useCallback(() => {
+    void copy({ fromDate: yesterday, toDate: today });
+  }, [copy, today, yesterday]);
+  const handleDismissYesterday = useCallback(() => {
+    dismissSameAsYesterday(userId, today);
+    setDismissedFor(today);
+  }, [today, userId]);
   const handleDeleteWater = useCallback(
     (entry: HydrationLogEntry) => scheduleDiaryDeletion({ kind: 'water', id: entry.id, localDate: date }),
     [date],
@@ -204,9 +298,14 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
 
   // ── Derivados ─────────────────────────────────────────────────────────────
   const groups = useMemo(
-    () => (day ? buildMealGroups(day.logs, pendingBlends, date, hidden) : []),
-    [date, day, hidden, pendingBlends],
+    () => (day ? buildMealGroups(day.logs, pendingLogs, date, hidden) : []),
+    [date, day, hidden, pendingLogs],
   );
+  const pendingWater = useMemo(
+    () => pendingWaterEntries(pendingLogs, day?.hydration.entries, date, hidden),
+    [date, day, hidden, pendingLogs],
+  );
+  const canCopyDay = !!day && copyableLogs(day.logs).length > 0;
   const totals = useMemo(() => (day ? visibleTotals(day, hidden) : null), [day, hidden]);
   const waterEntries = useMemo(
     () => (day?.hydration.entries ? visibleWaterEntries(day.hydration.entries, date, hidden) : null),
@@ -245,6 +344,8 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
     pastHint: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     manageLink: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start', paddingVertical: spacing.sm },
     manageText: { color: colors.brand.pulse, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
+    dayMenu: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-end', minHeight: 44, paddingHorizontal: spacing.sm },
+    dayMenuText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
   });
 
   const renderBody = () => {
@@ -268,7 +369,30 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
 
     return (
       <>
+        {yesterdaySummary ? (
+          <SameAsYesterdayCard
+            summary={yesterdaySummary}
+            isPro={isPro}
+            isCopying={isCopying}
+            onCopy={handleCopyYesterday}
+            onDismiss={handleDismissYesterday}
+          />
+        ) : null}
+
         <DiarySummaryCard totals={totals ?? day.totals} targets={day.targets} />
+
+        {canCopyDay ? (
+          <Pressable
+            testID="diary-copy-day"
+            accessibilityRole="button"
+            accessibilityLabel={[t('copy.dayTo'), isPro ? null : t('copy.proLocked')].filter(Boolean).join('. ')}
+            onPress={handleCopyDay}
+            style={styles.dayMenu}
+          >
+            <Ionicons name={isPro ? 'copy-outline' : 'lock-closed-outline'} size={14} color={colors.text.secondary} />
+            <Text style={styles.dayMenuText}>{t('copy.dayTo')}</Text>
+          </Pressable>
+        ) : null}
 
         <DiaryMealsSection
           groups={groups}
@@ -276,6 +400,9 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
           onEdit={setEditing}
           onDeleteFood={handleDeleteFood}
           onDeletePending={handleDeletePending}
+          onEditPending={handleEditPending}
+          onMealOptions={handleMealOptions}
+          isPro={isPro}
         />
 
         <TutorialAnchor id="track.hydration">
@@ -288,7 +415,14 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
               dataUpdatedAt={dayQuery.dataUpdatedAt}
               isLogWaterPending={isLogWaterPending}
             />
-            {waterEntries ? <DiaryWaterEntries entries={waterEntries} onDelete={handleDeleteWater} /> : null}
+            {waterEntries ? (
+              <DiaryWaterEntries
+                entries={waterEntries}
+                onDelete={handleDeleteWater}
+                pending={pendingWater}
+                onDeletePending={handleDeletePendingWater}
+              />
+            ) : null}
           </View>
         </TutorialAnchor>
 
@@ -336,10 +470,18 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
         }
       >
         <DiaryDateNavigator date={date} today={today} onChange={next => setDate(clampDiaryDate(next, today))} />
+        <PendingQueueNotice testID="diary-queue-notice" />
         {renderBody()}
       </ScrollView>
 
       <DiaryEditSheet log={editing} today={today} onClose={() => setEditing(null)} onDelete={handleDeleteFood} />
+      <CopyDayPickerSheet
+        visible={picker !== null}
+        today={today}
+        fromDate={date}
+        onPick={handlePick}
+        onClose={() => setPicker(null)}
+      />
     </>
   );
 }

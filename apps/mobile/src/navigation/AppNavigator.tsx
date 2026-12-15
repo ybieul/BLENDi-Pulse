@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ComponentProps } from 'react';
+import { useCallback, useEffect, useRef, type ComponentProps } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -23,6 +23,7 @@ import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { RegisterTabButton } from './RegisterTabButton';
 import type { AppTabParamList } from './types';
+import { cancelPendingMissionRefetch } from '../utils/xp.utils';
 import {
   BLEND_ICON_SIZE,
   BLEND_SHELL_SIZE,
@@ -54,6 +55,9 @@ const TAB_LABELS = {
 } as const;
 
 export function AppNavigator() {
+  // CP-N2.3 (achado #13): a árvore logada saiu — o 2º refetch das missões
+  // agendado não dispara mais.
+  useEffect(() => () => cancelPendingMissionRefetch(), []);
   const colors = useColors();
   const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();

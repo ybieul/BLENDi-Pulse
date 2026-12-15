@@ -1,3 +1,28 @@
+// CP-N2.3 — FILA ÚNICA de registros feitos sem internet: blend, registro
+// rápido ('food', POST /food-logs) e água ('hydration', POST /hydration-logs).
+//
+// O arquivo mantém o nome e as funções da fila de blends (CP-N0.3a…CP-N2.2a)
+// — quem só mexe com blend segue igual — e ganha as funções genéricas.
+//
+// Formato (chave 'pending_blend_logs', a mesma de sempre; um array JSON):
+//   • todo item: type, localId, queuedAt (entrou na fila), attemptCount,
+//     clientRequestId, localDate (do MOMENTO do registro), loggedAt (hora do
+//     registro) e ownerId (conta que registrou);
+//   • blend: os campos de CreateBlendLogInput "achatados" (como antes) +
+//     mealSlot + completedAt;
+//   • food: mealSlot + body (o corpo do POST /food-logs);
+//   • hydration: body ({ amountMl, clientRequestId, localDate }).
+// Migração: item gravado antes do CP-N2.3 (sem `type`) é blend — ganha
+// type 'blend', loggedAt (= completedAt) e o que mais faltar UMA vez, e é
+// regravado. Item com `type` desconhecido (build mais novo, depois de um
+// downgrade) fica guardado como veio e nunca é enviado.
+//
+// Dono (achado da auditoria do CP-N2.3): a fila ativa não tinha dono — um
+// logout que não chegou a guardar a fila (app morto no meio, boot sem
+// refresh token) deixava a conta seguinte enviar os itens da anterior. Cada
+// item novo leva ownerId; o envio pula item de outra conta, e o logout guarda
+// cada item no nome do dono.
+
 import {
   MEAL_SLOTS,
   isLocalDate,
@@ -5,6 +30,7 @@ import {
   mealSlotForLocalHour,
   todayLocalDate,
   type CreateBlendLogInput,
+  type CreateFoodLogInput,
   type LocalDate,
   type MealSlot,
 } from '@blendi/shared';
@@ -17,16 +43,29 @@ const PENDING_BLEND_STORAGE_KEY = 'pending_blend_logs';
 
 const pendingBlendStorage = createAppStorage(PENDING_BLEND_STORAGE_ID);
 
-export interface PendingBlendLog extends CreateBlendLogInput {
+export type PendingLogType = 'blend' | 'food' | 'hydration';
+
+interface PendingLogBase {
   localId: string;
   queuedAt: string;
   attemptCount: number;
   /**
    * CP-N1.2 — id do envio (UUID v4): o mesmo em todo reenvio, para o servidor
-   * não duplicar o blend nem repetir XP/streak/missões.
+   * não duplicar o registro nem repetir XP/streak/missões.
    */
   clientRequestId: string;
-  /** CP-N1.2 — dia do blend no fuso do aparelho, quando ele terminou. */
+  /** Dia do registro no fuso do aparelho, no momento em que foi feito. */
+  localDate: LocalDate;
+  /** CP-N2.3 — hora do registro (ISO 8601); no blend, = completedAt. */
+  loggedAt?: string;
+  /** CP-N2.3 — conta que registrou (ausente em item antigo: é da conta logada). */
+  ownerId?: string;
+}
+
+export interface PendingBlendLog extends PendingLogBase, CreateBlendLogInput {
+  /** CP-N2.3 — ausente só em item gravado antes (normalizado para 'blend' na leitura). */
+  type?: 'blend';
+  clientRequestId: string;
   localDate: LocalDate;
   /**
    * CP-N1.2a — refeição pela hora local do aparelho em que o blend terminou
@@ -41,12 +80,60 @@ export interface PendingBlendLog extends CreateBlendLogInput {
   completedAt: string;
 }
 
+/** CP-N2.3 — registro rápido que espera internet. */
+export interface PendingFoodLog extends PendingLogBase {
+  type: 'food';
+  mealSlot: MealSlot;
+  body: CreateFoodLogInput;
+}
+
+export interface PendingHydrationBody {
+  amountMl: number;
+  clientRequestId: string;
+  localDate: LocalDate;
+}
+
+/** CP-N2.3 — copo de água que espera internet. */
+export interface PendingHydrationLog extends PendingLogBase {
+  type: 'hydration';
+  body: PendingHydrationBody;
+}
+
+export type PendingLog = PendingBlendLog | PendingFoodLog | PendingHydrationLog;
+
+export function pendingLogType(item: PendingLog): PendingLogType {
+  return item.type ?? 'blend';
+}
+
 /** CP-N1.2a — o que o fim do blend fixa: id do envio, dia, refeição e (CP-N1.4b) a hora. */
 export interface BlendSubmissionIds {
   clientRequestId: string;
   localDate: LocalDate;
   mealSlot: MealSlot;
   completedAt: string;
+}
+
+// ─── Dono dos itens novos ────────────────────────────────────────────────────
+// auth.store registra quem é a conta logada (importar a store daqui criaria
+// o ciclo auth.store → fila → auth.store).
+
+let ownerResolver: () => string | undefined = () => undefined;
+
+export function setPendingLogOwnerResolver(resolver: () => string | undefined): void {
+  ownerResolver = resolver;
+}
+
+function currentOwner(): string | undefined {
+  try {
+    return ownerResolver() ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** O item pode ser enviado pela conta `userId`? (sem dono = item antigo: da conta logada). */
+export function isPendingLogOwnedBy(item: PendingLog, userId: string): boolean {
+  return item.ownerId === undefined || item.ownerId === userId;
 }
 
 // ─── CP-N1.2 — id do envio, dia e refeição do blend ─────────────────────────
@@ -89,50 +176,58 @@ function isIsoInstant(value: unknown): value is string {
 }
 
 /**
- * Item gravado por um build anterior (sem id do envio, dia, refeição e/ou
- * hora do fim): ganha o que falta — dia, refeição e hora (CP-N1.4b) a partir
- * de queuedAt no fuso do aparelho. Devolve o mesmo objeto se não faltava
- * nada. fromFavoriteId não tem de onde ser recuperado: item antigo segue sem.
+ * Blend gravado por um build anterior (sem tipo, id do envio, dia, refeição
+ * e/ou hora do fim): ganha o que falta — dia, refeição e hora (CP-N1.4b) a
+ * partir de queuedAt no fuso do aparelho. Devolve o mesmo objeto se não
+ * faltava nada. fromFavoriteId não tem de onde ser recuperado.
  */
-function withSubmissionFields(item: PendingBlendLog): PendingBlendLog {
+function withBlendSubmissionFields(item: PendingBlendLog): PendingBlendLog {
+  const hasType = item.type === 'blend';
   const hasId = isClientRequestId(item.clientRequestId);
   const hasDate = isLocalDate(item.localDate);
   const hasMealSlot = isMealSlot(item.mealSlot);
   const hasCompletedAt = isIsoInstant(item.completedAt);
-  if (hasId && hasDate && hasMealSlot && hasCompletedAt) return item;
+  const hasLoggedAt = isIsoInstant(item.loggedAt);
+  if (hasType && hasId && hasDate && hasMealSlot && hasCompletedAt && hasLoggedAt) return item;
   const queuedMoment = deviceLocalMoment(new Date(item.queuedAt));
+  const completedAt = hasCompletedAt ? item.completedAt : queuedMoment.completedAt;
   return {
     ...item,
+    type: 'blend',
     clientRequestId: hasId ? item.clientRequestId.toLowerCase() : generateClientRequestId(),
     localDate: hasDate ? item.localDate : queuedMoment.localDate,
     mealSlot: hasMealSlot ? item.mealSlot : queuedMoment.mealSlot,
-    completedAt: hasCompletedAt ? item.completedAt : queuedMoment.completedAt,
+    completedAt,
+    loggedAt: hasLoggedAt ? item.loggedAt : completedAt,
   };
 }
 
-/** Completa os itens antigos; `changed` diz se algum precisou (para regravar uma vez). */
-function upgradeLegacyItems(items: PendingBlendLog[]): { items: PendingBlendLog[]; changed: boolean } {
-  let changed = false;
-  const upgraded = items.map(item => {
-    const next = withSubmissionFields(item);
-    if (next !== item) changed = true;
-    return next;
-  });
-  return { items: upgraded, changed };
-}
-
-function isPendingBlendLog(value: unknown): value is PendingBlendLog {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-
-  const candidate = value as Partial<PendingBlendLog>;
-
+function hasBaseFields(value: unknown): value is PendingLogBase & { type?: unknown } {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<PendingLogBase>;
   return (
     typeof candidate.localId === 'string' &&
     typeof candidate.queuedAt === 'string' &&
     typeof candidate.attemptCount === 'number'
   );
+}
+
+/** Item legível de um tipo conhecido, já normalizado; null = desconhecido/ilegível. */
+function normalizeItem(value: unknown): PendingLog | null {
+  if (!hasBaseFields(value)) return null;
+  const type = value.type;
+  if (type === undefined || type === 'blend') return withBlendSubmissionFields(value as PendingBlendLog);
+  if (!isClientRequestId(value.clientRequestId) || !isLocalDate(value.localDate)) return null;
+  const body = (value as { body?: unknown }).body;
+  if (!body || typeof body !== 'object') return null;
+  if (type === 'food') {
+    const food = value as PendingFoodLog;
+    return isMealSlot(food.mealSlot) ? food : null;
+  }
+  if (type === 'hydration') {
+    return typeof (body as PendingHydrationBody).amountMl === 'number' ? (value as PendingHydrationLog) : null;
+  }
+  return null;
 }
 
 // CP-N2.1 — quem mostra a fila (Diário: "Aguardando envio") é avisado a cada
@@ -146,6 +241,9 @@ export function subscribePendingBlends(listener: () => void): () => void {
   };
 }
 
+/** CP-N2.3 — nome genérico (a fila tem todos os tipos). */
+export const subscribePendingLogs = subscribePendingBlends;
+
 function notifyPendingBlendListeners(): void {
   pendingBlendListeners.forEach(listener => {
     try {
@@ -156,44 +254,98 @@ function notifyPendingBlendListeners(): void {
   });
 }
 
-function persistPendingBlends(blends: PendingBlendLog[]): void {
-  if (blends.length === 0) {
-    pendingBlendStorage.delete(PENDING_BLEND_STORAGE_KEY);
-  } else {
-    pendingBlendStorage.set(PENDING_BLEND_STORAGE_KEY, JSON.stringify(blends));
+interface StoredQueue {
+  items: PendingLog[];
+  /** Itens de tipo desconhecido: guardados como vieram, nunca enviados. */
+  unknown: unknown[];
+}
+
+/**
+ * CP-N2.3 (achado da auditoria): JSON ilegível NÃO vira fila vazia regravada
+ * por cima. O texto vai para uma chave de quarentena (uma vez) antes de a
+ * fila recomeçar — dá para recuperar à mão e nada some calado.
+ */
+const QUARANTINE_KEY = 'pending_blend_logs_unreadable';
+
+function readQueue(): StoredQueue {
+  const serialized = pendingBlendStorage.getString(PENDING_BLEND_STORAGE_KEY);
+  if (!serialized) return { items: [], unknown: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(serialized);
+  } catch {
+    parsed = undefined;
   }
+  if (!Array.isArray(parsed)) {
+    if (!pendingBlendStorage.getString(QUARANTINE_KEY)) pendingBlendStorage.set(QUARANTINE_KEY, serialized);
+    pendingBlendStorage.delete(PENDING_BLEND_STORAGE_KEY);
+    return { items: [], unknown: [] };
+  }
+  const items: PendingLog[] = [];
+  const unknown: unknown[] = [];
+  let changed = false;
+  for (const raw of parsed) {
+    const item = normalizeItem(raw);
+    if (item) {
+      if (item !== raw) changed = true;
+      items.push(item);
+    } else if (hasBaseFields(raw)) {
+      unknown.push(raw);
+    } else {
+      changed = true; // lixo sem os campos básicos: sai
+    }
+  }
+  const queue = { items, unknown };
+  // CP-N1.2/CP-N2.3: itens antigos ganham os campos novos uma vez e são
+  // regravados — o próximo reenvio usa o MESMO id.
+  if (changed) writeQueue(queue);
+  return queue;
+}
+
+function writeQueue(queue: StoredQueue): void {
+  const all = [...queue.items, ...queue.unknown];
+  if (all.length === 0) pendingBlendStorage.delete(PENDING_BLEND_STORAGE_KEY);
+  else pendingBlendStorage.set(PENDING_BLEND_STORAGE_KEY, JSON.stringify(all));
+}
+
+function persistItems(items: PendingLog[], unknown: unknown[] = readQueue().unknown): void {
+  writeQueue({ items, unknown });
   notifyPendingBlendListeners();
 }
 
+function newLocalId(now: Date, clientRequestId: string): string {
+  return `${now.getTime()}-${clientRequestId.slice(0, 8)}`;
+}
+
 function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): PendingBlendLog {
-  if (isPendingBlendLog(input)) {
-    return withSubmissionFields({ ...input });
+  if (hasBaseFields(input)) {
+    return withBlendSubmissionFields({ ...input });
   }
 
   const now = new Date();
   // O id, o dia, a refeição e a hora vêm do fim do blend
   // (createBlendSubmissionIds); só um chamador antigo sem eles cai no "agora".
   const ids = createBlendSubmissionIds(now);
+  const completedAt = isIsoInstant(input.completedAt) ? input.completedAt : ids.completedAt;
+  const owner = currentOwner();
   return {
     ...input,
+    type: 'blend',
     clientRequestId: input.clientRequestId ? input.clientRequestId.toLowerCase() : ids.clientRequestId,
     localDate: input.localDate ?? ids.localDate,
     mealSlot: input.mealSlot ?? ids.mealSlot,
-    completedAt: isIsoInstant(input.completedAt) ? input.completedAt : ids.completedAt,
-    localId: `${now.getTime()}-${ids.clientRequestId.slice(0, 8)}`,
+    completedAt,
+    loggedAt: completedAt,
+    localId: newLocalId(now, ids.clientRequestId),
     queuedAt: now.toISOString(),
     attemptCount: 0,
+    ...(owner ? { ownerId: owner } : {}),
   };
 }
 
 // ─── CP-N2.2 — "Este blend já foi entregue?" ────────────────────────────────
-// O botão "+ Registrar" leva ao Blend enquanto houver blend por avaliar. Até o
-// CP-N2.2a, uma gravação online que falhava punha o blend na fila mas deixava
-// o timer da store ligado (tela sem botões); hoje a tela encerra o blend, e a
-// marca segue para o estado gravado por builds anteriores e para a tela do
-// Blend não pedir de novo a avaliação de um blend já entregue (o que
-// duplicaria o registro). A marca é a hora do fim (completedAt) do último
-// blend entregue:
+// O botão "+ Registrar" leva ao Blend enquanto houver blend por avaliar. A
+// marca é a hora do fim (completedAt) do último blend entregue:
 //   • na fila: gravada no aparelho (vale depois de reabrir e de a fila enviar);
 //   • recusado de vez pelo servidor: só em memória. Reaberto o app, a tela do
 //     Blend pede a avaliação de novo, e o "+" volta a levar até ela.
@@ -229,61 +381,108 @@ export function resetBlendHandOffForTests(clearStored = true): void {
   if (clearStored) pendingBlendStorage.delete(LAST_QUEUED_BLEND_AT_KEY);
 }
 
+// ─── Leitura e escrita ───────────────────────────────────────────────────────
+
+/** CP-N2.3 — a fila inteira (todos os tipos conhecidos), na ordem gravada. */
+export function getPendingLogs(): PendingLog[] {
+  return readQueue().items;
+}
+
+/** Só os blends da fila (quem mostra/usa só blend). */
 export function getPendingBlends(): PendingBlendLog[] {
-  const serializedPendingBlends = pendingBlendStorage.getString(PENDING_BLEND_STORAGE_KEY);
+  return getPendingLogs().filter((item): item is PendingBlendLog => pendingLogType(item) === 'blend');
+}
 
-  if (!serializedPendingBlends) {
-    return [];
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(serializedPendingBlends);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    // CP-N1.2: itens de antes ganham id do envio e dia uma vez, e são
-    // regravados — o próximo reenvio usa o MESMO id.
-    const { items, changed } = upgradeLegacyItems(parsed.filter(isPendingBlendLog));
-    if (changed) persistPendingBlends(items);
-    return items;
-  } catch {
-    return [];
-  }
+/** Põe na fila; o MESMO clientRequestId já na fila é substituído (nunca dois). */
+function enqueue(item: PendingLog): void {
+  const { items, unknown } = readQueue();
+  persistItems([...items.filter(current => current.clientRequestId !== item.clientRequestId), item], unknown);
 }
 
 export function addPendingBlend(input: CreateBlendLogInput): PendingBlendLog;
 export function addPendingBlend(input: PendingBlendLog): PendingBlendLog;
-export function addPendingBlend(
-  input: CreateBlendLogInput | PendingBlendLog
-): PendingBlendLog {
+export function addPendingBlend(input: CreateBlendLogInput | PendingBlendLog): PendingBlendLog {
   const pendingBlend = createPendingBlendLog(input);
-  const currentPendingBlends = getPendingBlends();
-
-  persistPendingBlends([...currentPendingBlends, pendingBlend]);
+  enqueue(pendingBlend);
   markBlendQueued(pendingBlend.completedAt);
-
   return pendingBlend;
 }
 
-export function removePendingBlend(localId: string): void {
-  const nextPendingBlends = getPendingBlends().filter((item) => item.localId !== localId);
-
-  persistPendingBlends(nextPendingBlends);
+/**
+ * CP-N2.3 — registro rápido sem internet. `body` é o corpo do POST, com o
+ * clientRequestId, o dia e a refeição do MOMENTO do registro.
+ */
+export function addPendingFoodLog(body: CreateFoodLogInput, loggedAt: Date = new Date()): PendingFoodLog {
+  const now = new Date();
+  const clientRequestId = body.clientRequestId.toLowerCase();
+  const owner = currentOwner();
+  const item: PendingFoodLog = {
+    type: 'food',
+    localId: newLocalId(now, clientRequestId),
+    queuedAt: now.toISOString(),
+    attemptCount: 0,
+    clientRequestId,
+    localDate: body.localDate,
+    mealSlot: body.mealSlot,
+    loggedAt: (Number.isFinite(loggedAt.getTime()) ? loggedAt : now).toISOString(),
+    body: { ...body, clientRequestId },
+    ...(owner ? { ownerId: owner } : {}),
+  };
+  enqueue(item);
+  return item;
 }
 
+/** CP-N2.3 — copo de água sem internet (dia do registro, não do envio). */
+export function addPendingHydrationLog(body: PendingHydrationBody, loggedAt: Date = new Date()): PendingHydrationLog {
+  const now = new Date();
+  const clientRequestId = body.clientRequestId.toLowerCase();
+  const owner = currentOwner();
+  const item: PendingHydrationLog = {
+    type: 'hydration',
+    localId: newLocalId(now, clientRequestId),
+    queuedAt: now.toISOString(),
+    attemptCount: 0,
+    clientRequestId,
+    localDate: body.localDate,
+    loggedAt: (Number.isFinite(loggedAt.getTime()) ? loggedAt : now).toISOString(),
+    body: { ...body, clientRequestId },
+    ...(owner ? { ownerId: owner } : {}),
+  };
+  enqueue(item);
+  return item;
+}
+
+/** Re-enfileira um item que saiu (o "Tentar de novo"): tentativas zeradas, mesmo id e dia. */
+export function requeuePendingLog(item: PendingLog): void {
+  if (pendingLogType(item) === 'blend') {
+    addPendingBlend({ ...(item as PendingBlendLog), attemptCount: 0 });
+    return;
+  }
+  enqueue({ ...item, attemptCount: 0 });
+}
+
+export function removePendingBlend(localId: string): void {
+  const { items, unknown } = readQueue();
+  persistItems(items.filter(item => item.localId !== localId), unknown);
+}
+
+/** CP-N2.3 — nome genérico. */
+export const removePendingLog = removePendingBlend;
+
+/** CP-N2.3 — conta uma tentativa SEM mudar a posição do item na fila. */
+export function setPendingLogAttemptCount(localId: string, attemptCount: number): void {
+  const { items, unknown } = readQueue();
+  persistItems(items.map(item => (item.localId === localId ? { ...item, attemptCount } : item)), unknown);
+}
+
+/** Limpa a fila ativa (os itens de tipo desconhecido também). */
 export function clearAllPendingBlends(): void {
   pendingBlendStorage.delete(PENDING_BLEND_STORAGE_KEY);
   notifyPendingBlendListeners();
 }
 
-// ─── CP-N2.1 — Apagar um blend que ainda está na fila ────────────────────────
-// Achado: o envio da fila (reconnectSync) percorre uma CÓPIA lida no início;
-// um item apagado no meio do envio seria mandado mesmo assim, e uma falha
-// devolvia o item à fila — o blend "voltava" depois de apagado.
-//
-// Três peças:
+// ─── CP-N2.1 — Apagar um item que ainda está na fila ─────────────────────────
+// Três peças (valem para os três tipos, pelo clientRequestId):
 //   • retenção (hold, só em memória): enquanto o "Desfazer" está na tela, o
 //     item fica na fila mas o envio o pula — desfazer não fala com o servidor;
 //   • lápide (tombstone, gravada): o clientRequestId apagado. O envio confere
@@ -329,21 +528,21 @@ export function isPendingBlendTombstoned(clientRequestId: string): boolean {
   return readTombstones().some(item => item.clientRequestId === id);
 }
 
-/** Tira o blend da fila pelo id do envio e grava a lápide. true = estava na fila. */
+/** Tira o item da fila pelo id do envio e grava a lápide. true = estava na fila. */
 export function removePendingBlendByClientRequestId(clientRequestId: string): boolean {
   const id = clientRequestId.toLowerCase();
-  const current = getPendingBlends();
-  const next = current.filter(item => item.clientRequestId !== id);
+  const { items, unknown } = readQueue();
+  const next = items.filter(item => item.clientRequestId !== id);
   writeTombstones([...readTombstones().filter(item => item.clientRequestId !== id), { clientRequestId: id, at: Date.now() }]);
   heldClientRequestIds.delete(id);
-  if (next.length === current.length) return false;
-  persistPendingBlends(next);
+  if (next.length === items.length) return false;
+  persistItems(next, unknown);
   return true;
 }
 
 const heldClientRequestIds = new Set<string>();
 
-/** Segura o envio deste blend (janela do "Desfazer"). */
+/** Segura o envio deste item (janela do "Desfazer"). */
 export function holdPendingBlend(clientRequestId: string): void {
   heldClientRequestIds.add(clientRequestId.toLowerCase());
 }
@@ -360,8 +559,16 @@ export function isPendingBlendHeld(clientRequestId: string): boolean {
 /** O item ainda está na fila agora (não só na cópia que o envio leu)? */
 export function isPendingBlendQueued(clientRequestId: string): boolean {
   const id = clientRequestId.toLowerCase();
-  return getPendingBlends().some(item => item.clientRequestId === id);
+  return getPendingLogs().some(item => item.clientRequestId === id);
 }
+
+// CP-N2.3 — nomes genéricos.
+export const isPendingLogTombstoned = isPendingBlendTombstoned;
+export const removePendingLogByClientRequestId = removePendingBlendByClientRequestId;
+export const holdPendingLog = holdPendingBlend;
+export const releasePendingLog = releasePendingBlend;
+export const isPendingLogHeld = isPendingBlendHeld;
+export const isPendingLogQueued = isPendingBlendQueued;
 
 /** Só para testes. */
 export function resetPendingBlendDeletionStateForTests(): void {
@@ -370,11 +577,10 @@ export function resetPendingBlendDeletionStateForTests(): void {
 }
 
 // ─── CP-N0.3a — Fila por conta no logout ─────────────────────────────────────
-// A fila não guarda de quem é cada blend: depois de um logout, a conta
-// seguinte enviaria os blends offline da anterior em seu próprio nome. No
-// logout a fila vai para uma chave da conta (sem perder nada num logout
-// forçado com blends ainda não enviados) e só volta quando a MESMA conta
-// entrar de novo.
+// No logout a fila vai para uma chave da conta (sem perder nada num logout
+// forçado com registros ainda não enviados) e só volta quando a MESMA conta
+// entrar de novo. CP-N2.3: cada item vai para a chave do SEU dono (item sem
+// dono = da conta que está saindo).
 
 const PENDING_BLEND_STASH_KEY_PREFIX = 'pending_blend_logs:';
 
@@ -382,23 +588,33 @@ function stashKey(userId: string): string {
   return `${PENDING_BLEND_STASH_KEY_PREFIX}${userId}`;
 }
 
-function readStash(userId: string): PendingBlendLog[] {
+function readStashRaw(userId: string): unknown[] {
   const serialized = pendingBlendStorage.getString(stashKey(userId));
   if (!serialized) return [];
   try {
     const parsed: unknown = JSON.parse(serialized);
-    return Array.isArray(parsed) ? parsed.filter(isPendingBlendLog) : [];
+    return Array.isArray(parsed) ? parsed.filter(hasBaseFields) : [];
   } catch {
     return [];
   }
 }
 
-/** Logout: tira a fila atual do caminho da próxima conta e a guarda no nome de `userId`. */
+/** Logout: tira a fila atual do caminho da próxima conta e a guarda no nome de cada dono. */
 export function stashPendingBlendsForUser(userId: string): void {
-  const pending = getPendingBlends();
+  const { items, unknown } = readQueue();
+  if (items.length > 0 || unknown.length > 0) {
+    const byOwner = new Map<string, unknown[]>();
+    for (const item of items) {
+      const owner = item.ownerId ?? userId;
+      byOwner.set(owner, [...(byOwner.get(owner) ?? []), item]);
+    }
+    if (unknown.length > 0) byOwner.set(userId, [...(byOwner.get(userId) ?? []), ...unknown]);
+    // Grava a cópia ANTES de limpar a fila (falhou a gravação: nada some).
+    for (const [owner, ownerItems] of byOwner) {
+      pendingBlendStorage.set(stashKey(owner), JSON.stringify([...readStashRaw(owner), ...ownerItems]));
+    }
+  }
   clearAllPendingBlends();
-  if (pending.length === 0) return;
-  pendingBlendStorage.set(stashKey(userId), JSON.stringify([...readStash(userId), ...pending]));
 }
 
 /**
@@ -407,21 +623,34 @@ export function stashPendingBlendsForUser(userId: string): void {
  * useNetworkStatus). Itens antigos ganham id do envio e dia aqui também.
  */
 export function restorePendingBlendsForUser(userId: string): number {
-  const stashed = upgradeLegacyItems(readStash(userId)).items;
+  const stashedRaw = readStashRaw(userId);
   pendingBlendStorage.delete(stashKey(userId));
-  if (stashed.length === 0) return 0;
-  const current = getPendingBlends();
+  if (stashedRaw.length === 0) return 0;
+  const stashed: PendingLog[] = [];
+  const stashedUnknown: unknown[] = [];
+  for (const raw of stashedRaw) {
+    const item = normalizeItem(raw);
+    if (item) stashed.push(item.ownerId ? item : { ...item, ownerId: userId });
+    else stashedUnknown.push(raw);
+  }
+  const { items: current, unknown } = readQueue();
   const currentIds = new Set(current.map(item => item.localId));
   const currentRequestIds = new Set(current.map(item => item.clientRequestId));
   const restored = stashed.filter(
     item => !currentIds.has(item.localId) && !currentRequestIds.has(item.clientRequestId)
   );
-  persistPendingBlends([...current, ...restored]);
+  persistItems([...current, ...restored], [...unknown, ...stashedUnknown]);
   return restored.length;
 }
 
 /** Exclusão da conta: descarta a fila e o que estava guardado no nome dela. */
 export function discardPendingBlendsForUser(userId: string): void {
+  // Itens de OUTRA conta (dono diferente) não são desta exclusão: vão para a chave deles.
+  const others = getPendingLogs().filter(item => item.ownerId !== undefined && item.ownerId !== userId);
+  for (const item of others) {
+    const owner = item.ownerId as string;
+    pendingBlendStorage.set(stashKey(owner), JSON.stringify([...readStashRaw(owner), item]));
+  }
   clearAllPendingBlends();
   pendingBlendStorage.delete(stashKey(userId));
 }

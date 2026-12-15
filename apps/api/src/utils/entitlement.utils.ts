@@ -21,6 +21,8 @@
 // getEntitlement concordam e barra `isPro: false/true/{` escrito à mão em
 // consulta fora daqui.
 
+import { PLAN_PRO_REQUIRED_CODE } from '@blendi/shared';
+
 /** Campos do usuário que decidem o plano — use em todo .select() que alimenta getEntitlement. */
 export const ENTITLEMENT_PROJECTION = { isPro: 1 } as const;
 
@@ -38,7 +40,8 @@ export function getEntitlement(user: EntitlementSource | null | undefined): Enti
   return { isPro: user?.isPro === true };
 }
 
-export const PRO_REQUIRED_CODE = 'plan/pro-required';
+// CP-N2.3: o valor mora no shared (o app trata o 403 pelo mesmo código).
+export const PRO_REQUIRED_CODE = PLAN_PRO_REQUIRED_CODE;
 
 // ─── CP-N0.4a: o plano como filtro de consulta ───────────────────────────────
 //

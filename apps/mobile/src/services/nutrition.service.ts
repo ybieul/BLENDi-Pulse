@@ -9,6 +9,8 @@
 
 import axios from 'axios';
 import type {
+  CopyFoodLogsInput,
+  CopyFoodLogsResponse,
   CreateFoodLogInput,
   FoodLogResponse,
   LocalDate,
@@ -19,7 +21,7 @@ import type {
 
 import { api } from '../config/api';
 import type { TranslationKey } from '../locales/i18n';
-import { getAxiosErrorTranslationKey } from '../utils/error.utils';
+import { getAxiosErrorTranslationKey, readRetryAfterMs } from '../utils/error.utils';
 
 interface ApiEnvelope<T> {
   success: true;
@@ -38,6 +40,8 @@ export class NutritionServiceError extends Error {
     public readonly translationKey: TranslationKey,
     public readonly apiCode?: string,
     public readonly status?: number,
+    /** CP-N2.3 — espera pedida num 429 (Retry-After), em ms. */
+    public readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = 'NutritionServiceError';
@@ -64,6 +68,7 @@ export function toNutritionServiceError(error: unknown): NutritionServiceError {
       getAxiosErrorTranslationKey(typed),
       typed.response?.data?.code,
       typed.response?.status,
+      readRetryAfterMs(typed),
     );
   }
   return new NutritionServiceError('Unexpected nutrition service error.', 'errors.network_internal_server_error');
@@ -98,9 +103,17 @@ export async function getNutritionHistory(from: LocalDate, to: LocalDate): Promi
  * reenvio devolve o registro JÁ gravado (200), com o conteúdo de quando foi
  * gravado — quem mudou o formulário entre as tentativas confere a resposta.
  */
-export async function createFoodLog(input: CreateFoodLogInput): Promise<FoodLogResponse> {
+/** `request.signal`: CP-N2.3 — a fila cancela o envio em andamento no logout. */
+export async function createFoodLog(
+  input: CreateFoodLogInput,
+  request: { signal?: AbortSignal } = {},
+): Promise<FoodLogResponse> {
   try {
-    const response = await api.post<ApiEnvelope<{ foodLog: FoodLogResponse }>>('/food-logs', input);
+    const response = await api.post<ApiEnvelope<{ foodLog: FoodLogResponse }>>(
+      '/food-logs',
+      input,
+      request.signal ? { signal: request.signal } : undefined,
+    );
     return response.data.data.foodLog;
   } catch (error) {
     throw toNutritionServiceError(error);
@@ -134,5 +147,19 @@ export async function deleteFoodLog(id: string): Promise<void> {
     const serviceError = toNutritionServiceError(error);
     if (serviceError.isNotFound) return;
     throw serviceError;
+  }
+}
+
+/**
+ * CP-N2.3 — POST /food-logs/copy (só Pro). Um clientRequestId por AÇÃO: o
+ * mesmo id devolve as cópias já gravadas (200), sem copiar de novo. 403
+ * plan/pro-required = não é Pro (paywall).
+ */
+export async function copyFoodLogs(input: CopyFoodLogsInput): Promise<CopyFoodLogsResponse> {
+  try {
+    const response = await api.post<ApiEnvelope<CopyFoodLogsResponse>>('/food-logs/copy', input);
+    return response.data.data;
+  } catch (error) {
+    throw toNutritionServiceError(error);
   }
 }

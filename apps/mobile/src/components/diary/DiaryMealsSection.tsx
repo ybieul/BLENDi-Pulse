@@ -11,6 +11,7 @@ import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { isEditableSource, type DiaryMealGroup, type DiaryRow } from '../../features/diary/diaryDay.utils';
+import type { PendingLogType } from '../../utils/pendingBlends.utils';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
@@ -26,10 +27,25 @@ export interface DiaryMealsSectionProps {
   onAdd: (mealSlot: MealSlot) => void;
   onEdit: (log: FoodLogResponse) => void;
   onDeleteFood: (log: FoodLogResponse) => void;
-  onDeletePending: (clientRequestId: string) => void;
+  onDeletePending: (clientRequestId: string, logType: PendingLogType) => void;
+  /** CP-N2.3 — editar item da fila não é permitido: quem chama explica ("Aguarde o envio"). */
+  onEditPending?: () => void;
+  /** CP-N2.3 — menu de copiar da refeição (só aparece com registro copiável). */
+  onMealOptions?: (mealSlot: MealSlot) => void;
+  /** CP-N2.3 — grátis: o menu aparece com cadeado (o toque abre o paywall). */
+  isPro?: boolean;
 }
 
-export function DiaryMealsSection({ groups, onAdd, onEdit, onDeleteFood, onDeletePending }: DiaryMealsSectionProps) {
+export function DiaryMealsSection({
+  groups,
+  onAdd,
+  onEdit,
+  onDeleteFood,
+  onDeletePending,
+  onEditPending,
+  onMealOptions,
+  isPro = true,
+}: DiaryMealsSectionProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatDecimal, formatCount } = useFormatNumbers();
@@ -77,9 +93,11 @@ export function DiaryMealsSection({ groups, onAdd, onEdit, onDeleteFood, onDelet
     const isPending = row.kind === 'pending';
     const totals = isPending ? row.totals : row.log.totals;
     const name = isPending
-      ? row.pending.recipeName?.trim() || t('diary.entry.sourceBlend')
+      ? row.pending.type === 'food'
+        ? row.pending.body.items.map(item => item.name).join(', ')
+        : row.pending.recipeName?.trim() || t('diary.entry.sourceBlend')
       : row.log.items.map(item => item.name).join(', ');
-    const source = isPending ? 'blend' : row.log.source;
+    const source = isPending ? (row.pending.type === 'food' ? 'manual' : 'blend') : row.log.source;
     const skipped = !isPending && row.log.status === 'skipped';
     const mismatch = !isPending && row.log.macroMismatch;
     const kcalText = formatCount(Math.round(totals.calories));
@@ -104,10 +122,10 @@ export function DiaryMealsSection({ groups, onAdd, onEdit, onDeleteFood, onDelet
         key={row.key}
         testID={`diary-row-${row.key}`}
         accessibilityLabel={label}
-        onEdit={editable ? () => onEdit(row.log) : undefined}
+        onEdit={isPending ? onEditPending : editable ? () => onEdit(row.log) : undefined}
         onDelete={
           isPending
-            ? () => onDeletePending(row.pending.clientRequestId)
+            ? () => onDeletePending(row.pending.clientRequestId, row.pending.type === 'food' ? 'food' : 'blend')
             : editable
               ? () => onDeleteFood(row.log)
               : undefined
@@ -161,6 +179,26 @@ export function DiaryMealsSection({ groups, onAdd, onEdit, onDeleteFood, onDelet
             <Text style={styles.mealTitle} accessibilityRole="header">
               {t(`diary.meals.${group.mealSlot}`)}
             </Text>
+            {onMealOptions && group.rows.some(row => row.kind === 'food' && row.log.status !== 'skipped') ? (
+              <Pressable
+                testID={`diary-meal-options-${group.mealSlot}`}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  t('copy.mealMenuA11y', { meal: t(`diary.meals.${group.mealSlot}`) }),
+                  isPro ? null : t('copy.proLocked'),
+                ]
+                  .filter(Boolean)
+                  .join('. ')}
+                onPress={() => onMealOptions(group.mealSlot)}
+                style={styles.addButton}
+              >
+                <Ionicons
+                  name={isPro ? 'ellipsis-horizontal' : 'lock-closed-outline'}
+                  size={18}
+                  color={colors.text.secondary}
+                />
+              </Pressable>
+            ) : null}
             <Pressable
               testID={`diary-add-${group.mealSlot}`}
               accessibilityRole="button"

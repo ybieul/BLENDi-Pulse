@@ -7,6 +7,7 @@ import { env } from '../config/env';
 import {
   DEFAULT_ERROR_CODE,
   DEFAULT_ERROR_MESSAGE,
+  VALIDATION_ERROR_CODE,
   type ApiError,
 } from '../utils/error.utils';
 import { describeErrorForLog, safeStackForLog } from '../utils/logSafety.utils';
@@ -41,6 +42,39 @@ const BODY_PARSER_ERRORS: Record<string, { statusCode: number; code: string; mes
   },
 };
 
+const TIMEZONE_INVALID_CODE = 'timezone/invalid';
+const INVALID_LOCAL_DATE_MESSAGE = /^(Invalid LocalDate|LocalDate out of range)/;
+const INTL_INVALID_TIME_ZONE_MESSAGE = /^Invalid time zone specified/i;
+/** Mongoose (CastError, ValidationError, StrictModeError) e BSON (ObjectId malformado). */
+const INVALID_INPUT_ERROR_NAMES = new Set(['CastError', 'ValidationError', 'StrictModeError', 'BSONError']);
+
+/**
+ * CP-N2.3 — Entradas inválidas que escapavam como 500 (achado #4): passam a
+ * 400 com um código EXISTENTE. A mensagem é sempre a nossa, fixa — a do
+ * Mongoose/BSON traz o valor recebido.
+ *   • fuso inválido: InvalidTimeZoneError do shared (tem `code`, mas não
+ *     `statusCode`, então saía 500 'timezone/invalid') e o RangeError do Intl;
+ *   • data inválida (RangeError do shared ao ler 'YYYY-MM-DD');
+ *   • id/valor que o Mongoose não converte ou não valida.
+ */
+export function resolveClientInputError(err: unknown): { code: string; message: string } | null {
+  if (typeof err !== 'object' || err === null) return null;
+  const { name, message, code, statusCode } = err as { name?: unknown; message?: unknown; code?: unknown; statusCode?: unknown };
+  // Erro nosso já com status: nada a mudar.
+  if (typeof statusCode === 'number') return null;
+  const text = typeof message === 'string' ? message : '';
+  if (code === TIMEZONE_INVALID_CODE || name === 'InvalidTimeZoneError' || (err instanceof RangeError && INTL_INVALID_TIME_ZONE_MESSAGE.test(text))) {
+    return { code: TIMEZONE_INVALID_CODE, message: 'Invalid IANA timezone.' };
+  }
+  if (err instanceof RangeError && INVALID_LOCAL_DATE_MESSAGE.test(text)) {
+    return { code: VALIDATION_ERROR_CODE, message: 'Invalid date.' };
+  }
+  if (typeof name === 'string' && INVALID_INPUT_ERROR_NAMES.has(name)) {
+    return { code: VALIDATION_ERROR_CODE, message: 'Invalid input.' };
+  }
+  return null;
+}
+
 /** Código nosso, no formato 'domínio/erro' (ex.: 'timezone/invalid', 'shoppingList/not-found'). */
 const DELIBERATE_ERROR_CODE = /^[A-Za-z][A-Za-z0-9-]*\/[a-z0-9-]+$/;
 
@@ -65,6 +99,22 @@ export function errorHandler(
       code: bodyParserError.code,
       message: bodyParserError.message,
     });
+    return;
+  }
+
+  const clientInputError = resolveClientInputError(err);
+  if (clientInputError) {
+    // Fica no log (pode ser dado corrompido no banco, não só entrada do
+    // cliente) — só o nome do erro e a rota, nunca a mensagem (tem o valor).
+    logger.warn('http/error', 'client input error', {
+      method: req.method,
+      route: resolveRoutePattern(req, res),
+      statusCode: 400,
+      code: clientInputError.code,
+      errorName: err instanceof Error ? err.name : 'UnknownError',
+    });
+    res.locals.errorCode = clientInputError.code;
+    res.status(400).json({ success: false, code: clientInputError.code, message: clientInputError.message });
     return;
   }
 

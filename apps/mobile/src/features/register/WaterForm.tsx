@@ -13,7 +13,7 @@ import { useNumericFieldChain } from '../../hooks/useNumericFieldChain';
 import { useUnits } from '../../hooks/useUnits';
 import type { TranslationKey } from '../../locales/i18n';
 import { HydrationServiceError, deleteHydrationLog, logWater } from '../../services/hydration.service';
-import { useNetworkStore } from '../../store/network.store';
+import { logWaterOrQueue } from '../../utils/offlineSubmit.utils';
 import { invalidateAfterDiaryChange } from '../../utils/diaryInvalidation.utils';
 import { createHydrationSubmissionIds } from '../../utils/hydrationSubmission.utils';
 import { showToast } from '../../utils/toast.events';
@@ -34,7 +34,6 @@ export function WaterForm({ localDate, onDone }: WaterFormProps) {
   const { formatDecimal } = useFormatNumbers();
   const { displayVolume, volumeUnit } = useUnits();
   const queryClient = useQueryClient();
-  const isConnected = useNetworkStore(state => state.isConnected);
   const { fieldProps, accessoryProps } = useNumericFieldChain(FIELDS, ACCESSORY_ID);
 
   const [amount, setAmount] = useState('');
@@ -52,16 +51,18 @@ export function WaterForm({ localDate, onDone }: WaterFormProps) {
 
   const submit = async (amountMl: number) => {
     if (savingRef.current) return;
-    if (!isConnected) {
-      setMessage(t('register.offline'));
-      return;
-    }
     savingRef.current = true;
     setIsSaving(true);
     setMessage(null);
     try {
-      const response = await logWater(amountMl, idsRef.current);
-      const saved = response.data.log;
+      // CP-N2.3: sem internet, erro de rede, 5xx ou 429 → fila (dia do registro).
+      const outcome = await logWaterOrQueue(amountMl, idsRef.current);
+      if (outcome.status === 'queued') {
+        showToast({ message: t('register.queued'), forceCustom: true });
+        if (mountedRef.current) onDone();
+        return;
+      }
+      const saved = outcome.result.data.log;
       if (saved.amountMl !== amountMl) {
         // Uma tentativa anterior foi gravada sem a resposta chegar e a pessoa
         // escolheu outra quantidade: troca, em vez de ficar com a antiga.

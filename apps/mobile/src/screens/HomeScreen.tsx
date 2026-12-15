@@ -52,7 +52,9 @@ import { useDateFormat } from '../hooks/useDateFormat';
 import { useAuthStore } from '../store/auth.store';
 import { useGamificationStore } from '../store/gamification.store';
 import { usePulseAIStore } from '../store/pulseAi.store';
-import { HydrationServiceError, logWater } from '../services/hydration.service';
+import { HydrationServiceError } from '../services/hydration.service';
+import { logWaterOrQueue } from '../utils/offlineSubmit.utils';
+import { PendingQueueNotice } from '../components/queue/PendingQueueNotice';
 import type { AppTabScreenProps } from '../navigation/types';
 import { pantryScannerRoute, pulseAiChatRoute } from '../navigation/pulseAiRoutes';
 import { QUICK_WATER_GLASS_ML, type DietaryPreference, type PulseAiRecipe, type UserAllergies, type UserProfile } from '@blendi/shared';
@@ -246,7 +248,12 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   const handleLogWater = useCallback(async () => {
     const ids = createHydrationSubmissionIds();
     try {
-      await logWater(QUICK_WATER_GLASS_ML, ids);
+      // CP-N2.3: sem internet (ou servidor fora) o copo vai para a fila.
+      const outcome = await logWaterOrQueue(QUICK_WATER_GLASS_ML, ids);
+      if (outcome.status === 'queued') {
+        showToast(t('register.queued'));
+        return;
+      }
     } catch (error) {
       // Antes a falha sumia calada depois da animação de "+1 copo".
       const key = error instanceof HydrationServiceError ? error.translationKey : 'errors.network.server';
@@ -305,8 +312,9 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
     navigation.navigate('PulseAI', pantryScannerRoute('daily_recipe'));
   }, [navigation]);
 
+  // CP-N2.3: o link só aparece sem scans no ciclo (limite do grátis).
   const handleUpgradeFromPantryCard = useCallback(() => {
-    getRootNavigation(navigation)?.navigate('Upgrade');
+    getRootNavigation(navigation)?.navigate('Upgrade', { trigger: 'quota_exhausted' });
   }, [navigation]);
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -378,6 +386,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
       flexDirection: 'row',
       gap: 8,
     },
+    queueNotice: { marginTop: 12 },
     missionCardSkeleton: {
       flex: 1,
       height: 80,
@@ -441,6 +450,11 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
             {/* ── Quick Actions ──────────────────────────────────────────── */}
             <View style={styles.rowPad}>
               <QuickActionTrigger onLogWater={handleLogWater} />
+            </View>
+
+            {/* ── CP-N2.3: fila parada (some quando não há nada a enviar) ── */}
+            <View style={[styles.rowPad, styles.queueNotice]}>
+              <PendingQueueNotice testID="home-queue-notice" />
             </View>
 
             <View style={styles.spacer24} />

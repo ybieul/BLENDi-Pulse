@@ -10,14 +10,18 @@ import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
 import { useUnits } from '../../hooks/useUnits';
+import type { PendingHydrationLog } from '../../utils/pendingBlends.utils';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 export interface DiaryWaterEntriesProps {
   entries: HydrationLogEntry[];
   onDelete: (entry: HydrationLogEntry) => void;
+  /** CP-N2.3 — copos da fila offline ("Aguardando envio"; fora do total). */
+  pending?: PendingHydrationLog[];
+  onDeletePending?: (clientRequestId: string) => void;
 }
 
-export function DiaryWaterEntries({ entries, onDelete }: DiaryWaterEntriesProps) {
+export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePending }: DiaryWaterEntriesProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatTime } = useDateFormat();
@@ -37,9 +41,16 @@ export function DiaryWaterEntries({ entries, onDelete }: DiaryWaterEntriesProps)
     },
     text: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     empty: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    badge: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+      borderRadius: borderRadius.full,
+      backgroundColor: colors.overlay.plum[8],
+    },
+    badgeText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.xs },
   });
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && pending.length === 0) {
     return <Text style={styles.empty}>{t('diary.water.empty')}</Text>;
   }
 
@@ -61,6 +72,27 @@ export function DiaryWaterEntries({ entries, onDelete }: DiaryWaterEntriesProps)
             <View style={styles.row}>
               <Ionicons name="water-outline" size={16} color={colors.brand.pulse} />
               <Text style={styles.text}>{t('diary.water.entry', { amount, time })}</Text>
+            </View>
+          </SwipeToDeleteRow>
+        );
+      })}
+      {pending.map(item => {
+        const amount = displayHydration(item.body.amountMl);
+        const time = formatTime(item.loggedAt ?? item.queuedAt);
+        const pendingText = t('diary.entry.pendingSync');
+        return (
+          <SwipeToDeleteRow
+            key={`queue:${item.clientRequestId}`}
+            testID={`diary-water-pending-${item.clientRequestId}`}
+            accessibilityLabel={`${t('diary.water.entryA11y', { amount, time })}. ${pendingText}`}
+            onDelete={onDeletePending ? () => onDeletePending(item.clientRequestId) : undefined}
+          >
+            <View style={styles.row}>
+              <Ionicons name="water-outline" size={16} color={colors.text.secondary} />
+              <Text style={styles.text}>{t('diary.water.entry', { amount, time })}</Text>
+              <View style={styles.badge} testID="diary-water-pending-badge">
+                <Text style={styles.badgeText}>{pendingText}</Text>
+              </View>
             </View>
           </SwipeToDeleteRow>
         );

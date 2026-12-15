@@ -28,12 +28,19 @@ import { trackEvent } from '../../services/analytics.service';
 import { deleteHydrationLog } from '../../services/hydration.service';
 import { deleteFoodLog } from '../../services/nutrition.service';
 import { invalidateAfterDiaryChange } from '../../utils/diaryInvalidation.utils';
-import { deleteServerBlendByClientRequestId } from '../../utils/diaryServerDelete.utils';
+import {
+  deleteServerBlendByClientRequestId,
+  deleteServerLogByClientRequestId,
+} from '../../utils/diaryServerDelete.utils';
+// Os nomes "Blend" valem para a fila inteira (CP-N2.3: blend, registro rápido e água).
 import {
   holdPendingBlend,
   releasePendingBlend,
   removePendingBlendByClientRequestId,
+  type PendingLogType,
 } from '../../utils/pendingBlends.utils';
+import { classifyQueueError } from '../../utils/queueErrors.utils';
+import { onSessionEnd } from '../../utils/sessionEnd.utils';
 import { dismissToastByKey, showToast } from '../../utils/toast.events';
 
 export const UNDO_WINDOW_MS = 5_000;
@@ -43,7 +50,8 @@ const FAILURE_TOAST_MS = 4_000;
 export type DiaryDeletionTarget =
   | { kind: 'food'; id: string; localDate: LocalDate }
   | { kind: 'water'; id: string; localDate: LocalDate }
-  | { kind: 'queue'; clientRequestId: string; localDate: LocalDate };
+  /** CP-N2.3 — item da fila de qualquer tipo (sem logType: blend, como antes). */
+  | { kind: 'queue'; clientRequestId: string; localDate: LocalDate; logType?: PendingLogType };
 
 /** Chave estável do item na tela (a mesma usada para escondê-lo). */
 export function diaryItemKey(target: DiaryDeletionTarget): string {
@@ -61,6 +69,12 @@ let pending: PendingDeletion | null = null;
 /** Escondidos: na janela do desfazer E durante o apagar no servidor. */
 let hidden: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
+/**
+ * CP-N2.3 (achado #8): sobe a cada fim de sessão. Um apagar que já estava no
+ * servidor quando a conta saiu termina sem mexer no estado da conta seguinte
+ * (nem mostra o aviso de falha para ela).
+ */
+let sessionGeneration = 0;
 
 function setHidden(next: Set<string>): void {
   hidden = next;
@@ -91,11 +105,16 @@ async function deleteOnServer(target: DiaryDeletionTarget): Promise<void> {
   const wasQueued = removePendingBlendByClientRequestId(target.clientRequestId);
   if (!wasQueued) {
     // Já tinha saído da fila (enviado): apaga o que chegou ao servidor.
-    await deleteServerBlendByClientRequestId(target.clientRequestId, target.localDate);
+    if (target.logType === undefined || target.logType === 'blend') {
+      await deleteServerBlendByClientRequestId(target.clientRequestId, target.localDate);
+    } else {
+      await deleteServerLogByClientRequestId(target.logType, target.clientRequestId, target.localDate);
+    }
   }
 }
 
 function kindForInvalidation(target: DiaryDeletionTarget): 'food' | 'water' {
+  if (target.kind === 'queue') return target.logType === 'hydration' ? 'water' : 'food';
   return target.kind === 'water' ? 'water' : 'food';
 }
 
@@ -103,18 +122,24 @@ async function commit(entry: PendingDeletion): Promise<void> {
   clearTimeout(entry.timer);
   if (pending?.key === entry.key) pending = null;
   dismissToastByKey(UNDO_TOAST_KEY);
+  const generation = sessionGeneration;
   try {
     await deleteOnServer(entry.target);
+    if (generation !== sessionGeneration) return;
     if (queryClientRef) {
       await invalidateAfterDiaryChange(queryClientRef, [entry.target.localDate], kindForInvalidation(entry.target));
     }
     // Some de vez: o dado novo do servidor já não tem o item.
     unhide(entry.key);
-  } catch {
+  } catch (error) {
+    if (generation !== sessionGeneration) return;
     if (entry.target.kind === 'queue') releasePendingBlend(entry.target.clientRequestId);
     unhide(entry.key);
+    // CP-N2.3 (decisão 1): apagar do servidor precisa de internet — o item
+    // volta e o aviso diz por quê.
+    const offline = classifyQueueError(error).kind === 'network';
     showToast({
-      message: String(i18n.t('diary.deleteFailed')),
+      message: String(i18n.t(offline ? 'diary.needsInternet' : 'diary.deleteFailed')),
       duration: FAILURE_TOAST_MS,
       forceCustom: true,
     });
@@ -187,6 +212,32 @@ export const getHiddenDiaryKeys = getSnapshot;
 export function useHiddenDiaryKeys(): ReadonlySet<string> {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
+
+/**
+ * CP-N2.3 (achado #8) — Fim de sessão (Sair, logout forçado, excluir conta):
+ * o apagar ainda na janela do Desfazer é DESCARTADO (nada vai ao servidor
+ * com a sessão saindo; o item volta a aparecer no próximo login da conta), a
+ * marca de "segurado" sai da fila (que é guardada no nome da conta), e os
+ * escondidos são limpos — a próxima conta começa sem nada escondido.
+ */
+export function resetDiaryUndoForSessionEnd(): void {
+  sessionGeneration += 1;
+  const entry = pending;
+  pending = null;
+  if (entry) {
+    clearTimeout(entry.timer);
+    if (entry.target.kind === 'queue') {
+      try {
+        releasePendingBlend(entry.target.clientRequestId);
+      } catch {
+        // Melhor esforço.
+      }
+    }
+  }
+  dismissToastByKey(UNDO_TOAST_KEY);
+  if (hidden.size > 0) setHidden(new Set());
+}
+onSessionEnd(resetDiaryUndoForSessionEnd);
 
 /** Só para testes. */
 export function resetDiaryUndoForTests(): void {

@@ -9,7 +9,7 @@
 // quantidade ou valor nutricional: a linha da requisição (requestLogger) já
 // leva rota, status e o código de erro.
 
-import { createFoodLogSchema, isStreakEligible, updateFoodLogSchema } from '@blendi/shared';
+import { copyFoodLogsSchema, createFoodLogSchema, isStreakEligible, updateFoodLogSchema } from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { ZodError } from 'zod';
 
@@ -20,9 +20,13 @@ import {
   updateManualFoodLog,
 } from '../services/foodLog.service';
 import { updateBlendFoodLog } from '../services/blendFoodLog.service';
+import { copyFoodLogs as copyFoodLogsForUser, findCopyBatch } from '../services/foodLogCopy.service';
+import { UserModel } from '../models/User';
+import { ENTITLEMENT_PROJECTION, PRO_REQUIRED_CODE, getEntitlement } from '../utils/entitlement.utils';
 import { onDayChangedSafely } from '../services/dayEffects.service';
 import { revokeBlendXPSafely } from '../services/dayGoals.service';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
+import { serializeFoodLog } from '../services/foodLog.service';
 import { loadTargetUser } from './nutrition.controller';
 
 function sendValidationError(res: Response, err: ZodError): void {
@@ -54,18 +58,18 @@ export async function createFoodLog(req: Request, res: Response, next: NextFunct
 
     const now = new Date();
     const result = await createManualFoodLog(user, parsed.data, now);
-    // Reenvio (200) não recalcula nada.
-    if (result.created) {
-      const { localDate } = result.foodLog;
-      await onDayChangedSafely({
-        userId: user._id,
-        timeZone: user.timezone,
-        localDates: [localDate],
-        now,
-        // CP-N1.4b: só registro elegível dá XP/missão (mesma regra da gravação).
-        eligibleLocalDate: isStreakEligible(localDate, user.timezone, now) ? localDate : null,
-      });
-    }
+    // CP-N2.3: o reenvio (200) também passa pelo ponto único de efeitos — se a
+    // 1ª vez caiu depois de gravar e antes de recalcular, o dia se acerta
+    // aqui. É idempotente (dia derivado, XP com chave fixa do dia). A
+    // elegibilidade é a GRAVADA (não a de agora): só ela dá XP/missão.
+    const { localDate } = result.foodLog;
+    await onDayChangedSafely({
+      userId: user._id,
+      timeZone: user.timezone,
+      localDates: [localDate],
+      now,
+      eligibleLocalDate: result.streakEligible ? localDate : null,
+    });
     res.status(result.created ? 201 : 200).json({ success: true, data: { foodLog: result.foodLog } });
   } catch (err) {
     next(err);
@@ -123,6 +127,69 @@ export async function deleteFoodLog(req: Request, res: Response, next: NextFunct
     if (blendLogId) await revokeBlendXPSafely(String(user._id), localDate, blendLogId);
     await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now: new Date() });
     res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * CP-N2.3 — POST /food-logs/copy (só Pro). 201 copiado agora (ou nada a
+ * copiar: count 0); 200 reenvio do mesmo clientRequestId. Ordem: corpo →
+ * reenvio (antes do Pro: uma assinatura que venceu não vira um sucesso
+ * antigo em 403) → Pro → cópia. onDayChanged(toDate) UMA vez, depois da
+ * transação (dentro dela os registros novos ainda não são visíveis).
+ */
+export async function copyFoodLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const parsed = copyFoodLogsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendValidationError(res, parsed.error);
+      return;
+    }
+
+    const user = await loadTargetUser(req, res);
+    if (!user) return;
+
+    const replay = await findCopyBatch(user._id, parsed.data.clientRequestId);
+    if (replay.length > 0) {
+      // CP-N2.3: o reenvio também recalcula o dia de destino (idempotente),
+      // com a elegibilidade gravada nas cópias.
+      const [first] = replay;
+      if (first) {
+        await onDayChangedSafely({
+          userId: user._id,
+          timeZone: user.timezone,
+          localDates: [first.localDate],
+          now: new Date(),
+          eligibleLocalDate: first.streakEligible !== false ? first.localDate : null,
+        });
+      }
+      res.status(200).json({ success: true, data: { foodLogs: replay.map(serializeFoodLog), count: replay.length } });
+      return;
+    }
+
+    const plan = await UserModel.findById(user._id).select(ENTITLEMENT_PROJECTION).lean().exec();
+    if (!getEntitlement(plan).isPro) {
+      sendErrorResponse(res, { statusCode: 403, code: PRO_REQUIRED_CODE, message: 'Pulse Pro required.' });
+      return;
+    }
+
+    const now = new Date();
+    const result = await copyFoodLogsForUser(user, parsed.data, now);
+    // Corrida do mesmo lote (200) também recalcula: idempotente.
+    if (result.foodLogs.length > 0) {
+      const toDate = parsed.data.toDate;
+      await onDayChangedSafely({
+        userId: user._id,
+        timeZone: user.timezone,
+        localDates: [toDate],
+        now,
+        eligibleLocalDate: result.streakEligible ? toDate : null,
+      });
+    }
+    res
+      .status(result.created ? 201 : 200)
+      .json({ success: true, data: { foodLogs: result.foodLogs, count: result.foodLogs.length } });
   } catch (err) {
     next(err);
   }

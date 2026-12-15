@@ -28,6 +28,7 @@ import { usePulseProPurchase } from '../hooks/usePulseProPurchase';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import type { RootStackParamList } from '../navigation/types';
+import { trackEvent } from '../services/analytics.service';
 import type { PurchasePlanId } from '../services/purchase.service';
 import { formatUsdCurrency } from '../utils/pricing.utils';
 const GOLD_GRADIENT = [colors.premium.amberPale, colors.feedback.warning, colors.premium.amberDeep] as const;
@@ -66,7 +67,13 @@ interface DisplayPlan {
   savingsText?: string;
 }
 
-export function UpgradeScreen({ navigation }: UpgradeScreenProps) {
+export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
+  // CP-N2.3: paywall_viewed { trigger } uma vez por abertura (só quem diz a origem).
+  const paywallTrigger = route.params?.trigger;
+  useEffect(() => {
+    if (paywallTrigger) trackEvent('paywall_viewed', { trigger: paywallTrigger });
+  }, [paywallTrigger]);
+
   const colors = useColors();
   const CARD_BACKGROUND = colors.overlay.plum[8];
   const CARD_BORDER = colors.overlay.plum[12];

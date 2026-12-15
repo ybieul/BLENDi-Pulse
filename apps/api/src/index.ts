@@ -10,6 +10,7 @@
 
 import type { Server } from 'node:http';
 import { env, paymentsConfig } from './config/env';
+import { resolveTrustProxyHops } from './config/trustProxy';
 import { connectDatabase } from './config/database';
 import express, { type IRouter } from 'express';
 import mongoose from 'mongoose';
@@ -55,6 +56,9 @@ configureLogger({
 });
 
 const app = express();
+// CP-N2.3: IP do cliente atrás da borda do Railway (motivo e número de saltos
+// em config/trustProxy.ts). Antes de qualquer middleware que leia req.ip.
+app.set('trust proxy', resolveTrustProxyHops(env.NODE_ENV, env.TRUST_PROXY_HOPS));
 const configuredOrigins = new Set(env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean));
 
 function isAllowedOrigin(origin?: string): boolean {

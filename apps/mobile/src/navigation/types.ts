@@ -1,3 +1,4 @@
+import type { PaywallTrigger } from '@blendi/shared';
 import type { CompositeNavigationProp, RouteProp } from '@react-navigation/native';
 import type {
   NativeStackNavigationProp,
@@ -24,7 +25,9 @@ export type RootStackParamList = {
   AuthFlow: undefined;
   OnboardingFlow: undefined;
   AppFlow: NavigatorScreenParams<AppTabParamList> | undefined;
-  Upgrade: undefined;
+  /** CP-N2.3 — trigger: de onde o paywall foi aberto (paywall_viewed). */
+  // CP-N2.3: obrigatório — toda entrada diz o que abriu o paywall (paywall_viewed).
+  Upgrade: { trigger: PaywallTrigger };
   WeeklyReport: undefined;
   CompleteProfile: undefined;
   NutritionGoals: undefined;

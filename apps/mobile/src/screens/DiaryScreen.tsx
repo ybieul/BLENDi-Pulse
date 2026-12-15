@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, type NavigationProp } from '@react-navigation/native';
+import { useFocusEffect, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
@@ -27,6 +27,7 @@ import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { useToday } from '../hooks/useToday';
 import type { DiarySegment, RootStackParamList, TrackStackScreenProps } from '../navigation/types';
+import { openPaywall } from '../utils/paywall.utils';
 import { HistoryScreen } from './HistoryScreen';
 import { ShoppingListsScreen } from './ShoppingListsScreen';
 
@@ -63,8 +64,11 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
   );
 
   useEffect(() => {
+    // CP-N2.3 (achado #9): só 'background'. No iOS, 'inactive' é também
+    // puxar a Central de Controle, a de Notificações ou um alerta do sistema
+    // por cima — confirmava o apagar e encurtava o Desfazer sem o app sair.
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'background' || state === 'inactive') void flushDiaryDeletions();
+      if (state === 'background') void flushDiaryDeletions();
     });
     return () => {
       subscription.remove();
@@ -73,6 +77,11 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
   }, []);
 
   const handleManageStack = useCallback(() => navigation.navigate('ManageStack'), [navigation]);
+  // CP-N2.3: cadeado de copiar → paywall com a origem 'pro_feature'.
+  const handleOpenPaywall = useCallback(
+    () => openPaywall(navigation as unknown as NavigationProp<ParamListBase>, 'pro_feature'),
+    [navigation],
+  );
   const handleWeeklyReport = useCallback(() => {
     navigation.getParent()?.getParent<NavigationProp<RootStackParamList>>()?.navigate('WeeklyReport');
   }, [navigation]);
@@ -110,7 +119,7 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
       </View>
 
       <View style={styles.body}>
-        {segment === 'day' ? <DiaryDayView today={today} onManageStack={handleManageStack} /> : null}
+        {segment === 'day' ? <DiaryDayView today={today} onManageStack={handleManageStack} onOpenPaywall={handleOpenPaywall} /> : null}
         {segment === 'progress' ? (
           <HistoryScreen
             header={

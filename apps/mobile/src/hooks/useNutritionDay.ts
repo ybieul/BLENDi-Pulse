@@ -11,11 +11,13 @@ import { getNutritionDay } from '../services/nutrition.service';
 
 type NutritionDayKey = readonly [...typeof QUERY_KEYS.nutritionDay, LocalDate];
 
-export function useNutritionDay(localDate: LocalDate) {
+export function useNutritionDay(localDate: LocalDate, options: { enabled?: boolean } = {}) {
   return useQuery<NutritionDayResponse, Error, NutritionDayResponse, NutritionDayKey>({
     queryKey: [...QUERY_KEYS.nutritionDay, localDate] as const,
     queryFn: () => getNutritionDay(localDate),
     staleTime: CACHE_CONFIG.NUTRITION_DAY_TTL,
     retry: 1,
+    // CP-N2.3: o "Igual a ontem?" só busca ontem quando o card pode aparecer.
+    enabled: options.enabled ?? true,
   });
 }

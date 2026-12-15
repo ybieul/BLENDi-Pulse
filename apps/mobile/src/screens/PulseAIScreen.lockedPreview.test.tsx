@@ -213,7 +213,7 @@ describe('PulseAIScreen — prévia bloqueada', () => {
 
     fireEvent.press(utils.getByTestId('locked-recipe-card'));
 
-    expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade');
+    expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade', { trigger: 'pro_feature' });
     expect(mockTrackEvent).toHaveBeenCalledWith('paywall_preview_tapped', { source: 'pulse_ai' });
   });
 

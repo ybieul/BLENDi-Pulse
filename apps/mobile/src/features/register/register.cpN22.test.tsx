@@ -62,9 +62,13 @@ jest.mock('../../store/auth.store', () => {
   return { useAuthStore };
 });
 let mockIsConnected = true;
-jest.mock('../../store/network.store', () => ({
-  useNetworkStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ isConnected: mockIsConnected }),
-}));
+jest.mock('../../store/network.store', () => {
+  const state = () => ({ isConnected: mockIsConnected, isInternetReachable: mockIsConnected });
+  const useNetworkStore = (selector: (value: Record<string, unknown>) => unknown) => selector(state());
+  // CP-N2.3: "salvar ou pôr na fila" lê o estado fora do React.
+  useNetworkStore.getState = state;
+  return { useNetworkStore };
+});
 
 jest.mock('../tutorial/TutorialProvider', () => ({
   TutorialProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -193,7 +197,14 @@ jest.mock('../../utils/toast.utils', () => ({
 import { AppNavigator } from '../../navigation/AppNavigator';
 import type { RootStackParamList } from '../../navigation/types';
 import { useBlendStore } from '../../store/blend.store';
-import { addPendingBlend, clearAllPendingBlends, markBlendRefused, removePendingBlend, resetBlendHandOffForTests } from '../../utils/pendingBlends.utils';
+import {
+  addPendingBlend,
+  clearAllPendingBlends,
+  getPendingLogs,
+  markBlendRefused,
+  removePendingBlend,
+  resetBlendHandOffForTests,
+} from '../../utils/pendingBlends.utils';
 import { REGISTER_SHEET_CLOSE_MS } from './RegisterProvider';
 
 const Root = createNativeStackNavigator<RootStackParamList>();
@@ -270,6 +281,12 @@ afterEach(() => {
   queryClient.clear();
   jest.restoreAllMocks();
 });
+
+
+/** Toast "Salvo — será enviado…" (matcher tipado, sem `any`). */
+function queuedToastMessage(): unknown {
+  return expect.stringMatching(/^Salvo — será enviado/);
+}
 
 describe('CP-N2.2 — botão "+ Registrar" na barra', () => {
   it('barra: Início, Pulse AI, Registrar, Diário, Perfil — sem aba Blend', () => {
@@ -594,17 +611,35 @@ describe('CP-N2.2 — registro rápido', () => {
     await act(async () => { resolve(savedFrom(sentInput())); await Promise.resolve(); });
   });
 
-  it('sem internet: avisa na folha, mantém os campos e não envia', () => {
+  it('CP-N2.3 — sem internet: vai para a fila com id, dia e refeição do registro; a folha fecha e avisa', async () => {
     mockIsConnected = false;
+    clearAllPendingBlends();
     openQuick();
     type('name', 'Pão');
     type('calories', '200');
     fireEvent.press(screen.getByTestId('quick-log-save'));
-    expect(screen.getByTestId('quick-log-message')).toHaveTextContent(/^Precisa de internet/);
-    expect(screen.getByTestId('quick-log-name').props.value).toBe('Pão');
-    expect(screen.getByTestId('quick-log-calories').props.value).toBe('200');
+    await waitFor(() => expect(getPendingLogs()).toHaveLength(1));
+    const [item] = getPendingLogs();
+    expect(item?.type).toBe('food');
+    expect(item?.type === 'food' ? item.body.items[0]?.calories : null).toBe(200);
+    expect(item?.clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
     expect(mockCreateFoodLog).not.toHaveBeenCalled();
-    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: queuedToastMessage() }),
+    );
+    clearAllPendingBlends();
+  });
+
+  it('CP-N2.3 — com internet mas sem resposta (timeout): vai para a fila com o MESMO id', async () => {
+    clearAllPendingBlends();
+    mockCreateFoodLog.mockRejectedValue(Object.assign(new Error('timeout'), { translationKey: 'errors.network.timeout' }));
+    openQuick();
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(getPendingLogs()).toHaveLength(1));
+    const sent = (mockCreateFoodLog.mock.calls as Array<[{ clientRequestId: string }]>)[0]?.[0];
+    expect(getPendingLogs()[0]?.clientRequestId).toBe(sent?.clientRequestId);
+    clearAllPendingBlends();
   });
 
   it.each([
@@ -612,7 +647,13 @@ describe('CP-N2.2 — registro rápido', () => {
     ['errors.foodlog_date_out_of_window', /período de registro/],
     ['errors.validation_invalid_input', /Revise/],
   ])('erro da API (%s): mensagem clara e tela preenchida', async (translationKey, expected) => {
-    mockCreateFoodLog.mockRejectedValue({ translationKey });
+    // CP-N2.3: recusa definitiva (código da API) não vai para a fila.
+    const apiCode = {
+      'errors.foodlog_daily_limit': 'foodLog/daily-limit',
+      'errors.foodlog_date_out_of_window': 'foodLog/date-out-of-window',
+      'errors.validation_invalid_input': 'validation/invalid-input',
+    }[translationKey];
+    mockCreateFoodLog.mockRejectedValue(Object.assign(new Error('x'), { translationKey, apiCode, status: 400 }));
     openQuick();
     type('calories', '200');
     fireEvent.press(screen.getByTestId('quick-log-save'));
@@ -621,22 +662,10 @@ describe('CP-N2.2 — registro rápido', () => {
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });
 
-  it('tentar de novo usa o MESMO id; se a 1ª já tinha gravado, corrige com o que está na tela', async () => {
-    mockCreateFoodLog.mockRejectedValueOnce({ translationKey: 'errors.network.timeout' });
-    openQuick();
-    type('calories', '200');
-    fireEvent.press(screen.getByTestId('quick-log-save'));
-    await waitFor(() => expect(screen.getByTestId('quick-log-message')).toBeTruthy());
-
-    const first = sentInput(0);
-    // O servidor devolve o registro da primeira tentativa (200 kcal).
-    mockCreateFoodLog.mockResolvedValueOnce(savedFrom(first));
-    type('calories', '250');
-    fireEvent.press(screen.getByTestId('quick-log-save'));
-    await waitFor(() => expect(mockUpdateFoodLog).toHaveBeenCalledTimes(1));
-    expect(sentInput(1).clientRequestId).toBe(first.clientRequestId);
-    expect(mockUpdateFoodLog).toHaveBeenCalledWith('f1', { items: sentInput(1).items });
-  });
+  // CP-N2.3: o "tentar de novo" na folha depois de um timeout saiu — timeout,
+  // 5xx e 429 agora vão para a fila com o MESMO id (teste "com internet mas
+  // sem resposta" acima); o reenvio da fila manda o mesmo corpo e o servidor
+  // devolve o já gravado, sem duplicar.
 
   it('cada abertura é um registro novo (id novo, campos limpos)', async () => {
     openQuick();
@@ -710,11 +739,19 @@ describe('CP-N2.2 — água pelo Painel', () => {
     expect(ids[0]).not.toBe(ids[1]);
   });
 
-  it('sem internet: avisa e não envia', () => {
+  it('CP-N2.3 — sem internet: o copo vai para a fila (dia do registro) e a folha avisa', async () => {
     mockIsConnected = false;
+    clearAllPendingBlends();
     openWater();
     fireEvent.press(screen.getByTestId('water-add-glass'));
-    expect(screen.getByTestId('water-message')).toHaveTextContent(/^Precisa de internet/);
+    await waitFor(() => expect(getPendingLogs()).toHaveLength(1));
+    const [item] = getPendingLogs();
+    expect(item?.type).toBe('hydration');
+    expect(item?.type === 'hydration' ? item.body.amountMl : null).toBe(250);
     expect(mockLogWater).not.toHaveBeenCalled();
+    expect(mockShowToast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: queuedToastMessage() }),
+    );
+    clearAllPendingBlends();
   });
 });

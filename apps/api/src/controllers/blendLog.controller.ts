@@ -5,10 +5,12 @@ import { ZodError } from 'zod';
 import {
   createBlendLogSchema,
   historyQuerySchema,
+  isLocalDate,
   isStreakEligible,
   resolveBlendEligibilityInstant,
 } from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
+import { FoodLogModel } from '../models/FoodLog';
 import { UserModel, type UserGoal } from '../models/User';
 import { updateMissionProgress } from '../services/missionProgress.service';
 import { awardBlendXP, mergeXpResults, revokeBlendXPSafely } from '../services/dayGoals.service';
@@ -217,15 +219,41 @@ function buildCreateBlendResponseData(log: StoredBlendLog, state: CreateBlendRes
  * estado atual da conta. Nada de blendCount, streak, XP nem missões (já
  * rodaram no primeiro envio): xpAwarded 0, sem subir de nível.
  */
-function sendBlendReplay(res: Response, log: StoredBlendLog, user: BlendUserContext): void {
+/**
+ * Reenvio (200) do mesmo clientRequestId. CP-N2.3: passa também pelo ponto
+ * único de efeitos — se a 1ª vez caiu entre gravar e recalcular, o dia e o
+ * streak se acertam aqui. Idempotente (dia derivado, XP com chave fixa); a
+ * elegibilidade é a GRAVADA no FoodLog do blend. Não repete blendCount, XP
+ * do blend nem missão por evento.
+ */
+async function sendBlendReplay(res: Response, log: StoredBlendLog, user: BlendUserContext, now: Date): Promise<void> {
+  let streak: StreakState = user.streak;
+  let goals = { xpAwarded: 0, leveledUp: false, newLevel: null as number | null };
+  if (log.localDate && isLocalDate(log.localDate)) {
+    const foodLog = await FoodLogModel.findOne({ userId: log.userId, blendLogId: log._id })
+      .select({ streakEligible: 1 })
+      .lean<{ streakEligible?: boolean }>();
+    const effects = await onDayChangedSafely({
+      userId: log.userId,
+      timeZone: user.timezone,
+      localDates: [log.localDate],
+      now,
+      eligibleLocalDate: foodLog && foodLog.streakEligible !== false ? log.localDate : null,
+    });
+    if (effects) {
+      // Mesmo formato da criação (updatedStreak = dayEffects): o resultado
+      // inteiro, sem ler o streak à parte (guarda do CP-N1.4a).
+      streak = effects;
+      // Só não é 0 quando a 1ª vez caiu antes de dar o XP da meta do dia.
+      goals = { xpAwarded: effects.goals.xpAwarded, leveledUp: effects.goals.leveledUp, newLevel: effects.goals.newLevel };
+    }
+  }
   res.status(200).json({
     success: true,
     data: buildCreateBlendResponseData(log, {
-      streak: user.streak,
+      streak,
       blendCount: user.blendCount,
-      xpAwarded: 0,
-      leveledUp: false,
-      newLevel: null,
+      ...goals,
     }),
   });
 }
@@ -281,7 +309,7 @@ export async function createBlendLog(
     if (clientRequestId) {
       const existing = await findBlendByClientRequestId(userId, clientRequestId);
       if (existing) {
-        sendBlendReplay(res, existing, user);
+        await sendBlendReplay(res, existing, user, now);
         return;
       }
     } else {
@@ -319,7 +347,7 @@ export async function createBlendLog(
 
     if (!created) {
       // Corrida: outro envio com o mesmo id confirmou primeiro.
-      sendBlendReplay(res, log, user);
+      await sendBlendReplay(res, log, user, now);
       return;
     }
 

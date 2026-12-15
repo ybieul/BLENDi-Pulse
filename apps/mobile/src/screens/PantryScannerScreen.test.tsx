@@ -499,7 +499,7 @@ describe('PantryScannerScreen â€” os outros estados continuam com a mensagem prÃ
     );
     const utils = await renderAndRead();
     await waitFor(() => {
-      expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade');
+      expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade', { trigger: 'quota_exhausted' });
     });
     expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_limit_reached');
     await expectBackToCameraWithoutEmptyState(utils);
@@ -524,7 +524,7 @@ describe('PantryScannerScreen â€” os outros estados continuam com a mensagem prÃ
       new PantryScannerServiceError('limit', 'errors.scanner_monthly_limit_reached', 'scanner/monthly-limit-reached'),
     );
     pressGenerate(utils);
-    await waitFor(() => expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade'));
+    await waitFor(() => expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade', { trigger: 'quota_exhausted' }));
     expect(utils.getByTestId('pantry-generate-button')).toBeTruthy();
   });
 

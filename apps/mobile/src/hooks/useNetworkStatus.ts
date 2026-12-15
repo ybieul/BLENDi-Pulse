@@ -1,11 +1,12 @@
 import NetInfo from '@react-native-community/netinfo';
 import { useIsRestoring, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
-import { getPendingBlends } from '../utils/pendingBlends.utils';
-import { triggerReconnectSync } from '../utils/reconnectSync.utils';
+import { getPendingLogs } from '../utils/pendingBlends.utils';
+import { bindQueueQueryClient, triggerReconnectSync } from '../utils/reconnectSync.utils';
 import { getDirtyLists } from '../utils/shoppingListSync.utils';
 
 type NetInfoClient = Pick<typeof NetInfo, 'addEventListener' | 'fetch'>;
@@ -37,6 +38,11 @@ export function useNetworkStatus(
   const checkedPendingSyncForUserRef = useRef<string | null>(null);
   const userId = useAuthStore((state) => state.user?.id ?? null);
   const isRestoringQueryCache = useIsRestoring();
+
+  // CP-N2.3: "Tentar enviar agora" / "Tentar de novo" pedem envio sem ter o QueryClient.
+  useEffect(() => {
+    bindQueueQueryClient(queryClient);
+  }, [queryClient]);
 
   useEffect(() => {
     let isMounted = true;
@@ -93,7 +99,7 @@ export function useNetworkStatus(
     checkedPendingSyncForUserRef.current = userId;
 
     const hasPendingShoppingListSync = getDirtyLists().length > 0;
-    const hasPendingBlendSync = getPendingBlends().length > 0;
+    const hasPendingBlendSync = getPendingLogs().length > 0;
 
     if (hasPendingShoppingListSync || hasPendingBlendSync) {
       void triggerReconnectSync(queryClient).catch(() => undefined);
@@ -114,6 +120,22 @@ export function useNetworkStatus(
       isInternetReachable,
     };
   }, [isConnected, isInternetReachable, queryClient, wasOffline]);
+
+  // CP-N2.3 — volta ao primeiro plano: envia o que estiver na fila (antes,
+  // um item que sobrou de um 5xx ou do "Tentar de novo" ficava parado até a
+  // rede cair e voltar ou o app reabrir). Só com conta e com internet; o
+  // envio em andamento absorve o pedido (triggerReconnectSync).
+  useEffect(() => {
+    if (userId === null) return undefined;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      const network = useNetworkStore.getState();
+      if (!network.isConnected || !network.isInternetReachable) return;
+      if (getPendingLogs().length === 0) return;
+      void triggerReconnectSync(queryClient).catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [queryClient, userId]);
 
   return {
     isConnected,

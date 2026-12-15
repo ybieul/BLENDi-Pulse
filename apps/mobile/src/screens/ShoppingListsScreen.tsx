@@ -529,7 +529,8 @@ export function ShoppingListsScreen({
     navigation
       .getParent()
       ?.getParent<NavigationProp<RootStackParamList>>()
-      ?.navigate('Upgrade');
+      // CP-N2.3: chega aqui quando o plano grátis bateu o limite de listas.
+      ?.navigate('Upgrade', { trigger: 'quota_exhausted' });
   }, [navigation]);
 
   // ── Mutations ────────────────────────────────────────────────────────────

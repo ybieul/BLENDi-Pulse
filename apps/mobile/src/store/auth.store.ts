@@ -47,6 +47,7 @@ import {
   clearAllPendingBlends,
   discardPendingBlendsForUser,
   restorePendingBlendsForUser,
+  setPendingLogOwnerResolver,
   stashPendingBlendsForUser,
 } from '../utils/pendingBlends.utils';
 import {
@@ -70,6 +71,7 @@ import {
 } from '../services/auth.service';
 import { identifyAnalyticsUser, resetAnalyticsUser, trackEvent } from '../services/analytics.service';
 import { identifyPurchasesUser, logoutPurchasesUser } from '../services/purchase.service';
+import { runSessionEndHandlers } from '../utils/sessionEnd.utils';
 import { clearTutorialLocalState } from '../features/tutorial/tutorialStorage';
 import { reportAppError } from '../services/errorReporting';
 import { useNetworkStore } from './network.store';
@@ -488,6 +490,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   // ── logout ────────────────────────────────────────────────────────────────
 
   logout: async () => {
+    // CP-N2.3 (achados #5, #7 e #9): ANTES de tudo, para o que roda em nome
+    // da conta — a rodada da fila (e o pedido no ar), o Desfazer do Diário e
+    // o 2º refetch das missões. Assim nada sai com o token que vai embora (e
+    // nenhum 401 dispara um segundo logout).
+    runSessionEndHandlers();
     // Revoga a sessão no servidor (incrementa tokenVersion — invalida todos
     // os refresh tokens emitidos) ANTES de limpar o estado local: o
     // interceptor do Axios lê o accessToken do estado atual, então a
@@ -546,6 +553,9 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     // local idêntica à de logout(), para a conta excluída terminar no mesmo
     // estado de "deslogado" que um logout normal.
     await deleteRefreshToken();
+    // CP-N2.3: mesmo corte do logout() (fila, Desfazer, refetch das missões) —
+    // só agora, porque a exclusão que falha mantém a sessão.
+    runSessionEndHandlers();
 
     const deletedUserId = get().user?.id ?? readSessionUserId();
     // CP-C2a: só na exclusão (no logout o progresso fica para retomar).
@@ -686,6 +696,9 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     return Promise.resolve();
   },
 }));
+
+// CP-N2.3 — cada item novo da fila offline leva a conta que registrou.
+setPendingLogOwnerResolver(() => useAuthStore.getState().user?.id);
 
 // ─── Interceptors do Axios ────────────────────────────────────────────────────
 // Deve ser chamado UMA VEZ na inicialização do app (App.tsx).

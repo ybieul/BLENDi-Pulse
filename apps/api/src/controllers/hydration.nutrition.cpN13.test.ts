@@ -33,13 +33,19 @@ import { installNutritionFakes, type FakeDb } from '../services/nutritionTestFak
 // ─── XP e missões simulados (antes de importar o controller) ─────────────────
 
 const xpCalls: string[] = [];
+const awardedXpKeys = new Set<string>();
 const missionCalls: string[] = [];
 
 mock.module('../services/xp.service', {
   namedExports: {
     // CP-N1.4b — tirar XP (fora do escopo deste teste).
     revokeXP: async () => ({ revoked: false, amount: 0, newTotalXP: 0 }),
-    awardXP: async (_userId: string, type: string) => {
+    // CP-N2.3: como o real (chave única userId+tipo+dia no XPLog): a mesma
+    // meta no mesmo dia não dá XP duas vezes — o reenvio agora recalcula o dia.
+    awardXP: async (userId: string, type: string, _timezone: string, _amount?: number, options?: { logDate?: string }) => {
+      const key = `${userId}:${type}:${options?.logDate ?? ''}`;
+      if (awardedXpKeys.has(key)) return { awarded: false, amount: 0, newTotalXP: 15, leveledUp: false, newLevel: null };
+      awardedXpKeys.add(key);
       xpCalls.push(type);
       return { awarded: true, amount: 15, newTotalXP: 15, leveledUp: false, newLevel: null };
     },
@@ -130,6 +136,7 @@ beforeEach(() => {
   db.reset();
   logged.length = 0;
   xpCalls.length = 0;
+  awardedXpKeys.clear();
   missionCalls.length = 0;
   ({ user, token } = addUser());
 });
@@ -219,7 +226,7 @@ describe('CP-N1.3 — mesma meta de carbo e água em todas as respostas', () => 
 // ─── Água no diário ──────────────────────────────────────────────────────────
 
 describe('CP-N1.3 — POST /hydration-logs com id do envio e dia local', () => {
-  it('reenvio do mesmo id (até em maiúsculas): 1 registro, 200 e nenhum efeito repetido', async () => {
+  it('reenvio do mesmo id (até em maiúsculas): 1 registro, 200 e nenhum efeito repetido (o dia é recalculado de novo, sem XP a mais)', async () => {
     const id = randomUUID();
     const first = await postWater({ amountMl: 2500, clientRequestId: id, localDate: today() });
     assert.equal(first.status, 201);

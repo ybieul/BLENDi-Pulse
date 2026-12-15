@@ -62,6 +62,13 @@ export interface IFoodLog {
    * como elegível e marcado pelo script backfill-activity-days).
    */
   streakEligible?: boolean;
+  /**
+   * CP-N2.3 — cópia (source 'copy'): o registro de origem (sem cascata —
+   * apagar a origem não mexe na cópia) e o clientRequestId do LOTE de cópia
+   * (a ação "copiar"), que acha o reenvio. Nunca leva blendLogId.
+   */
+  copiedFromId?: mongoose.Types.ObjectId;
+  copyBatchId?: string;
   /** Reservados para a dieta. */
   dietPlanId?: mongoose.Types.ObjectId;
   dietPlanVersion?: number;
@@ -135,6 +142,8 @@ const foodLogSchema = new mongoose.Schema<IFoodLog>(
     clientRequestId: { type: String, required: true },
     blendLogId: { type: mongoose.Schema.Types.ObjectId, ref: 'BlendLog', required: false },
     streakEligible: { type: Boolean, required: false },
+    copiedFromId: { type: mongoose.Schema.Types.ObjectId, required: false },
+    copyBatchId: { type: String, required: false },
     dietPlanId: { type: mongoose.Schema.Types.ObjectId, required: false },
     dietPlanVersion: { type: Number, required: false },
   },
@@ -153,6 +162,13 @@ foodLogSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true });
 foodLogSchema.index(
   { userId: 1, blendLogId: 1 },
   { unique: true, partialFilterExpression: { blendLogId: { $type: 'objectId' } } }
+);
+
+// CP-N2.3: reenvio de uma cópia (mesmo lote) acha o que já foi gravado.
+// Parcial: só registros que são cópia entram no índice.
+foodLogSchema.index(
+  { userId: 1, copyBatchId: 1 },
+  { partialFilterExpression: { copyBatchId: { $type: 'string' } } }
 );
 
 export const FoodLogModel = mongoose.model<IFoodLog>('FoodLog', foodLogSchema);

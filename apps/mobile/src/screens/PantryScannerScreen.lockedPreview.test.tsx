@@ -314,7 +314,7 @@ describe('PantryScannerScreen — prévia bloqueada', () => {
     fireEvent.press(utils.getAllByTestId('locked-recipe-card')[0]);
 
     expect(mockTrackEvent).toHaveBeenCalledWith('paywall_preview_tapped', { source: 'pantry_scanner' });
-    expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade');
+    expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade', { trigger: 'pro_feature' });
   });
 
   it('voltou da tela de planos como Pro: troca os cards pelas receitas', async () => {
@@ -387,7 +387,7 @@ describe('PantryScannerScreen — prévia bloqueada', () => {
     await scanFromGallery(utils);
 
     await waitFor(() => {
-      expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade');
+      expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade', { trigger: 'quota_exhausted' });
     });
     await waitForCapture(utils);
     expect(mockTrackEvent).not.toHaveBeenCalled();

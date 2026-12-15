@@ -188,7 +188,10 @@ export async function logWater(
     // CP-N1.4a: só gravação nova passa pelo ponto único (o reenvio não, e
     // não repete XP nem missão). CP-N1.4b: as metas do dia do registro (não
     // só de hoje) saem de lá; só registro elegível dá XP/missão.
-    if (result.created && result.log.localDate) {
+    // CP-N2.3: o reenvio (200) também passa pelo ponto único — se a 1ª vez
+    // caiu entre gravar e recalcular, o dia se acerta aqui. Idempotente (dia
+    // derivado, XP com chave fixa do dia); elegibilidade = a GRAVADA.
+    if (result.log.localDate) {
       const { localDate } = result.log;
       const effects = await onDayChangedSafely({
         userId: user._id,

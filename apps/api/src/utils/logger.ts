@@ -153,6 +153,18 @@ export function hashUserIdForLog(userId: unknown): string | undefined {
   return createHash('sha256').update(`${config.userHashSalt}:${value}`).digest('hex').slice(0, 16);
 }
 
+/**
+ * CP-N2.3 — IP do cliente em hash com o MESMO sal do userHash (domínio
+ * separado: 'ip:'), para conferir no Railway que cada cliente chega com o
+ * próprio IP — nunca o IP em texto. Sem sal → undefined.
+ */
+export function hashIpForLog(ip: unknown): string | undefined {
+  if (!config.userHashSalt || typeof ip !== 'string') return undefined;
+  const value = ip.trim();
+  if (!value) return undefined;
+  return createHash('sha256').update(`${config.userHashSalt}:ip:${value}`).digest('hex').slice(0, 16);
+}
+
 // ─── Montagem da linha ───────────────────────────────────────────────────────
 
 function sanitizeFields(fields: object | undefined): Record<string, unknown> {

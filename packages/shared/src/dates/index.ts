@@ -22,8 +22,14 @@ export type { LocalDate } from './localDate';
 export {
   computeStreak,
   effectiveStreak,
+  isPendingLogStreakEligible,
   isStreakEligible,
   longestStreakRun,
   resolveBlendEligibilityInstant,
 } from './streak';
-export type { StoredStreak, StreakComputation } from './streak';
+export type {
+  PendingLogEligibilityInput,
+  PendingLogEligibilityKind,
+  StoredStreak,
+  StreakComputation,
+} from './streak';

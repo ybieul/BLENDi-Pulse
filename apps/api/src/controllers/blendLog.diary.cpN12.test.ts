@@ -211,6 +211,10 @@ function effectCounts() {
 }
 const ONE_RUN = { blendCountInc: 1, streakUpdates: 1, xp: 1, makeBlend: 1 };
 const NO_RUN = { blendCountInc: 0, streakUpdates: 0, xp: 0, makeBlend: 0 };
+// CP-N2.3: o reenvio (200) passa de novo pelo ponto único de efeitos (recalcula
+// o dia e o streak — idempotente), mas NÃO repete blendCount, XP do blend nem missão.
+const ONE_RUN_PLUS_REPLAY = { ...ONE_RUN, streakUpdates: 2 };
+const RACE_REPLAY = { ...NO_RUN, streakUpdates: 1 };
 
 describe('CP-N1.2 — POST /blend-logs grava o blend e o registro do diário', () => {
   it('cria BlendLog + FoodLog (source blend, mesmo clientRequestId) numa transação, com a resposta de sempre', async () => {
@@ -286,7 +290,7 @@ describe('CP-N1.2 — POST /blend-logs grava o blend e o registro do diário', (
 });
 
 describe('CP-N1.2 — reenvio e corrida (idempotência)', () => {
-  it('mesmo clientRequestId duas vezes → 1 BlendLog, 1 FoodLog; 2ª resposta 200 no mesmo formato; efeitos uma vez só', async () => {
+  it('mesmo clientRequestId duas vezes → 1 BlendLog, 1 FoodLog; 2ª resposta 200 no mesmo formato; contagem, XP e missão uma vez só (o dia é recalculado de novo)', async () => {
     const body = newBlend();
     const first = await postBlend(body);
     const second = await postBlend(body);
@@ -294,7 +298,7 @@ describe('CP-N1.2 — reenvio e corrida (idempotência)', () => {
     assert.equal(second.status, 200);
     assert.equal(db.blendLogs.length, 1);
     assert.equal(db.foodLogs.length, 1);
-    assert.deepEqual(effectCounts(), ONE_RUN);
+    assert.deepEqual(effectCounts(), ONE_RUN_PLUS_REPLAY);
 
     const firstData = first.body?.data as Record<string, unknown>;
     const secondData = second.body?.data as Record<string, unknown>;
@@ -315,7 +319,7 @@ describe('CP-N1.2 — reenvio e corrida (idempotência)', () => {
     assert.equal(db.blendLogs.length, 1);
   });
 
-  it('corrida: o outro envio grava primeiro (chave duplicada) → 200, sem efeitos repetidos', async () => {
+  it('corrida: o outro envio grava primeiro (chave duplicada) → 200, só o recálculo do dia (sem contagem, XP nem missão)', async () => {
     const body = newBlend();
     db.raceOnNextBlendCreate = {
       userId: user._id,
@@ -327,7 +331,7 @@ describe('CP-N1.2 — reenvio e corrida (idempotência)', () => {
     assert.equal(result.status, 200);
     assert.equal(db.blendLogs.length, 1);
     assert.equal(db.foodLogs.length, 1);
-    assert.deepEqual(effectCounts(), NO_RUN);
+    assert.deepEqual(effectCounts(), RACE_REPLAY);
   });
 
   it('reenvio vale mesmo com a data já fora da janela e com o dia cheio', async () => {
@@ -473,14 +477,14 @@ describe('CP-N1.2a — refeição pela hora em que o blend terminou', () => {
     assert.deepEqual(effectCounts(), NO_RUN);
   });
 
-  it('reenvio continua 200 sem efeitos (a refeição gravada é a do 1º envio)', async () => {
+  it('reenvio continua 200 sem efeitos repetidos (a refeição gravada é a do 1º envio)', async () => {
     const body = newBlend({ mealSlot: 'dinner' });
     await postBlend(body);
     const again = await postBlend({ ...body, mealSlot: 'breakfast' });
     assert.equal(again.status, 200);
     assert.equal(db.foodLogs.length, 1);
     assert.equal((db.foodLogs[0] as Record<string, unknown>).mealSlot, 'dinner');
-    assert.deepEqual(effectCounts(), ONE_RUN);
+    assert.deepEqual(effectCounts(), ONE_RUN_PLUS_REPLAY);
   });
 });
 

@@ -11,10 +11,16 @@
 // usuário em hash (só com LOG_USER_HASH_SALT). Nunca corpo, query,
 // cabeçalhos, IP ou user-agent. /ping e /health vão em nível debug (fora do
 // log de produção).
+//
+// CP-N2.3 — Para conferir o trust proxy (config/trustProxy.ts) no Railway:
+//   • ipFromProxy: true quando o IP do cliente (req.ip) veio do
+//     X-Forwarded-For, e não do socket (que é o proxy de borda);
+//   • ipHash: o IP resolvido em hash com o sal do userHash (só com
+//     LOG_USER_HASH_SALT). O IP em texto continua fora do log.
 
 import type { NextFunction, Request, Response } from 'express';
 
-import { getLogContext, hashUserIdForLog, logger, runWithLogContext } from '../utils/logger';
+import { getLogContext, hashIpForLog, hashUserIdForLog, logger, runWithLogContext } from '../utils/logger';
 
 const HEALTH_CHECK_ROUTES = new Set(['/ping', '/health']);
 const UNMATCHED_ROUTE = '(unmatched)';
@@ -69,6 +75,18 @@ export function resolveRoutePattern(req: Request, res: Response): string {
   }
 }
 
+/** IPv4 mapeado em IPv6 ('::ffff:1.2.3.4') e o mesmo IP: compara sem o prefixo. */
+function plainIp(value: string | undefined): string | undefined {
+  return value?.startsWith('::ffff:') ? value.slice(7) : value;
+}
+
+/** O IP do cliente veio do X-Forwarded-For (proxy confiável), e não do socket? */
+export function isIpFromProxy(req: Request): boolean {
+  const ip = plainIp(req.ip);
+  const socketIp = plainIp(req.socket?.remoteAddress);
+  return Boolean(ip && socketIp && ip !== socketIp);
+}
+
 function elapsedMs(startedAt: bigint): number {
   return Math.round(Number(process.hrtime.bigint() - startedAt) / 100_000) / 10;
 }
@@ -90,6 +108,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
       const aborted = !res.writableFinished;
       const errorCode: unknown = res.locals.errorCode;
       const userHash = hashUserIdForLog(req.user?.sub);
+      const ipHash = hashIpForLog(req.ip);
       const fields = {
         method: req.method,
         route,
@@ -98,6 +117,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
         ...(aborted && { aborted: true }),
         ...(typeof errorCode === 'string' && { code: errorCode }),
         ...(userHash && { userHash }),
+        ipFromProxy: isIpFromProxy(req),
+        ...(ipHash && { ipHash }),
       };
       const msg = `${req.method} ${route} ${status}${aborted ? ' (aborted)' : ''}`;
       const emit = (): void => {

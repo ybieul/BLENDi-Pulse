@@ -6,7 +6,10 @@ const mockPost = jest.fn();
 jest.mock('../config/api', () => ({ api: { post: (...args: unknown[]) => mockPost(...args) as unknown } }));
 jest.mock('./analytics.service', () => ({ trackEvent: jest.fn() }));
 jest.mock('../utils/xp.utils', () => ({ handleMissionResponse: jest.fn(), handleXPResponse: jest.fn() }));
-jest.mock('../utils/error.utils', () => ({ getApiErrorTranslationKey: () => 'errors.network.server' }));
+jest.mock('../utils/error.utils', () => ({
+  getApiErrorTranslationKey: () => 'errors.network.server',
+  readRetryAfterMs: () => undefined,
+}));
 
 import { addPendingBlend, clearAllPendingBlends, resetBlendHandOffForTests, wasBlendHandedOff } from '../utils/pendingBlends.utils';
 import { createBlendLog } from './blendLog.service';

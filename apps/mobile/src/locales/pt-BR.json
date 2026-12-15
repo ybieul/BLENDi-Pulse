@@ -1899,6 +1899,7 @@
     "auth_session_revoked": "Sua sessão foi encerrada. Faça login novamente.",
     "foodlog_daily_limit": "Este dia já tem 100 registros no diário. Apague um para registrar outro.",
     "foodlog_date_out_of_window": "Esta data está fora do período de registro (até 30 dias atrás).",
+    "foodlog_client_request_id_conflict": "Este registro conflita com outro já salvo. Registre de novo.",
     "auth_unauthorized": "Você não tem acesso a este recurso.",
     "auth_too_many_requests": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
     "auth_too_many_registrations": "Muitas contas criadas recentemente. Tente novamente mais tarde.",
@@ -1962,7 +1963,8 @@
     "scanner_allergy_confirmation_required": "Há um item que você cadastrou como alergia. Confirme para continuar.",
     "foodlog_not_found": "Este registro não existe mais.",
     "foodlog_not_editable": "Este campo não pode ser alterado neste registro.",
-    "hydrationlog_not_found": "Este registro de água não existe mais."
+    "hydrationlog_not_found": "Este registro de água não existe mais.",
+    "plan_pro_required": "Recurso do Pulse Pro."
   },
   "gamification": {
     "levelUpTitle": "Subiu de Nível! 🎉",
@@ -2382,7 +2384,8 @@
       "macros": "P {{protein}} g · C {{carbs}} g · G {{fat}} g",
       "sourceBlend": "Blend",
       "a11y": "{{name}}, {{kcal}} quilocalorias, proteína {{protein}} gramas, carboidratos {{carbs}} gramas, gordura {{fat}} gramas",
-      "swipeHint": "Deslize para a esquerda para apagar. O menu de ações tem Editar e Apagar."
+      "swipeHint": "Deslize para a esquerda para apagar. O menu de ações tem Editar e Apagar.",
+      "pendingEditBlocked": "Aguarde o envio para editar"
     },
     "loadError": "Não conseguimos carregar este dia.",
     "water": {
@@ -2435,7 +2438,8 @@
     "progress": {
       "weeklyReport": "Relatório semanal",
       "weeklyReportHint": "Sua semana em uma página"
-    }
+    },
+    "needsInternet": "Precisa de internet. O registro voltou para a lista."
   },
   "register": {
     "button": "Registrar",
@@ -2471,6 +2475,50 @@
       "withModel": "Fazer um shake no {{model}}",
       "generic": "Fazer um shake no liquidificador",
       "back": "Voltar"
+    },
+    "queued": "Salvo — será enviado quando houver internet"
+  },
+  "queue": {
+    "syncFailed": "Um registro de {{date}} não pôde ser enviado.",
+    "refused": "Um registro de {{date}} não foi salvo: {{reason}}",
+    "refusedOutOfWindow": "Um registro de {{date}} não foi salvo: mais de {{days}} dias.",
+    "notice_one": "{{count}} registro aguardando envio",
+    "notice_other": "{{count}} registros aguardando envio",
+    "noticeLate": "Alguns registros não vão contar para o streak e o XP — conecte-se para enviar o resto",
+    "noticeHint": "Toque para ver a lista",
+    "sheetTitle": "Aguardando envio",
+    "sendNow": "Tentar enviar agora",
+    "sendNowOffline": "Sem internet. O envio sai sozinho quando a conexão voltar.",
+    "close": "Fechar",
+    "late": "Não conta para streak e XP",
+    "itemA11y": "{{type}}, {{day}}, {{time}}",
+    "types": {
+      "blend": "Blend",
+      "food": "Registro rápido",
+      "hydration": "Água"
     }
+  },
+  "copy": {
+    "sameAsYesterday": {
+      "title": "Igual a ontem?",
+      "summary_one": "Ontem: {{kcal}} kcal em {{count}} registro",
+      "summary_other": "Ontem: {{kcal}} kcal em {{count}} registros",
+      "action": "Copiar o dia",
+      "dismiss": "Agora não"
+    },
+    "mealMenuA11y": "Opções de {{meal}}",
+    "dayMenuA11y": "Opções do dia",
+    "toToday": "Copiar para hoje",
+    "toOtherDay": "Copiar para outro dia…",
+    "dayTo": "Copiar dia para…",
+    "pickDayTitle": "Copiar para qual dia?",
+    "done_one": "Copiado · {{count}} registro",
+    "done_other": "Copiado · {{count}} registros",
+    "nothing": "Nada para copiar.",
+    "needsInternet": "Precisa de internet para copiar.",
+    "failed": "Não deu para copiar agora. Tente de novo.",
+    "proLocked": "Recurso Pro",
+    "proLockedHint": "Abre a tela do Pulse Pro",
+    "cancel": "Cancelar"
   }
 }

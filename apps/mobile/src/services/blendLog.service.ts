@@ -9,7 +9,7 @@ import {
 
 import { api } from '../config/api';
 import { trackEvent } from './analytics.service';
-import { getApiErrorTranslationKey } from '../utils/error.utils';
+import { getApiErrorTranslationKey, readRetryAfterMs } from '../utils/error.utils';
 import { createBlendSubmissionIds, markBlendRefused } from '../utils/pendingBlends.utils';
 import { handleMissionResponse, handleXPResponse } from '../utils/xp.utils';
 import type { TranslationKey } from '../locales/i18n';
@@ -49,7 +49,9 @@ export class BlendLogServiceError extends Error {
     public readonly translationKey: TranslationKey,
     public readonly apiCode?: string,
     /** CP-N1.2 — status HTTP; ausente = não houve resposta (sem rede ou timeout). */
-    public readonly httpStatus?: number
+    public readonly httpStatus?: number,
+    /** CP-N2.3 — espera pedida num 429 (Retry-After), em ms. */
+    public readonly retryAfterMs?: number
   ) {
     super(message);
     this.name = 'BlendLogServiceError';
@@ -65,6 +67,8 @@ const PERMANENT_BLEND_LOG_ERROR_CODES: ReadonlySet<string> = new Set([
   'foodlog/daily-limit',
   'foodlog/date-out-of-window',
   'validation/invalid-input',
+  // CP-N2.3: o id já é de outro tipo de registro — reenviar nunca vai passar.
+  'foodlog/client-request-id-conflict',
 ]);
 
 export function isPermanentBlendLogError(error: unknown): error is BlendLogServiceError {
@@ -109,6 +113,7 @@ function toBlendLogServiceError(error: unknown): BlendLogServiceError {
       mapBlendLogErrorTranslationKey(error),
       apiCode,
       error.response?.status,
+      readRetryAfterMs(error),
     );
   }
 
@@ -125,7 +130,11 @@ function toBlendLogServiceError(error: unknown): BlendLogServiceError {
  * blend (createBlendSubmissionIds), e o mesmo trio em todo reenvio. 201 = gravado agora; 200 = já estava gravado
  * (resposta perdida e reenviada) — os dois são sucesso, mesmo formato.
  */
-export async function createBlendLog(input: CreateBlendLogInput): Promise<CreateBlendLogResult> {
+export async function createBlendLog(
+  input: CreateBlendLogInput,
+  // CP-N2.3: a fila cancela o envio em andamento no logout.
+  request: { signal?: AbortSignal } = {},
+): Promise<CreateBlendLogResult> {
   const fallback = input.clientRequestId && input.localDate && input.mealSlot ? null : createBlendSubmissionIds();
   const body: CreateBlendLogInput = {
     ...input,
@@ -135,14 +144,23 @@ export async function createBlendLog(input: CreateBlendLogInput): Promise<Create
     portionFraction: input.portionFraction ?? 1,
   };
   try {
-    const response = await api.post<CreateBlendLogApiResponse>('/blend-logs', body);
+    const response = await api.post<CreateBlendLogApiResponse>(
+      '/blend-logs',
+      body,
+      request.signal ? { signal: request.signal } : undefined,
+    );
     const result = response.data.data;
     handleXPResponse(result);
     handleMissionResponse(result);
-    trackEvent('blend_completed', {
-      blendiModel: result.log.blendiModel,
-      durationSeconds: result.log.durationSeconds,
-    });
+    // CP-N2.3 (achado #12): só no 201 (gravado AGORA). O 200 é o reenvio do
+    // mesmo blend (a fila ou o "tentar de novo" mandando de novo) e contaria
+    // o blend duas vezes no PostHog; enfileirar também não conta.
+    if (response.status === 201) {
+      trackEvent('blend_completed', {
+        blendiModel: result.log.blendiModel,
+        durationSeconds: result.log.durationSeconds,
+      });
+    }
     return result;
   } catch (error) {
     const serviceError = toBlendLogServiceError(error);

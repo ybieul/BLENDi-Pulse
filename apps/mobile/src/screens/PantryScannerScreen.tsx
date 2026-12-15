@@ -47,6 +47,7 @@ import {
   type PulseAiRecipe,
   type PulseAiRecipePreview,
   FREE_PANTRY_SCANS_PER_MONTH,
+  type PaywallTrigger,
 } from '@blendi/shared';
 
 import { useAuthStore } from '../store/auth.store';
@@ -339,8 +340,10 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
 
   const isCameraActive = isScreenFocused && !isAppInBackground;
 
-  const handleUpgradePress = useCallback(() => {
-    getRootNavigation(navigation)?.navigate('Upgrade');
+  // CP-N2.3: o gatilho do paywall_viewed — limite de leituras/scans por
+  // padrão; a prévia bloqueada passa 'pro_feature'.
+  const handleUpgradePress = useCallback((trigger: PaywallTrigger = 'quota_exhausted') => {
+    getRootNavigation(navigation)?.navigate('Upgrade', { trigger });
   }, [navigation]);
 
   const updateScanStatus = useCallback(
@@ -439,7 +442,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   // ── Prévia bloqueada (CP-1.1.4b) ───────────────────────────────────────────
   const handleLockedPreviewPress = useCallback(() => {
     trackEvent('paywall_preview_tapped', { source: PAYWALL_PREVIEW_SOURCE });
-    handleUpgradePress();
+    handleUpgradePress('pro_feature');
   }, [handleUpgradePress]);
 
   // paywall_preview_shown quando os cards bloqueados aparecem (uma vez por prévia).

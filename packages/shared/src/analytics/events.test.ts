@@ -92,6 +92,8 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       log_undone: [],
       // CP-N2.2 — registro rápido (só a origem, sem valor nutricional).
       meal_logged: ['source'],
+      // CP-N2.3 — paywall com a origem (cadeado de recurso Pro, por ex.).
+      paywall_viewed: ['trigger'],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);

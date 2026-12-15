@@ -63,6 +63,7 @@ import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from './
 import { onDayChangedSafely } from './dayEffects.service';
 import {
   buildItemsAndTotals,
+  clientRequestIdConflict,
   foodLogNotFound,
   isDuplicateKeyError,
   notEditable,
@@ -237,7 +238,9 @@ export async function createBlendWithFoodLog(
     // Dois envios iguais ao mesmo tempo: o outro confirmou primeiro.
     if (!isDuplicateKeyError(error)) throw error;
     const winner = await findBlendByClientRequestId(userId, clientRequestId);
-    if (!winner) throw error;
+    // CP-N2.3: E11000 sem blend com o id = o id já é de um registro manual
+    // (ou cópia) no diário → 409 claro, nunca 500.
+    if (!winner) throw clientRequestIdConflict();
     return { created: false, blendLog: winner };
   }
 }

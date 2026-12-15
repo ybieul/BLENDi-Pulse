@@ -20,8 +20,8 @@ import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { useNumericFieldChain } from '../../hooks/useNumericFieldChain';
 import { useToday } from '../../hooks/useToday';
 import { trackEvent } from '../../services/analytics.service';
-import { createFoodLog, toNutritionServiceError, updateFoodLog } from '../../services/nutrition.service';
-import { useNetworkStore } from '../../store/network.store';
+import { toNutritionServiceError, updateFoodLog } from '../../services/nutrition.service';
+import { createFoodLogOrQueue } from '../../utils/offlineSubmit.utils';
 import { invalidateAfterDiaryChange } from '../../utils/diaryInvalidation.utils';
 import { showToast } from '../../utils/toast.events';
 import { diaryDateTitle } from '../diary/diaryDay.utils';
@@ -54,7 +54,6 @@ export function QuickLogForm({ clientRequestId, localDate, initialMealSlot, onDo
   const { formatDate } = useDateFormat();
   const today = useToday();
   const queryClient = useQueryClient();
-  const isConnected = useNetworkStore(state => state.isConnected);
   const { fieldProps, accessoryProps } = useNumericFieldChain(NUMBER_FIELDS, ACCESSORY_ID);
 
   const [form, setForm] = useState(() => emptyQuickLogForm(initialMealSlot));
@@ -94,16 +93,19 @@ export function QuickLogForm({ clientRequestId, localDate, initialMealSlot, onDo
       setMessage(t('errors.validation_invalid_input'));
       return;
     }
-    if (!isConnected) {
-      setMessage(t('register.offline'));
-      return;
-    }
-
     savingRef.current = true;
     setIsSaving(true);
     setMessage(null);
     try {
-      const saved = await createFoodLog(input);
+      // CP-N2.3: sem internet, erro de rede, 5xx ou 429 → fila (mesmo id e dia).
+      const outcome = await createFoodLogOrQueue(input);
+      if (outcome.status === 'queued') {
+        trackEvent('meal_logged', { source: 'manual' });
+        showToast({ message: t('register.queued'), forceCustom: true });
+        if (mountedRef.current) onDone();
+        return;
+      }
+      const saved = outcome.result;
       const correction = correctionForSavedLog(saved, input);
       if (correction) await updateFoodLog(saved.id, correction);
       trackEvent('meal_logged', { source: 'manual' });

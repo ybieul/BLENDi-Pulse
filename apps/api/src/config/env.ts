@@ -239,6 +239,15 @@ const envSchema = z.object({
   // nenhuma. Gerar com: openssl rand -hex 32. Trocar o valor "desliga" a
   // ligação com hashes antigos (é o esperado).
   LOG_USER_HASH_SALT: optionalSecret('LOG_USER_HASH_SALT', 16),
+
+  // CP-N2.3: quantos proxies há entre o cliente e a API (config/trustProxy.ts).
+  // Opcional: ausente → 1 em production/staging (borda do Railway), 0 em
+  // development. Só muda se entrar outro proxy na frente (ex.: Cloudflare → 2).
+  TRUST_PROXY_HOPS: z.preprocess(
+    value =>
+      typeof value === 'string' && value.trim().length > 0 ? Number(value.trim()) : undefined,
+    z.number().int().min(0).max(5).optional()
+  ),
 });
 
 // Valida sincronamente — se falhar, lança erro e mata o processo

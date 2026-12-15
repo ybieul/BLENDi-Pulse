@@ -14,7 +14,7 @@ import {
 } from '@blendi/shared';
 
 import { api } from '../config/api';
-import { getApiErrorTranslationKey } from '../utils/error.utils';
+import { getApiErrorTranslationKey, readRetryAfterMs } from '../utils/error.utils';
 import {
   createHydrationSubmissionIds,
   type HydrationSubmissionIds,
@@ -57,7 +57,11 @@ export class HydrationServiceError extends Error {
   constructor(
     message: string,
     public readonly translationKey: string,
-    public readonly apiCode?: string
+    public readonly apiCode?: string,
+    /** CP-N2.3 — status HTTP; ausente = sem resposta (sem rede ou timeout). */
+    public readonly status?: number,
+    /** CP-N2.3 — espera pedida num 429 (Retry-After), em ms. */
+    public readonly retryAfterMs?: number
   ) {
     super(message);
     this.name = 'HydrationServiceError';
@@ -92,6 +96,8 @@ function toHydrationServiceError(error: unknown): HydrationServiceError {
       error.response?.data?.message ?? error.message,
       mapHydrationErrorTranslationKey(error),
       apiCode,
+      error.response?.status,
+      readRetryAfterMs(error),
     );
   }
 
@@ -116,17 +122,23 @@ function toHydrationServiceError(error: unknown): HydrationServiceError {
  */
 export async function logWater(
   amountMl: number = QUICK_WATER_GLASS_ML,
-  ids: HydrationSubmissionIds = createHydrationSubmissionIds()
+  ids: HydrationSubmissionIds = createHydrationSubmissionIds(),
+  // CP-N2.3: a fila cancela o envio em andamento no logout.
+  request: { signal?: AbortSignal } = {}
 ): Promise<LogWaterResponse> {
   // CP-N2.1: o Diário passa ids com o dia navegado (copo num dia passado).
   // A resposta traz o total de HOJE (não do dia do registro): quem registra
   // em outro dia invalida o dia e não usa totalMl da resposta.
   try {
-    const response = await api.post<LogWaterResponse>('/hydration-logs', {
-      amountMl,
-      clientRequestId: ids.clientRequestId,
-      localDate: ids.localDate,
-    });
+    const response = await api.post<LogWaterResponse>(
+      '/hydration-logs',
+      {
+        amountMl,
+        clientRequestId: ids.clientRequestId,
+        localDate: ids.localDate,
+      },
+      request.signal ? { signal: request.signal } : undefined
+    );
     handleXPResponse(response.data.data);
     handleMissionResponse(response.data.data);
     return response.data;

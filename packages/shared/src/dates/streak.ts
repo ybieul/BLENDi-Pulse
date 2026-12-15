@@ -136,3 +136,30 @@ export function effectiveStreak(stored: StoredStreak, today: LocalDate): number 
   if (!isLocalDate(stored.lastStreakDate)) return 0;
   return diffDays(stored.lastStreakDate, today) <= 1 ? current : 0;
 }
+
+// ─── CP-N2.3 — Registro ainda na fila do app: vai contar quando chegar? ─────
+
+export type PendingLogEligibilityKind = 'blend' | 'food' | 'hydration';
+
+export interface PendingLogEligibilityInput {
+  kind: PendingLogEligibilityKind;
+  /** Dia gravado no item (o do momento do registro). */
+  localDate: string;
+  /** Só blend: hora em que terminou (ISO 8601). */
+  completedAt?: string | null;
+}
+
+/**
+ * true se o registro, chegando ao servidor AGORA (`now`), ainda conta para
+ * streak/XP/missão no fuso `timeZone` da conta — a MESMA conta que a API faz
+ * na gravação (sem regra nova):
+ * • blend: isStreakEligible(dia, fuso, resolveBlendEligibilityInstant(completedAt, now))
+ *   — a hora do fim vale por até 36 h;
+ * • registro rápido e água: isStreakEligible(dia, fuso, now) — hoje, ou
+ *   ontem antes das 12:00.
+ * Fuso inválido lança InvalidTimeZoneError (quem chama decide o que mostrar).
+ */
+export function isPendingLogStreakEligible(item: PendingLogEligibilityInput, timeZone: string, now: Date): boolean {
+  const instant = item.kind === 'blend' ? resolveBlendEligibilityInstant(item.completedAt, now) : now;
+  return isStreakEligible(item.localDate, timeZone, instant);
+}

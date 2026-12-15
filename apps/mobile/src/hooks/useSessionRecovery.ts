@@ -24,6 +24,8 @@ import { QUERY_KEYS } from '../config/cache.config';
 import { mapCurrentUserProfile, type CurrentUserProfileResponse } from '../services/auth.service';
 import { retryPendingSession, useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
+import { getPendingLogs } from '../utils/pendingBlends.utils';
+import { requestQueueSync } from '../utils/queueSyncRequest.utils';
 
 function readCachedProfile(queryClient: QueryClient) {
   try {
@@ -87,6 +89,11 @@ export function useSessionRecovery(queryClient: QueryClient): void {
   useEffect(() => {
     const recovered = wasPending.current && !isSessionPending && useAuthStore.getState().accessToken !== null;
     wasPending.current = isSessionPending;
-    if (recovered) void queryClient.invalidateQueries().catch(() => undefined);
+    if (recovered) {
+      void queryClient.invalidateQueries().catch(() => undefined);
+      // CP-N2.3: a fila parou com 401 (sessão pendente, sem gastar tentativa):
+      // a sessão voltou, o envio sai agora.
+      if (getPendingLogs().length > 0) requestQueueSync();
+    }
   }, [isSessionPending, queryClient]);
 }

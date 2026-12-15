@@ -5,8 +5,11 @@ import { useSyncExternalStore } from 'react';
 
 import {
   getPendingBlends,
+  getPendingLogs,
   subscribePendingBlends,
+  subscribePendingLogs,
   type PendingBlendLog,
+  type PendingLog,
 } from '../../utils/pendingBlends.utils';
 
 let snapshot: PendingBlendLog[] | null = null;
@@ -30,4 +33,30 @@ export function usePendingBlends(): PendingBlendLog[] {
 /** Só para testes. */
 export function resetPendingBlendsSnapshotForTests(): void {
   snapshot = null;
+  logsSnapshot = null;
+}
+
+// ─── CP-N2.3 — a fila inteira (blend, registro rápido e água) ───────────────
+
+let logsSnapshot: PendingLog[] | null = null;
+
+function readLogs(): PendingLog[] {
+  if (logsSnapshot === null) logsSnapshot = getPendingLogs();
+  return logsSnapshot;
+}
+
+function subscribeLogs(listener: () => void): () => void {
+  return subscribePendingLogs(() => {
+    logsSnapshot = null;
+    listener();
+  });
+}
+
+export function usePendingLogs(): PendingLog[] {
+  return useSyncExternalStore(subscribeLogs, readLogs, readLogs);
+}
+
+/** Só para testes. */
+export function resetPendingLogsSnapshotForTests(): void {
+  logsSnapshot = null;
 }

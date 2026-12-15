@@ -1899,6 +1899,7 @@
     "auth_session_revoked": "Your session was ended. Please sign in again.",
     "foodlog_daily_limit": "This day already has 100 entries in your diary. Delete one to add another.",
     "foodlog_date_out_of_window": "This date is outside the logging window (up to 30 days back).",
+    "foodlog_client_request_id_conflict": "This entry conflicts with one already saved. Please log it again.",
     "auth_unauthorized": "You don't have access to this feature.",
     "auth_too_many_requests": "Too many attempts. Please wait a few minutes and try again.",
     "auth_too_many_registrations": "Too many accounts created recently. Please try again later.",
@@ -1962,7 +1963,8 @@
     "scanner_allergy_confirmation_required": "There is an item you listed as an allergy. Confirm to continue.",
     "foodlog_not_found": "This entry no longer exists.",
     "foodlog_not_editable": "This field can't be changed for this entry.",
-    "hydrationlog_not_found": "This water entry no longer exists."
+    "hydrationlog_not_found": "This water entry no longer exists.",
+    "plan_pro_required": "Pulse Pro feature."
   },
   "gamification": {
     "levelUpTitle": "Level Up! 🎉",
@@ -2382,7 +2384,8 @@
       "macros": "P {{protein}} g · C {{carbs}} g · F {{fat}} g",
       "sourceBlend": "Blend",
       "a11y": "{{name}}, {{kcal}} kilocalories, protein {{protein}} grams, carbs {{carbs}} grams, fat {{fat}} grams",
-      "swipeHint": "Swipe left to delete. Actions menu has Edit and Delete."
+      "swipeHint": "Swipe left to delete. Actions menu has Edit and Delete.",
+      "pendingEditBlocked": "Wait for it to sync before editing"
     },
     "loadError": "We couldn't load this day.",
     "water": {
@@ -2435,7 +2438,8 @@
     "progress": {
       "weeklyReport": "Weekly report",
       "weeklyReportHint": "Your week in one page"
-    }
+    },
+    "needsInternet": "You need internet. The entry is back on the list."
   },
   "register": {
     "button": "Log",
@@ -2471,6 +2475,50 @@
       "withModel": "Make a shake in your {{model}}",
       "generic": "Make a shake in your blender",
       "back": "Back"
+    },
+    "queued": "Saved — it'll be sent when you're online"
+  },
+  "queue": {
+    "syncFailed": "An entry from {{date}} couldn't be sent.",
+    "refused": "An entry from {{date}} wasn't saved: {{reason}}",
+    "refusedOutOfWindow": "An entry from {{date}} wasn't saved: more than {{days}} days ago.",
+    "notice_one": "{{count}} entry waiting to sync",
+    "notice_other": "{{count}} entries waiting to sync",
+    "noticeLate": "Some entries won't count toward your streak and XP — connect to send the rest",
+    "noticeHint": "Tap to see the list",
+    "sheetTitle": "Waiting to sync",
+    "sendNow": "Try sending now",
+    "sendNowOffline": "No internet. Sending starts on its own when you're back online.",
+    "close": "Close",
+    "late": "Won't count for streak and XP",
+    "itemA11y": "{{type}}, {{day}}, {{time}}",
+    "types": {
+      "blend": "Blend",
+      "food": "Quick log",
+      "hydration": "Water"
     }
+  },
+  "copy": {
+    "sameAsYesterday": {
+      "title": "Same as yesterday?",
+      "summary_one": "Yesterday: {{kcal}} kcal in {{count}} entry",
+      "summary_other": "Yesterday: {{kcal}} kcal in {{count}} entries",
+      "action": "Copy the day",
+      "dismiss": "Not now"
+    },
+    "mealMenuA11y": "{{meal}} options",
+    "dayMenuA11y": "Day options",
+    "toToday": "Copy to today",
+    "toOtherDay": "Copy to another day…",
+    "dayTo": "Copy day to…",
+    "pickDayTitle": "Copy to which day?",
+    "done_one": "Copied · {{count}} entry",
+    "done_other": "Copied · {{count}} entries",
+    "nothing": "Nothing to copy.",
+    "needsInternet": "You need internet to copy.",
+    "failed": "Couldn't copy right now. Try again.",
+    "proLocked": "Pro feature",
+    "proLockedHint": "Opens the Pulse Pro screen",
+    "cancel": "Cancel"
   }
 }

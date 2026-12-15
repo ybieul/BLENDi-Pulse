@@ -267,8 +267,9 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     void handleSend();
   };
 
+  // CP-N2.3: o botão só aparece com o limite diário do Pulse AI batido.
   const handleUpgradePress = () => {
-    getRootNavigation(navigation)?.navigate('Upgrade');
+    getRootNavigation(navigation)?.navigate('Upgrade', { trigger: 'quota_exhausted' });
   };
 
   const styles = StyleSheet.create({

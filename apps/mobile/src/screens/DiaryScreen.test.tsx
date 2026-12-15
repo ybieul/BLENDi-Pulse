@@ -90,6 +90,7 @@ jest.mock('../services/hydration.service', () => ({
   getHydrationHistory: () => Promise.resolve({ dailyBreakdown: [] }),
   logWater: jest.fn(),
   deleteHydrationLog: jest.fn(),
+  HydrationServiceError: class HydrationServiceError extends Error {},
 }));
 jest.mock('../services/supplementStack.service', () => ({
   getStack: () => Promise.resolve([]),
@@ -109,11 +110,17 @@ const mockRemoveByRequestId = jest.fn((_id: string) => true);
 jest.mock('../utils/pendingBlends.utils', () => ({
   getPendingBlends: () => mockPending,
   subscribePendingBlends: () => () => undefined,
+  // CP-N2.3 — a fila única (blend, registro rápido e água).
+  getPendingLogs: () => mockPending,
+  subscribePendingLogs: () => () => undefined,
+  pendingLogType: (item: { type?: string }) => item.type ?? 'blend',
+  isPendingLogOwnedBy: () => true,
   removePendingBlendByClientRequestId: (id: string) => mockRemoveByRequestId(id),
   holdPendingBlend: jest.fn(),
   releasePendingBlend: jest.fn(),
 }));
 
+import { AppState } from 'react-native';
 import { RegisterContext } from '../features/register/registerContext';
 import { DiaryScreen } from './DiaryScreen';
 import { flushDiaryDeletions, resetDiaryUndoForTests } from '../features/diary/diaryUndo';
@@ -156,7 +163,9 @@ function makeDay(localDate: string, overrides: Partial<NutritionDayResponse> = {
 const mockOpenQuickLog = jest.fn();
 
 function renderDiary(params?: { segment?: 'day' | 'progress' | 'lists' }) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // gcTime Infinity: sem o timer de limpeza de 5 min do React Query, que
+  // segurava o worker do Jest ("A worker process has failed to exit").
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const navigation = { navigate: jest.fn(), setParams: jest.fn(), getParent: jest.fn(() => undefined) };
   const utils = render(
     <QueryClientProvider client={queryClient}>
@@ -223,7 +232,8 @@ describe('CP-N2.1 — Diário', () => {
   it('CP-N2.2 — focar a aba não relê o dia à força (quem grava invalida)', async () => {
     const utils = renderDiary();
     await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
-    expect(mockGetNutritionDay).toHaveBeenCalledTimes(1);
+    // CP-N2.3: hoje vazio também lê ONTEM (card "Igual a ontem?"); hoje, uma vez só.
+    expect(mockGetNutritionDay.mock.calls.filter(([date]) => date === '2026-12-11')).toHaveLength(1);
   });
 
   it('CP-N2.2 — editar falhou: o aviso aparece DENTRO da folha (o toast ficaria atrás dela)', async () => {
@@ -338,6 +348,44 @@ describe('CP-N2.1 — Diário', () => {
       await flushDiaryDeletions();
     });
     expect(mockDeleteFoodLog).toHaveBeenCalledWith('f1');
+  });
+
+  it('CP-N2.3 #9: "inactive" (Central de Controle no iOS) NÃO confirma o apagar; "background" confirma', async () => {
+    const handlers: Array<(state: string) => void> = [];
+    // O preset do React Native já deixa um jest.fn aqui: guarda a implementação
+    // dele e devolve no fim (mockRestore a apagaria para os testes seguintes).
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    const previous = listen.getMockImplementation();
+    listen.mockImplementation((type, handler) => {
+      if (type === 'change') handlers.push(handler as (state: string) => void);
+      return { remove: () => undefined };
+    });
+    try {
+      mockGetNutritionDay.mockImplementation(date => Promise.resolve(makeDay(date, { logs: [makeLog({})] })));
+      const utils = renderDiary();
+      const row = await waitFor(() => utils.getByTestId('diary-row-food:f1'));
+      act(() => {
+        (row.props as { onAccessibilityAction: (event: unknown) => void }).onAccessibilityAction({
+          nativeEvent: { actionName: 'delete' },
+        });
+      });
+      expect(handlers.length).toBeGreaterThan(0);
+
+      await act(async () => {
+        handlers.forEach(handler => handler('inactive'));
+        await Promise.resolve();
+      });
+      expect(mockDeleteFoodLog).not.toHaveBeenCalled();
+      expect(utils.queryByTestId('diary-row-food:f1')).toBeNull();
+
+      await act(async () => {
+        handlers.forEach(handler => handler('background'));
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(mockDeleteFoodLog).toHaveBeenCalledWith('f1'));
+    } finally {
+      listen.mockImplementation(previous ?? (() => ({ remove: () => undefined })));
+    }
   });
 
   it('blend "Aguardando envio": aparece com selo e, apagado, sai só da fila', async () => {

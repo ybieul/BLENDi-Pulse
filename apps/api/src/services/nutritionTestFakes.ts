@@ -642,6 +642,16 @@ export function installNutritionFakes(): FakeDb {
     const doc = insertFoodLog(input);
     return { toObject: () => clone(doc) };
   });
+  // CP-N2.3 — insertMany (cópia em lote, dentro da transação). Ordenado:
+  // a primeira chave duplicada para o lote (a transação desfaz o resto).
+  mock.method(FoodLogModel, 'insertMany', async (input: Doc[]) => {
+    if (db.raceOnNextCreate) {
+      const winner = db.raceOnNextCreate;
+      db.raceOnNextCreate = null;
+      committedByOthers.push({ list: db.foodLogs, doc: insertFoodLog(winner) });
+    }
+    return input.map(item => insertFoodLog(item));
+  });
   mock.method(FoodLogModel, 'countDocuments', (filter: Filter) =>
     chain(() => db.foodLogs.filter(item => matches(item, filter)).length)
   );

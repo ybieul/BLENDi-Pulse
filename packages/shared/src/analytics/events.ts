@@ -203,7 +203,8 @@ export const ANALYTICS_EVENTS = {
   ai_quota_shown: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
   ai_quota_exhausted: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },
   ai_value_edited: { source: 'app', planned: true, properties: { delta_bucket: enumOf(DELTA_BUCKETS) } },
-  paywall_viewed: { source: 'app', planned: true, properties: { trigger: enumOf(PAYWALL_TRIGGERS) } },
+  // CP-N2.3 — enviado pela tela Upgrade quando quem abriu diz a origem.
+  paywall_viewed: { source: 'app', properties: { trigger: enumOf(PAYWALL_TRIGGERS) } },
   paywall_dismissed: { source: 'app', planned: true, properties: {} },
   trial_started: { source: 'app', planned: true, properties: {} },
   trial_converted: { source: 'app', planned: true, properties: {} },

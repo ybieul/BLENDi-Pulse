@@ -721,7 +721,7 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
   // ── Prévia bloqueada: toque abre os planos; virou Pro → desbloqueia ──────
   const handleLockedPreviewPress = useCallback(() => {
     trackEvent('paywall_preview_tapped', { source: PAYWALL_PREVIEW_SOURCE });
-    getRootNavigation(navigation)?.navigate('Upgrade');
+    getRootNavigation(navigation)?.navigate('Upgrade', { trigger: 'pro_feature' });
   }, [navigation]);
 
   const unlockingPreviewIdsRef = useRef(new Set<string>());
