@@ -13,11 +13,11 @@
 import type { PersistedClient } from '@tanstack/query-persist-client-core';
 import {
   blendHistorySchema,
-  blendLogsTodaySchema,
+  dailyMissionSchema,
   hydrationHistorySchema,
-  hydrationTodaySchema,
   nutritionDaySchema,
   supplementHistorySchema,
+  userProfileResponseSchema,
 } from '@blendi/shared';
 
 import type { PERSISTABLE_QUERY_KEYS } from './cache.config';
@@ -53,22 +53,21 @@ function pageOrInfinite(schema: SafeParser): PersistedDataCheck {
   };
 }
 
-/** getHydrationToday guarda o envelope inteiro ({ success: true, data }). */
+/** A query do perfil guarda o envelope inteiro ({ success: true, data }). */
 function envelopeOf(schema: SafeParser): PersistedDataCheck {
   return data => isRecord(data) && data.success === true && schema.safeParse(data.data).success;
 }
 
 export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck | null> = {
   nutritionDay: matches(nutritionDaySchema),
-  blendLogsToday: matches(blendLogsTodaySchema),
   blendHistory: pageOrInfinite(blendHistorySchema),
-  hydrationToday: envelopeOf(hydrationTodaySchema),
   hydrationHistory: matches(hydrationHistorySchema),
   supplementHistory: matches(supplementHistorySchema),
+  // CP-N2.2
+  userProfile: envelopeOf(userProfileResponseSchema),
+  dailyMissions: matches(dailyMissionSchema),
   // Sem schema de resposta no shared (ainda): só a versão protege.
   user: null,
-  userProfile: null,
-  dailyMissions: null,
   favorites: null,
   shoppingLists: null,
   shoppingListDetail: null,

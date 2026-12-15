@@ -14,7 +14,7 @@
 // • Dieta em múltipla escolha, com os mesmos cards/textos/alerta de alergia do
 //   onboarding (DietaryPreferencesPicker).
 // • "Salvar" envia no PATCH /users/me SÓ o que mudou. Em sucesso invalida o
-//   perfil (e hydrationToday se a hidratação mudou), mostra o toast e volta ao
+//   perfil e as metas do dia (Home e Diário), mostra o toast e volta ao
 //   Me — a menos que o backend devolva avisos de meta (data.user.warnings):
 //   nesse caso a pessoa fica na tela e cada aviso aparece junto do campo.
 // • Sair com alteração não salva pede confirmação (beforeRemove).
@@ -80,6 +80,7 @@ import { useUnits } from '../hooks/useUnits';
 import type { TranslationKey } from '../locales/i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/auth.store';
+import { invalidateAfterGoalChange } from '../utils/diaryInvalidation.utils';
 import { getAxiosErrorTranslationKey } from '../utils/error.utils';
 import {
   GOAL_FIELDS,
@@ -361,17 +362,8 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       // sem passar pela query — o Me fazia o mesmo ao salvar uma meta.
       updateUserProfile(patch);
 
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile }),
-        // CP-N2.1: a meta do dia de hoje (Diário) e o período mudam junto.
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay }),
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionHistory }),
-        // hydrationToday (GET /hydration-logs/today) é a fonte da meta que a
-        // Home e o Track mostram; sem isso as duas ficam com a meta antiga.
-        ...(patch.dailyHydrationTarget !== undefined
-          ? [queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationToday })]
-          : []),
-      ]);
+      // A meta que a Home e o Diário mostram vem de /nutrition/day.
+      await invalidateAfterGoalChange(queryClient);
 
       // A pessoa pode ter saído da tela (descartando) com o envio em voo: o
       // servidor salvou e o resto do app já foi avisado acima, mas não há mais

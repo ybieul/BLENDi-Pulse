@@ -25,7 +25,6 @@ import {
   type FoodLogResponse,
   type HydrationLogEntry,
   type LocalDate,
-  type NutritionDayResponse,
 } from '@blendi/shared';
 
 import { CACHE_CONFIG, QUERY_KEYS } from '../../config/cache.config';
@@ -39,13 +38,14 @@ import {
 import { scheduleDiaryDeletion, useHiddenDiaryKeys } from '../../features/diary/diaryUndo';
 import { getNormalizedSupplementProgress } from '../../features/diary/supplementProgress.utils';
 import { usePendingBlends } from '../../features/diary/usePendingBlends';
+import { useRegister } from '../../features/register/registerContext';
 import { TutorialAnchor } from '../../features/tutorial/TutorialAnchor';
 import { useTutorialScrollRef } from '../../features/tutorial/useTutorialScrollRef';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
+import { useNutritionDay } from '../../hooks/useNutritionDay';
 import { getHydrationHistory, logWater, type HydrationHistoryData } from '../../services/hydration.service';
-import { getNutritionDay } from '../../services/nutrition.service';
 import {
   checkSupplement,
   getStack,
@@ -68,7 +68,6 @@ export interface DiaryDayViewProps {
   onManageStack: () => void;
 }
 
-type NutritionDayKey = readonly [...typeof QUERY_KEYS.nutritionDay, LocalDate];
 type HydrationWeekKey = readonly [...typeof QUERY_KEYS.hydrationHistory, LocalDate, '7days'];
 
 export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
@@ -76,6 +75,7 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
   const queryClient = useQueryClient();
+  const { openQuickLog } = useRegister();
   const tutorialScrollRef = useTutorialScrollRef('TrackMain');
   const hidden = useHiddenDiaryKeys();
   const pendingBlends = usePendingBlends();
@@ -94,12 +94,7 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
   const [editing, setEditing] = useState<FoodLogResponse | null>(null);
 
   // ── Queries ───────────────────────────────────────────────────────────────
-  const dayQuery = useQuery<NutritionDayResponse, Error, NutritionDayResponse, NutritionDayKey>({
-    queryKey: [...QUERY_KEYS.nutritionDay, date] as const,
-    queryFn: () => getNutritionDay(date),
-    staleTime: CACHE_CONFIG.NUTRITION_DAY_TTL,
-    retry: 1,
-  });
+  const dayQuery = useNutritionDay(date);
 
   const stackQuery = useQuery<SupplementStackItem[], Error, SupplementStackItem[], typeof QUERY_KEYS.supplementStack>({
     queryKey: QUERY_KEYS.supplementStack,
@@ -113,7 +108,7 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
   const weekQuery = useQuery<HydrationHistoryData, Error, HydrationHistoryData, HydrationWeekKey>({
     queryKey: [...QUERY_KEYS.hydrationHistory, today, '7days'] as const,
     queryFn: () => getHydrationHistory(weekFrom, today, 1, 7),
-    staleTime: CACHE_CONFIG.HYDRATION_TODAY_TTL,
+    staleTime: CACHE_CONFIG.HYDRATION_HISTORY_TTL,
     retry: 1,
   });
 
@@ -277,6 +272,7 @@ export function DiaryDayView({ today, onManageStack }: DiaryDayViewProps) {
 
         <DiaryMealsSection
           groups={groups}
+          onAdd={mealSlot => openQuickLog({ mealSlot, localDate: date })}
           onEdit={setEditing}
           onDeleteFood={handleDeleteFood}
           onDeletePending={handleDeletePending}

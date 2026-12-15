@@ -29,12 +29,8 @@ import { GoalRingsSection } from './GoalRingsSection';
 function renderBar(current: number, target: number) {
   return render(
     <GoalRingsSection
-      proteinCurrent={0}
-      proteinTarget={100}
-      carbsCurrent={0}
-      carbsTarget={100}
-      caloriesCurrent={0}
-      calorieTarget={2000}
+      totals={{ calories: 0, protein: 0, carbs: 0, fat: 0 }}
+      targets={{ calories: 2000, protein: 100, carbs: 100, fat: 60 }}
       hydrationCurrent={current}
       hydrationTarget={target}
       dataUpdatedAt={0}

@@ -1,6 +1,6 @@
 // Tela "Minhas metas" (CP-1.1.1b): valores iniciais do perfil, validação com os
 // limites do shared, botão Salvar, PATCH só com o que mudou, dieta, invalidação
-// de hydrationToday, confirmação ao sair, avisos de meta do backend e o
+// do dia (nutritionDay), confirmação ao sair, avisos de meta do backend e o
 // comportamento de teclado/rolagem.
 //
 // Tema, i18n, área segura, fundo animado, API, toast e store de auth são
@@ -488,7 +488,7 @@ describe('NutritionGoalsScreen — dieta', () => {
 // ─── Invalidação de queries ───────────────────────────────────────────────────
 
 describe('NutritionGoalsScreen — invalidação de queries', () => {
-  it('invalida o perfil sempre, e hydrationToday só quando a hidratação mudou', async () => {
+  it('invalida o perfil e as metas do dia (nutritionDay: a Home e o Diário leem de lá)', async () => {
     const utils = renderScreen();
 
     utils.type(utils.protein, '180');
@@ -496,10 +496,11 @@ describe('NutritionGoalsScreen — invalidação de queries', () => {
 
     const keysAfterProtein = utils.invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
     expect(keysAfterProtein).toContainEqual(QUERY_KEYS.userProfile);
-    expect(keysAfterProtein).not.toContainEqual(QUERY_KEYS.hydrationToday);
+    expect(keysAfterProtein).toContainEqual(QUERY_KEYS.nutritionDay);
+    expect(keysAfterProtein).toContainEqual(QUERY_KEYS.nutritionHistory);
   });
 
-  it('com a hidratação alterada invalida também hydrationToday (a Home e o Track leem a meta de lá)', async () => {
+  it('com a hidratação alterada também', async () => {
     const utils = renderScreen();
 
     utils.type(utils.hydration, '3200');
@@ -507,19 +508,8 @@ describe('NutritionGoalsScreen — invalidação de queries', () => {
 
     const keys = utils.invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
     expect(keys).toContainEqual(QUERY_KEYS.userProfile);
-    expect(keys).toContainEqual(QUERY_KEYS.hydrationToday);
+    expect(keys).toContainEqual(QUERY_KEYS.nutritionDay);
     expect(mockUpdateUserProfile).toHaveBeenCalledWith({ dailyHydrationTarget: 3200 });
-  });
-
-  it('dieta sozinha também não invalida hydrationToday', async () => {
-    const utils = renderScreen();
-
-    fireEvent.press(utils.getByText('onboarding.diet.nutFree'));
-    await pressSave(utils);
-
-    const keys = utils.invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
-    expect(keys).toContainEqual(QUERY_KEYS.userProfile);
-    expect(keys).not.toContainEqual(QUERY_KEYS.hydrationToday);
   });
 
   it('erro no PATCH não invalida nada', async () => {
@@ -1197,15 +1187,13 @@ describe('NutritionGoalsScreen — hidratação, sistema imperial (fl oz)', () =
     expect(mockApiPatch).toHaveBeenLastCalledWith('/users/me', { dailyHydrationTarget: 8000 });
   });
 
-  it('abrir e salvar sem mexer na hidratação não a manda (nem invalida hydrationToday)', async () => {
+  it('abrir e salvar sem mexer na hidratação não a manda', async () => {
     const utils = renderScreen();
 
     utils.type(utils.protein, '180');
     await pressSave(utils);
 
     expect(mockApiPatch).toHaveBeenCalledWith('/users/me', { dailyProteinTarget: 180 });
-    const keys = utils.invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
-    expect(keys).not.toContainEqual(QUERY_KEYS.hydrationToday);
   });
 
   it.each(['84.5', '84,5', ' 84.5 ', '084.5'])(
@@ -1228,8 +1216,6 @@ describe('NutritionGoalsScreen — hidratação, sistema imperial (fl oz)', () =
     await pressSave(utils);
 
     expect(mockApiPatch).toHaveBeenCalledWith('/users/me', { dailyCalorieTarget: 2100 });
-    const keys = utils.invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
-    expect(keys).not.toContainEqual(QUERY_KEYS.hydrationToday);
   });
 
   it('500 ml salvos aparecem como 16.9: redigitar 16.9 não é erro nem bloqueia salvar outro campo', async () => {
@@ -1243,7 +1229,7 @@ describe('NutritionGoalsScreen — hidratação, sistema imperial (fl oz)', () =
     expect(mockApiPatch).toHaveBeenCalledWith('/users/me', { dailyProteinTarget: 180 });
   });
 
-  it('trocar o valor manda ml inteiro e invalida hydrationToday', async () => {
+  it('trocar o valor manda ml inteiro e invalida as metas do dia', async () => {
     const utils = renderScreen();
 
     utils.type(utils.hydration, '101.4');
@@ -1252,7 +1238,7 @@ describe('NutritionGoalsScreen — hidratação, sistema imperial (fl oz)', () =
     expect(mockApiPatch).toHaveBeenCalledWith('/users/me', { dailyHydrationTarget: 2999 });
     const keys = utils.invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
     expect(keys).toContainEqual(QUERY_KEYS.userProfile);
-    expect(keys).toContainEqual(QUERY_KEYS.hydrationToday);
+    expect(keys).toContainEqual(QUERY_KEYS.nutritionDay);
   });
 
   it('depois de salvar (com avisos de outro campo), o campo volta a mostrar o salvo em fl oz', async () => {

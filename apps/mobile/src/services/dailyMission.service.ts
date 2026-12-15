@@ -1,4 +1,5 @@
 import axios, { type AxiosError } from 'axios';
+import type { DailyMissionData, DailyMissionItem } from '@blendi/shared';
 
 import { api } from '../config/api';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
@@ -9,25 +10,8 @@ interface ApiErrorResponse {
   message?: string;
 }
 
-export interface DailyMissionItem {
-  missionId: string;
-  type: string;
-  titleKey: string;
-  descriptionKey: string;
-  requirement: number;
-  progress: number;
-  completed: boolean;
-  xpReward: number;
-}
-
-export interface DailyMissionData {
-  missionDate: string;
-  missions: DailyMissionItem[];
-  bonusAwarded: boolean;
-  xpAvailable: number;
-  completedCount: number;
-  createdAt: string;
-}
+// CP-N2.2: formatos do shared (contrato da API e validação do cache).
+export type { DailyMissionData, DailyMissionItem };
 
 interface DailyMissionResponse {
   success: true;

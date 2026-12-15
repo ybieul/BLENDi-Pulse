@@ -31,6 +31,9 @@ export * from './schemas/tutorial';
 export * from './schemas/nutrition';
 // CP-N1.3 — registro de água (dia local e id do envio).
 export * from './schemas/hydration';
+// CP-N2.2 — respostas de GET /users/me e GET /daily-missions.
+export * from './schemas/userProfile';
+export * from './schemas/dailyMission';
 export * from './tutorial/tutorial.content';
 export * from './utils/level.utils';
 export * from './utils/homeRecipeCompatibility';

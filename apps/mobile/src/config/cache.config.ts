@@ -29,10 +29,10 @@ export const CACHE_CONFIG = {
   SHOPPING_LISTS_TTL: 7 * 24 * 60 * 60 * 1000,
 
   /**
-   * 1 hora. Dados do dia atual devem ser frescos, mas podem ser servidos do cache
-   * por períodos curtos para evitar recargas excessivas durante o uso contínuo.
+   * 1 hora. Semana de água do Diário (GET /hydration-logs/history): quem
+   * registra água invalida; o prazo só evita recargas durante o uso contínuo.
    */
-  HYDRATION_TODAY_TTL: 60 * 60 * 1000,
+  HYDRATION_HISTORY_TTL: 60 * 60 * 1000,
 
   /**
    * 24 horas. A pilha de suplementos tende a mudar pouco ao longo do dia,
@@ -55,8 +55,9 @@ export const CACHE_CONFIG = {
   /**
    * CP-N2.1 — 60 segundos. O dia do Diário (GET /nutrition/day) muda a cada
    * registro, inclusive feito em outra tela (Home, Blend, fila offline) —
-   * quem grava invalida, e este prazo curto cobre o que escapar (ex.: um
-   * registro feito em outro aparelho).
+   * quem grava invalida (utils/diaryInvalidation.utils.ts), e este prazo
+   * curto cobre o que escapar ao abrir a tela (ex.: um registro feito em
+   * outro aparelho). CP-N2.2: a Home lê a mesma query.
    */
   NUTRITION_DAY_TTL: 60 * 1000,
 
@@ -90,10 +91,8 @@ export const QUERY_KEYS = {
   userProfile: ['userProfile'],
   dailyMissions: ['dailyMissions'],
   blendHistory: ['blendHistory'],
-  blendLogsToday: ['blendLogsToday'],
   favorites: ['favorites'],
   hydrationHistory: ['hydrationHistory'],
-  hydrationToday: ['hydrationToday'],
   shoppingLists: ['shoppingLists'],
   shoppingListDetail: ['shoppingListDetail'],
   shoppingListsArchived: ['shoppingListsArchived'],
@@ -137,16 +136,18 @@ export const QUERY_KEYS = {
 // hoje (a janela vira junto com o dia). Desde a 2, cada query reidratada
 // também é conferida pelo schema do shared (config/persistedQueryValidation.ts):
 // dado de formato velho é descartado sozinho, só aquela query.
-export const CACHE_SCHEMA_VERSION = 2;
+// 3 (CP-N2.2): saem `blendLogsToday` e `hydrationToday` (a Home passou a ler
+// `nutritionDay`, a mesma query do Diário) e o que já estava guardado de
+// `userProfile` e `dailyMissions` passa a ser conferido por schema. Sem subir,
+// as duas chaves mortas continuariam gravadas no aparelho até vencer.
+export const CACHE_SCHEMA_VERSION = 3;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
   'userProfile',
   'dailyMissions',
-  'blendLogsToday',
   'blendHistory',
   'favorites',
-  'hydrationToday',
   'hydrationHistory',
   'shoppingLists',
   'shoppingListDetail',

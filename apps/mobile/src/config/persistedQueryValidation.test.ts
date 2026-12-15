@@ -53,7 +53,28 @@ const VALID_DAY = {
   supplements: { taken: 0, planned: 0 },
 };
 
-const VALID_HYDRATION_TODAY = { success: true, data: { totalMl: 250, goalMl: 2500, logs: [] } };
+const VALID_PROFILE = {
+  success: true,
+  data: {
+    user: {
+      id: 'u1', email: 'a@test.local', name: 'Ana',
+      blendiModel: 'ProPlus', blendiOwnership: 'blendi', otherBlenderModel: null, dietaryPreferences: [],
+      goal: 'Muscle', preferredLanguage: 'pt-BR', unitSystem: 'metric', timezone: 'America/Sao_Paulo',
+      notificationPreferences: {}, dailyPulseTime: { hour: 7, minute: 0 },
+      dailyProteinTarget: 150, dailyCarbTarget: 200, dailyCalorieTarget: 2000, dailyFatTarget: 60,
+      dailyHydrationTarget: 2500, isPro: false, currentStreak: 0, streakDays: 0, longestStreak: 0,
+      totalXP: 0, currentLevel: 1, levelProgress: 0,
+    },
+  },
+};
+const VALID_MISSIONS = {
+  missionDate: '2026-12-10',
+  missions: [{
+    missionId: 'm1', type: 'makeBlend', titleKey: 't', descriptionKey: 'd',
+    requirement: 1, progress: 0, completed: false, xpReward: 20,
+  }],
+  bonusAwarded: false, xpAvailable: 70, completedCount: 0,
+};
 
 function writeCache(entries: Array<[unknown[], unknown]>): void {
   const source = newClient();
@@ -92,11 +113,11 @@ describe('CP-N2.1 — cache restaurado conferido pelo schema', () => {
   });
 
   it('formato velho é descartado só naquela query; o válido fica', async () => {
-    // Dia do diário de formato antigo (sem targets/hydration) + água válida.
+    // Dia do diário de formato antigo (sem targets/hydration) + perfil válido.
     writeCache([
       [['nutritionDay', '2026-12-09'], { localDate: '2026-12-09', logs: [], kcal: 100 }],
       [['nutritionDay', '2026-12-10'], VALID_DAY],
-      [['hydrationToday'], VALID_HYDRATION_TODAY],
+      [['userProfile'], VALID_PROFILE],
       [['user'], { name: 'Ana' }],
     ]);
 
@@ -104,18 +125,18 @@ describe('CP-N2.1 — cache restaurado conferido pelo schema', () => {
 
     expect(restored.getQueryData(['nutritionDay', '2026-12-09'])).toBeUndefined();
     expect(restored.getQueryData(['nutritionDay', '2026-12-10'])).toEqual(VALID_DAY);
-    expect(restored.getQueryData(['hydrationToday'])).toEqual(VALID_HYDRATION_TODAY);
+    expect(restored.getQueryData(['userProfile'])).toEqual(VALID_PROFILE);
     expect(restored.getQueryData(['user'])).toEqual({ name: 'Ana' });
   });
 
   it('avisa o PostHog com contexto fechado: raiz da chave, sem dados', async () => {
-    writeCache([[['hydrationToday'], { success: true, data: { totalMl: 'muito' } }]]);
+    writeCache([[['hydrationHistory', '2026-12-10', '7days'], { summary: { totalMl: 'muito' } }]]);
 
     await restore();
 
     expect(reportAppError).toHaveBeenCalledTimes(1);
     const [error, context] = reportAppError.mock.calls[0] as [Error, Record<string, unknown>];
-    expect(context).toEqual({ area: 'storage', operation: 'query-cache-validate', code: 'hydrationToday' });
+    expect(context).toEqual({ area: 'storage', operation: 'query-cache-validate', code: 'hydrationHistory' });
     expect(JSON.stringify(context)).not.toContain('muito');
     expect(error.message).not.toContain('muito');
   });
@@ -131,6 +152,19 @@ describe('CP-N2.1 — cache restaurado conferido pelo schema', () => {
     expect(isPersistedQueryDataValid(['blendHistory', '2026-12-10', 7, 'infinite'], { pages: [page], pageParams: [1] })).toBe(true);
     expect(isPersistedQueryDataValid(['blendHistory', '2026-12-10', 7, 'infinite'], { pages: [{ logs: 'x' }], pageParams: [1] })).toBe(false);
     expect(isPersistedQueryDataValid(['blendHistory', '2026-12-10', 7], page)).toBe(true);
+  });
+
+  it('CP-N2.2 — perfil (no envelope) e missões: o atual passa, o quebrado sai', () => {
+    expect(isPersistedQueryDataValid(['userProfile'], VALID_PROFILE)).toBe(true);
+    expect(isPersistedQueryDataValid(['userProfile'], VALID_PROFILE.data)).toBe(false);
+    expect(
+      isPersistedQueryDataValid(['userProfile'], {
+        success: true,
+        data: { user: { ...VALID_PROFILE.data.user, dailyCalorieTarget: null } },
+      }),
+    ).toBe(false);
+    expect(isPersistedQueryDataValid(['dailyMissions'], VALID_MISSIONS)).toBe(true);
+    expect(isPersistedQueryDataValid(['dailyMissions'], { ...VALID_MISSIONS, missions: null })).toBe(false);
   });
 
   it('chave sem schema no shared é restaurada como antes', () => {

@@ -23,6 +23,9 @@ import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { getRingGeometry, RingArc } from './RingArc';
 
 const LABEL_OPACITY = 0.6;
+const CONTENT_PADDING = 4;
+const MIN_FONT_SCALE = 0.5;
+const MAX_FONT_SIZE_MULTIPLIER = 1.3;
 const SEPARATOR_OPACITY = 0.45;
 const CELEBRATION_SCALE = 1.05;
 const CELEBRATION_STEP_DURATION = 140;
@@ -46,6 +49,16 @@ export interface GoalRingProps {
    * Sem ele, o anel continua como antes (textos lidos um a um).
    */
   accessibilityLabel?: string;
+  /**
+   * CP-N2.2 — texto grande do centro no lugar de "atual/meta" (ex.: as
+   * calorias que restam). Já formatado por quem usa.
+   */
+  centerValue?: string;
+  /**
+   * CP-N2.2 — passou da meta numa medida em que passar não é comemoração
+   * (calorias): anel cheio em âmbar, sem a animação de meta batida.
+   */
+  isOver?: boolean;
 }
 
 function clampProgress(current: number, target: number): number {
@@ -86,6 +99,8 @@ export function GoalRing({
   color = colors.brand.pulse,
   animate = true,
   accessibilityLabel,
+  centerValue,
+  isOver = false,
 }: GoalRingProps) {
   const themeColors = useColors();
   const TRACK_STROKE = themeColors.overlay.plum[8];
@@ -93,7 +108,12 @@ export function GoalRing({
   const { formatDecimal } = useFormatNumbers();
   const progress = clampProgress(current, target);
   const isComplete = progress >= 1;
-  const ringColor = isComplete ? themeColors.feedback.success : color;
+  const celebrates = isComplete && !isOver;
+  const ringColor = isOver
+    ? themeColors.feedback.warning
+    : isComplete
+      ? themeColors.feedback.success
+      : color;
 
   const { circumference } = getRingGeometry(size, strokeWidth);
   const targetDashOffset = circumference * (1 - progress);
@@ -130,7 +150,7 @@ export function GoalRing({
         });
 
         ringAnimation.start(({ finished }) => {
-          if (!finished || !isComplete) {
+          if (!finished || !celebrates) {
             return;
           }
 
@@ -153,13 +173,16 @@ export function GoalRing({
   }, [
     animate,
     celebrationScale,
+    celebrates,
     circumference,
     dashOffset,
-    isComplete,
     targetDashOffset,
   ]);
 
   const valueFontSize = Math.max(size * 0.19, fontSizes.xl);
+  const centerFontSize = Math.max(size * 0.22, fontSizes['2xl']);
+  // Largura útil dentro do anel: o texto encolhe em vez de encostar no traço.
+  const contentWidth = Math.max(size - strokeWidth * 2 - CONTENT_PADDING * 2, 0);
   const targetFontSize = Math.max(size * 0.105, fontSizes.sm);
 
   const styles = StyleSheet.create({
@@ -169,6 +192,7 @@ export function GoalRing({
     },
     content: {
       position: 'absolute',
+      width: contentWidth,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -177,6 +201,13 @@ export function GoalRing({
       alignItems: 'flex-end',
       color: themeColors.text.primary,
       lineHeight: fontSizes['3xl'],
+    },
+    centerValue: {
+      color: isOver ? themeColors.feedback.warning : themeColors.text.primary,
+      fontFamily: fonts.display,
+      fontSize: centerFontSize,
+      fontWeight: fontWeights.bold,
+      textAlign: 'center',
     },
     currentValue: {
       color: themeColors.text.primary,
@@ -203,6 +234,10 @@ export function GoalRing({
       fontSize: 11,
       fontWeight: fontWeights.regular,
       opacity: LABEL_OPACITY,
+    },
+    centerLabel: {
+      fontSize: fontSizes.sm,
+      opacity: 0.8,
     },
   });
 
@@ -240,18 +275,44 @@ export function GoalRing({
       />
 
       <View pointerEvents="none" style={styles.content}>
-        <Text style={[styles.valueRow, { fontSize: valueFontSize }]}>
-          <Text style={[styles.currentValue, { fontSize: valueFontSize }]}>
-            {formatDecimal(current)}
+        {centerValue !== undefined ? (
+          <Text
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+            minimumFontScale={MIN_FONT_SCALE}
+            numberOfLines={1}
+            style={styles.centerValue}
+          >
+            {centerValue}
           </Text>
-          <Text style={[styles.separator, { fontSize: targetFontSize }]}>
-            /
+        ) : (
+          <Text
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+            minimumFontScale={MIN_FONT_SCALE}
+            numberOfLines={1}
+            style={[styles.valueRow, { fontSize: valueFontSize }]}
+          >
+            <Text style={[styles.currentValue, { fontSize: valueFontSize }]}>
+              {formatDecimal(current)}
+            </Text>
+            <Text style={[styles.separator, { fontSize: targetFontSize }]}>
+              /
+            </Text>
+            <Text style={[styles.targetValue, { fontSize: targetFontSize }]}>
+              {formatDecimal(target)}
+            </Text>
           </Text>
-          <Text style={[styles.targetValue, { fontSize: targetFontSize }]}>
-            {formatDecimal(target)}
+        )}
+        {label ? (
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+            numberOfLines={1}
+            style={[styles.label, centerValue !== undefined && styles.centerLabel]}
+          >
+            {label}
           </Text>
-        </Text>
-        <Text style={styles.label}>{label}</Text>
+        ) : null}
       </View>
     </Animated.View>
   );

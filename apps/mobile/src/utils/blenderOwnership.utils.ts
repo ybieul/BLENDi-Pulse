@@ -6,6 +6,7 @@
 import type { BlendiOwnership } from '@blendi/shared';
 
 import type { TranslationKey } from '../locales/i18n';
+import { isGenericBlenderOwnership } from './blenderText.utils';
 
 export type BlendiModel = 'Lite' | 'ProPlus' | 'Steel';
 export type BlenderOptionKey = BlendiModel | 'other' | 'none';
@@ -77,4 +78,22 @@ export function getModelDisplay(
 
   const option = BLENDER_OPTIONS.find(candidate => candidate.key === blendiModel);
   return { key: option?.titleKey ?? 'onboarding.model.lite.name' };
+}
+
+/**
+ * CP-N2.2 — Subtítulo da opção Blend no Painel "+ Registrar": o modelo da
+ * pessoa, ou "liquidificador" para quem não tem BLENDi (ou usa outro). Sem
+ * usuário carregado também é o genérico: nunca chuta um modelo. O nome sai de
+ * getModelDisplay — um modelo novo só precisa entrar em BLENDER_OPTIONS.
+ */
+export function getBlendShakeText(
+  user: { blendiModel: BlendiModel; blendiOwnership?: BlendiOwnership } | null | undefined
+): { key: 'register.blend.generic' } | { key: 'register.blend.withModel'; modelKey: TranslationKey } {
+  if (!user || isGenericBlenderOwnership(user.blendiOwnership)) {
+    return { key: 'register.blend.generic' };
+  }
+  return {
+    key: 'register.blend.withModel',
+    modelKey: getModelDisplay(user.blendiModel, user.blendiOwnership, null).key,
+  };
 }

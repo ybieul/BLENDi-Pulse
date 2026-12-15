@@ -11,7 +11,6 @@ import {
   type CreateHydrationLogResponse,
   type HydrationHistoryData,
   type HydrationLogEntry,
-  type HydrationTodayData,
 } from '@blendi/shared';
 
 import { api } from '../config/api';
@@ -39,11 +38,6 @@ export type LogWaterResponse = {
   success: true;
   data: CreateHydrationLogResponse & { missionsUpdated?: string[] };
 };
-
-export interface HydrationTodayResponse {
-  success: true;
-  data: HydrationTodayData;
-}
 
 export type { HydrationHistoryData };
 export type HydrationHistoryDailyBreakdownItem = HydrationHistoryData['dailyBreakdown'][number];
@@ -135,19 +129,6 @@ export async function logWater(
     });
     handleXPResponse(response.data.data);
     handleMissionResponse(response.data.data);
-    return response.data;
-  } catch (error) {
-    throw toHydrationServiceError(error);
-  }
-}
-
-/**
- * Busca o total de água consumida hoje.
- * Usado como queryFn da query QUERY_KEYS.hydrationToday.
- */
-export async function getHydrationToday(): Promise<HydrationTodayResponse> {
-  try {
-    const response = await api.get<HydrationTodayResponse>('/hydration-logs/today');
     return response.data;
   } catch (error) {
     throw toHydrationServiceError(error);

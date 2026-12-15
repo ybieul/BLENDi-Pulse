@@ -90,6 +90,8 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       subscription_expired: ['product_id', 'store'],
       // CP-N2.1 — Diário: "Desfazer" de uma exclusão.
       log_undone: [],
+      // CP-N2.2 — registro rápido (só a origem, sem valor nutricional).
+      meal_logged: ['source'],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);

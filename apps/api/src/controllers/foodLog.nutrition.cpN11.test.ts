@@ -305,6 +305,21 @@ describe('CP-N1.1 — POST /food-logs', () => {
     assert.equal(foodLogOf(ok).macroMismatch, false);
     assert.equal(foodLogOf(off).macroMismatch, true);
   });
+
+  it('CP-N2.2 — macroMismatch: só calorias → false; com um macro preenchido a regra vale', async () => {
+    const onlyCalories = await call('/food-logs', {
+      method: 'POST',
+      body: newLog({ items: [{ name: 'A', calories: 800, protein: 0, carbs: 0, fat: 0 }] }),
+    });
+    const oneMacro = await call('/food-logs', {
+      method: 'POST',
+      body: newLog({ items: [{ name: 'B', calories: 800, protein: 10, carbs: 0, fat: 0 }] }),
+    });
+    assert.equal(onlyCalories.status, 201);
+    assert.equal(oneMacro.status, 201);
+    assert.equal(foodLogOf(onlyCalories).macroMismatch, false);
+    assert.equal(foodLogOf(oneMacro).macroMismatch, true);
+  });
 });
 
 describe('CP-N1.1 — PATCH e DELETE /food-logs/:id', () => {

@@ -44,6 +44,7 @@ import { ErrorBoundary } from './src/components/ui/ErrorBoundary';
 import { OfflineBanner } from './src/components/ui/OfflineBanner';
 import { showToast, ToastViewport } from './src/utils/toast.utils';
 import { useNetworkStatus } from './src/hooks/useNetworkStatus';
+import { useNutritionDayForegroundRefresh } from './src/hooks/useNutritionDayForegroundRefresh';
 import { useSessionRecovery } from './src/hooks/useSessionRecovery';
 
 // Timezone — sincronização silenciosa ao voltar ao foreground
@@ -153,6 +154,7 @@ function AppShell() {
   // CP-N0.1a: sessão pendente (sem rede no refresh) — nova tentativa ao
   // voltar ao primeiro plano e quando a rede volta; perfil do cache.
   useSessionRecovery(queryClient);
+  useNutritionDayForegroundRefresh(queryClient);
 
   const restoreSession = useAuthStore((s) => s.restoreSession);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);

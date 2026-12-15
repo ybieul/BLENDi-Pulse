@@ -57,6 +57,7 @@ import type { BlendiOwnership, DietaryPreference, UserAllergies, UserGoal } from
 import { hasAllergies, resolveDailyTargets } from "@blendi/shared";
 
 import { useColors } from "../hooks/useColors";
+import { invalidateAfterGoalChange } from "../utils/diaryInvalidation.utils";
 import { api } from "../config/api";
 import { CACHE_CONFIG, QUERY_KEYS } from "../config/cache.config";
 import { PRICING_CONFIG } from "../config/pricing.config";
@@ -844,7 +845,12 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
 
       try {
         const response = await api.patch<GoalPatchResponse | undefined>("/users/me", body);
-        await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+        if (editingType === "goal" || editingType === "fat") {
+          // CP-N2.2: objetivo e gordura mudam a meta do dia (Home e Diário).
+          await invalidateAfterGoalChange(queryClient);
+        } else {
+          await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+        }
 
         switch (editingType) {
           case "model":

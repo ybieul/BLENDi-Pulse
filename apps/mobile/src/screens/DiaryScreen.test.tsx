@@ -7,7 +7,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react-
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import type { FoodLogResponse, NutritionDayResponse } from '@blendi/shared';
+import { MEAL_SLOTS, type FoodLogResponse, type NutritionDayResponse } from '@blendi/shared';
 
 const TODAY = '2026-12-11';
 
@@ -114,6 +114,7 @@ jest.mock('../utils/pendingBlends.utils', () => ({
   releasePendingBlend: jest.fn(),
 }));
 
+import { RegisterContext } from '../features/register/registerContext';
 import { DiaryScreen } from './DiaryScreen';
 import { flushDiaryDeletions, resetDiaryUndoForTests } from '../features/diary/diaryUndo';
 
@@ -152,12 +153,16 @@ function makeDay(localDate: string, overrides: Partial<NutritionDayResponse> = {
   } as NutritionDayResponse;
 }
 
+const mockOpenQuickLog = jest.fn();
+
 function renderDiary(params?: { segment?: 'day' | 'progress' | 'lists' }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const navigation = { navigate: jest.fn(), setParams: jest.fn(), getParent: jest.fn(() => undefined) };
   const utils = render(
     <QueryClientProvider client={queryClient}>
-      <DiaryScreen navigation={navigation as never} route={{ key: 'k', name: 'TrackMain', params } as never} />
+      <RegisterContext.Provider value={{ pressRegister: jest.fn(), openQuickLog: mockOpenQuickLog, isSheetPresented: false }}>
+        <DiaryScreen navigation={navigation as never} route={{ key: 'k', name: 'TrackMain', params } as never} />
+      </RegisterContext.Provider>
     </QueryClientProvider>,
   );
   return { ...utils, navigation, queryClient };
@@ -169,6 +174,7 @@ beforeEach(() => {
   mockUpdateFoodLog.mockReset();
   mockDeleteFoodLog.mockReset().mockResolvedValue(undefined);
   mockShowToast.mockReset();
+  mockOpenQuickLog.mockReset();
   mockRemoveByRequestId.mockClear();
   mockPending.length = 0;
   mockGetNutritionDay.mockImplementation(date => Promise.resolve(makeDay(date)));
@@ -197,6 +203,40 @@ describe('CP-N2.1 — Diário', () => {
     const utils = renderDiary({ segment: 'progress' });
     await waitFor(() => expect(utils.getByTestId('history-screen')).toBeTruthy());
     expect(utils.navigation.setParams).toHaveBeenCalledWith({ segment: undefined });
+  });
+
+  it('CP-N2.2 — "+" em toda refeição (mesmo vazia), com a refeição e o DIA da tela', async () => {
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+    expect(utils.getAllByTestId(/^diary-add-/)).toHaveLength(MEAL_SLOTS.length);
+    expect(utils.getByTestId('diary-add-breakfast').props.accessibilityLabel).toBe('diary.addToMeal.breakfast');
+
+    fireEvent.press(utils.getByTestId('diary-add-breakfast'));
+    expect(mockOpenQuickLog).toHaveBeenLastCalledWith({ mealSlot: 'breakfast', localDate: TODAY });
+
+    fireEvent.press(utils.getByLabelText('diary.dateNav.previousDay'));
+    await waitFor(() => expect(utils.getByTestId('diary-add-dinner')).toBeTruthy());
+    fireEvent.press(utils.getByTestId('diary-add-dinner'));
+    expect(mockOpenQuickLog).toHaveBeenLastCalledWith({ mealSlot: 'dinner', localDate: '2026-12-10' });
+  });
+
+  it('CP-N2.2 — focar a aba não relê o dia à força (quem grava invalida)', async () => {
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+    expect(mockGetNutritionDay).toHaveBeenCalledTimes(1);
+  });
+
+  it('CP-N2.2 — editar falhou: o aviso aparece DENTRO da folha (o toast ficaria atrás dela)', async () => {
+    mockGetNutritionDay.mockImplementation(date => Promise.resolve(makeDay(date, { logs: [makeLog({})] })));
+    mockUpdateFoodLog.mockRejectedValue({ translationKey: 'errors.network.timeout' });
+    const utils = renderDiary();
+    await waitFor(() => expect(utils.getByTestId('diary-row-food:f1')).toBeTruthy());
+    fireEvent(utils.getByTestId('diary-row-food:f1'), 'accessibilityAction', { nativeEvent: { actionName: 'edit' } });
+    fireEvent.changeText(utils.getByTestId('diary-edit-calories'), '210');
+    fireEvent.press(utils.getByTestId('diary-edit-save'));
+    await waitFor(() => expect(utils.getByTestId('diary-edit-message')).toHaveTextContent('errors.network.timeout'));
+    expect(utils.getByTestId('diary-edit-calories').props.value).toBe('210');
+    expect(mockShowToast).not.toHaveBeenCalled();
   });
 
   it('navegação de data: Hoje → Ontem → data; sem futuro; "Hoje" volta', async () => {

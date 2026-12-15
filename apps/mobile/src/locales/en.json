@@ -1356,7 +1356,13 @@
       "active_moms": "Create a BLENDi Pulse protocol for active moms with fast, balanced blends for energy, satiety, and busy mornings.",
       "beach_cocktails": "Create a BLENDi Pulse beach protocol with tropical blends for hot days, focused on hydration and fresh flavors.",
       "travel": "Create a BLENDi Pulse travel protocol with portable blends that are quick to prepare and easy to repeat on the go."
-    }
+    },
+    "fatRing": "Fat",
+    "caloriesRemaining": "kcal left",
+    "caloriesOver": "kcal over",
+    "caloriesRingA11yRemaining": "{{label}}: {{value}} {{unit}} left. {{current}} of {{target}} {{unit}}",
+    "caloriesRingA11yOver": "{{label}}: {{value}} {{unit}} over the goal. {{current}} of {{target}} {{unit}}",
+    "dayLoadError": "We couldn't load your day."
   },
   "missions": {
     "makeBlend": {
@@ -2344,6 +2350,15 @@
       "supper": "Late snack",
       "other": "Other"
     },
+    "addToMeal": {
+      "breakfast": "Add to breakfast",
+      "morning_snack": "Add to morning snack",
+      "lunch": "Add to lunch",
+      "afternoon_snack": "Add to afternoon snack",
+      "dinner": "Add to dinner",
+      "supper": "Add to late snack",
+      "other": "Add to other"
+    },
     "entry": {
       "skipped": "Skipped",
       "macroMismatch": "Calories and macros don't add up",
@@ -2405,6 +2420,42 @@
     "progress": {
       "weeklyReport": "Weekly report",
       "weeklyReportHint": "Your week in one page"
+    }
+  },
+  "register": {
+    "button": "Log",
+    "title": "What do you want to log?",
+    "close": "Close",
+    "back": "Back to options",
+    "saved": "Logged",
+    "offline": "You need an internet connection. What you typed is still here.",
+    "quick": {
+      "title": "Quick log",
+      "subtitle": "Enter calories and macros",
+      "defaultName": "Quick log",
+      "name": "Name (optional)",
+      "meal": "Meal",
+      "protein": "Protein (g)",
+      "carbs": "Carbs (g)",
+      "fat": "Fat (g)",
+      "calories": "Calories (kcal)",
+      "calculated": "Calculated from macros: {{kcal}} kcal",
+      "mismatch": "Calories don't match the macros (protein and carbs × 4, fat × 9). You can still save.",
+      "day": "Goes to: {{day}}",
+      "save": "Save"
+    },
+    "water": {
+      "title": "Water",
+      "subtitle": "+1 glass ({{glass}}) or another amount",
+      "addGlass": "+1 glass ({{glass}})",
+      "other": "Another amount ({{unit}})",
+      "save": "Log water"
+    },
+    "blend": {
+      "title": "Blend",
+      "withModel": "Make a shake in your {{model}}",
+      "generic": "Make a shake in your blender",
+      "back": "Back"
     }
   }
 }

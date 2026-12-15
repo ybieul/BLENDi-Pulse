@@ -88,6 +88,8 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
   const [portion, setPortion] = useState<BlendPortionFraction>(1);
   const [errors, setErrors] = useState<Partial<Record<ManualField, FieldError>>>({});
   const [isSaving, setIsSaving] = useState(false);
+  // CP-N2.2: aviso DENTRO da folha (o toast saía atrás do Modal, invisível).
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!log) return;
@@ -95,6 +97,7 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
     setMealSlot(log.mealSlot);
     setPortion(currentBlendPortion(log));
     setErrors({});
+    setMessage(null);
     setIsSaving(false);
   }, [log, decimalSeparator]);
 
@@ -117,7 +120,7 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
   const handleSave = async () => {
     if (!log || !form) return;
     if (!isConnected) {
-      showToast({ message: t('diary.edit.offline'), forceCustom: true });
+      setMessage(t('diary.edit.offline'));
       return;
     }
 
@@ -133,6 +136,7 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
       input = result.input;
     }
     setErrors({});
+    setMessage(null);
     if (input === null) {
       onClose();
       return;
@@ -150,7 +154,7 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
       onClose();
     } catch (error) {
       const serviceError = toNutritionServiceError(error);
-      showToast({ message: t(serviceError.translationKey), forceCustom: true });
+      setMessage(t(serviceError.translationKey));
     } finally {
       setIsSaving(false);
     }
@@ -316,6 +320,12 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
                   />
                 </View>
               )}
+
+              {message ? (
+                <Text style={styles.error} testID="diary-edit-message" accessibilityRole="alert" accessibilityLiveRegion="assertive">
+                  {message}
+                </Text>
+              ) : null}
 
               <View style={styles.actions}>
                 <Pressable accessibilityRole="button" onPress={onClose} style={styles.button}>

@@ -368,6 +368,18 @@ describe('MeScreen — troca de objetivo (CP-1.1.9)', () => {
     }
   });
 
+  it('CP-N2.2: trocar o objetivo invalida também as metas do dia (Home e Diário)', async () => {
+    mockApiPatch.mockResolvedValueOnce({ data: { success: true, data: { user: { goal: 'Energy' } } } });
+    const invalidateSpy = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+    await switchGoalTo('Energy');
+
+    await waitFor(() => expect(mockUpdateUserProfile).toHaveBeenCalled());
+    const keys = invalidateSpy.mock.calls.map(([filters]) => filters?.queryKey);
+    expect(keys).toEqual(expect.arrayContaining([['userProfile'], ['nutritionDay'], ['nutritionHistory']]));
+    invalidateSpy.mockRestore();
+  });
+
   it('manda só o goal; o backend devolve lose e as metas com déficit, que vão para o usuário local', async () => {
     mockApiPatch.mockResolvedValueOnce({
       data: {

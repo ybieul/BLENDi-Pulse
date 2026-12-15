@@ -4,6 +4,9 @@
 
 import { spacing } from '@blendi/shared';
 
+// CP-N2.2: o círculo central agora é o botão "+ Registrar" (a tela do Blend
+// não tem mais aba). Mesmas medidas; os nomes BLEND_* ficaram.
+
 // ── Geometria da barra de abas (teste no build EAS 25-26/11) ──────────────────
 // O @react-navigation/bottom-tabs põe cada ícone numa caixa de 28 pt de altura
 // (ICON_SIZE_TALL do TabBarIcon, layout "uikit") e centraliza o conteúdo

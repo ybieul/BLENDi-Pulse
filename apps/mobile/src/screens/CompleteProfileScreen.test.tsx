@@ -27,12 +27,13 @@ jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => 
 
 // Perfil da conta (getMe). Lido só no render, então o prefixo "mock" basta.
 let mockProfile: Record<string, unknown> | undefined;
+const mockInvalidateQueries = jest.fn((_filters?: { queryKey?: unknown }) => Promise.resolve());
 jest.mock('@tanstack/react-query', () => ({
   useQuery: () => ({
     data: mockProfile ? { success: true, data: { user: mockProfile } } : undefined,
     isLoading: false,
   }),
-  useQueryClient: () => ({ invalidateQueries: jest.fn(() => Promise.resolve()) }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
 const mockPatch = jest.fn<Promise<unknown>, unknown[]>();
@@ -77,6 +78,7 @@ function stubFocus(input: ReactTestInstance) {
 beforeEach(() => {
   mockProfile = undefined;
   mockPatch.mockReset();
+  mockInvalidateQueries.mockClear();
 });
 
 afterEach(() => {
@@ -186,6 +188,12 @@ describe('CompleteProfileScreen — leitura estrita de peso e altura', () => {
     fireEvent.press(utils.getByRole('button', { name: 'common.actions.save' }));
     await waitFor(() => {
       expect(mockPatch).toHaveBeenCalledWith('/users/me', expect.objectContaining({ weight: 70, height: 175.5 }));
+    });
+    // CP-N2.2: o corpo muda as metas, então o dia da Home e do Diário também recarrega.
+    await waitFor(() => {
+      expect(mockInvalidateQueries.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+        expect.arrayContaining([['userProfile'], ['nutritionDay'], ['nutritionHistory']]),
+      );
     });
   });
 

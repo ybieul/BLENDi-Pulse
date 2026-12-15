@@ -107,6 +107,13 @@ describe('manual', () => {
     expect(result.ok && result.input?.items?.[0]?.calories).toBe(900);
   });
 
+  it('CP-N2.2: só calorias (macros em zero) não avisa', () => {
+    const current = log({});
+    const form = { ...initialManualForm(current, '.'), calories: '900', protein: '0', carbs: '0', fat: '0' };
+    expect(buildManualPatch(current, form)).toMatchObject({ ok: true, mismatch: false });
+    expect(buildManualPatch(current, { ...form, fat: '1' })).toMatchObject({ ok: true, mismatch: true });
+  });
+
   it('refeição e dia mudam sem tocar nos itens', () => {
     const current = log({});
     const result = buildManualPatch(current, {

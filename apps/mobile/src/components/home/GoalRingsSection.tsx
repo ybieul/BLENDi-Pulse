@@ -1,3 +1,11 @@
+// CP-N2.2 — Anéis da Home com o DIA INTEIRO (GET /nutrition/day: blends,
+// registros manuais e o que mais entrar no diário), com a meta do dia.
+//   • anel grande: calorias restantes; passou da meta → "X kcal acima" em
+//     âmbar (nunca vermelho), anel cheio, sem comemoração;
+//   • três menores: proteína, carboidrato e gordura com número/meta;
+//   • barra de água, como antes.
+// Meta 0 (conta sem meta) mostra o consumido e nunca conta como batida.
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -6,6 +14,7 @@ import {
   LayoutChangeEvent,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +24,7 @@ import {
   fonts,
   fontWeights,
   spacing,
+  type NutrientTotals,
 } from '@blendi/shared';
 import {
   GOAL_RING_ANIMATION_DURATION,
@@ -31,16 +41,20 @@ const HYDRATION_TEXT_OPACITY = 0.6;
 const HYDRATION_BAR_HEIGHT = 6;
 const HYDRATION_BAR_RADIUS = 3;
 const HYDRATION_BAR_SPACING = 20;
+/** Recuo lateral da seção na Home (24 de cada lado) e espaço entre os anéis. */
+const SECTION_HORIZONTAL_PADDING = 24;
+const SMALL_RING_GAP = 12;
+const SMALL_RING_MAX_SIZE = 100;
+const CALORIE_RING_MAX_SIZE = 184;
+const CALORIE_RING_STROKE = 12;
 const GOAL_RING_ANIMATION_DURATION_MS: number = GOAL_RING_ANIMATION_DURATION;
 const HOME_INTERACTION_DELAY_MS: number = HOME_INTERACTION_DELAY;
 
 export interface GoalRingsSectionProps {
-  proteinCurrent: number;
-  proteinTarget: number;
-  carbsCurrent: number;
-  carbsTarget: number;
-  caloriesCurrent: number;
-  calorieTarget: number;
+  /** Consumido no dia (já sem o que está sendo apagado no Diário). */
+  totals: NutrientTotals;
+  /** Metas DO DIA (NutritionDayResponse.targets). */
+  targets: NutrientTotals;
   hydrationCurrent: number;
   hydrationTarget: number;
   dataUpdatedAt: number;
@@ -54,13 +68,32 @@ function clampProgress(current: number, target: number): number {
   return Math.max(0, Math.min(current / target, 1));
 }
 
+/** Tamanho dos anéis pela largura da tela: cabem os três lado a lado em 320 pt. */
+export function getGoalRingSizes(windowWidth: number): { calories: number; macro: number } {
+  const available = Math.max(0, windowWidth - SECTION_HORIZONTAL_PADDING * 2);
+  return {
+    calories: Math.min(CALORIE_RING_MAX_SIZE, Math.floor(available * 0.6)),
+    macro: Math.min(SMALL_RING_MAX_SIZE, Math.floor((available - SMALL_RING_GAP * 2) / 3)),
+  };
+}
+
+export type CalorieRingStatus = 'remaining' | 'reached' | 'over' | 'noTarget';
+
+/**
+ * O que o anel grande mostra. A conta é arredondada UMA vez, no fim: 0,4 kcal
+ * a mais não é "acima", e nunca aparece "-0".
+ */
+export function getCalorieRingState(consumed: number, target: number): { status: CalorieRingStatus; value: number } {
+  if (!(target > 0)) return { status: 'noTarget', value: Math.round(consumed) };
+  const difference = Math.round(target - consumed);
+  if (difference < 0) return { status: 'over', value: -difference };
+  if (consumed >= target) return { status: 'reached', value: 0 };
+  return { status: 'remaining', value: Math.abs(difference) };
+}
+
 export function GoalRingsSection({
-  proteinCurrent,
-  proteinTarget,
-  carbsCurrent,
-  carbsTarget,
-  caloriesCurrent,
-  calorieTarget,
+  totals,
+  targets,
   hydrationCurrent,
   hydrationTarget,
   dataUpdatedAt,
@@ -72,7 +105,9 @@ export function GoalRingsSection({
   const HYDRATION_GOAL_FILL_COLOR = colors.overlay.success[70];
 
   const { t } = useAppTranslation();
-  const { formatDecimal } = useFormatNumbers();
+  const { formatCount, formatDecimal } = useFormatNumbers();
+  const { width: windowWidth } = useWindowDimensions();
+  const ringSizes = getGoalRingSizes(windowWidth);
 
   // CP-L1a: rótulo do leitor de tela de cada anel, no formato de número do
   // idioma e com "meta atingida" como na barra de água.
@@ -82,6 +117,34 @@ export function GoalRingsSection({
       ? t('home.ringA11yGoalReached', values)
       : t('home.ringA11y', values);
   };
+
+  const calorieState = getCalorieRingState(totals.calories, targets.calories);
+  const isCaloriesOver = calorieState.status === 'over';
+  const caloriesCaption =
+    calorieState.status === 'noTarget'
+      ? t('common.units.kilocalories')
+      : isCaloriesOver
+        ? t('home.caloriesOver')
+        : t('home.caloriesRemaining');
+  const caloriesAccessibilityLabel = () => {
+    const values = {
+      label: t('home.caloriesRing'),
+      current: formatCount(totals.calories),
+      target: formatCount(targets.calories),
+      value: formatCount(calorieState.value),
+      unit: t('common.units.kilocalories'),
+    };
+    if (calorieState.status === 'over') return t('home.caloriesRingA11yOver', values);
+    if (calorieState.status === 'reached') return t('home.ringA11yGoalReached', values);
+    if (calorieState.status === 'remaining') return t('home.caloriesRingA11yRemaining', values);
+    return t('home.ringA11y', values);
+  };
+
+  const macroRings = [
+    { key: 'protein', label: t('home.proteinRing') },
+    { key: 'carbs', label: t('home.carbsRing') },
+    { key: 'fat', label: t('home.fatRing') },
+  ] as const;
   const { displayHydration } = useUnits();
   const [hydrationTrackWidth, setHydrationTrackWidth] = useState(0);
   const hydrationProgress = useMemo(
@@ -163,15 +226,20 @@ export function GoalRingsSection({
       alignItems: 'center',
       justifyContent: 'space-between',
     },
-    sideRingSlot: {
+    caloriesRow: {
+      alignItems: 'center',
+      marginBottom: spacing.xl,
+    },
+    macroRingSlot: {
       flex: 1,
       alignItems: 'center',
-      justifyContent: 'center',
+      gap: spacing.sm,
     },
-    centerRingSlot: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginHorizontal: spacing.sm,
+    macroLabel: {
+      color: colors.text.secondary,
+      fontFamily: fonts.body,
+      fontSize: fontSizes.xs,
+      fontWeight: fontWeights.medium,
     },
     hydrationRow: {
       marginTop: HYDRATION_BAR_SPACING,
@@ -211,36 +279,41 @@ export function GoalRingsSection({
 
   return (
     <View style={styles.section}>
+      <View style={styles.caloriesRow} testID="home-calories-ring">
+        <GoalRing
+          current={totals.calories}
+          target={targets.calories}
+          centerValue={formatCount(calorieState.value)}
+          label={caloriesCaption}
+          isOver={isCaloriesOver}
+          accessibilityLabel={caloriesAccessibilityLabel()}
+          size={ringSizes.calories}
+          strokeWidth={CALORIE_RING_STROKE}
+        />
+      </View>
+
       <View style={styles.ringsRow}>
-        <View style={styles.sideRingSlot}>
-          <GoalRing
-            current={proteinCurrent}
-            target={proteinTarget}
-            label={t('home.proteinRing')}
-            accessibilityLabel={ringAccessibilityLabel(t('home.proteinRing'), proteinCurrent, proteinTarget, t('common.units.grams'))}
-            size={100}
-          />
-        </View>
-
-        <View style={styles.centerRingSlot}>
-          <GoalRing
-            current={carbsCurrent}
-            target={carbsTarget}
-            label={t('home.carbsRing')}
-            accessibilityLabel={ringAccessibilityLabel(t('home.carbsRing'), carbsCurrent, carbsTarget, t('common.units.grams'))}
-            size={120}
-          />
-        </View>
-
-        <View style={styles.sideRingSlot}>
-          <GoalRing
-            current={caloriesCurrent}
-            target={calorieTarget}
-            label={t('home.caloriesRing')}
-            accessibilityLabel={ringAccessibilityLabel(t('home.caloriesRing'), caloriesCurrent, calorieTarget, t('common.units.kilocalories'))}
-            size={100}
-          />
-        </View>
+        {macroRings.map(({ key, label }) => (
+          <View key={key} style={styles.macroRingSlot} testID={`home-${key}-ring`}>
+            <GoalRing
+              current={totals[key]}
+              target={targets[key]}
+              label=""
+              accessibilityLabel={ringAccessibilityLabel(label, totals[key], targets[key], t('common.units.grams'))}
+              size={ringSizes.macro}
+            />
+            {/* O nome fica embaixo ("Carboidratos" não cabe dentro do anel em
+                tela estreita); o leitor de tela já o ouve no próprio anel. */}
+            <Text
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              numberOfLines={1}
+              style={styles.macroLabel}
+            >
+              {label}
+            </Text>
+          </View>
+        ))}
       </View>
 
       <View

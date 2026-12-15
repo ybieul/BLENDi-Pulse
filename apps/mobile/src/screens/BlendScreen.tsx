@@ -1,5 +1,8 @@
 // apps/mobile/src/screens/BlendScreen.tsx
-// Tela principal da aba Blend — orquestra timer, receita ativa, avaliação e logging.
+// Tela do Blend — orquestra timer, receita ativa, avaliação e logging.
+//
+// CP-N2.2: sem aba na barra. Chega-se pelo "+ Registrar", pelos botões das
+// outras telas e pelas notificações; o voltar leva à aba de onde se veio.
 //
 // ─── Arquitetura do timer ─────────────────────────────────────────────────────
 //
@@ -19,8 +22,10 @@
 // ANTES de setTimerStatus('running'). O React 18 batcha os dois no mesmo render,
 // garantindo que TimerCircle receba o `remainingSeconds` correto na transição.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -49,10 +54,12 @@ import {
   createBlendLog,
   isPermanentBlendLogError,
 } from '../services/blendLog.service';
-import { QUERY_KEYS } from '../config/cache.config';
+import { BlendReturnTabContext, useRegister } from '../features/register/registerContext';
+import { useTutorial } from '../features/tutorial/tutorialContext';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import { invalidateAfterDiaryChange } from '../utils/diaryInvalidation.utils';
 import { addPendingBlend, createBlendSubmissionIds } from '../utils/pendingBlends.utils';
 import { showToast } from '../utils/toast.utils';
 
@@ -156,13 +163,35 @@ function shouldShowCleaningReminder(lastCleanedAt?: string | null): boolean {
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
+export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   const { t } = useAppTranslation();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
 
   useKeepAwake();
+
+  // ── Voltar (CP-N2.2) ─────────────────────────────────────────────────────
+  // O timer continua: a tela não desmonta ao sair.
+  const getReturnTab = useContext(BlendReturnTabContext);
+  const { isSheetPresented } = useRegister();
+  const { isRunning: isTutorialRunning } = useTutorial();
+  const handleBack = useCallback(() => {
+    // O tipo do navigate não aceita união de rotas sem parâmetros.
+    navigation.navigate(getReturnTab() as 'Home');
+  }, [getReturnTab, navigation]);
+
+  useFocusEffect(
+    useCallback(() => {
+      // Com o tutorial aberto, o voltar do Android é do balão.
+      if (isTutorialRunning) return undefined;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        handleBack();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [handleBack, isTutorialRunning]),
+  );
 
   // ── Blend store ──────────────────────────────────────────────────────────
 
@@ -284,11 +313,9 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
         if (isConnected) {
           await createBlendLog(blendLogInput);
 
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blendLogsToday }),
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blendHistory }),
-            queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile }),
-          ]);
+          // CP-N2.2: o dia do blend (anéis da Home e Diário), missões,
+          // históricos e relatório — o mesmo conjunto de qualquer registro.
+          await invalidateAfterDiaryChange(queryClient, [submissionIdsRef.current.localDate], 'food');
         } else {
           addPendingBlend(blendLogInput);
           showToast(t('blend.savedLocally'));
@@ -442,7 +469,23 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
     <View style={styles.root}>
       <AuroraBackground intensity="reduced" />
 
-      <View style={[styles.container, { paddingTop: insets.top + 16 }]}>
+      <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
+        <View style={styles.header}>
+          <Pressable
+            testID="blend-back"
+            accessibilityRole="button"
+            accessibilityLabel={t('register.blend.back')}
+            onPress={handleBack}
+            style={styles.headerSide}
+          >
+            <Ionicons name="arrow-back" size={22} color={colors.text.primary} />
+          </Pressable>
+          <Text style={[styles.headerTitle, { color: colors.text.primary }]} accessibilityRole="header">
+            {t('navigation.blend')}
+          </Text>
+          <View style={styles.headerSide} />
+        </View>
+
         {hasSteps && (
           <TutorialAnchor id="blend.modeToggle" style={styles.viewModeToggleAnchor}>
             <View style={[styles.viewModeToggle, { backgroundColor: colors.overlay.plum[8], borderColor: colors.overlay.plum[12] }]}>
@@ -519,7 +562,9 @@ export function BlendScreen({ route }: AppTabScreenProps<'Blend'>) {
       </View>
 
       <RatingBottomSheet
-        visible={showRating}
+        // A folha de registro aberta por cima: espera ela sair (o iOS não
+        // mostra duas janelas, e sem avaliar o blend não é gravado).
+        visible={showRating && !isSheetPresented}
         recipeName={activeRecipe?.title}
         onRate={(r) => {
           void handleRateOrSkip(r);
@@ -541,6 +586,26 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 24,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    // O container tem 24 de recuo; o botão de 44 alinha o ícone a ele.
+    marginHorizontal: -11,
+    marginBottom: spacing.sm,
+  },
+  headerSide: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontFamily: fonts.display,
+    fontSize: fontSizes.lg,
+    fontWeight: fontWeights.bold,
   },
   timerArea: {
     flex: 1,

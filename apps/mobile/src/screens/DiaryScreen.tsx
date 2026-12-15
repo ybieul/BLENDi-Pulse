@@ -19,7 +19,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
 
-import { QUERY_KEYS } from '../config/cache.config';
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { DiaryDayView } from '../components/diary/DiaryDayView';
 import { DiarySegmentedControl } from '../components/diary/DiarySegmentedControl';
@@ -51,17 +50,16 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
     navigation.setParams({ segment: undefined });
   }, [navigation, requestedSegment]);
 
-  // Voltando à aba: abre em Dia e relê o dia aberto (água da Home, blend
-  // novo e metas mudam o dia fora daqui — sem mexer naquelas telas). Saindo:
-  // confirma o apagar pendente.
+  // Saindo da aba: confirma o apagar pendente e volta ao segmento Dia.
+  // CP-N2.2: a releitura forçada ao focar saiu — quem muda o dia (Home, Blend,
+  // registro rápido, fila offline, metas) agora invalida a query do dia.
   useFocusEffect(
     useCallback(() => {
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay, refetchType: 'active' });
       return () => {
         void flushDiaryDeletions();
         setSegment('day');
       };
-    }, [queryClient]),
+    }, []),
   );
 
   useEffect(() => {

@@ -1356,7 +1356,13 @@
       "active_moms": "Crie um protocolo BLENDi Pulse para mães ativas com blends rápidos e equilibrados para energia, saciedade e manhãs corridas.",
       "beach_cocktails": "Crie um protocolo BLENDi Pulse de praia com blends tropicais para dias de calor, focados em hidratação e sabores frescos.",
       "travel": "Crie um protocolo BLENDi Pulse para viagens com blends portáteis, rápidos de preparar e fáceis de repetir no dia a dia."
-    }
+    },
+    "fatRing": "Gordura",
+    "caloriesRemaining": "kcal restantes",
+    "caloriesOver": "kcal acima",
+    "caloriesRingA11yRemaining": "{{label}}: restam {{value}} {{unit}}. {{current}} de {{target}} {{unit}}",
+    "caloriesRingA11yOver": "{{label}}: {{value}} {{unit}} acima da meta. {{current}} de {{target}} {{unit}}",
+    "dayLoadError": "Não conseguimos carregar o seu dia."
   },
   "missions": {
     "makeBlend": {
@@ -2344,6 +2350,15 @@
       "supper": "Ceia",
       "other": "Outros"
     },
+    "addToMeal": {
+      "breakfast": "Adicionar ao café da manhã",
+      "morning_snack": "Adicionar ao lanche da manhã",
+      "lunch": "Adicionar ao almoço",
+      "afternoon_snack": "Adicionar ao lanche da tarde",
+      "dinner": "Adicionar ao jantar",
+      "supper": "Adicionar à ceia",
+      "other": "Adicionar a outros"
+    },
     "entry": {
       "skipped": "Pulei",
       "macroMismatch": "Calorias e macros não batem",
@@ -2405,6 +2420,42 @@
     "progress": {
       "weeklyReport": "Relatório semanal",
       "weeklyReportHint": "Sua semana em uma página"
+    }
+  },
+  "register": {
+    "button": "Registrar",
+    "title": "O que você quer registrar?",
+    "close": "Fechar",
+    "back": "Voltar às opções",
+    "saved": "Registrado",
+    "offline": "Precisa de internet. O que você digitou continua aqui.",
+    "quick": {
+      "title": "Registro rápido",
+      "subtitle": "Digite as calorias e os macros",
+      "defaultName": "Registro rápido",
+      "name": "Nome (opcional)",
+      "meal": "Refeição",
+      "protein": "Proteína (g)",
+      "carbs": "Carboidratos (g)",
+      "fat": "Gordura (g)",
+      "calories": "Calorias (kcal)",
+      "calculated": "Calculado pelos macros: {{kcal}} kcal",
+      "mismatch": "As calorias não batem com os macros (proteína e carboidratos × 4, gordura × 9). Dá para salvar mesmo assim.",
+      "day": "Vai para o dia: {{day}}",
+      "save": "Salvar"
+    },
+    "water": {
+      "title": "Água",
+      "subtitle": "+1 copo ({{glass}}) ou outra quantidade",
+      "addGlass": "+1 copo ({{glass}})",
+      "other": "Outra quantidade ({{unit}})",
+      "save": "Registrar água"
+    },
+    "blend": {
+      "title": "Blend",
+      "withModel": "Fazer um shake no {{model}}",
+      "generic": "Fazer um shake no liquidificador",
+      "back": "Voltar"
     }
   }
 }

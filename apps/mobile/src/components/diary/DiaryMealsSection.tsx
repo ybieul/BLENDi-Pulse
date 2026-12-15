@@ -1,11 +1,11 @@
-// CP-N2.1 — Refeições do dia na ordem de MEAL_SLOTS. Refeição vazia mostra
-// só o título (adicionar refeição é do N2.2). Cada registro: nome (itens),
+// CP-N2.1 — Refeições do dia na ordem de MEAL_SLOTS. Toda refeição
+// (mesmo vazia) tem o "+" do registro rápido, com a refeição e o dia da tela. Cada registro: nome (itens),
 // kcal, P/C/G, ícone da origem, "Pulei" se pulado e aviso discreto de
 // kcal × macros. Blends da fila: selo "Aguardando envio".
 
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing, type FoodLogResponse } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, spacing, type FoodLogResponse, type MealSlot } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -23,19 +23,23 @@ function sourceIcon(source: FoodLogResponse['source']): IoniconName {
 
 export interface DiaryMealsSectionProps {
   groups: DiaryMealGroup[];
+  onAdd: (mealSlot: MealSlot) => void;
   onEdit: (log: FoodLogResponse) => void;
   onDeleteFood: (log: FoodLogResponse) => void;
   onDeletePending: (clientRequestId: string) => void;
 }
 
-export function DiaryMealsSection({ groups, onEdit, onDeleteFood, onDeletePending }: DiaryMealsSectionProps) {
+export function DiaryMealsSection({ groups, onAdd, onEdit, onDeleteFood, onDeletePending }: DiaryMealsSectionProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatDecimal, formatCount } = useFormatNumbers();
 
   const styles = StyleSheet.create({
     meal: { gap: spacing.md },
+    mealHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    addButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: -spacing.md },
     mealTitle: {
+      flex: 1,
       color: colors.text.primary,
       fontFamily: fonts.display,
       fontSize: fontSizes.md,
@@ -153,9 +157,20 @@ export function DiaryMealsSection({ groups, onEdit, onDeleteFood, onDeletePendin
     <View style={{ gap: spacing['2xl'] }}>
       {groups.map(group => (
         <View key={group.mealSlot} style={styles.meal} testID={`diary-meal-${group.mealSlot}`}>
-          <Text style={styles.mealTitle} accessibilityRole="header">
-            {t(`diary.meals.${group.mealSlot}`)}
-          </Text>
+          <View style={styles.mealHeader}>
+            <Text style={styles.mealTitle} accessibilityRole="header">
+              {t(`diary.meals.${group.mealSlot}`)}
+            </Text>
+            <Pressable
+              testID={`diary-add-${group.mealSlot}`}
+              accessibilityRole="button"
+              accessibilityLabel={t(`diary.addToMeal.${group.mealSlot}`)}
+              onPress={() => onAdd(group.mealSlot)}
+              style={styles.addButton}
+            >
+              <Ionicons name="add" size={20} color={colors.text.secondary} />
+            </Pressable>
+          </View>
           {group.rows.map(renderRow)}
         </View>
       ))}

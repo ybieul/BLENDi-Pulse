@@ -81,6 +81,14 @@ describe('CP-N1.1 — hasMacroCalorieMismatch (±15%, aviso)', () => {
     assert.equal(hasMacroCalorieMismatch({ calories: 2, protein: 0.3, carbs: 0, fat: 0 }), false);
     assert.equal(hasMacroCalorieMismatch({ calories: 0, protein: 0, carbs: 0, fat: 0 }), false);
   });
+
+  it('CP-N2.2: só calorias (três macros em zero) → false; com qualquer macro a regra vale', () => {
+    assert.equal(hasMacroCalorieMismatch({ calories: 800, protein: 0, carbs: 0, fat: 0 }), false);
+    assert.equal(hasMacroCalorieMismatch({ calories: 800, protein: 1, carbs: 0, fat: 0 }), true);
+    assert.equal(hasMacroCalorieMismatch({ calories: 800, protein: 0, carbs: 1, fat: 0 }), true);
+    assert.equal(hasMacroCalorieMismatch({ calories: 800, protein: 0, carbs: 0, fat: 1 }), true);
+    assert.equal(hasMacroCalorieMismatch({ calories: 0, protein: 20, carbs: 0, fat: 0 }), true);
+  });
 });
 
 describe('CP-N1.1 — createFoodLogSchema', () => {

@@ -194,10 +194,10 @@ async function processPendingBlendQueue(): Promise<void> {
 
 async function invalidateCriticalQueries(queryClient: QueryClient): Promise<void> {
   await Promise.allSettled([
-    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blendLogsToday }),
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.blendHistory }),
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile }),
-    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationToday }),
+    // CP-N2.2: o blend enviado também conta nas missões do dia.
+    queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dailyMissions }),
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.supplementStack }),
     // CP-N2.1: o blend enviado entra no Diário (dia e período).
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay }),

@@ -43,6 +43,7 @@ import { useColors } from '../hooks/useColors';
 import { useNumericFieldChain } from '../hooks/useNumericFieldChain';
 import { useUnits } from '../hooks/useUnits';
 import { useAuthStore } from '../store/auth.store';
+import { invalidateAfterGoalChange } from '../utils/diaryInvalidation.utils';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
 import {
   HEIGHT_FEET_MAX_LENGTH,
@@ -351,7 +352,8 @@ export function CompleteProfileScreen({ navigation }: CompleteProfileScreenProps
         dailyFatTarget: updatedUser.dailyFatTarget,
       });
 
-      await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+      // CP-N2.2: o corpo recalcula as metas — as do dia (Home e Diário) também.
+      await invalidateAfterGoalChange(queryClient);
       showToast(t('completeProfile.success'));
       navigation.goBack();
     } catch (error) {

@@ -3,7 +3,6 @@ import {
   calculateLevel,
   type BlendHistoryResponse,
   type BlendLogEntry as SharedBlendLogEntry,
-  type BlendLogsTodayResponse,
   type CreateBlendLogInput,
   type CreateBlendLogResponse,
 } from '@blendi/shared';
@@ -11,7 +10,7 @@ import {
 import { api } from '../config/api';
 import { trackEvent } from './analytics.service';
 import { getApiErrorTranslationKey } from '../utils/error.utils';
-import { createBlendSubmissionIds } from '../utils/pendingBlends.utils';
+import { createBlendSubmissionIds, markBlendRefused } from '../utils/pendingBlends.utils';
 import { handleMissionResponse, handleXPResponse } from '../utils/xp.utils';
 import type { TranslationKey } from '../locales/i18n';
 
@@ -28,14 +27,12 @@ interface ApiEnvelope<T> {
   data: T;
 }
 type CreateBlendLogApiResponse = ApiEnvelope<CreateBlendLogResult>;
-type GetTodayLogsResponse = ApiEnvelope<BlendLogsTodayData>;
 type GetBlendHistoryResponse = ApiEnvelope<BlendHistoryData>;
 
 // CP-N2.1: formatos vêm do shared (os mesmos que a API testa no contrato e que
 // validam o cache restaurado). Os nomes antigos ficam como apelidos.
 export type BlendLogEntry = SharedBlendLogEntry;
 export type CreateBlendLogResult = CreateBlendLogResponse;
-export type BlendLogsTodayData = BlendLogsTodayResponse;
 export type BlendHistoryData = BlendHistoryResponse;
 export type BlendHistoryDailyBreakdownItem = BlendHistoryData['dailyBreakdown'][number];
 export type BlendHistorySummary = BlendHistoryData['summary'];
@@ -148,16 +145,10 @@ export async function createBlendLog(input: CreateBlendLogInput): Promise<Create
     });
     return result;
   } catch (error) {
-    throw toBlendLogServiceError(error);
-  }
-}
-
-export async function getTodayLogs(): Promise<BlendLogsTodayData> {
-  try {
-    const response = await api.get<GetTodayLogsResponse>('/blend-logs/today');
-    return response.data.data;
-  } catch (error) {
-    throw toBlendLogServiceError(error);
+    const serviceError = toBlendLogServiceError(error);
+    // CP-N2.2: o "+ Registrar" deixa de tratar este blend como pendente.
+    if (isPermanentBlendLogError(serviceError)) markBlendRefused(body.completedAt);
+    throw serviceError;
   }
 }
 

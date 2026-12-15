@@ -1616,7 +1616,7 @@ The nutritional values are those of the amount eaten, not per 100 g.
 }
 ```
 
-Optional item fields are left out of the response when they were not sent. `macroMismatch` is a warning and never blocks the log: it is `true` when, for any item, the calories differ from the calories derived from its macros (4/4/9 kcal per gram) by more than 15% and more than 10 kcal.
+Optional item fields are left out of the response when they were not sent. `macroMismatch` is a warning and never blocks the log: it is `true` when, for any item, the calories differ from the calories derived from its macros (4/4/9 kcal per gram) by more than 15% and more than 10 kcal. An item with calories only (protein, carbs and fat all zero) never sets it.
 
 **Resending:** a request with a `clientRequestId` the user has already used returns `200 OK` with the stored log, even if its day has since left the date window. Nothing is written or recomputed, and the new body is not compared with the stored log.
 

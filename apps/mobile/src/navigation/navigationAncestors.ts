@@ -70,7 +70,10 @@ export function getRootNavigation(
   return undefined;
 }
 
-/** Abas do app (Home, Pulse AI, Blend, Track, Me). */
+/**
+ * Abas do app (Home, Pulse AI, Blend, Track, Me). CP-N2.2: o Blend não tem
+ * mais botão na barra, mas continua sendo rota DESTE navegador.
+ */
 export function getAppTabsNavigation(
   navigation: AnyNavigation,
 ): NavigationProp<AppTabParamList> | undefined {

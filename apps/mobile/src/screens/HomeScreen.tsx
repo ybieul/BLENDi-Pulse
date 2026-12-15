@@ -2,13 +2,14 @@
 // Tela principal do BLENDi Pulse — exibida após onboarding.
 //
 // ── Arquitetura de dados ──────────────────────────────────────────────────────
-// Duas queries paralelas gerenciam o estado da tela:
-//   1. userProfile → GET /users/me       (staleTime: USER_PROFILE_TTL = 15 min)
-//   2. blendLogsToday → GET /blend-logs/today  (staleTime: HYDRATION_TODAY_TTL = 1h)
-//   3. hydrationToday → GET /hydration-logs/today (staleTime: 1h, retry: 0)
+//   1. userProfile → GET /users/me (staleTime: USER_PROFILE_TTL = 15 min)
+//   2. nutritionDay → GET /nutrition/day de HOJE (CP-N2.2: a mesma query do
+//      Diário; calorias, macros e água, com a meta do dia)
+//   3. dailyMissions → GET /daily-missions
 //
-// Durante o carregamento, skeletons substituem saudação e cards de conteúdo.
-// Quando os dados chegam, um fade de 300 ms substitui os skeletons.
+// Só o perfil segura a tela inteira (skeletons + fade de 300 ms). Os anéis
+// têm o próprio carregando/erro: na virada da meia-noite, ou se o dia
+// falhar, o resto da Home continua na tela.
 //
 // ── Estrutura de layout (ScrollView) ─────────────────────────────────────────
 //   safe area top + 16  →  HomeGreetingHeader (px 24): saudação | nível + badge
@@ -36,7 +37,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
-  DEFAULT_DAILY_HYDRATION_TARGET_ML,
   calculateLevel,
   getDisplayFirstName,
   fonts,
@@ -52,16 +52,24 @@ import { useDateFormat } from '../hooks/useDateFormat';
 import { useAuthStore } from '../store/auth.store';
 import { useGamificationStore } from '../store/gamification.store';
 import { usePulseAIStore } from '../store/pulseAi.store';
-import { logWater, getHydrationToday } from '../services/hydration.service';
-import { getTodayLogs, type BlendLogsTodayData } from '../services/blendLog.service';
+import { HydrationServiceError, logWater } from '../services/hydration.service';
 import type { AppTabScreenProps } from '../navigation/types';
 import { pantryScannerRoute, pulseAiChatRoute } from '../navigation/pulseAiRoutes';
-import type { DietaryPreference, PulseAiRecipe, UserAllergies, UserGoal } from '@blendi/shared';
+import { QUICK_WATER_GLASS_ML, type DietaryPreference, type PulseAiRecipe, type UserAllergies, type UserProfile } from '@blendi/shared';
+import type { TranslationKey } from '../locales/i18n';
+import { visibleTotals, visibleWaterTotal } from '../features/diary/diaryDay.utils';
+import { useHiddenDiaryKeys } from '../features/diary/diaryUndo';
+import { useNutritionDay } from '../hooks/useNutritionDay';
+import { useToday } from '../hooks/useToday';
+import { invalidateAfterDiaryChange } from '../utils/diaryInvalidation.utils';
+import { createHydrationSubmissionIds } from '../utils/hydrationSubmission.utils';
+import { showToast } from '../utils/toast.utils';
 import { readProfileAllergies } from '../utils/allergies.utils';
 
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { ProfileSkeleton, RecipeCardSkeleton, SkeletonLoader } from '../components/ui';
 import { GoalRingsSection } from '../components/home/GoalRingsSection';
+import { GoalRingsPlaceholder } from '../components/home/GoalRingsPlaceholder';
 import { QuickActionTrigger } from '../components/home/QuickActionTrigger';
 import { StreakBadge } from '../components/home/StreakBadge';
 import { QuickProtocolCards } from '../components/home/QuickProtocolCards';
@@ -79,8 +87,6 @@ import { useTutorialScrollRef } from '../features/tutorial/useTutorialScrollRef'
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const FADE_DURATION = 300;
-/** Fallback de meta de hidratação diária, usado só se a API não retornar goalMl (CP-N1.3: a constante do shared). */
-const HYDRATION_TARGET_ML = DEFAULT_DAILY_HYDRATION_TARGET_ML;
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -97,35 +103,16 @@ const DEFAULT_MISSION_ICON: IoniconName = 'trophy-outline';
 
 // ─── Response types ───────────────────────────────────────────────────────────
 
-type BlendiModel = 'Lite' | 'ProPlus' | 'Steel';
-
-interface UserProfileData {
-  id: string;
-  name: string;
-  firstName?: string;
-  lastName?: string;
-  email: string;
-  blendiModel: BlendiModel;
-  goal: UserGoal;
-  dietaryPreferences?: DietaryPreference[];
-  /** CP-B6 */
+/** A resposta traz os códigos como texto (schema tolerante); aqui, com os tipos do app. */
+type HomeUserProfile = Omit<UserProfile, 'allergies' | 'dietaryPreferences'> & {
   allergies?: UserAllergies;
-  preferredLanguage: string;
-  timezone: string;
-  dailyProteinTarget: number;
-  dailyCarbTarget: number;
-  dailyCalorieTarget: number;
-  profilePhoto?: string;
-  streakDays: number;
-  totalBlends: number;
-  totalXP: number;
-  isPro: boolean;
-}
+  dietaryPreferences?: DietaryPreference[];
+};
 
 interface UserProfileResponse {
   success: true;
   data: {
-    user: UserProfileData;
+    user: HomeUserProfile;
   };
 }
 
@@ -173,7 +160,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
 
   // ── Queries ───────────────────────────────────────────────────────────────
 
-  const { data: missionsData, isLoading: isLoadingMissions } = useQuery({
+  const { data: missionsData, isLoading: isLoadingMissions, refetch: refetchMissions } = useQuery({
     queryKey: QUERY_KEYS.dailyMissions,
     queryFn: getDailyMissions,
     staleTime: CACHE_CONFIG.DAILY_MISSIONS_TTL,
@@ -186,31 +173,13 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
       staleTime: CACHE_CONFIG.USER_PROFILE_TTL,
     });
 
-  const {
-    data: logsResponse,
-    isLoading: isLoadingLogs,
-    dataUpdatedAt: blendLogsUpdatedAt,
-    refetch: refetchBlendLogs,
-  } =
-    useQuery<BlendLogsTodayData>({
-      queryKey: QUERY_KEYS.blendLogsToday,
-      queryFn: getTodayLogs,
-      staleTime: CACHE_CONFIG.HYDRATION_TODAY_TTL,
-    });
+  // CP-N2.2: o dia de hoje vira sozinho à meia-noite (useToday muda a chave).
+  const today = useToday();
+  const { data: day, dataUpdatedAt: dayUpdatedAt, isError: isDayError, refetch: refetchDay } = useNutritionDay(today);
+  // Item sendo apagado no Diário (janela do Desfazer) já sai da soma aqui também.
+  const hiddenDiaryKeys = useHiddenDiaryKeys();
 
-  // hydrationToday — retry: 0 porque o endpoint será implementado em uma parte futura
-  const {
-    data: hydrationResponse,
-    isLoading: isLoadingHydration,
-    refetch: refetchHydration,
-  } = useQuery({
-    queryKey: QUERY_KEYS.hydrationToday,
-    queryFn: getHydrationToday,
-    staleTime: CACHE_CONFIG.HYDRATION_TODAY_TTL,
-    retry: 0,
-  });
-
-  const isLoading = isLoadingProfile || isLoadingLogs || isLoadingHydration;
+  const isLoading = isLoadingProfile;
 
   // ── Fade in quando dados chegam ───────────────────────────────────────────
 
@@ -252,8 +221,6 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   // ── Dados derivados ───────────────────────────────────────────────────────
 
   const profile = profileResponse?.data.user;
-  const logsData = logsResponse;
-  const hydrationData = hydrationResponse?.data;
 
   // Só o primeiro nome (firstName; sem ele, a primeira palavra do name —
   // contas antigas). O nome completo não cabe ao lado do nível e do badge.
@@ -270,20 +237,24 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   // local e invalida a query do perfil ao salvar a dieta: a Home re-renderiza
   // com a dieta nova sem reiniciar o app.
   const dietaryPreferences = profile?.dietaryPreferences ?? authUser?.dietaryPreferences ?? [];
-  const blendiModel: BlendiModel = profile?.blendiModel ?? authUser?.blendiModel ?? 'Lite';
+  const blendiModel = profile?.blendiModel ?? authUser?.blendiModel ?? 'Lite';
   // CP-B6: receita com alérgeno cadastrado não aparece (mesmo mecanismo da dieta).
   const allergies = readProfileAllergies(profile ?? authUser);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleLogWater = useCallback(async () => {
-    await logWater();
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationToday }),
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hydrationHistory }),
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile }),
-    ]);
-  }, [queryClient]);
+    const ids = createHydrationSubmissionIds();
+    try {
+      await logWater(QUICK_WATER_GLASS_ML, ids);
+    } catch (error) {
+      // Antes a falha sumia calada depois da animação de "+1 copo".
+      const key = error instanceof HydrationServiceError ? error.translationKey : 'errors.network.server';
+      showToast(t(key as TranslationKey));
+      return;
+    }
+    await invalidateAfterDiaryChange(queryClient, [ids.localDate], 'water');
+  }, [queryClient, t]);
 
   const handleRefresh = useCallback(async () => {
     if (isRefreshing) {
@@ -295,13 +266,13 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
     try {
       await Promise.allSettled([
         refetchProfile(),
-        refetchBlendLogs(),
-        refetchHydration(),
+        refetchDay(),
+        refetchMissions(),
       ]);
     } finally {
       setIsRefreshing(false);
     }
-  }, [isRefreshing, refetchBlendLogs, refetchHydration, refetchProfile]);
+  }, [isRefreshing, refetchDay, refetchMissions, refetchProfile]);
 
   const handleProtocolSelect = useCallback(
     (protocol: QuickProtocol) => {
@@ -476,17 +447,17 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
 
             {/* ── Goal Rings ─────────────────────────────────────────────── */}
             <TutorialAnchor id="home.rings" style={styles.rowPad}>
-              <GoalRingsSection
-                proteinCurrent={logsData?.totalProtein ?? 0}
-                proteinTarget={profile?.dailyProteinTarget ?? 0}
-                carbsCurrent={logsData?.totalCarbs ?? 0}
-                carbsTarget={profile?.dailyCarbTarget ?? 0}
-                caloriesCurrent={logsData?.totalCalories ?? 0}
-                calorieTarget={profile?.dailyCalorieTarget ?? 0}
-                hydrationCurrent={hydrationData?.totalMl ?? 0}
-                hydrationTarget={hydrationData?.goalMl ?? HYDRATION_TARGET_ML}
-                dataUpdatedAt={blendLogsUpdatedAt}
-              />
+              {day ? (
+                <GoalRingsSection
+                  totals={visibleTotals(day, hiddenDiaryKeys)}
+                  targets={day.targets}
+                  hydrationCurrent={visibleWaterTotal(day, hiddenDiaryKeys)}
+                  hydrationTarget={day.hydration.targetMl}
+                  dataUpdatedAt={dayUpdatedAt}
+                />
+              ) : (
+                <GoalRingsPlaceholder isError={isDayError} onRetry={() => void refetchDay()} />
+              )}
             </TutorialAnchor>
 
             <View style={styles.spacer24} />

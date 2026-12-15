@@ -186,6 +186,46 @@ function createPendingBlendLog(input: CreateBlendLogInput | PendingBlendLog): Pe
   };
 }
 
+// ─── CP-N2.2 — "Este blend já foi entregue?" ────────────────────────────────
+// O botão "+ Registrar" leva ao Blend enquanto houver blend por avaliar. Se a
+// gravação online falha, o blend vai para a fila mas o timer da store segue
+// ligado e a tela do Blend fica sem botões: sem esta marca, o "+" prenderia a
+// pessoa lá. A marca é a hora do fim (completedAt) do último blend entregue:
+//   • na fila: gravada no aparelho (vale depois de reabrir e de a fila enviar);
+//   • recusado de vez pelo servidor: só em memória. Reaberto o app, a tela do
+//     Blend pede a avaliação de novo, e o "+" volta a levar até ela.
+
+const LAST_QUEUED_BLEND_AT_KEY = 'last_queued_blend_completed_at';
+let lastRefusedBlendAt = 0;
+
+function readLastQueuedBlendAt(): number {
+  const value = Number(pendingBlendStorage.getString(LAST_QUEUED_BLEND_AT_KEY) ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function markBlendQueued(completedAt: string): void {
+  const at = new Date(completedAt).getTime();
+  // Um reenvio antigo não apaga a marca de um blend mais novo.
+  if (at > readLastQueuedBlendAt()) pendingBlendStorage.set(LAST_QUEUED_BLEND_AT_KEY, String(at));
+}
+
+/** O servidor recusou este blend de vez: não há mais o que gravar. */
+export function markBlendRefused(completedAt: string | undefined): void {
+  const at = completedAt === undefined ? NaN : new Date(completedAt).getTime();
+  if (at > lastRefusedBlendAt) lastRefusedBlendAt = at;
+}
+
+/** O blend iniciado em `startedAtMs` já foi para a fila ou foi recusado? */
+export function wasBlendHandedOff(startedAtMs: number): boolean {
+  return Math.max(readLastQueuedBlendAt(), lastRefusedBlendAt) >= startedAtMs;
+}
+
+/** Só para testes: como se o app tivesse sido reaberto (`true` apaga também o gravado). */
+export function resetBlendHandOffForTests(clearStored = true): void {
+  lastRefusedBlendAt = 0;
+  if (clearStored) pendingBlendStorage.delete(LAST_QUEUED_BLEND_AT_KEY);
+}
+
 export function getPendingBlends(): PendingBlendLog[] {
   const serializedPendingBlends = pendingBlendStorage.getString(PENDING_BLEND_STORAGE_KEY);
 
@@ -219,6 +259,7 @@ export function addPendingBlend(
   const currentPendingBlends = getPendingBlends();
 
   persistPendingBlends([...currentPendingBlends, pendingBlend]);
+  markBlendQueued(pendingBlend.completedAt);
 
   return pendingBlend;
 }

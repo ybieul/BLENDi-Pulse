@@ -115,8 +115,11 @@ export function sumNutrients(items: ReadonlyArray<NutrientTotals>): NutrientTota
  * true quando as kcal informadas fogem das derivadas dos macros (4/4/9) além
  * de MACRO_CALORIE_TOLERANCE_PERCENT e de MACRO_CALORIE_MISMATCH_MIN_KCAL.
  * Só aviso: nunca bloqueia. Álcool e fibra não entram (sem campo no item).
+ * CP-N2.2: só calorias, com os três macros em zero, não avisa — a pessoa não
+ * informou macros, então não há com o que comparar.
  */
 export function hasMacroCalorieMismatch(values: NutrientTotals): boolean {
+  if (values.protein <= 0 && values.carbs <= 0 && values.fat <= 0) return false;
   const derived = values.protein * 4 + values.carbs * 4 + values.fat * 9;
   const reference = Math.max(values.calories, derived);
   if (reference <= 0) return false;

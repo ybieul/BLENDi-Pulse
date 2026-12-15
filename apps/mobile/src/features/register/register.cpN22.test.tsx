@@ -1,0 +1,694 @@
+// CP-N2.2 — "+ Registrar" de ponta a ponta no app: navegador REAL das abas
+// (AppNavigator), tela do Blend REAL (só o desenho do timer é simulado) e
+// textos reais de pt-BR.json. Cobre o botão, o Painel, o registro rápido, a
+// água, a volta do Blend e o "+" das refeições.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+  type NavigationState,
+  type PartialState,
+} from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { BackHandler } from 'react-native';
+import type { CreateFoodLogInput, FoodLogResponse, PulseAiRecipe } from '@blendi/shared';
+
+import ptBR from '../../locales/pt-BR.json';
+
+type Json = { [key: string]: Json | string };
+const TODAY = '2026-12-14';
+
+function mockTranslate(key: string, options?: Record<string, unknown>): string {
+  const value = key.split('.').reduce<Json | string | undefined>(
+    (node, part) => (node && typeof node === 'object' ? node[part] : undefined),
+    ptBR as unknown as Json,
+  );
+  if (typeof value !== 'string') return key;
+  return value.replace(/\{\{(\w+)\}\}/g, (_whole, name: string) => {
+    const option = options?.[name];
+    return typeof option === 'string' || typeof option === 'number' ? String(option) : '';
+  });
+}
+
+jest.mock('../../hooks/useColors', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- factory do jest.mock
+  const { lightColors } = require('@blendi/shared');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- idem
+  return { useColors: () => lightColors };
+});
+jest.mock('../../hooks/useAppTranslation', () => ({
+  useAppTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => mockTranslate(key, options),
+    locale: 'pt-BR',
+  }),
+}));
+jest.mock('../../locales/i18n', () => ({ __esModule: true, default: { t: (key: string) => key } }));
+jest.mock('../../hooks/useToday', () => ({ useToday: () => '2026-12-14' }));
+jest.mock('../../hooks/useDateFormat', () => ({ useDateFormat: () => ({ formatDate: (date: string) => `data ${date}` }) }));
+jest.mock('react-native-safe-area-context', () => {
+  const inset = { top: 0, right: 0, bottom: 0, left: 0 };
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- mantém o resto do pacote
+  return {
+    ...jest.requireActual('react-native-safe-area-context'),
+    useSafeAreaInsets: () => inset,
+  };
+});
+
+let mockUser: Record<string, unknown> | null = null;
+jest.mock('../../store/auth.store', () => {
+  const useAuthStore = (selector: (state: Record<string, unknown>) => unknown) => selector({ user: mockUser });
+  useAuthStore.getState = () => ({ user: mockUser });
+  return { useAuthStore };
+});
+let mockIsConnected = true;
+jest.mock('../../store/network.store', () => ({
+  useNetworkStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ isConnected: mockIsConnected }),
+}));
+
+jest.mock('../tutorial/TutorialProvider', () => ({
+  TutorialProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('../tutorial/TutorialAnchor', () => ({
+  TutorialAnchor: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('../../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
+jest.mock('../../screens/HomeScreen', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Text } = require('react-native') as typeof import('react-native');
+  return { HomeScreen: () => <Text testID="tela-home" /> };
+});
+jest.mock('../../screens/MeScreen', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Text } = require('react-native') as typeof import('react-native');
+  return { MeScreen: () => <Text testID="tela-me" /> };
+});
+jest.mock('../../navigation/PulseAINavigator', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Text } = require('react-native') as typeof import('react-native');
+  return { PulseAINavigator: () => <Text testID="tela-pulse" /> };
+});
+jest.mock('../../navigation/TrackNavigator', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Pressable } = require('react-native') as typeof import('react-native');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { useRegister } = require('./registerContext') as typeof import('./registerContext');
+  return {
+    TrackNavigator: () => {
+      const { openQuickLog } = useRegister();
+      return (
+        <Pressable
+          testID="diario-mais"
+          onPress={() => openQuickLog({ mealSlot: 'dinner', localDate: '2026-12-13' as never })}
+        />
+      );
+    },
+  };
+});
+
+// Blend: só as peças visuais são trocadas; a tela é a real.
+jest.mock('../../components/blend/TimerCircle', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Pressable } = require('react-native') as typeof import('react-native');
+  return {
+    TimerCircle: ({ onComplete }: { onComplete: () => void }) => <Pressable testID="timer-acaba" onPress={onComplete} />,
+  };
+});
+jest.mock('../../components/blend/StepModeView', () => ({ StepModeView: () => null }));
+jest.mock('../../components/blend/ActiveRecipeHeader', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Text } = require('react-native') as typeof import('react-native');
+  return { ActiveRecipeHeader: ({ recipe }: { recipe: { title: string } }) => <Text>{recipe.title}</Text> };
+});
+jest.mock('../../components/blend/RatingBottomSheet', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { Pressable } = require('react-native') as typeof import('react-native');
+  return {
+    RatingBottomSheet: ({ visible, onSkip }: { visible: boolean; onSkip: () => void }) =>
+      visible ? <Pressable testID="avaliar-pular" onPress={onSkip} /> : null,
+  };
+});
+jest.mock('../../components/blend/CleaningReminder', () => ({ CleaningReminder: () => null }));
+jest.mock('expo-keep-awake', () => ({ useKeepAwake: () => undefined }));
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: {},
+  NotificationFeedbackType: {},
+}));
+const mockCreateBlendLog = jest.fn();
+jest.mock('../../services/blendLog.service', () => ({
+  BlendLogServiceError: class extends Error {},
+  createBlendLog: (...args: unknown[]) => mockCreateBlendLog(...args) as unknown,
+  isPermanentBlendLogError: () => false,
+}));
+
+const mockCreateFoodLog = jest.fn();
+const mockUpdateFoodLog = jest.fn();
+jest.mock('../../services/nutrition.service', () => ({
+  createFoodLog: (...args: unknown[]) => mockCreateFoodLog(...args) as unknown,
+  updateFoodLog: (...args: unknown[]) => mockUpdateFoodLog(...args) as unknown,
+  toNutritionServiceError: (error: unknown) => error,
+}));
+const mockLogWater = jest.fn();
+const mockDeleteWater = jest.fn();
+jest.mock('../../services/hydration.service', () => {
+  class HydrationServiceError extends Error {
+    translationKey = 'errors.network.timeout';
+  }
+  return {
+    HydrationServiceError,
+    logWater: (...args: unknown[]) => mockLogWater(...args) as unknown,
+    deleteHydrationLog: (...args: unknown[]) => mockDeleteWater(...args) as unknown,
+  };
+});
+const mockTrackEvent = jest.fn();
+jest.mock('../../services/analytics.service', () => ({
+  trackEvent: (...args: unknown[]) => mockTrackEvent(...args) as unknown,
+}));
+const mockShowToast = jest.fn();
+jest.mock('../../utils/toast.events', () => ({
+  showToast: (...args: unknown[]) => mockShowToast(...args) as unknown,
+}));
+jest.mock('../../utils/toast.utils', () => ({
+  showToast: (...args: unknown[]) => mockShowToast(...args) as unknown,
+}));
+
+import { AppNavigator } from '../../navigation/AppNavigator';
+import type { RootStackParamList } from '../../navigation/types';
+import { useBlendStore } from '../../store/blend.store';
+import { addPendingBlend, clearAllPendingBlends, markBlendRefused, removePendingBlend, resetBlendHandOffForTests } from '../../utils/pendingBlends.utils';
+import { REGISTER_SHEET_CLOSE_MS } from './RegisterProvider';
+
+const Root = createNativeStackNavigator<RootStackParamList>();
+let queryClient: QueryClient;
+let invalidateSpy: jest.SpyInstance;
+
+function renderApp() {
+  const ref = createNavigationContainerRef<RootStackParamList>();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <NavigationContainer ref={ref}>
+        <Root.Navigator screenOptions={{ headerShown: false }}>
+          <Root.Screen name="AppFlow" component={AppNavigator} />
+        </Root.Navigator>
+      </NavigationContainer>
+    </QueryClientProvider>,
+  );
+  return ref;
+}
+
+function currentTab(ref: ReturnType<typeof renderApp>): string | undefined {
+  let state: NavigationState | PartialState<NavigationState> | undefined = ref.getRootState();
+  state = state?.routes[0]?.state;
+  return state?.routes[state.index ?? 0]?.name;
+}
+
+function recipe(title: string): PulseAiRecipe {
+  return {
+    title,
+    ingredients: [{ name: 'Banana', amount: '1' }],
+    macros: { protein: 30, carbs: 40, fat: 8, calories: 350 },
+    prepTimeSeconds: 60,
+    blendInstruction: 'Bata',
+    hasSubstitutes: false,
+  };
+}
+
+/** Resposta do servidor para o que foi enviado. */
+function savedFrom(input: CreateFoodLogInput, overrides: Partial<FoodLogResponse> = {}): FoodLogResponse {
+  return { id: 'f1', mealSlot: input.mealSlot, localDate: input.localDate, items: input.items, ...overrides } as FoodLogResponse;
+}
+
+const pressPlus = () => fireEvent.press(screen.getByTestId('tab-register'));
+const type = (field: string, value: string) => fireEvent.changeText(screen.getByTestId(`quick-log-${field}`), value);
+const sentInput = (call = 0) => (mockCreateFoodLog.mock.calls as Array<[CreateFoodLogInput]>)[call]?.[0];
+const invalidatedKeys = () =>
+  (invalidateSpy.mock.calls as Array<[{ queryKey: unknown[] }]>).map(([filters]) => JSON.stringify(filters.queryKey));
+/** Compara booleano: imprimir a instância nativa no erro de cada tentativa estoura o tempo da espera. */
+const waitForSheetToClose = () => waitFor(() => expect(screen.queryByTestId('register-sheet') === null).toBe(true));
+const flush = () => act(async () => { await Promise.resolve(); });
+
+beforeEach(async () => {
+  // No app, quem relê a store do aparelho é o App.tsx.
+  await useBlendStore.persist.rehydrate();
+  mockUser = { id: 'u1', blendiModel: 'ProPlus', blendiOwnership: 'blendi', unitSystem: 'metric' };
+  mockIsConnected = true;
+  for (const fn of [mockCreateFoodLog, mockUpdateFoodLog, mockLogWater, mockDeleteWater, mockTrackEvent, mockShowToast, mockCreateBlendLog]) {
+    fn.mockReset();
+  }
+  mockCreateFoodLog.mockImplementation((input: CreateFoodLogInput) => Promise.resolve(savedFrom(input)));
+  mockLogWater.mockImplementation((amountMl: number) =>
+    Promise.resolve({ success: true, data: { log: { id: 'w1', amountMl } } }));
+  useBlendStore.setState({
+    activeRecipe: null, activeFavoriteId: null, timerStartedAt: null, isTimerRunning: false, timerDuration: 30, lastBlend: null,
+  });
+  clearAllPendingBlends();
+  resetBlendHandOffForTests();
+  queryClient = new QueryClient();
+  invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+});
+
+afterEach(() => {
+  queryClient.clear();
+  jest.restoreAllMocks();
+});
+
+describe('CP-N2.2 — botão "+ Registrar" na barra', () => {
+  it('barra: Início, Pulse AI, Registrar, Diário, Perfil — sem aba Blend', () => {
+    renderApp();
+    expect(screen.queryByText('Blend')).toBeNull();
+    const plus = screen.getByTestId('tab-register');
+    expect(plus.props.accessibilityLabel).toBe('Registrar');
+    expect(plus.props.accessibilityRole).toBe('button');
+    expect(within(plus).getByText('Registrar')).toBeTruthy();
+    for (const label of ['Início', 'Pulse AI', 'Diário', 'Perfil']) expect(screen.getByText(label)).toBeTruthy();
+  });
+
+  it('tocar abre o Painel sem sair da aba; segurar é o mesmo que tocar', () => {
+    const ref = renderApp();
+    const plus = screen.getByTestId('tab-register');
+    // Sem atalho no segurar: o soltar vira um toque normal.
+    expect(plus.props.onLongPress).toBeUndefined();
+    pressPlus();
+    expect(screen.getByText('O que você quer registrar?')).toBeTruthy();
+    expect(currentTab(ref)).toBe('Home');
+  });
+
+  it('blend em andamento: volta direto ao Blend, sem Painel', () => {
+    const ref = renderApp();
+    act(() => { useBlendStore.setState({ isTimerRunning: true, timerStartedAt: new Date(), timerDuration: 60 }); });
+    pressPlus();
+    expect(currentTab(ref)).toBe('Blend');
+    expect(screen.queryByTestId('register-sheet')).toBeNull();
+  });
+
+  /** Timer que já venceu. Depois de relido do aparelho, o início volta como texto. */
+  const setExpiredTimer = () => act(() => {
+    useBlendStore.setState({
+      isTimerRunning: true, timerDuration: 30,
+      timerStartedAt: new Date(Date.now() - 31_000).toISOString() as unknown as Date,
+    });
+  });
+
+  it('tempo acabou e falta avaliar: vai ao Blend, e a avaliação aparece lá', () => {
+    jest.useFakeTimers();
+    try {
+      const ref = renderApp();
+      setExpiredTimer();
+      pressPlus();
+      expect(currentTab(ref)).toBe('Blend');
+      expect(screen.queryByTestId('register-sheet')).toBeNull();
+      act(() => { jest.advanceTimersByTime(900); });
+      expect(screen.getByTestId('avaliar-pular')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('gravação falhou e o blend já está na fila: abre o Painel, também depois de reabrir o app', () => {
+    const ref = renderApp();
+    setExpiredTimer();
+    const queued = addPendingBlend({
+      protein: 0, carbs: 0, fat: 0, calories: 0, blendiModel: 'Lite', durationSeconds: 30, completedAt: new Date().toISOString(),
+    });
+    removePendingBlend(queued.localId); // a fila já enviou
+    resetBlendHandOffForTests(false);
+    pressPlus();
+    expect(screen.getByTestId('register-sheet')).toBeTruthy();
+    expect(currentTab(ref)).toBe('Home');
+  });
+
+  it('recusado de vez pelo servidor: abre o Painel; um blend novo volta a levar ao Blend', () => {
+    const ref = renderApp();
+    setExpiredTimer();
+    markBlendRefused(new Date().toISOString());
+    pressPlus();
+    expect(screen.getByTestId('register-sheet')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('register-close'));
+    act(() => { useBlendStore.setState({ timerStartedAt: new Date(Date.now() + 1000) }); });
+    pressPlus();
+    expect(currentTab(ref)).toBe('Blend');
+  });
+});
+
+describe('CP-N2.2 — Painel', () => {
+  it('três opções, nesta ordem, do mesmo tamanho', () => {
+    renderApp();
+    pressPlus();
+    const rows = screen.getAllByTestId(/^register-option-/);
+    expect(rows.map(row => row.props.accessibilityLabel as string)).toEqual([
+      'Registro rápido. Digite as calorias e os macros',
+      'Água. +1 copo (250 ml) ou outra quantidade',
+      'Blend. Fazer um shake no BLENDi Pro+',
+    ]);
+    const [first, ...others] = rows.map(row => JSON.stringify(row.props.style));
+    others.forEach(style => expect(style).toBe(first));
+    expect(screen.queryByText(/em breve/i)).toBeNull();
+  });
+
+  it.each([
+    [{ blendiModel: 'ProPlus', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Pro+'],
+    [{ blendiModel: 'Steel', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Steel'],
+    [{ blendiModel: 'Lite', blendiOwnership: 'blendi' }, 'Fazer um shake no BLENDi Lite'],
+    // Conta antiga, sem o campo de posse: conta como BLENDi.
+    [{ blendiModel: 'Lite' }, 'Fazer um shake no BLENDi Lite'],
+    [{ blendiModel: 'Lite', blendiOwnership: 'none' }, 'Fazer um shake no liquidificador'],
+    [{ blendiModel: 'Lite', blendiOwnership: 'other', otherBlenderModel: 'Ninja' }, 'Fazer um shake no liquidificador'],
+    [null, 'Fazer um shake no liquidificador'],
+  ])('subtítulo do Blend: %j', (user, expected) => {
+    mockUser = user;
+    renderApp();
+    pressPlus();
+    expect(screen.getByText(expected)).toBeTruthy();
+  });
+
+  it('Blend pelo Painel: fecha e abre a tela; nenhum botão da barra fica marcado', () => {
+    const ref = renderApp();
+    pressPlus();
+    fireEvent.press(screen.getByTestId('register-option-blend'));
+    expect(currentTab(ref)).toBe('Blend');
+    expect(screen.queryByTestId('register-sheet')).toBeNull();
+    expect(screen.getByTestId('blend-back')).toBeTruthy();
+    expect(screen.queryAllByRole('tab', { selected: true })).toHaveLength(0);
+    expect(screen.getByTestId('tab-register')).not.toBeSelected();
+  });
+});
+
+describe('CP-N2.2 — caminhos para o Blend e a volta', () => {
+  it('receita e favorito chegam à tela por qualquer navegação para a rota Blend', () => {
+    const ref = renderApp();
+    act(() => ref.navigate('AppFlow', { screen: 'Blend', params: { recipe: recipe('Verde'), favoriteId: 'fav-1' } }));
+    expect(currentTab(ref)).toBe('Blend');
+    expect(screen.getByText('Verde')).toBeTruthy();
+    expect(useBlendStore.getState().activeFavoriteId).toBe('fav-1');
+  });
+
+  it('notificação (sem parâmetros) abre o Blend', () => {
+    const ref = renderApp();
+    act(() => ref.navigate('AppFlow', { screen: 'Blend' }));
+    expect(currentTab(ref)).toBe('Blend');
+  });
+
+  it('voltar leva à aba de onde a pessoa veio', () => {
+    const ref = renderApp();
+    act(() => ref.navigate('AppFlow', { screen: 'Track' }));
+    pressPlus();
+    fireEvent.press(screen.getByTestId('register-option-blend'));
+    fireEvent.press(screen.getByTestId('blend-back'));
+    expect(currentTab(ref)).toBe('Track');
+  });
+
+  it('voltar do Android faz o mesmo, e só com o Blend na frente', () => {
+    const handlers = new Set<() => boolean | null | undefined>();
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+      handlers.add(handler);
+      return { remove: () => handlers.delete(handler) };
+    });
+    const ref = renderApp();
+    act(() => ref.navigate('AppFlow', { screen: 'Me' }));
+    const before = handlers.size;
+    act(() => ref.navigate('AppFlow', { screen: 'Blend' }));
+    expect(handlers.size).toBe(before + 1);
+    act(() => { [...handlers].at(-1)?.(); });
+    expect(currentTab(ref)).toBe('Me');
+    expect(handlers.size).toBe(before);
+  });
+
+  it('blend gravado: invalida o dia do blend (anéis e Diário), missões e históricos', async () => {
+    jest.useFakeTimers();
+    try {
+      mockCreateBlendLog.mockResolvedValue({});
+      const ref = renderApp();
+      act(() => ref.navigate('AppFlow', { screen: 'Blend', params: { recipe: recipe('Verde') } }));
+      fireEvent.press(screen.getByTestId('timer-acaba'));
+      act(() => { jest.advanceTimersByTime(900); });
+      fireEvent.press(screen.getByTestId('avaliar-pular'));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      const input = (mockCreateBlendLog.mock.calls as Array<[{ localDate: string }]>)[0]?.[0];
+      expect(invalidatedKeys()).toEqual(expect.arrayContaining([
+        JSON.stringify(['nutritionDay', input?.localDate]), '["nutritionHistory"]', '["blendHistory"]', '["userProfile"]', '["dailyMissions"]',
+      ]));
+      act(() => { jest.advanceTimersByTime(1000); });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('gravação online falha na tela: o blend vai para a fila e o "+" abre o Painel', async () => {
+    jest.useFakeTimers();
+    try {
+      mockCreateBlendLog.mockRejectedValue(new Error('timeout'));
+      const ref = renderApp();
+      act(() => {
+        useBlendStore.setState({ isTimerRunning: true, timerStartedAt: new Date(Date.now() - 31_000), timerDuration: 30 });
+      });
+      pressPlus();
+      act(() => { jest.advanceTimersByTime(900); });
+      fireEvent.press(screen.getByTestId('avaliar-pular'));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(useBlendStore.getState().isTimerRunning).toBe(true);
+      fireEvent.press(screen.getByTestId('blend-back'));
+      expect(currentTab(ref)).toBe('Home');
+      pressPlus();
+      expect(screen.getByTestId('register-sheet')).toBeTruthy();
+      expect(currentTab(ref)).toBe('Home');
+      act(() => { jest.advanceTimersByTime(1000); });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('blend acaba com a folha aberta: a avaliação espera a folha sair da tela', () => {
+    jest.useFakeTimers();
+    try {
+      const ref = renderApp();
+      act(() => ref.navigate('AppFlow', { screen: 'Blend' }));
+      const finish = screen.getByTestId('timer-acaba');
+      pressPlus();
+      fireEvent.press(finish);
+      act(() => { jest.advanceTimersByTime(900); });
+      expect(screen.queryByTestId('avaliar-pular')).toBeNull();
+      fireEvent.press(screen.getByTestId('register-close'));
+      act(() => { jest.advanceTimersByTime(REGISTER_SHEET_CLOSE_MS + 10); });
+      expect(screen.getByTestId('avaliar-pular')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('CP-N2.2 — registro rápido', () => {
+  function openQuick() {
+    const ref = renderApp();
+    pressPlus();
+    fireEvent.press(screen.getByTestId('register-option-quick'));
+    return ref;
+  }
+
+  it('vazio: Salvar desabilitado; só o nome também não basta', () => {
+    openQuick();
+    expect(screen.getByTestId('quick-log-save')).toBeDisabled();
+    type('name', 'Pão');
+    expect(screen.getByTestId('quick-log-save')).toBeDisabled();
+    type('protein', '1');
+    expect(screen.getByTestId('quick-log-save')).toBeEnabled();
+  });
+
+  it('kcal vazia: mostra e envia o calculado pelos macros (vírgula ou ponto)', async () => {
+    openQuick();
+    type('protein', '30,5');
+    type('carbs', '40.2');
+    type('fat', '10');
+    // 122 + 160,8 + 90 = 372,8
+    expect(screen.getByTestId('quick-log-calculated')).toHaveTextContent('Calculado pelos macros: 373 kcal');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitForSheetToClose();
+
+    expect(sentInput().items).toEqual([{ name: 'Registro rápido', protein: 30.5, carbs: 40.2, fat: 10, calories: 373 }]);
+    expect(sentInput().clientRequestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'Registrado' }));
+    expect(mockTrackEvent.mock.calls).toEqual([['meal_logged', { source: 'manual' }]]);
+    expect(invalidatedKeys()).toEqual(expect.arrayContaining([
+      JSON.stringify(['nutritionDay', sentInput().localDate]), '["nutritionHistory"]', '["userProfile"]', '["dailyMissions"]', '["weeklyReportLatest"]',
+    ]));
+  });
+
+  it('kcal longe dos macros: avisa e salva mesmo assim', async () => {
+    openQuick();
+    type('protein', '10');
+    type('calories', '800');
+    expect(screen.getByTestId('quick-log-mismatch')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(mockCreateFoodLog).toHaveBeenCalledTimes(1));
+    expect(sentInput().items[0]?.calories).toBe(800);
+  });
+
+  it('só calorias (macros vazios ou zero) não avisa; com um macro preenchido, avisa', () => {
+    openQuick();
+    type('calories', '800');
+    expect(screen.queryByTestId('quick-log-mismatch')).toBeNull();
+    for (const field of ['protein', 'carbs', 'fat']) type(field, '0');
+    expect(screen.queryByTestId('quick-log-mismatch')).toBeNull();
+    type('fat', '1');
+    expect(screen.getByTestId('quick-log-mismatch')).toBeTruthy();
+  });
+
+  it('valor inválido ou acima do limite: aponta o campo e não envia', () => {
+    openQuick();
+    type('protein', '501');
+    type('fat', '1,25');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    expect(screen.getAllByText('Informe um número entre 0 e 500.')).toHaveLength(2);
+    expect(mockCreateFoodLog).not.toHaveBeenCalled();
+  });
+
+  it('kcal calculada acima do limite da API: recusa em vez de cortar o valor calado', () => {
+    openQuick();
+    type('protein', '500');
+    type('fat', '500');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    expect(screen.getByText('Informe um número entre 0 e 5000.')).toBeTruthy();
+    expect(mockCreateFoodLog).not.toHaveBeenCalled();
+  });
+
+  it('duplo toque envia uma vez só', async () => {
+    let resolve: (value: FoodLogResponse) => void = () => undefined;
+    mockCreateFoodLog.mockImplementation(() => new Promise<FoodLogResponse>(done => { resolve = done; }));
+    openQuick();
+    type('protein', '10');
+    const save = screen.getByTestId('quick-log-save');
+    const onPress = (save.props as { onClick: (event: unknown) => void }).onClick;
+    act(() => {
+      onPress({ stopPropagation: () => undefined });
+      onPress({ stopPropagation: () => undefined });
+    });
+    await flush();
+    expect(mockCreateFoodLog).toHaveBeenCalledTimes(1);
+    await act(async () => { resolve(savedFrom(sentInput())); await Promise.resolve(); });
+  });
+
+  it('sem internet: avisa na folha, mantém os campos e não envia', () => {
+    mockIsConnected = false;
+    openQuick();
+    type('name', 'Pão');
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    expect(screen.getByTestId('quick-log-message')).toHaveTextContent(/^Precisa de internet/);
+    expect(screen.getByTestId('quick-log-name').props.value).toBe('Pão');
+    expect(screen.getByTestId('quick-log-calories').props.value).toBe('200');
+    expect(mockCreateFoodLog).not.toHaveBeenCalled();
+    expect(mockShowToast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['errors.foodlog_daily_limit', /100 registros/],
+    ['errors.foodlog_date_out_of_window', /período de registro/],
+    ['errors.validation_invalid_input', /Revise/],
+  ])('erro da API (%s): mensagem clara e tela preenchida', async (translationKey, expected) => {
+    mockCreateFoodLog.mockRejectedValue({ translationKey });
+    openQuick();
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(screen.getByTestId('quick-log-message')).toHaveTextContent(expected));
+    expect(screen.getByTestId('quick-log-calories').props.value).toBe('200');
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+
+  it('tentar de novo usa o MESMO id; se a 1ª já tinha gravado, corrige com o que está na tela', async () => {
+    mockCreateFoodLog.mockRejectedValueOnce({ translationKey: 'errors.network.timeout' });
+    openQuick();
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(screen.getByTestId('quick-log-message')).toBeTruthy());
+
+    const first = sentInput(0);
+    // O servidor devolve o registro da primeira tentativa (200 kcal).
+    mockCreateFoodLog.mockResolvedValueOnce(savedFrom(first));
+    type('calories', '250');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(mockUpdateFoodLog).toHaveBeenCalledTimes(1));
+    expect(sentInput(1).clientRequestId).toBe(first.clientRequestId);
+    expect(mockUpdateFoodLog).toHaveBeenCalledWith('f1', { items: sentInput(1).items });
+  });
+
+  it('cada abertura é um registro novo (id novo, campos limpos)', async () => {
+    openQuick();
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitForSheetToClose();
+    pressPlus();
+    fireEvent.press(screen.getByTestId('register-option-quick'));
+    expect(screen.getByTestId('quick-log-calories').props.value).toBe('');
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(mockCreateFoodLog).toHaveBeenCalledTimes(2));
+    expect(sentInput(1).clientRequestId).not.toBe(sentInput(0).clientRequestId);
+  });
+
+  it('pelo "+" do Diário: refeição e dia de lá, com o dia à vista e sem Painel atrás', async () => {
+    const ref = renderApp();
+    act(() => ref.navigate('AppFlow', { screen: 'Track' }));
+    fireEvent.press(screen.getByTestId('diario-mais'));
+    expect(screen.queryByTestId('register-back')).toBeNull();
+    expect(screen.getByTestId('quick-log-day')).toHaveTextContent('Vai para o dia: Ontem');
+    expect(screen.getByTestId('quick-log-meal-dinner').props.accessibilityState).toMatchObject({ selected: true });
+    type('calories', '200');
+    fireEvent.press(screen.getByTestId('quick-log-meal-supper'));
+    fireEvent.press(screen.getByTestId('quick-log-save'));
+    await waitFor(() => expect(mockCreateFoodLog).toHaveBeenCalledTimes(1));
+    expect(sentInput()).toMatchObject({ mealSlot: 'supper', localDate: '2026-12-13' });
+    expect(sentInput().localDate).not.toBe(TODAY);
+    expect(invalidatedKeys()).toContain('["nutritionDay","2026-12-13"]');
+  });
+});
+
+describe('CP-N2.2 — água pelo Painel', () => {
+  function openWater() {
+    renderApp();
+    pressPlus();
+    fireEvent.press(screen.getByTestId('register-option-water'));
+  }
+
+  it('+1 copo registra 250 ml e invalida o dia', async () => {
+    openWater();
+    fireEvent.press(screen.getByText('+1 copo (250 ml)'));
+    await waitForSheetToClose();
+    expect(mockLogWater).toHaveBeenCalledTimes(1);
+    const [amountMl, ids] = (mockLogWater.mock.calls as Array<[number, { localDate: string }]>)[0] ?? [];
+    expect(amountMl).toBe(250);
+    expect(invalidatedKeys()).toEqual(expect.arrayContaining([
+      JSON.stringify(['nutritionDay', ids?.localDate]), '["hydrationHistory"]',
+    ]));
+  });
+
+  it('outra quantidade em fl oz vai em ml inteiro; fora da faixa não envia', async () => {
+    mockUser = { blendiModel: 'Lite', unitSystem: 'imperial' };
+    openWater();
+    fireEvent.changeText(screen.getByTestId('water-amount'), '500');
+    fireEvent.press(screen.getByTestId('water-save'));
+    expect(screen.getByTestId('water-message')).toHaveTextContent('Informe um número entre 0,1 e 169.');
+    fireEvent.changeText(screen.getByTestId('water-amount'), '12,5');
+    fireEvent.press(screen.getByTestId('water-save'));
+    await waitFor(() => expect(mockLogWater).toHaveBeenCalledWith(370, expect.anything()));
+  });
+
+  it('a tentativa anterior tinha gravado outra quantidade: troca pela nova', async () => {
+    mockLogWater.mockResolvedValueOnce({ success: true, data: { log: { id: 'antigo', amountMl: 250 } } });
+    openWater();
+    fireEvent.changeText(screen.getByTestId('water-amount'), '400');
+    fireEvent.press(screen.getByTestId('water-save'));
+    await waitFor(() => expect(mockLogWater).toHaveBeenCalledTimes(2));
+    expect(mockDeleteWater).toHaveBeenCalledWith('antigo');
+    const ids = (mockLogWater.mock.calls as Array<[number, { clientRequestId: string }]>).map(([, sent]) => sent.clientRequestId);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it('sem internet: avisa e não envia', () => {
+    mockIsConnected = false;
+    openWater();
+    fireEvent.press(screen.getByTestId('water-add-glass'));
+    expect(screen.getByTestId('water-message')).toHaveTextContent(/^Precisa de internet/);
+    expect(mockLogWater).not.toHaveBeenCalled();
+  });
+});

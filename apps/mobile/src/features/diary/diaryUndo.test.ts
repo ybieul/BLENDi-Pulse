@@ -184,12 +184,11 @@ describe('CP-N2.1 — apagar com Desfazer', () => {
         ['dailyMissions'],
         ['weeklyReportLatest'],
         ['weeklyReport'],
-        ['hydrationToday'],
         ['hydrationHistory'],
       ]),
     );
     expect(diaryInvalidationKeys([DAY], 'food')).toEqual(
-      expect.arrayContaining([['blendLogsToday'], ['blendHistory']]),
+      expect.arrayContaining([['blendHistory']]),
     );
   });
 });

@@ -9,6 +9,7 @@
 
 import axios from 'axios';
 import type {
+  CreateFoodLogInput,
   FoodLogResponse,
   LocalDate,
   NutritionDayResponse,
@@ -87,6 +88,20 @@ export async function getNutritionHistory(from: LocalDate, to: LocalDate): Promi
       params: { from, to },
     });
     return response.data.data;
+  } catch (error) {
+    throw toNutritionServiceError(error);
+  }
+}
+
+/**
+ * CP-N2.2 — POST /food-logs (registro manual). O mesmo `clientRequestId` num
+ * reenvio devolve o registro JÁ gravado (200), com o conteúdo de quando foi
+ * gravado — quem mudou o formulário entre as tentativas confere a resposta.
+ */
+export async function createFoodLog(input: CreateFoodLogInput): Promise<FoodLogResponse> {
+  try {
+    const response = await api.post<ApiEnvelope<{ foodLog: FoodLogResponse }>>('/food-logs', input);
+    return response.data.data.foodLog;
   } catch (error) {
     throw toNutritionServiceError(error);
   }
