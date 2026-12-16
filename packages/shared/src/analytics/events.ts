@@ -186,9 +186,9 @@ export const ANALYTICS_EVENTS = {
 
   // ── Contador de calorias (plano mestre, seção 12): só definição ──
   onboarding_diet_answer: { source: 'app', planned: true, properties: {} },
+  // CP-N3.1 — enviado pelo servidor quando a PRIMEIRA versão de uma dieta é criada.
   diet_created: {
-    source: 'app',
-    planned: true,
+    source: 'server',
     properties: { format: enumOf(DIET_FORMATS), source: enumOf(DIET_SOURCES) },
   },
   diet_import_started: { source: 'app', planned: true, properties: {} },

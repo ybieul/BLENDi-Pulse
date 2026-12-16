@@ -172,6 +172,17 @@ export function weekStartLocalDate(date: LocalDate): LocalDate {
   return fromEpochDay(epochDay - daysSinceMonday);
 }
 
+/**
+ * CP-N3.1 — Dia da semana ISO 8601 de `date`: 1 = segunda … 7 = domingo
+ * (DIFERENTE do Date.getDay(), em que domingo é 0). Usado pelos tipos de dia
+ * da dieta (WEEKDAYS em diet/dietConstants.ts). Só calendário, sem fuso.
+ */
+export function localDateWeekday(date: LocalDate): number {
+  const epochDay = toEpochDay(requireCalendarParts(date));
+  // 1970-01-01 foi quinta-feira (ISO 4): (epochDay + 3) mod 7 dá 0 na segunda.
+  return ((((epochDay + 3) % 7) + 7) % 7) + 1;
+}
+
 // ─── Fuso (Intl) ──────────────────────────────────────────────────────────────
 
 // Caches só de desempenho (não mudam resultado): validar o fuso e montar o

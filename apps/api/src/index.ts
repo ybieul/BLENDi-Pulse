@@ -40,6 +40,10 @@ import { purchasesRouter } from './routes/purchases';
 import { tutorialRouter } from './routes/tutorial';
 import { nutritionRouter } from './routes/nutrition';
 import { foodLogsRouter } from './routes/foodLogs';
+import { userFoodsRouter } from './routes/userFoods';
+import { savedMealsRouter } from './routes/savedMeals';
+import { dietPlanRouter } from './routes/dietPlan';
+import { DIET_PLAN_JSON_PAYLOAD_PATHS, dietPlanJsonParser } from './middlewares/dietPlanBody';
 import { webhooksRouter } from './routes/webhooks';
 import { sendErrorResponse, type ApiError } from './utils/error.utils';
 import { initializeNotificationJobs } from './jobs/notifications.jobs';
@@ -137,8 +141,18 @@ app.use('/webhooks', rememberRouteBase, express.raw({ type: 'application/json', 
 // em base64. Escolha dinâmica por req.path com uma única instância de
 // parser por requisição — dois express.json() empilhados via app.use()
 // com prefixo de rota consumiriam o corpo da requisição duas vezes.
+// CP-N3.1: PUT /diet-plan tem limite próprio (DIET_PLAN_BODY_MAX_BYTES, ver
+// middlewares/dietPlanBody.ts) — a dieta máxima não cabe nos 50 KB.
 app.use((req, res, next) => {
-  const parser = LARGE_JSON_PAYLOAD_PATHS.has(req.path) ? largeJsonParser : defaultJsonParser;
+  // CP-N3.1: o roteador do Express não diferencia maiúsculas e aceita barra
+  // final (/Diet-Plan/ chega ao controller) — a escolha do parser usa o
+  // caminho normalizado do mesmo jeito.
+  const dietPath = req.path.toLowerCase().replace(/\/+$/, '');
+  const parser = LARGE_JSON_PAYLOAD_PATHS.has(req.path)
+    ? largeJsonParser
+    : DIET_PLAN_JSON_PAYLOAD_PATHS.has(dietPath)
+      ? dietPlanJsonParser
+      : defaultJsonParser;
   parser(req, res, next);
 });
 
@@ -186,6 +200,10 @@ const ROUTERS: ReadonlyArray<readonly [string, IRouter]> = [
   // CP-N1.1 — contador de calorias (rate limit: authenticatedLimiter acima).
   ['/nutrition', nutritionRouter],
   ['/food-logs', foodLogsRouter],
+  // CP-N3.1 — Minha dieta: Meus alimentos, refeições salvas e dieta com versões.
+  ['/user-foods', userFoodsRouter],
+  ['/saved-meals', savedMealsRouter],
+  ['/diet-plan', dietPlanRouter],
 ];
 
 for (const [path, router] of ROUTERS) {

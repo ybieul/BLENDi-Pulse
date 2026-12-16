@@ -1,0 +1,377 @@
+// apps/api/src/services/dietPlan.service.ts
+// CP-N3.1 — Dieta com versões (/diet-plan). Um documento por VERSÃO
+// (models/DietPlan.ts). "Hoje" é o dia local da CONTA (todayLocalDateKey).
+//
+// ── PUT (salvar a dieta inteira) ─────────────────────────────────────────────
+// • Antes de tudo: os itens com alimento são conferidos com os alimentos DA
+//   PESSOA (filtro com userId; arquivado vale — decisão 4). Alimento de outra
+//   pessoa/inexistente ou item que não dá conta → 400 com o caminho do item
+//   (meals.<i>.options.<j>.items.<k>), nada gravado.
+// • Numa transação (runInTransaction), a partir da ÚLTIMA versão (maior
+//   número, qualquer status):
+//   – baseRevision enviado e diferente da revision dela → 409
+//     'dietPlan/revision-conflict' (edição concorrente entre aparelhos).
+//     Sem nenhuma versão, a revision atual conta como 0.
+//   – effectiveFrom = max(hoje, última.activeFrom). Se última.activeFrom =
+//     effectiveFrom (salvou de novo no mesmo dia, ou o fuso "voltou no
+//     tempo" e hoje ficou ANTES do início dela) → REGRAVA essa versão
+//     (mesmo número), status 'active', sem activeTo (reativa se estava
+//     'deactivated'). Nunca nasce versão com início anterior ao da última.
+//   – Senão → cria a versão N+1 com activeFrom = hoje e fecha a anterior:
+//     a ativa vira 'superseded' com activeTo = hoje; uma desativada cujo
+//     activeTo passou de hoje (fuso que voltou) tem o activeTo trazido para
+//     hoje — os intervalos nunca se sobrepõem nem se invertem.
+//   – revision = revision da última + 1 (conta TODA gravação da conta,
+//     inclusive a regravação do mesmo dia e a versão nova).
+//   – format sempre DERIVADO (deriveDietFormat).
+//   – E11000 (dois PUT ao mesmo tempo criando a mesma versão) → 409
+//     'dietPlan/conflict' (nunca 500, nunca a chave na resposta).
+// • diet_created { format, source }: só quando a conta NÃO tinha nenhuma
+//   versão (primeira dieta). Recriar depois de um DELETE não dispara de novo
+//   (é a versão N+1 do mesmo histórico). Enviado DEPOIS do commit.
+//
+// ── DELETE (ficar sem dieta) ─────────────────────────────────────────────────
+// A ativa vira 'deactivated' com activeTo = max(hoje, activeFrom); o
+// histórico fica. Se ela começou hoje, o dia de hoje também fica sem dieta
+// (registrado para o N3.3). Roda numa transação, condicionado à revision
+// lida (um PUT concorrente vira WriteConflict e o withTransaction repete, ou
+// 409 'dietPlan/conflict' — nunca um 204 que não desativou nada), e SOMA 1 à
+// revision: um aparelho com baseRevision antigo recebe 409 em vez de
+// ressuscitar em silêncio a dieta que o outro apagou. O app, depois do
+// próprio DELETE, manda o próximo PUT sem baseRevision (o GET dá 404 e não
+// há revision a conhecer). Sem ativa → nada (204 idempotente).
+//
+// ── GET ──────────────────────────────────────────────────────────────────────
+// Sem date: a ativa (404 'dietPlan/not-found' sem ela). Com date: a versão
+// com activeFrom ≤ date < activeTo (ou sem activeTo), qualquer status; date
+// além de hoje + FUTURE_DATE_SLACK_DAYS → 400 'dietPlan/date-out-of-window'.
+// Totais com os alimentos ATUAIS (decisão 3), arquivados inclusive; nada é
+// recusado na leitura: item sem conta volta com `unresolved`, fora da soma.
+//
+// Ids de refeição/opção/item: o app manda e mantém entre versões. O servidor
+// não consegue impedir 100% que um id de refeição APAGADA seja reusado para
+// outra refeição numa versão futura — o app (N3.2) nunca deve reaproveitar.
+// Opção B/C e tipos de dia são guardados para TODOS os planos (decisão 2);
+// o limite do grátis vale no uso (N3.3/N3.4).
+// Nenhum log; no PostHog só format/source. Nada de nome, macro ou meta.
+
+import {
+  FUTURE_DATE_SLACK_DAYS,
+  addDays,
+  buildDietItemResponse,
+  computeDietPlanTotals,
+  evaluateDietItem,
+  resolveDayTypeWeekdays,
+  type DietFoodWithLabel,
+  type DietItemLike,
+  type DietPlanResponse,
+  type LocalDate,
+  type NutrientTotals,
+  type PutDietPlanData,
+} from '@blendi/shared';
+import type mongoose from 'mongoose';
+
+import { DietPlanModel, type IDietMeal, type IDietPlan } from '../models/DietPlan';
+import { todayLocalDateKey } from '../utils/timezone.utils';
+import { runInTransaction } from '../utils/transaction.utils';
+import { captureServerEvent } from './analytics.service';
+import {
+  INVALID_OPTION_MESSAGE,
+  collectUserFoodIds,
+  dietApiError,
+  dietValidationError,
+  isDuplicateKeyError,
+  loadFoodLookup,
+  toDietFoodLookup,
+  toDietItemLike,
+  toStoredDietItem,
+} from './dietFoods.service';
+
+export const DIET_PLAN_ERROR_CODES = {
+  notFound: 'dietPlan/not-found',
+  revisionConflict: 'dietPlan/revision-conflict',
+  conflict: 'dietPlan/conflict',
+  dateOutOfWindow: 'dietPlan/date-out-of-window',
+} as const;
+
+export type StoredDietPlan = IDietPlan & { _id: mongoose.Types.ObjectId };
+
+interface DietPlanUser {
+  _id: unknown;
+  timezone: string;
+}
+
+const notFound = () => dietApiError(404, DIET_PLAN_ERROR_CODES.notFound, 'Diet plan not found.');
+const revisionConflict = () =>
+  dietApiError(409, DIET_PLAN_ERROR_CODES.revisionConflict, 'The diet plan was changed on another device.');
+const conflict = () => dietApiError(409, DIET_PLAN_ERROR_CODES.conflict, 'The diet plan was saved at the same time elsewhere.');
+
+const iso = (value: Date | string) => new Date(value).toISOString();
+const pickTotals = (value: NutrientTotals | null | undefined): NutrientTotals | null =>
+  value ? { calories: value.calories, protein: value.protein, carbs: value.carbs, fat: value.fat } : null;
+
+/** Conteúdo gravado de uma versão (sem número, datas nem status). */
+type DietPlanContent = Pick<IDietPlan, 'author' | 'source' | 'format' | 'declaredTargets' | 'dayTypes' | 'meals'>;
+
+function toStoredMeals(meals: PutDietPlanData['meals']): IDietMeal[] {
+  return meals.map(meal => ({
+    id: meal.id,
+    name: meal.name,
+    ...(meal.time !== undefined && { time: meal.time }),
+    ...(meal.mealSlot !== undefined && { mealSlot: meal.mealSlot }),
+    dayTypeIds: [...meal.dayTypeIds],
+    referenceOptionId: meal.referenceOptionId,
+    options: meal.options.map(option => ({
+      id: option.id,
+      label: option.label,
+      ...(option.items !== undefined && { items: option.items.map(item => toStoredDietItem(item)) }),
+      ...(option.totals !== undefined && { totals: pickTotals(option.totals) as NutrientTotals }),
+    })),
+  }));
+}
+
+/** Versão gravada → o formato das contas do shared. */
+function toPlanLike(plan: Pick<IDietPlan, 'declaredTargets' | 'dayTypes' | 'meals'>) {
+  return {
+    declaredTargets: plan.declaredTargets ?? null,
+    dayTypes: (plan.dayTypes ?? []).map(type => ({
+      id: type.id,
+      weekdays: type.weekdays ?? [],
+      declaredTargets: type.declaredTargets ?? null,
+    })),
+    meals: (plan.meals ?? []).map(meal => ({
+      id: meal.id,
+      dayTypeIds: meal.dayTypeIds ?? [],
+      referenceOptionId: meal.referenceOptionId,
+      options: (meal.options ?? []).map(option => ({
+        id: option.id,
+        items: (option.items ?? []).map(toDietItemLike),
+        totals: option.totals ?? null,
+      })),
+    })),
+  };
+}
+
+function planFoodIds(plan: Pick<IDietPlan, 'meals'>): string[] {
+  return collectUserFoodIds((plan.meals ?? []).flatMap(meal => (meal.options ?? []).flatMap(option => option.items ?? [])));
+}
+
+async function loadPlanFoods(userId: unknown, plan: Pick<IDietPlan, 'meals'>): Promise<Map<string, DietFoodWithLabel>> {
+  return toDietFoodLookup(await loadFoodLookup(userId, planFoodIds(plan)));
+}
+
+/** Resposta com a conta feita (dietPlanSchema do shared). */
+export function buildDietPlanResponse(plan: StoredDietPlan, foods: ReadonlyMap<string, DietFoodWithLabel>): DietPlanResponse {
+  const like = toPlanLike(plan);
+  const totals = computeDietPlanTotals(like, foods);
+  const effective = resolveDayTypeWeekdays(like.dayTypes);
+  const foodOf = (item: DietItemLike) => (item.kind === 'food' ? foods.get(String(item.userFoodId)) : undefined);
+
+  return {
+    id: String(plan._id),
+    version: plan.version,
+    revision: plan.revision,
+    activeFrom: plan.activeFrom as LocalDate,
+    activeTo: (plan.activeTo ?? null) as LocalDate | null,
+    status: plan.status,
+    author: plan.author,
+    source: plan.source,
+    format: plan.format,
+    declaredTargets: pickTotals(plan.declaredTargets),
+    dayTypes: (plan.dayTypes ?? []).map(type => ({
+      id: type.id,
+      name: type.name,
+      weekdays: [...(type.weekdays ?? [])],
+      effectiveWeekdays: effective[type.id] ?? [],
+      declaredTargets: pickTotals(type.declaredTargets),
+    })),
+    meals: (plan.meals ?? []).map((meal, mealIndex) => {
+      const mealTotals = totals.meals[mealIndex];
+      return {
+        id: meal.id,
+        name: meal.name,
+        time: meal.time ?? null,
+        mealSlot: meal.mealSlot ?? null,
+        dayTypeIds: [...(meal.dayTypeIds ?? [])],
+        referenceOptionId: meal.referenceOptionId,
+        options: (meal.options ?? []).map((option, optionIndex) => {
+          const optionTotals = mealTotals?.options[optionIndex];
+          const items = like.meals[mealIndex]?.options[optionIndex]?.items ?? [];
+          return {
+            id: option.id,
+            label: option.label,
+            items:
+              items.length > 0
+                ? items.map((item, itemIndex) =>
+                    buildDietItemResponse(item, optionTotals?.items[itemIndex] ?? evaluateDietItem(item, foods), foodOf(item))
+                  )
+                : null,
+            declaredTotals: pickTotals(option.totals),
+            totals: optionTotals?.totals ?? null,
+            totalsSource: optionTotals?.source ?? 'empty',
+          };
+        }),
+        totals: mealTotals?.totals ?? null,
+      };
+    }),
+    dayTotals: totals.dayTypes.map(day => ({
+      dayTypeId: day.dayTypeId,
+      mealIds: day.mealIds,
+      mealsTotals: day.mealsTotals,
+      declaredTargets: day.declaredTargets,
+      totals: day.totals,
+      source: day.source,
+    })),
+    unresolvedItems: totals.problems.map(problem => ({
+      mealId: problem.mealId,
+      optionId: problem.optionId,
+      itemIndex: problem.itemIndex,
+      itemId: problem.itemId,
+      userFoodId: problem.userFoodId,
+      unresolved: problem.unresolved,
+    })),
+    hasArchivedFood: totals.archivedFoodIds.length > 0,
+    createdAt: iso(plan.createdAt),
+    updatedAt: iso(plan.updatedAt),
+  };
+}
+
+/** GET /diet-plan — a versão ativa. */
+export async function getActiveDietPlan(user: DietPlanUser): Promise<DietPlanResponse> {
+  const plan = await DietPlanModel.findOne({ userId: user._id, status: 'active' }).lean<StoredDietPlan>();
+  if (!plan) throw notFound();
+  return buildDietPlanResponse(plan, await loadPlanFoods(user._id, plan));
+}
+
+/** GET /diet-plan?date= — a versão que valia naquele dia. */
+export async function getDietPlanForDate(user: DietPlanUser, date: LocalDate, now: Date): Promise<DietPlanResponse> {
+  const today = todayLocalDateKey(user.timezone, now);
+  if (date > addDays(today, FUTURE_DATE_SLACK_DAYS)) {
+    throw dietApiError(400, DIET_PLAN_ERROR_CODES.dateOutOfWindow, 'The date is too far in the future.');
+  }
+  // Os intervalos não se sobrepõem: a candidata é a última que começou até a data.
+  const [candidate] = await DietPlanModel.find({ userId: user._id, activeFrom: { $lte: date } })
+    .sort({ activeFrom: -1 })
+    .limit(1)
+    .lean<StoredDietPlan[]>();
+  if (!candidate || (candidate.activeTo && candidate.activeTo <= date)) throw notFound();
+  return buildDietPlanResponse(candidate, await loadPlanFoods(user._id, candidate));
+}
+
+/** 400 com o caminho de cada item que não dá conta (alimento alheio, sem densidade...). */
+function assertPlanItemsResolve(input: PutDietPlanData, foods: ReadonlyMap<string, DietFoodWithLabel>, meals: IDietMeal[]): void {
+  const totals = computeDietPlanTotals(toPlanLike({ meals, dayTypes: input.dayTypes, declaredTargets: input.declaredTargets }), foods);
+  if (totals.problems.length === 0) return;
+  throw dietValidationError(
+    totals.problems.map(problem => {
+      const mealIndex = input.meals.findIndex(meal => meal.id === problem.mealId);
+      const optionIndex = input.meals[mealIndex]?.options.findIndex(option => option.id === problem.optionId) ?? -1;
+      return { field: `meals.${mealIndex}.options.${optionIndex}.items.${problem.itemIndex}`, message: INVALID_OPTION_MESSAGE };
+    })
+  );
+}
+
+interface PutResult {
+  plan: StoredDietPlan;
+  firstVersion: boolean;
+}
+
+/** PUT /diet-plan — grava a dieta inteira como a versão de hoje (regras no cabeçalho). */
+export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, now: Date): Promise<DietPlanResponse> {
+  const userId = user._id;
+  const meals = toStoredMeals(input.meals);
+  const foods = toDietFoodLookup(await loadFoodLookup(userId, planFoodIds({ meals })));
+  assertPlanItemsResolve(input, foods, meals);
+
+  const today = todayLocalDateKey(user.timezone, now);
+  const content: DietPlanContent = {
+    author: input.author,
+    source: input.source,
+    format: computeDietPlanTotals(toPlanLike({ meals, dayTypes: input.dayTypes, declaredTargets: input.declaredTargets }), foods)
+      .format,
+    ...(input.declaredTargets !== undefined && { declaredTargets: pickTotals(input.declaredTargets) as NutrientTotals }),
+    dayTypes: input.dayTypes.map(type => ({
+      id: type.id,
+      name: type.name,
+      weekdays: [...type.weekdays],
+      ...(type.declaredTargets !== undefined && { declaredTargets: pickTotals(type.declaredTargets) as NutrientTotals }),
+    })),
+    meals,
+  };
+
+  let result: PutResult;
+  try {
+    result = await runInTransaction(async session => {
+      const last = await DietPlanModel.findOne({ userId }).sort({ version: -1 }).session(session).lean<StoredDietPlan>();
+      const currentRevision = last?.revision ?? 0;
+      if (input.baseRevision !== undefined && input.baseRevision !== currentRevision) throw revisionConflict();
+
+      if (last && last.activeFrom >= today) {
+        // Mesmo dia (ou fuso que voltou): regrava a última e a deixa ativa.
+        const updated = await DietPlanModel.updateOne(
+          { _id: last._id, userId, revision: last.revision },
+          {
+            $set: { ...content, status: 'active', revision: currentRevision + 1 },
+            $unset: { activeTo: 1, ...(content.declaredTargets === undefined && { declaredTargets: 1 }) },
+          },
+          { session, runValidators: true }
+        );
+        if (updated.matchedCount === 0) throw conflict();
+        const plan = await DietPlanModel.findOne({ _id: last._id, userId }).session(session).lean<StoredDietPlan>();
+        if (!plan) throw conflict();
+        return { plan, firstVersion: false };
+      }
+
+      if (last?.status === 'active') {
+        await DietPlanModel.updateOne(
+          { _id: last._id, userId, status: 'active' },
+          { $set: { status: 'superseded', activeTo: today } },
+          { session }
+        );
+      } else if (last?.activeTo && last.activeTo > today) {
+        await DietPlanModel.updateOne({ _id: last._id, userId }, { $set: { activeTo: today } }, { session });
+      }
+      const [created] = await DietPlanModel.create(
+        [
+          {
+            userId,
+            version: (last?.version ?? 0) + 1,
+            revision: currentRevision + 1,
+            activeFrom: today,
+            status: 'active',
+            ...content,
+          },
+        ],
+        { session }
+      );
+      if (!created) throw conflict();
+      return { plan: created.toObject() as StoredDietPlan, firstVersion: !last };
+    });
+  } catch (error) {
+    if (isDuplicateKeyError(error)) throw conflict();
+    throw error;
+  }
+
+  if (result.firstVersion) {
+    captureServerEvent(String(userId), 'diet_created', { format: content.format, source: content.source });
+  }
+  return buildDietPlanResponse(result.plan, foods);
+}
+
+/** DELETE /diet-plan — fica sem dieta; histórico preservado. Sem ativa: nada. */
+export async function deactivateDietPlan(user: DietPlanUser, now: Date): Promise<void> {
+  const today = todayLocalDateKey(user.timezone, now);
+  await runInTransaction(async session => {
+    const active = await DietPlanModel.findOne({ userId: user._id, status: 'active' })
+      .session(session)
+      .lean<StoredDietPlan>();
+    if (!active) return;
+    const activeTo = active.activeFrom > today ? active.activeFrom : today;
+    const updated = await DietPlanModel.updateOne(
+      { _id: active._id, userId: user._id, status: 'active', revision: active.revision },
+      { $set: { status: 'deactivated', activeTo, revision: active.revision + 1 } },
+      { session }
+    );
+    if (updated.matchedCount === 0) throw conflict();
+  });
+}

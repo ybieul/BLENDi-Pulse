@@ -82,9 +82,9 @@ describe('CP-B8a — DELETE /users/me apaga todos os dados do usuário', () => {
     const withUserId = mongoose.modelNames().filter(name => mongoose.model(name).schema.path('userId') !== undefined);
     // Lista explícita, para o relatório e para notar um modelo novo.
     assert.deepEqual([...withUserId].sort(), [
-      'ActivityDay', 'AiCache', 'AiUsage', 'BlendLog', 'Conversation', 'DailyMission', 'DailyTarget', 'Favorite', 'FoodLog',
-      'GoogleAuthCode', 'HydrationLog', 'LockedPreview', 'NotificationLog', 'PantryRead', 'ShoppingList',
-      'SupplementLog', 'TutorialProgress', 'UsageCounter', 'UserPhoto', 'WeeklyReport', 'XPLog',
+      'ActivityDay', 'AiCache', 'AiUsage', 'BlendLog', 'Conversation', 'DailyMission', 'DailyTarget', 'DietPlan', 'Favorite',
+      'FoodLog', 'GoogleAuthCode', 'HydrationLog', 'LockedPreview', 'NotificationLog', 'PantryRead', 'SavedMeal',
+      'ShoppingList', 'SupplementLog', 'TutorialProgress', 'UsageCounter', 'UserFood', 'UserPhoto', 'WeeklyReport', 'XPLog',
     ]);
     for (const name of withUserId) {
       const calls = deleteCalls.get(name) ?? [];

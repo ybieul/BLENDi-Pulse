@@ -29,7 +29,7 @@ On every route that parses a JSON or urlencoded body (including the 4 MB routes)
 { "success": false, "code": "validation/invalid-input", "message": "Request body is nested too deeply." }
 ```
 
-Status `400`. No legitimate request is close to this limit (the deepest is 3 levels). The RevenueCat webhook reads its raw body and is not affected.
+Status `400`. No legitimate request is close to this limit (the deepest, `PUT /diet-plan`, is 7 levels). The RevenueCat webhook reads its raw body and is not affected.
 
 ### Message Format
 
@@ -973,7 +973,7 @@ Permanently deletes the authenticated user's account and **all** their data, in 
 
 **Request body:** none.
 
-**What is deleted** (18 collections). Every model that stores `userId` is deleted by `userId`; the verification codes are linked by email; the user document goes last. `apps/api/src/controllers/user.deleteAccount.test.ts` fails if a new model with `userId` is left out.
+**What is deleted.** Every model that stores `userId` is deleted by `userId`; the verification codes are linked by email; the user document goes last. `apps/api/src/controllers/user.deleteAccount.test.ts` fails if a new model with `userId` is left out.
 
 | Collection | Model | Filter |
 |---|---|---|
@@ -993,6 +993,9 @@ Permanently deletes the authenticated user's account and **all** their data, in 
 | `user_photos` | `UserPhoto` | `userId` |
 | `weekly_reports` | `WeeklyReport` | `userId` |
 | `xp_logs` | `XPLog` | `userId` |
+| `user_foods` | `UserFood` | `userId` (CP-N3.1, archived included) |
+| `saved_meals` | `SavedMeal` | `userId` (CP-N3.1) |
+| `diet_plans` | `DietPlan` | `userId` (CP-N3.1, every version) |
 | `otps` | `Otp` | `email` of the account |
 | `users` | `User` | `_id` (last) |
 
@@ -2082,6 +2085,378 @@ Returns the targets that apply to one day.
 | `401` | Missing, invalid, or expired Bearer token |
 | `404` | Authenticated user record not found |
 | `500` | Unexpected server error |
+
+---
+
+## My Diet (CP-N3.1)
+
+The user's foods ("My foods"), saved meals and diet plan. The schemas (request **and** response) are in `packages/shared/src/schemas/diet.ts`; every limit, conversion and default lives in `packages/shared/src/diet/dietConstants.ts`, and the unit and macro math in `packages/shared/src/diet/dietMath.ts` (the same functions the app uses). The numbers in this section are the current values of those constants.
+
+**General rules**
+
+- Validation messages are i18n keys (`errors.validation.*`); a `400 validation/invalid-input` carries `errors: [{ field, message }]` with the path only, never the value sent.
+- Totals are **always computed by the server on read**, from the foods as they are now: editing a food applies from then on (diary logs keep their own copy). Nothing is refused on read: an item whose math no longer works (for example, the density was removed) comes back with `unresolved` set and is left out of the totals.
+- On writes (`POST`/`PATCH /saved-meals`, `PUT /diet-plan`) every item with a food is checked against **the user's own foods** (archived included). A food of another user, a food that does not exist, or an item whose math does not work → `400 validation/invalid-input` with the item's path (`items.<i>` or `meals.<i>.options.<j>.items.<k>`) and `errors.validation.invalid_option`.
+- `unresolved` codes: `invalid_quantity`, `unit_not_applicable`, `needs_density`, `needs_unit_weight`, `serving_not_found`, `invalid_food`, `amount_out_of_range`, `exceeds_item_limits`, `food_missing`.
+- Units: `g`, `oz` (28.3495 g) → grams; `ml`, `fl_oz` (29.5735 ml), `cup` (240 ml), `tbsp` (15 ml), `tsp` (5 ml) → ml. ml ↔ g only with the food's density (never 1:1). `unit`/`slice` use the food's unit weight (except for a food per unit). `serving` uses the food's serving with that `servingId`.
+- No food, meal or diet data is ever logged or sent to PostHog; the only event is `diet_created { format, source }`.
+- Free plan limits are checked **only when creating** (50 active foods, 5 saved meals): `403 plan/pro-required` (the existing code) with `data: { limit: "user_foods" | "saved_meals", max }`. Someone who is no longer Pro and is above the limit keeps listing, reading, editing, deleting and using everything. Options B/C and day types are stored for every plan; the free limit on them applies when they are used (later checkpoints).
+- The free limit and the account cap are "soft": two requests at the same instant on the last slot may both pass.
+
+**Fixed values**
+
+| Field | Values |
+|---|---|
+| `base` | `per_100g`, `per_100ml`, `per_unit` |
+| `state` | `raw`, `cooked`, `dry`, `ready` |
+| `origin` | `manual`, `label`, `ai`, `import` |
+| `author` | `nutritionist`, `self` |
+| `source` (diet) | `manual`, `import` |
+| `format` (derived) | `goals_only`, `meal_totals`, `foods`, `mixed` |
+| `status` (diet version) | `active`, `superseded`, `deactivated` |
+| option `label` | `a`, `b`, `c` |
+| item `kind` | `food` (food + quantity + unit), `total` (name + macros) |
+| `weekdays` | ISO: `1` = Monday … `7` = Sunday |
+
+### POST /user-foods
+
+Creates a food. Macros are given **once**, per the food's `base` (per 100 g, per 100 ml or per unit).
+
+**JWT required:** Yes
+
+**Request body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | Yes | 1 to 80 characters (one line, sanitized) |
+| `brand` | string \| null | No | Up to 60 characters |
+| `base` | string | Yes | See the fixed values; cannot be changed later |
+| `calories`, `protein`, `carbs`, `fat` | number | Yes | Per base. Per 100 g: up to 900 kcal and 100 g each, and protein + carbs + fat ≤ 100 g (+2 g tolerance). Per 100 ml: up to 2700 kcal and 300 g each (with density: the sum ≤ 100 × density + 2). Per unit: up to 5000 kcal and 500 g each |
+| `unitWeightGrams` | number \| null | No | Weight of one unit/slice, greater than 0, up to 5000 |
+| `densityGPerMl` | number \| null | No | g/ml, 0.1 to 3 |
+| `servings` | array | No | Up to 10; `{ id, label, grams }` or `{ id, label, ml }` (exactly one of the two, greater than 0, up to 5000). `id`: up to 64 characters `A-Z a-z 0-9 _ -`, unique; `label` up to 40 characters, unique. Every serving must be computable (a serving in ml of a `per_100g` food needs the density, and so on) |
+| `state` | string \| null | No | See the fixed values |
+| `origin` | string | No | Default `manual` |
+| `clientRequestId` | string | No | UUID; resending it returns the food already created (`200`) without using the quota |
+
+`aiSuggested`, `aiModel` and `aiPromptVersion` are reserved for the server.
+
+**Success response** `201 Created` (or `200 OK` on a resend)
+
+```json
+{
+  "success": true,
+  "data": {
+    "userFood": {
+      "id": "6760a1f2c3d4e5f6a7b8c9d0",
+      "name": "Cooked rice",
+      "brand": null,
+      "base": "per_100g",
+      "calories": 130,
+      "protein": 2.7,
+      "carbs": 28,
+      "fat": 0.3,
+      "unitWeightGrams": null,
+      "densityGPerMl": 0.8,
+      "servings": [{ "id": "cup", "label": "1 cup", "grams": 160, "ml": null }],
+      "state": "cooked",
+      "origin": "manual",
+      "aiSuggested": false,
+      "archivedAt": null,
+      "createdAt": "2026-12-16T12:00:00.000Z",
+      "updatedAt": "2026-12-16T12:00:00.000Z"
+    }
+  }
+}
+```
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `201` | Created |
+| `200` | Resend of a `clientRequestId` already used; the existing food is returned |
+| `400` | `validation/invalid-input` |
+| `401` | Missing, invalid, or expired Bearer token |
+| `403` | `plan/pro-required`: free plan with 50 **active** foods; `data: { "limit": "user_foods", "max": 50 }` |
+| `404` | Authenticated user record not found |
+| `409` | `userFood/total-limit`: the account already has 2000 foods (all plans, archived included); `data: { "max": 2000 }` |
+| `409` | `userFood/conflict`: concurrent write that could not be resolved (never a 500) |
+| `429` | Rate limit |
+| `500` | Unexpected server error |
+
+### GET /user-foods
+
+Lists the **active** foods (archived ones are left out).
+
+**JWT required:** Yes
+
+**Query parameters**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `search` | string | No | Up to 80 characters; accents, case and punctuation are ignored. Foods whose name **starts** with the term come first, then those that **contain** it |
+| `page` | integer | No | From 1 (default 1) |
+| `limit` | integer | No | 1 to 50 (default 20) |
+
+Order: by normalized name, then id (stable). Pagination runs over the "starts with" group and then the "contains" group.
+
+**Success response** `200 OK`
+
+```json
+{
+  "success": true,
+  "data": { "userFoods": [], "page": 1, "limit": 20, "total": 0, "totalPages": 0 }
+}
+```
+
+**Status codes:** `200`; `400 validation/invalid-input` (bad query); `401`; `404` (user record); `500`.
+
+### GET /user-foods/:id
+
+Returns one of the user's foods, **including an archived one** (the diet may still show it). Response as in `POST`.
+
+**Status codes:** `200`; `400 userFood/invalid-id` (not an ObjectId; checked before any lookup); `401`; `404 userFood/not-found` (does not exist or belongs to another user); `500`.
+
+### PATCH /user-foods/:id
+
+Edits a food. Partial; at least one field. Same fields and limits as `POST`, except `base`, `origin` and `clientRequestId`, which are refused (`400`). `null` clears `brand`, `state`, `unitWeightGrams` and `densityGPerMl`; `servings` replaces the whole list (send the ids of the servings that stay). The consistency rules are checked on the **merged** food (stored + change): for example, removing the density of a `per_100g` food that has a serving in ml → `400` with `servings.<i>`. No plan limit: editing is always allowed.
+
+The change applies from then on: diet plans and saved meals that use the food show the new values; diary logs keep their copy. If the change breaks an item of the diet (density or unit weight removed, serving deleted), that item comes back with `unresolved` on read.
+
+**Status codes:** `200` (response as in `POST`); `400 validation/invalid-input`; `400 userFood/invalid-id`; `401`; `404 userFood/not-found`; `500`.
+
+### DELETE /user-foods/:id
+
+**Archives** the food (`archivedAt`): it leaves the list and the search, but diet plans and saved meals that use it keep working with it (their items are marked `food.archived: true`), and `PUT /diet-plan` / `POST /saved-meals` still accept it. Idempotent.
+
+**Status codes:** `204` (no body; also when already archived); `400 userFood/invalid-id`; `401`; `404 userFood/not-found`; `500`.
+
+### POST /saved-meals
+
+Creates a saved meal.
+
+**JWT required:** Yes
+
+**Request body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | Yes | 1 to 60 characters |
+| `mealSlot` | string | No | See Food Logs fixed values |
+| `items` | array | Yes | 1 to 30 items (unknown fields are refused) |
+| `items[]` (`kind: "food"`) | object | — | `userFoodId` (ObjectId of the user's own food), `quantity` (greater than 0, up to 10000), `unit` (see Food Logs), `servingId` (required with `unit: "serving"`, refused otherwise) |
+| `items[]` (`kind: "total"`) | object | — | `name` (1 to 80), `calories` (0 to 5000), `protein`, `carbs`, `fat` (0 to 500) |
+| `clientRequestId` | string | No | UUID; resend → `200` with the meal already created, without using the quota |
+
+**Success response** `201 Created` (or `200 OK` on a resend)
+
+```json
+{
+  "success": true,
+  "data": {
+    "savedMeal": {
+      "id": "string",
+      "name": "Lunch box",
+      "mealSlot": "lunch",
+      "items": [
+        {
+          "kind": "food",
+          "id": null,
+          "userFoodId": "6760a1f2c3d4e5f6a7b8c9d0",
+          "quantity": 150,
+          "unit": "g",
+          "servingId": null,
+          "food": { "name": "Cooked rice", "brand": null, "base": "per_100g", "archived": false },
+          "nutrients": { "calories": 195, "protein": 4.1, "carbs": 42, "fat": 0.5 },
+          "resolvedGrams": 150,
+          "resolvedMl": null,
+          "unresolved": null
+        }
+      ],
+      "totals": { "calories": 195, "protein": 4.1, "carbs": 42, "fat": 0.5 },
+      "unresolvedCount": 0,
+      "hasArchivedFood": false,
+      "createdAt": "2026-12-16T12:00:00.000Z",
+      "updatedAt": "2026-12-16T12:00:00.000Z"
+    }
+  }
+}
+```
+
+`food` is `null` when the food no longer exists (`unresolved: "food_missing"`). Each item is rounded to 1 decimal place and the totals are the sum of the rounded items that resolved.
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `201` | Created |
+| `200` | Resend of a `clientRequestId` already used |
+| `400` | `validation/invalid-input` (body, or an item whose food is not the user's / does not resolve) |
+| `401` | Missing, invalid, or expired Bearer token |
+| `403` | `plan/pro-required`: free plan with 5 saved meals; `data: { "limit": "saved_meals", "max": 5 }` |
+| `404` | Authenticated user record not found |
+| `409` | `savedMeal/total-limit`: 500 saved meals (all plans); `data: { "max": 500 }` |
+| `409` | `savedMeal/conflict`: concurrent write that could not be resolved |
+| `500` | Unexpected server error |
+
+### GET /saved-meals
+
+Lists the user's saved meals, newest first. Query: `page` (from 1, default 1), `limit` (1 to 50, default 20). Response: `{ "savedMeals": [...], "page", "limit", "total", "totalPages" }`, each meal as in `POST`.
+
+**Status codes:** `200`; `400 validation/invalid-input`; `401`; `404` (user record); `500`.
+
+### GET /saved-meals/:id · PATCH /saved-meals/:id · DELETE /saved-meals/:id
+
+- `GET` returns one meal (as in `POST`).
+- `PATCH`: `name`, `mealSlot` (`null` clears it) and/or `items` (replaces the list, same checks as `POST`); at least one field. No plan limit.
+- `DELETE` deletes the meal permanently (`204`).
+
+**Status codes:** `200`/`204`; `400 validation/invalid-input`; `400 savedMeal/invalid-id` (not an ObjectId); `401`; `404 savedMeal/not-found` (does not exist or belongs to another user); `500`.
+
+### PUT /diet-plan
+
+Saves the **whole** diet plan. The new content applies **from today** (the account's local day); past days keep the version that applied then.
+
+**JWT required:** Yes
+
+**Body limit:** this route has its own JSON body limit of **512 KB** (the largest valid plan is above the default 50 kB). Above it: `413 request/payload-too-large`.
+
+**Request body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `author` | string | Yes | `nutritionist` or `self` |
+| `source` | string | Yes | `manual` or `import` |
+| `declaredTargets` | object | No | Daily targets `{ calories, protein, carbs, fat }`, same ranges as the profile targets |
+| `dayTypes` | array | Yes | 1 to 4. Must include `{ "id": "all_days", "weekdays": [] }` (covers the weekdays no other type lists). Other types list at least one weekday; a weekday belongs to at most one type. `name` 1 to 30 characters, unique. Optional `declaredTargets` per type |
+| `meals` | array | No | Up to 12 meals |
+| `meals[].id` | string | Yes | Stable id chosen by the app (up to 64 characters `A-Z a-z 0-9 _ -`), kept across versions |
+| `meals[].name` | string | Yes | 1 to 40 characters |
+| `meals[].time` | string | No | `HH:MM` |
+| `meals[].mealSlot` | string | No | See Food Logs |
+| `meals[].dayTypeIds` | string[] | No | Day types where the meal applies; empty = all |
+| `meals[].referenceOptionId` | string | Yes | The option used for the meal and day totals |
+| `meals[].options` | array | Yes | 1 to 3 options; `{ id, label: "a"\|"b"\|"c", items? \| totals? }` (never both). `items`: 1 to 30 items as in saved meals, each with a stable `id`. `totals`: declared macros of the option (up to 5000 kcal / 500 g each) |
+| `baseRevision` | integer | No | The `revision` the app had when the edit started; different from the current one → `409` |
+
+The plan must say something: targets (plan or day type) or at least one option with items or totals. `format` is derived by the server (anything sent is ignored).
+
+**Versions**
+
+- Saving again on the **same day** overwrites today's version: same `version` and `id`, `revision` + 1. If that version had been deactivated today, it becomes active again.
+- Saving on a **later day** creates version N+1 with `activeFrom` = today; the previous active version becomes `superseded` with `activeTo` = today (`activeTo` is exclusive).
+- If the latest version starts after today (the account's timezone moved back), it is overwritten instead: a version never starts before the previous one and intervals never invert or overlap.
+- `revision` counts every write of the account's diet history (it never goes back), `DELETE` included: a device that still holds the revision from before the delete gets `409` instead of silently bringing the diet back. After its own `DELETE` (the `GET` then returns `404`), the app sends the next `PUT` without `baseRevision`.
+- `409 dietPlan/revision-conflict` when `baseRevision` differs from the current revision (another device saved first; with no diet yet the current revision is 0). Nothing is written.
+- `diet_created { format, source }` is sent once, when the account's **first** version is created. Re-creating after `DELETE` is version N+1 of the same history and does not send it again.
+
+**Success response** `200 OK` — the saved version, as in `GET /diet-plan`.
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `200` | Saved |
+| `400` | `validation/invalid-input` (body, limits, or an item whose food is not the user's / does not resolve) |
+| `401` | Missing, invalid, or expired Bearer token |
+| `404` | Authenticated user record not found |
+| `409` | `dietPlan/revision-conflict`: `baseRevision` is not the current revision |
+| `409` | `dietPlan/conflict`: another save created the same version at the same time (never a 500) |
+| `413` | `request/payload-too-large`: body above 512 KB |
+| `500` | Unexpected server error |
+
+### GET /diet-plan
+
+Returns the active version with everything computed. With `?date=YYYY-MM-DD`, returns the version that applied on that day (`activeFrom ≤ date < activeTo`), whatever its status.
+
+**JWT required:** Yes
+
+**Query parameters**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `date` | string | No | Any valid day up to today + 1 (account timezone). Without it: the active version |
+
+**Success response** `200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "dietPlan": {
+      "id": "string",
+      "version": 2,
+      "revision": 5,
+      "activeFrom": "2026-12-16",
+      "activeTo": null,
+      "status": "active",
+      "author": "nutritionist",
+      "source": "manual",
+      "format": "mixed",
+      "declaredTargets": null,
+      "dayTypes": [
+        { "id": "all_days", "name": "Every day", "weekdays": [], "effectiveWeekdays": [1, 2, 3, 4, 5, 6, 7], "declaredTargets": null }
+      ],
+      "meals": [
+        {
+          "id": "breakfast",
+          "name": "Breakfast",
+          "time": "07:30",
+          "mealSlot": "breakfast",
+          "dayTypeIds": [],
+          "referenceOptionId": "opt_a",
+          "options": [
+            {
+              "id": "opt_a",
+              "label": "a",
+              "items": [],
+              "declaredTotals": null,
+              "totals": { "calories": 250, "protein": 8, "carbs": 45, "fat": 3.5 },
+              "totalsSource": "items"
+            }
+          ],
+          "totals": { "calories": 250, "protein": 8, "carbs": 45, "fat": 3.5 }
+        }
+      ],
+      "dayTotals": [
+        {
+          "dayTypeId": "all_days",
+          "mealIds": ["breakfast"],
+          "mealsTotals": { "calories": 250, "protein": 8, "carbs": 45, "fat": 3.5 },
+          "declaredTargets": null,
+          "totals": { "calories": 250, "protein": 8, "carbs": 45, "fat": 3.5 },
+          "source": "meals"
+        }
+      ],
+      "unresolvedItems": [],
+      "hasArchivedFood": false,
+      "createdAt": "2026-12-16T12:00:00.000Z",
+      "updatedAt": "2026-12-16T12:00:00.000Z"
+    }
+  }
+}
+```
+
+(`items` left empty above for brevity; each item is as in saved meals, with its stable `id`.) Option `items` is `null` when the option has no items; `totalsSource` is `items`, `totals` (declared) or `empty`. A meal's `totals` is its reference option's. `dayTotals` has one entry per day type: the sum of the meals that apply (`source: "meals"`), otherwise the declared targets (`declared_targets`), otherwise `none`. `unresolvedItems` lists every item left out of the totals.
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `200` | Returned |
+| `400` | `validation/invalid-input`: `date` is not a valid `YYYY-MM-DD` day (or is repeated) |
+| `400` | `dietPlan/date-out-of-window`: `date` is after today + 1 |
+| `401` | Missing, invalid, or expired Bearer token |
+| `404` | `dietPlan/not-found`: no active diet (or none applied on `date`, e.g. before the first version or after a deactivation) |
+| `404` | Authenticated user record not found |
+| `500` | Unexpected server error |
+
+### DELETE /diet-plan
+
+Leaves the user without a diet: the active version becomes `deactivated` with `activeTo` = today (or its `activeFrom`, if that is later). The history is kept. If the version started today, today is also left without a diet. `PUT` on the same day re-activates that same version. Without an active diet, nothing happens. Runs in a transaction and adds 1 to `revision`.
+
+**Status codes:** `204` (no body; idempotent); `401`; `404` (user record); `409` (`dietPlan/conflict`: a concurrent `PUT` changed the diet first); `500`.
 
 ---
 
@@ -4411,7 +4786,7 @@ Errors raised while reading the request body, before any route runs, have their 
 
 | Status | Code | When |
 |---|---|---|
-| `413` | `request/payload-too-large` | JSON body above the route's limit (50 kB by default, 4 MB on the large-payload routes) or a raw webhook body above 1 MB |
+| `413` | `request/payload-too-large` | JSON body above the route's limit (50 kB by default, 512 KB on `/diet-plan`, 4 MB on the large-payload routes) or a raw webhook body above 1 MB |
 | `400` | `request/invalid-json` | `Content-Type: application/json` with a body that is not valid JSON |
 
 Before 2026-11-11 both cases kept the right status but returned the generic `network/internal-server-error` (development) or `unexpected-error` (production) code. The mobile app translates them as `errors.request_payload_too_large` and `errors.request_invalid_json`.

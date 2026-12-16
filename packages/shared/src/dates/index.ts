@@ -10,6 +10,7 @@ export {
   isWithinBackdateWindow,
   localDateRange,
   localDateSchema,
+  localDateWeekday,
   localHour,
   parseLocalDate,
   startOfLocalDayUtc,

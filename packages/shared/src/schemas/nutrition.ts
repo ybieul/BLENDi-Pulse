@@ -133,7 +133,11 @@ export function hasMacroCalorieMismatch(values: NutrientTotals): boolean {
 const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
 const RESERVED_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
-function boundedNumber(min: number, max: number, { exclusiveMin = false } = {}) {
+/**
+ * Número finito em [min, max] (ou (min, max] com exclusiveMin), mensagem
+ * number_range com os dois limites. CP-N3.1: exportado (schemas da dieta).
+ */
+export function boundedNumber(min: number, max: number, { exclusiveMin = false } = {}) {
   const message = rangeErrorMessage(min, max);
   const base = z.number({ required_error: 'errors.validation.required', invalid_type_error: message }).finite(message);
   return (exclusiveMin ? base.gt(min, message) : base.min(min, message)).max(max, message);
@@ -142,12 +146,18 @@ function boundedNumber(min: number, max: number, { exclusiveMin = false } = {}) 
 const caloriesSchema = boundedNumber(0, NUTRIENT_LIMITS.itemCaloriesMax);
 const macroGramsSchema = boundedNumber(0, NUTRIENT_LIMITS.itemMacroGramsMax);
 
-const reservedIdSchema = z
+/** CP-N3.1: exportado — ids estáveis da dieta (refeição, opção, item, tipo de dia, porção). */
+export const reservedIdSchema = z
   .string({ invalid_type_error: 'errors.validation.invalid_option' })
   .trim()
   .min(1, 'errors.validation.required')
   .max(NUTRIENT_LIMITS.reservedIdMaxLength, 'errors.validation.too_long')
   .regex(RESERVED_ID_PATTERN, 'errors.validation.invalid_option');
+
+/** CP-N3.1 — Id do Mongo (24 hex) mandado pelo app (userFoodId, por ex.). */
+export const objectIdSchema = z
+  .string({ required_error: 'errors.validation.required', invalid_type_error: 'errors.validation.invalid_option' })
+  .regex(OBJECT_ID_PATTERN, 'errors.validation.invalid_option');
 
 /** Item de um registro: o nome e a CÓPIA dos valores no momento do registro. */
 export const foodLogItemSchema = z.object({

@@ -192,7 +192,7 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
     assert.deepEqual(hits, []);
   });
 
-  it('CP-N1.1/N1.2/N1.4a/N1.4b/N1.4c: logs do contador de calorias (blend, água, suplemento e streak) não levam alimento, receita, quantidade, valor nutricional nem meta', () => {
+  it('CP-N1.1/N1.2/N1.4a/N1.4b/N1.4c/N3.1: logs do contador de calorias (blend, água, suplemento, streak e dieta) não levam alimento, marca, receita, refeição, quantidade, valor nutricional nem meta', () => {
     const nutritionFiles = new Set([
       'controllers/foodLog.controller.ts',
       'controllers/nutrition.controller.ts',
@@ -225,13 +225,27 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       'jobs/notifications.jobs.ts',
       'controllers/supplementLog.controller.ts',
       'controllers/user.controller.ts',
+      // CP-N3.1 — Minha dieta: Meus alimentos, refeições salvas e dieta com versões.
+      'controllers/userFood.controller.ts',
+      'controllers/savedMeal.controller.ts',
+      'controllers/dietPlan.controller.ts',
+      'services/userFood.service.ts',
+      'services/savedMeal.service.ts',
+      'services/dietPlan.service.ts',
+      'services/dietFoods.service.ts',
+      'utils/dietHttp.utils.ts',
+      'middlewares/dietPlanBody.ts',
+      'models/UserFood.ts',
+      'models/SavedMeal.ts',
+      'models/DietPlan.ts',
+      'models/dietItemSchema.ts',
     ]);
     // O guarda enxerga os arquivos (um arquivo renomeado não some em silêncio).
     const seen = new Set(sourceFiles(SRC).map(path => relative(SRC, path)));
     for (const file of nutritionFiles) assert.ok(seen.has(file), file);
 
     const forbidden =
-      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot)\b/;
+      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot|brand|servings?|label|density\w*|unitWeightGrams|declaredTargets|dayTypes|meals?|options?|search|normalizedName|userFood|savedMeal|dietPlan|food)\b/;
     const hits = calls
       .filter(({ path }) => nutritionFiles.has(path))
       .filter(({ args }) => forbidden.test(args.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, "''")))

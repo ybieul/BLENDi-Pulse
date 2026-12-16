@@ -33,6 +33,9 @@ import { UsageCounterModel } from '../models/UsageCounter';
 import { FoodLogModel } from '../models/FoodLog';
 import { DailyTargetModel } from '../models/DailyTarget';
 import { ActivityDayModel } from '../models/ActivityDay';
+import { UserFoodModel } from '../models/UserFood';
+import { SavedMealModel } from '../models/SavedMeal';
+import { DietPlanModel } from '../models/DietPlan';
 import { recordTargetChangeSafely, touchesDailyTargets } from '../services/dailyTarget.service';
 import { onTodayChangedSafely } from '../services/dayEffects.service';
 import { invalidateUserCache } from '../services/cache.service';
@@ -554,6 +557,11 @@ export async function deleteAccount(
           DailyTargetModel.deleteMany({ userId }, { session }),
           // CP-N1.4a — dias de atividade do streak.
           ActivityDayModel.deleteMany({ userId }, { session }),
+          // CP-N3.1 — dieta (todas as versões), Meus alimentos (inclusive
+          // arquivados) e refeições salvas.
+          DietPlanModel.deleteMany({ userId }, { session }),
+          UserFoodModel.deleteMany({ userId }, { session }),
+          SavedMealModel.deleteMany({ userId }, { session }),
           ...(owner?.email ? [OtpModel.deleteMany({ email: owner.email }, { session })] : []),
           invalidateUserCache(userId, session),
         ]);

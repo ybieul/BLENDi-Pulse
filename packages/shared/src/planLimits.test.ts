@@ -148,6 +148,9 @@ describe('CP-C2a — limites do plano', () => {
       'apps/api/src/controllers/pantryScanner.controller.ts': ['FREE_PANTRY_SCANS_PER_MONTH', 'FREE_PANTRY_PREVIEWS_PER_CYCLE'],
       'apps/api/src/services/missionProgress.service.ts': ['FREE_PANTRY_SCANS_PER_MONTH', 'DAILY_MISSIONS_PER_DAY'],
       'apps/api/src/models/DailyMission.ts': ['DAILY_MISSIONS_PER_DAY'],
+      // CP-N3.1 — cota do grátis de Meus alimentos e refeições salvas.
+      'apps/api/src/services/userFood.service.ts': ['FREE_USER_FOODS'],
+      'apps/api/src/services/savedMeal.service.ts': ['FREE_SAVED_MEALS'],
       // CP-N1.3: o padrão do copo saiu do controller para createHydrationLogSchema
       // (shared, default QUICK_WATER_GLASS_ML — testado em schemas/hydration.test.ts).
       'apps/api/src/controllers/hydration.controller.ts': ['createHydrationLogSchema'],

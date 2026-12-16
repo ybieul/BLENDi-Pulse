@@ -102,3 +102,14 @@ export function sanitizeSingleLineText(value: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/**
+ * CP-N3.1 — Nome de alimento para BUSCA (Meus alimentos): a mesma
+ * normalização de normalizeMatchText — sem acento, minúsculas, pontuação vira
+ * espaço, espaços colapsados. A API grava normalizedName com ela e normaliza
+ * o ?search= igual (o app também, para filtrar a lista local). Só sobram
+ * [a-z0-9 ], então o termo não carrega metacaractere de regex.
+ */
+export function normalizeFoodName(value: string): string {
+  return normalizeMatchText(value);
+}

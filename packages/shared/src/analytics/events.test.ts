@@ -94,6 +94,8 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       meal_logged: ['source'],
       // CP-N2.3 — paywall com a origem (cadeado de recurso Pro, por ex.).
       paywall_viewed: ['trigger'],
+      // CP-N3.1 — dieta criada (servidor, só formato e origem).
+      diet_created: ['format', 'source'],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);
@@ -104,7 +106,7 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
   });
 
   it('eventos do servidor marcados como server', () => {
-    for (const event of ['subscription_renewed', 'subscription_cancel_requested', 'subscription_expired'] as const) {
+    for (const event of ['subscription_renewed', 'subscription_cancel_requested', 'subscription_expired', 'diet_created'] as const) {
       assert.equal(ANALYTICS_EVENTS[event].source, 'server');
     }
   });

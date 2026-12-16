@@ -33,6 +33,12 @@ export * from './schemas/nutrition';
 export * from './schemas/hydration';
 // CP-N2.3 — copiar registros (POST /food-logs/copy, só Pro).
 export * from './schemas/foodLogCopy';
+// CP-N3.1 — dieta: constantes, contas de unidade/macros, schemas de
+// /user-foods, /saved-meals e /diet-plan, e a dieta máxima (teste do corpo).
+export * from './diet/dietConstants';
+export * from './diet/dietMath';
+export * from './diet/dietFixtures';
+export * from './schemas/diet';
 // CP-N2.2 — respostas de GET /users/me e GET /daily-missions.
 export * from './schemas/userProfile';
 export * from './schemas/dailyMission';
