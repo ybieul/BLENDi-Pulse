@@ -65,10 +65,22 @@ export function isRecentNutritionDayKey(queryKey: QueryKey, now = new Date()): b
   return localDate >= oldest;
 }
 
+/**
+ * CP-N2.3a — Do stack de suplementos (['supplementStack', localDate]) só se
+ * guarda o de HOJE: o check e as doses da resposta valem para aquele dia, e
+ * o de um dia que já passou nunca mais é lido (a tela pede a chave de hoje).
+ * Sem data (formato de antes do CP-N2.3a) também não vai para o aparelho.
+ */
+export function isTodaySupplementStackKey(queryKey: QueryKey, now = new Date()): boolean {
+  const [, localDate] = queryKey;
+  return typeof localDate === 'string' && isLocalDate(localDate) && localDate === deviceToday(now);
+}
+
 export function shouldPersistQuery(queryKey: QueryKey, now = new Date()): boolean {
   const rootKey = getQueryRoot(queryKey);
   if (rootKey === null || !persistableQueryRoots.has(rootKey)) return false;
   if (rootKey === 'nutritionDay') return isRecentNutritionDayKey(queryKey, now);
+  if (rootKey === 'supplementStack') return isTodaySupplementStackKey(queryKey, now);
   return true;
 }
 

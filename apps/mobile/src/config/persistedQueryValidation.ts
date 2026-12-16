@@ -58,6 +58,39 @@ function envelopeOf(schema: SafeParser): PersistedDataCheck {
   return data => isRecord(data) && data.success === true && schema.safeParse(data.data).success;
 }
 
+const SUPPLEMENT_TIMINGS = new Set(['morning', 'preWorkout', 'postWorkout', 'evening', 'withMeal']);
+
+function isOptionalNumber(value: unknown): boolean {
+  return value === undefined || (typeof value === 'number' && Number.isFinite(value));
+}
+
+/**
+ * CP-N2.3a — Stack de suplementos (GET /supplement-stack → data.stack). O
+ * shared ainda não tem o schema da RESPOSTA (só o da entrada do PUT): a
+ * conferência é a do tipo SupplementStackItem do app, campo a campo. Se o
+ * shared ganhar o schema, troque por matches(...).
+ */
+export function isSupplementStackData(data: unknown): boolean {
+  return (
+    Array.isArray(data)
+    && data.every(
+      item =>
+        isRecord(item)
+        && typeof item.supplementId === 'string'
+        && typeof item.name === 'string'
+        && typeof item.dosage === 'string'
+        && typeof item.timing === 'string'
+        && SUPPLEMENT_TIMINGS.has(item.timing)
+        && typeof item.isActive === 'boolean'
+        && typeof item.order === 'number'
+        && isOptionalNumber(item.dailyTargetCount)
+        && isOptionalNumber(item.consumedTodayCount)
+        && (item.checkedToday === undefined || typeof item.checkedToday === 'boolean')
+        && (item.checkedAt === undefined || item.checkedAt === null || typeof item.checkedAt === 'string'),
+    )
+  );
+}
+
 export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck | null> = {
   nutritionDay: matches(nutritionDaySchema),
   blendHistory: pageOrInfinite(blendHistorySchema),
@@ -66,12 +99,13 @@ export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck
   // CP-N2.2
   userProfile: envelopeOf(userProfileResponseSchema),
   dailyMissions: matches(dailyMissionSchema),
+  // CP-N2.3a — conferência do app (o shared não tem o schema da resposta).
+  supplementStack: isSupplementStackData,
   // Sem schema de resposta no shared (ainda): só a versão protege.
   user: null,
   favorites: null,
   shoppingLists: null,
   shoppingListDetail: null,
-  supplementStack: null,
   pulseAiHistory: null,
 };
 

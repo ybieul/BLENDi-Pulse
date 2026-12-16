@@ -9,12 +9,15 @@
 // • Listas: as listas de compras de antes (lista + detalhe). "Meus
 //   alimentos", refeições salvas e dieta entram aqui no bloco 3.
 // • Apagar com Desfazer: o apagar pendente é confirmado quando o app vai
-//   para o segundo plano ou a tela do Diário sai de foco.
+//   para o segundo plano ou a pessoa troca de aba.
+// • CP-N2.3a: o segmento só volta para Dia ao TROCAR DE ABA. Abrir o
+//   detalhe de uma lista, o Gerenciar stack, o Relatório ou o Upgrade (e
+//   voltar) mantém o segmento — antes, qualquer perda de foco zerava.
 
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, type NavigationProp, type ParamListBase } from '@react-navigation/native';
+import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
@@ -27,6 +30,7 @@ import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { useToday } from '../hooks/useToday';
 import type { DiarySegment, RootStackParamList, TrackStackScreenProps } from '../navigation/types';
+import { useLeaveAppTab } from '../navigation/useLeaveAppTab';
 import { openPaywall } from '../utils/paywall.utils';
 import { HistoryScreen } from './HistoryScreen';
 import { ShoppingListsScreen } from './ShoppingListsScreen';
@@ -51,17 +55,19 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
     navigation.setParams({ segment: undefined });
   }, [navigation, requestedSegment]);
 
-  // Saindo da aba: confirma o apagar pendente e volta ao segmento Dia.
-  // CP-N2.2: a releitura forçada ao focar saiu — quem muda o dia (Home, Blend,
-  // registro rápido, fila offline, metas) agora invalida a query do dia.
-  useFocusEffect(
-    useCallback(() => {
-      return () => {
-        void flushDiaryDeletions();
-        setSegment('day');
-      };
-    }, []),
-  );
+  // Saindo da ABA (para Home, Pulse AI, Blend, Eu): confirma o apagar
+  // pendente e volta ao segmento Dia. CP-N2.3a: só a troca de aba conta (ver
+  // useLeaveAppTab) — telas da pilha do Diário e telas por cima, não.
+  // Abrir uma delas mantém a janela do Desfazer: o toast é global e o relógio
+  // de 5 s continua (diaryUndo.ts); confirmar ali só encurtaria o Desfazer.
+  // Se a pessoa sai da aba com o detalhe de uma lista aberto, o segmento
+  // fica: na volta ela vê o detalhe (a pilha da aba é mantida) e, ao fechar,
+  // a lista de onde veio.
+  useLeaveAppTab(navigation, 'Track', () => {
+    void flushDiaryDeletions();
+    const stack = navigation.getState();
+    if (stack.routes[stack.index]?.name === 'TrackMain') setSegment('day');
+  });
 
   useEffect(() => {
     // CP-N2.3 (achado #9): só 'background'. No iOS, 'inactive' é também

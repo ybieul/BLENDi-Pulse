@@ -57,7 +57,7 @@ import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { useNutritionDay } from '../../hooks/useNutritionDay';
 import { HydrationServiceError, getHydrationHistory, type HydrationHistoryData } from '../../services/hydration.service';
 import { useAuthStore } from '../../store/auth.store';
-import { logWaterOrQueue } from '../../utils/offlineSubmit.utils';
+import { isOfflineNow, logWaterOrQueue } from '../../utils/offlineSubmit.utils';
 import type { PendingLogType } from '../../utils/pendingBlends.utils';
 import { showToast } from '../../utils/toast.events';
 import type { TranslationKey } from '../../locales/i18n';
@@ -65,11 +65,12 @@ import { PendingQueueNotice } from '../queue/PendingQueueNotice';
 import { CopyDayPickerSheet } from './CopyDayPickerSheet';
 import { SameAsYesterdayCard } from './SameAsYesterdayCard';
 import {
+  SupplementStackServiceError,
   checkSupplement,
-  getStack,
   uncheckSupplement,
   type SupplementStackItem,
 } from '../../services/supplementStack.service';
+import { supplementStackKey, useSupplementStack } from '../../hooks/useSupplementStack';
 import { invalidateAfterDiaryChange } from '../../utils/diaryInvalidation.utils';
 import { createHydrationSubmissionIds } from '../../utils/hydrationSubmission.utils';
 import { RecipeCardSkeleton } from '../ui';
@@ -120,13 +121,8 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
   // ── Queries ───────────────────────────────────────────────────────────────
   const dayQuery = useNutritionDay(date);
 
-  const stackQuery = useQuery<SupplementStackItem[], Error, SupplementStackItem[], typeof QUERY_KEYS.supplementStack>({
-    queryKey: QUERY_KEYS.supplementStack,
-    queryFn: getStack,
-    staleTime: CACHE_CONFIG.SUPPLEMENT_STACK_TTL,
-    retry: 1,
-    enabled: isToday,
-  });
+  // CP-N2.3a: o stack (com o check) é do dia — ['supplementStack', hoje].
+  const stackQuery = useSupplementStack(today, { enabled: isToday, retry: 1 });
 
   const weekFrom = addDays(today, -6);
   const weekQuery = useQuery<HydrationHistoryData, Error, HydrationHistoryData, HydrationWeekKey>({
@@ -171,6 +167,8 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
 
   // ── Suplementos de hoje (otimista, como antes no Track) ──────────────────
   interface ProgressVars {
+    /** CP-N2.3a — o dia do check, fixado no toque (a virada no meio não troca a chave). */
+    localDate: LocalDate;
     supplementId: string;
     direction: 'increment' | 'decrement';
     consumedTodayCount: number;
@@ -186,12 +184,16 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
       if (direction === 'decrement') await uncheckSupplement(supplementId);
       else await checkSupplement(supplementId);
     },
-    onMutate: async ({ supplementId, direction, consumedTodayCount, dailyTargetCount }) => {
-      await queryClient.cancelQueries({ queryKey: QUERY_KEYS.supplementStack });
-      const snapshot = queryClient.getQueryData<SupplementStackItem[]>(QUERY_KEYS.supplementStack);
+    onMutate: async ({ localDate, supplementId, direction, consumedTodayCount, dailyTargetCount }) => {
+      const key = supplementStackKey(localDate);
+      await queryClient.cancelQueries({ queryKey: key });
+      const snapshot = queryClient.getQueryData<SupplementStackItem[]>(key);
+      // Sem a resposta do dia no cache (só a lista provisória da virada), não
+      // inventa uma lista: o check vai ao servidor e a releitura mostra.
+      if (snapshot === undefined) return { snapshot };
       const next =
         direction === 'increment' ? Math.min(consumedTodayCount + 1, dailyTargetCount) : Math.max(consumedTodayCount - 1, 0);
-      queryClient.setQueryData<SupplementStackItem[]>(QUERY_KEYS.supplementStack, prev =>
+      queryClient.setQueryData<SupplementStackItem[]>(key, prev =>
         prev?.map(item =>
           item.supplementId === supplementId
             ? {
@@ -205,29 +207,42 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
       );
       return { snapshot };
     },
-    onError: (_error, _vars, context) => {
-      if (context?.snapshot !== undefined) queryClient.setQueryData(QUERY_KEYS.supplementStack, context.snapshot);
+    onError: (error, { localDate }, context) => {
+      if (context?.snapshot !== undefined) queryClient.setQueryData(supplementStackKey(localDate), context.snapshot);
+      // CP-N2.3a: antes o check voltava atrás em silêncio.
+      const key: TranslationKey = error instanceof SupplementStackServiceError ? error.translationKey : 'errors.network.server';
+      showToast({ message: t(key), forceCustom: true });
     },
-    onSettled: () => {
-      void invalidateAfterDiaryChange(queryClient, [today], 'supplement');
+    onSettled: (_data, _error, { localDate }) => {
+      void invalidateAfterDiaryChange(queryClient, [localDate], 'supplement');
     },
   });
 
+  // CP-N2.3a: o check de suplemento não tem fila (vai direto ao servidor).
+  // Sem internet, avisa antes — em vez de marcar e desmarcar sozinho.
+  const blockedOffline = useCallback(() => {
+    if (!isOfflineNow()) return false;
+    showToast({ message: t('common.actionRequiresConnection'), forceCustom: true });
+    return true;
+  }, [t]);
+
   const handleIncrement = useCallback(
     (supplement: SupplementStackItem) => {
+      if (blockedOffline()) return;
       const { dailyTargetCount, consumedTodayCount } = getNormalizedSupplementProgress(supplement);
       if (consumedTodayCount >= dailyTargetCount) return;
-      mutateProgress({ supplementId: supplement.supplementId, direction: 'increment', consumedTodayCount, dailyTargetCount });
+      mutateProgress({ localDate: today, supplementId: supplement.supplementId, direction: 'increment', consumedTodayCount, dailyTargetCount });
     },
-    [mutateProgress],
+    [blockedOffline, mutateProgress, today],
   );
   const handleDecrement = useCallback(
     (supplement: SupplementStackItem) => {
+      if (blockedOffline()) return;
       const { dailyTargetCount, consumedTodayCount } = getNormalizedSupplementProgress(supplement);
       if (consumedTodayCount <= 0) return;
-      mutateProgress({ supplementId: supplement.supplementId, direction: 'decrement', consumedTodayCount, dailyTargetCount });
+      mutateProgress({ localDate: today, supplementId: supplement.supplementId, direction: 'decrement', consumedTodayCount, dailyTargetCount });
     },
-    [mutateProgress],
+    [blockedOffline, mutateProgress, today],
   );
 
   // ── Apagar / editar ───────────────────────────────────────────────────────
@@ -433,7 +448,8 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
               onIncrement={handleIncrement}
               onDecrement={handleDecrement}
               onManage={onManageStack}
-              isCheckPending={isSupplementPending}
+              // CP-N2.3a: lista provisória da virada (sem a resposta do dia) não marca.
+              isCheckPending={isSupplementPending || stackQuery.isPlaceholderData}
             />
           ) : (
             <View style={styles.pastCard} testID="diary-past-supplements">

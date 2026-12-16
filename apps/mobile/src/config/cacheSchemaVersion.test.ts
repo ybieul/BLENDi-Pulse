@@ -51,7 +51,7 @@ function newClient(): QueryClient {
  * CACHE_SCHEMA_VERSION em cache.config.ts e atualize este retrato.
  */
 const PERSISTED_CACHE_SNAPSHOT = {
-  version: 4,
+  version: 5,
   persistableQueryKeys: [
     'user',
     'userProfile',
@@ -70,6 +70,7 @@ const PERSISTED_CACHE_SNAPSHOT = {
     shoppingLists: 7 * 24 * 60 * 60 * 1000,
     shoppingListDetail: 7 * 24 * 60 * 60 * 1000,
     nutritionDay: 7 * 24 * 60 * 60 * 1000,
+    supplementStack: 7 * 24 * 60 * 60 * 1000,
   },
 };
 

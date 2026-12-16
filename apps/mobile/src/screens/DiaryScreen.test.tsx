@@ -28,17 +28,17 @@ jest.mock('../store/auth.store', () => ({
   useAuthStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({ user: { timezone: 'America/Sao_Paulo', unitSystem: 'metric' } }),
 }));
-jest.mock('../store/network.store', () => ({
-  useNetworkStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ isConnected: true }),
-}));
+jest.mock('../store/network.store', () => {
+  const state = () => ({ isConnected: true, isInternetReachable: true });
+  const useNetworkStore = (selector: (value: Record<string, unknown>) => unknown) => selector(state());
+  useNetworkStore.getState = state;
+  return { useNetworkStore };
+});
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('@react-navigation/native', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
-  const React = require('react') as typeof import('react');
-  return { useFocusEffect: (effect: () => (() => void) | void) => React.useEffect(effect, [effect]) };
-});
+// CP-N2.3a: o DiaryScreen não usa mais useFocusEffect (só a troca de aba
+// volta para Dia — DiaryScreen.segment.cpN23a.test.tsx, com navegadores reais).
 jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/ui', () => ({ RecipeCardSkeleton: () => null }));
 jest.mock('../features/tutorial/TutorialAnchor', () => {
@@ -96,6 +96,7 @@ jest.mock('../services/supplementStack.service', () => ({
   getStack: () => Promise.resolve([]),
   checkSupplement: jest.fn(),
   uncheckSupplement: jest.fn(),
+  SupplementStackServiceError: class SupplementStackServiceError extends Error {},
 }));
 jest.mock('../services/analytics.service', () => ({ trackEvent: jest.fn() }));
 const mockShowToast = jest.fn<void, unknown[]>();

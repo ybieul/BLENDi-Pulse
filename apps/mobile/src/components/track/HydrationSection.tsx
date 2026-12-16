@@ -26,7 +26,6 @@ import { getDeviceTimezone } from '../../services/timezone.service';
 import { useAuthStore } from '../../store/auth.store';
 import { useNetworkStore } from '../../store/network.store';
 import type { HydrationHistoryDailyBreakdownItem } from '../../services/hydration.service';
-import { showToast } from '../../utils/toast.utils';
 import { StaleDataIndicator } from '../ui/StaleDataIndicator';
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
@@ -121,7 +120,9 @@ export function HydrationSection({
   const { displayHydration } = useUnits();
   const userTimezone = useAuthStore((state) => state.user?.timezone);
   const historyTimezone = userTimezone ?? getDeviceTimezone();
-  const isConnected = useNetworkStore((state) => state.isConnected);
+  // CP-N2.3a: o MESMO critério da fila (isOfflineNow em offlineSubmit.utils):
+  // desconectado OU internet inalcançável.
+  const isOffline = useNetworkStore((state) => !state.isConnected || !state.isInternetReachable);
   const progressAnimation = useRef(new Animated.Value(0)).current;
   const waterScale = useRef(new Animated.Value(1)).current;
   const waterConfirmationOpacity = useRef(new Animated.Value(0)).current;
@@ -270,16 +271,15 @@ export function HydrationSection({
     }, WATER_CONFIRMATION_DURATION);
   };
 
+  // CP-N2.3a: o botão SEMPRE registra. Quem decide entre enviar e guardar na
+  // fila é quem recebe onLogWater (logWaterOrQueue no Diário), e o aviso
+  // "Salvo — será enviado quando houver internet" vem de lá. Antes, sem
+  // internet, este componente (herdado do Track) mostrava "ação requer
+  // conexão" e retornava antes — a fila nunca era chamada.
+  // A nuvem riscada ao lado do "+250 ml" continua: diz que o copo foi
+  // guardado no aparelho, sem impedir nada.
   const handleLogWater = () => {
-    const isOffline = !isConnected;
-
     animateWaterConfirmation(isOffline);
-
-    if (isOffline) {
-      showToast(t('common.actionRequiresConnection'));
-      return;
-    }
-
     void onLogWater();
   };
 
@@ -435,6 +435,7 @@ export function HydrationSection({
       </View>
 
       <Pressable
+        testID="hydration-log-water"
         accessibilityRole="button"
         disabled={isLogWaterPending}
         onPress={handleLogWater}

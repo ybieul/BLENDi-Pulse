@@ -35,10 +35,15 @@ export const CACHE_CONFIG = {
   HYDRATION_HISTORY_TTL: 60 * 60 * 1000,
 
   /**
-   * 24 horas. A pilha de suplementos tende a mudar pouco ao longo do dia,
-   * então esse TTL reduz tráfego sem atrasar ajustes por muito tempo.
+   * CP-N2.3a — 60 segundos, o mesmo do dia do Diário (NUTRITION_DAY_TTL).
+   * A resposta de GET /supplement-stack não é só a lista: traz o check e as
+   * doses DE HOJE (checkedToday, consumedTodayCount). Antes eram 24 h numa
+   * chave sem data — na virada do dia o app mostrava o check de ontem até o
+   * prazo vencer. Agora a chave leva o dia (['supplementStack', hoje]) e o
+   * prazo é o de um dado "do dia": quem marca invalida, e 60 s cobrem o
+   * check feito em outro aparelho ao reabrir a tela.
    */
-  SUPPLEMENT_STACK_TTL: 24 * 60 * 60 * 1000,
+  SUPPLEMENT_STACK_TTL: 60 * 1000,
 
   /**
    * 15 minutos. O perfil é lido com frequência, mas alterações de nome, foto
@@ -97,6 +102,7 @@ export const QUERY_KEYS = {
   shoppingListDetail: ['shoppingListDetail'],
   shoppingListsArchived: ['shoppingListsArchived'],
   supplementHistory: ['supplementHistory'],
+  /** CP-N2.3a — ['supplementStack', localDate de hoje]: o check é do dia. */
   supplementStack: ['supplementStack'],
   pulseAiHistory: ['pulseAiHistory'],
   pantryScans: ['pantryScans'],
@@ -143,7 +149,11 @@ export const QUERY_KEYS = {
 // 4 (CP-N2.2a): `blendiModel` ganhou 'Burst' (lista fechada no schema do
 // perfil). Sem subir, um perfil já guardado continuaria valendo, mas o
 // formato aceito mudou — a regra acima pede a versão nova.
-export const CACHE_SCHEMA_VERSION = 4;
+// 5 (CP-N2.3a): o stack de suplementos (`supplementStack`) passa a ter o dia
+// na chave, ganha prazo no aparelho e conferência de formato. Sem subir, a
+// entrada antiga (sem data) seria restaurada e ficaria guardada sem nenhuma
+// tela ler — e o teste desta lista falha.
+export const CACHE_SCHEMA_VERSION = 5;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
@@ -154,6 +164,7 @@ export const PERSISTABLE_QUERY_KEYS = [
   'hydrationHistory',
   'shoppingLists',
   'shoppingListDetail',
+  // CP-N2.3a — só a chave de HOJE (ver shouldPersistQuery em queryClient.ts).
   'supplementStack',
   'supplementHistory',
   'pulseAiHistory',
@@ -166,6 +177,8 @@ export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, n
   shoppingLists: CACHE_CONFIG.SHOPPING_LISTS_TTL,
   shoppingListDetail: CACHE_CONFIG.SHOPPING_LISTS_TTL,
   nutritionDay: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
+  // CP-N2.3a — o stack de hoje vence junto com os dias recentes do Diário.
+  supplementStack: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
 };
 
 export const HOME_INTERACTION_DELAY = 100;

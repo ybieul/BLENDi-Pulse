@@ -5,14 +5,10 @@
 
 import { useCallback } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { CACHE_CONFIG, QUERY_KEYS } from '../config/cache.config';
-import {
-  getStack,
-  updateStack,
-  SupplementStackServiceError,
-} from '../services/supplementStack.service';
+import { QUERY_KEYS } from '../config/cache.config';
+import { updateStack, SupplementStackServiceError } from '../services/supplementStack.service';
 import type { SupplementStackItem } from '../services/supplementStack.service';
 import { DiaryScreen } from '../screens/DiaryScreen';
 import { ManageStackScreen } from '../screens/ManageStackScreen';
@@ -20,6 +16,8 @@ import { ShoppingListDetailScreen } from '../screens/ShoppingListDetailScreen';
 import type { NewSupplementFormData } from '../screens/ManageStackScreen';
 import type { TrackStackParamList } from './types';
 import { useAppTranslation } from '../hooks/useAppTranslation';
+import { useSupplementStack } from '../hooks/useSupplementStack';
+import { useToday } from '../hooks/useToday';
 import { showToast } from '../utils/toast.utils';
 
 const Stack = createNativeStackNavigator<TrackStackParamList>();
@@ -27,15 +25,13 @@ const Stack = createNativeStackNavigator<TrackStackParamList>();
 // Wrapper que conecta ManageStackScreen ao React Query.
 // A lógica de persistência (PUT /supplement-stack) fica aqui, não dentro do
 // componente de UI.
-function ManageStackRoute() {
+export function ManageStackRoute() {
   const { t } = useAppTranslation();
   const queryClient = useQueryClient();
 
-  const { data: supplementStack } = useQuery({
-    queryKey: QUERY_KEYS.supplementStack,
-    queryFn: getStack,
-    staleTime: CACHE_CONFIG.SUPPLEMENT_STACK_TTL,
-  });
+  // CP-N2.3a: a mesma chave do Diário — ['supplementStack', hoje].
+  const today = useToday();
+  const { data: supplementStack } = useSupplementStack(today);
 
   const {
     mutate: mutateUpdateStack,
@@ -44,6 +40,7 @@ function ManageStackRoute() {
   } = useMutation({
     mutationFn: (newStack: SupplementStackItem[]) => updateStack(newStack),
     onSuccess: () => {
+      // Pela raiz: o stack de qualquer dia guardado.
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.supplementStack });
       // CP-N2.1: as doses previstas do dia (Diário) vêm do stack ativo.
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.nutritionDay });

@@ -6,7 +6,13 @@ import { persistQueryClientRestore, type PersistedClient } from '@tanstack/query
 
 import { CACHE_SCHEMA_VERSION, PERSISTABLE_QUERY_KEYS } from './cache.config';
 import { PERSISTED_QUERY_SCHEMAS, isPersistedQueryDataValid } from './persistedQueryValidation';
-import { isRecentNutritionDayKey, persistOptions, queryPersister, shouldPersistQuery } from './queryClient';
+import {
+  isRecentNutritionDayKey,
+  isTodaySupplementStackKey,
+  persistOptions,
+  queryPersister,
+  shouldPersistQuery,
+} from './queryClient';
 
 jest.mock('./storage', () => {
   const memory = new Map<string, string>();
@@ -182,5 +188,31 @@ describe('CP-N2.1 — cache restaurado conferido pelo schema', () => {
     expect(isRecentNutritionDayKey(['nutritionDay', 'lixo'], now)).toBe(false);
     expect(shouldPersistQuery(['nutritionHistory', '2026-12-01', '2026-12-11'], now)).toBe(false);
     expect(shouldPersistQuery(['user'], now)).toBe(true);
+  });
+
+  it('CP-N2.3a — do stack de suplementos só o de HOJE vai para o aparelho', () => {
+    const now = new Date(2026, 11, 16, 12);
+    expect(isTodaySupplementStackKey(['supplementStack', '2026-12-16'], now)).toBe(true);
+    expect(shouldPersistQuery(['supplementStack', '2026-12-16'], now)).toBe(true);
+    // Ontem: o check é de outro dia e nenhuma tela lê essa chave.
+    expect(shouldPersistQuery(['supplementStack', '2026-12-15'], now)).toBe(false);
+    // Chave sem data (formato de antes do CP-N2.3a): nunca.
+    expect(shouldPersistQuery(['supplementStack'], now)).toBe(false);
+    expect(shouldPersistQuery(['supplementStack', 'lixo'], now)).toBe(false);
+  });
+
+  it('CP-N2.3a — stack de suplementos guardado é conferido campo a campo', () => {
+    const item = {
+      supplementId: 's1', name: 'Creatina', dosage: '5 g', timing: 'morning', isActive: true, order: 0,
+      dailyTargetCount: 1, consumedTodayCount: 1, checkedToday: true, checkedAt: '2026-12-16T10:00:00.000Z',
+    };
+    expect(isPersistedQueryDataValid(['supplementStack', '2026-12-16'], [item])).toBe(true);
+    expect(isPersistedQueryDataValid(['supplementStack', '2026-12-16'], [])).toBe(true);
+    // Campos opcionais ausentes (stack antigo, sem doses) ainda é o formato atual.
+    const minimal = { supplementId: 's1', name: 'Creatina', dosage: '5 g', timing: 'morning', isActive: true, order: 0 };
+    expect(isPersistedQueryDataValid(['supplementStack', '2026-12-16'], [minimal])).toBe(true);
+    expect(isPersistedQueryDataValid(['supplementStack', '2026-12-16'], { stack: [item] })).toBe(false);
+    expect(isPersistedQueryDataValid(['supplementStack', '2026-12-16'], [{ ...item, timing: 'noon' }])).toBe(false);
+    expect(isPersistedQueryDataValid(['supplementStack', '2026-12-16'], [{ ...item, consumedTodayCount: '1' }])).toBe(false);
   });
 });
