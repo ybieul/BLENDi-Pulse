@@ -193,6 +193,10 @@ describe('CP-N3.2 — códigos de erro da dieta no shared (mesmos valores da API
       revisionConflict: 'dietPlan/revision-conflict',
       conflict: 'dietPlan/conflict',
       dateOutOfWindow: 'dietPlan/date-out-of-window',
+      // CP-N3.3 — marcar refeição.
+      mealNotFound: 'dietPlan/meal-not-found',
+      optionNotFound: 'dietPlan/option-not-found',
+      optionEmpty: 'dietPlan/option-empty',
     });
     assert.deepEqual(DIET_QUOTA_LIMIT_KEYS, { userFoods: 'user_foods', savedMeals: 'saved_meals' });
     assert.deepEqual([...DIET_QUOTA_LIMITS], ['user_foods', 'saved_meals']);

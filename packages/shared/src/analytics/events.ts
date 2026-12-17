@@ -194,8 +194,11 @@ export const ANALYTICS_EVENTS = {
   diet_import_started: { source: 'app', planned: true, properties: {} },
   diet_import_succeeded: { source: 'app', planned: true, properties: {} },
   diet_import_failed: { source: 'app', planned: true, properties: {} },
-  meal_marked: { source: 'app', planned: true, properties: { option: enumOf(MEAL_OPTIONS), on_time: bool } },
-  meal_skipped: { source: 'app', planned: true, properties: {} },
+  // CP-N3.3 — enviados pelo APP (sabe a hora do toque mesmo sem internet), uma
+  // vez por ação da pessoa, nunca no reenvio da fila. "Comi diferente" →
+  // meal_marked com option 'other'. on_time: isMealMarkedOnTime (shared).
+  meal_marked: { source: 'app', properties: { option: enumOf(MEAL_OPTIONS), on_time: bool } },
+  meal_skipped: { source: 'app', properties: {} },
   // CP-N2.2 — registro manual pelo botão "+ Registrar" ou pelo "+" da refeição.
   meal_logged: { source: 'app', properties: { source: enumOf(FOOD_LOG_SOURCES) } },
   // CP-N2.1 — enviado pelo Diário ao tocar "Desfazer" (sem dado do registro).

@@ -4,13 +4,17 @@
 // apagar → toast (sem API na janela), item da fila apagado só da fila e
 // âncoras do tutorial no lugar.
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { MEAL_SLOTS, type FoodLogResponse, type NutritionDayResponse } from '@blendi/shared';
 
 const TODAY = '2026-12-11';
 
+// CP-N3.3 — a dieta do Diário tem testes próprios (diaryDiet.cpN33 / dietMarking.cpN33).
+jest.mock('../features/diet/marking/useDiaryDietPlan', () => ({
+  useDiaryDietPlan: () => ({ renderPlanned: () => null, dietRow: () => null, sheet: null, unmarkPending: () => undefined }),
+}));
 jest.mock('../hooks/useColors', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- factory do jest.mock
   const { lightColors } = require('@blendi/shared');
@@ -130,6 +134,10 @@ import { AppState } from 'react-native';
 import { RegisterContext } from '../features/register/registerContext';
 import { DiaryScreen } from './DiaryScreen';
 import { flushDiaryDeletions, resetDiaryUndoForTests } from '../features/diary/diaryUndo';
+
+// O React Query avisa os componentes num setTimeout(0) — fora do act() (aviso
+// "not wrapped in act" intermitente). Aqui, avisa na hora.
+notifyManager.setScheduler(callback => callback());
 
 function makeLog(overrides: Partial<FoodLogResponse>): FoodLogResponse {
   return {

@@ -41,6 +41,7 @@ import {
   getDisplayFirstName,
   fonts,
   fontWeights,
+  spacing,
   DAILY_MISSIONS_PER_DAY,
 } from '@blendi/shared';
 import { api } from '../config/api';
@@ -83,6 +84,7 @@ import { getRootNavigation } from '../navigation/navigationAncestors';
 import { HomeGreetingHeader, LEVEL_PROGRESS_BAR_WIDTH } from '../components/home/HomeGreetingHeader';
 import { MissionCard } from '../components/missions/MissionCard';
 import { getDailyMissions } from '../services/dailyMission.service';
+import { TodayCard } from '../features/diet/today/TodayCard';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { useTutorialScrollRef } from '../features/tutorial/useTutorialScrollRef';
 
@@ -387,6 +389,8 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
       gap: 8,
     },
     queueNotice: { marginTop: 12 },
+    // CP-N3.3 — card "Hoje": o mesmo respiro de antes entre os anéis e a sequência.
+    todayCard: { marginTop: spacing['3xl'] },
     missionCardSkeleton: {
       flex: 1,
       height: 80,
@@ -473,6 +477,10 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
                 <GoalRingsPlaceholder isError={isDayError} onRetry={() => void refetchDay()} />
               )}
             </TutorialAnchor>
+
+            {/* ── CP-N3.3: card "Hoje" (dieta, só metas ou convite) — fora das
+                âncoras; reserva a altura enquanto carrega (M16) ─────────── */}
+            <TodayCard style={[styles.rowPad, styles.todayCard]} />
 
             <View style={styles.spacer24} />
 

@@ -51,7 +51,7 @@ function newClient(): QueryClient {
  * CACHE_SCHEMA_VERSION em cache.config.ts e atualize este retrato.
  */
 const PERSISTED_CACHE_SNAPSHOT = {
-  version: 6,
+  version: 7,
   persistableQueryKeys: [
     'user',
     'userProfile',

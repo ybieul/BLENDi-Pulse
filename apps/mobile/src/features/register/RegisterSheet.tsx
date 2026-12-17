@@ -1,6 +1,23 @@
 // CP-N2.2 — A folha do "+ Registrar": Painel → Registro rápido | Água | Blend.
+//
+// CP-N3.3 (Tarefa 6) — + Refeição da dieta, Meus alimentos e Refeições salvas.
+// • Refeição da dieta: fecha a folha e SÓ DEPOIS marca pelo useDietMealMarker
+//   (o mesmo do card "Hoje": toast "Registrado · Desfazer", paywall, fila).
+// • Meus alimentos / Refeições salvas: passos DENTRO da folha
+//   (features/diet/register/); registrado → fecha e o toast sai depois.
+// M11: toast, Alert, paywall e navegação só depois de a folha descer
+// (useRunAfterSheetClose: onDismiss no iOS, senão SHEET_CLOSE_MS). As ações
+// ficam numa FILA (várias podem esperar a mesma descida).
+// Revisão do "+":
+// • M-1 — enviando (passo "ocupado"), Voltar e o voltar do Android não fazem
+//   nada: o passo não desmonta e a trava do envio não se perde.
+// • M-2 — a resposta pertence à SESSÃO que enviou: se essa folha ainda está
+//   aberta, ela fecha e o toast sai depois; se já fechou, só o toast (depois
+//   da descida); se OUTRA folha abriu, nada fecha e o toast espera essa nova
+//   folha sair da tela (nunca atrás do Modal). Vale para o erro tardio também.
+// Medidas pelos tokens do tema (o teste-guarda da dieta cobre este arquivo).
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -13,26 +30,36 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, layoutFractions, opacities, sizes, spacing } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { showToast } from '../../utils/toast.events';
+import { useRunAfterSheetClose } from '../diet/components/DietSheet';
+import type { DietDayMealView } from '../diet/marking/dietDayView';
+import { useDietMealMarker } from '../diet/marking/useDietMealMarker';
+import { SavedMealLogStep } from '../diet/register/SavedMealLogStep';
+import type { RegisterLogCallbacks } from '../diet/register/useRegisterLogSubmit';
+import { UserFoodLogStep } from '../diet/register/UserFoodLogStep';
 import { useTutorialBlockingSurface } from '../tutorial/useTutorialBlockingSurface';
 import { QuickLogForm } from './QuickLogForm';
 import { RegisterMenu } from './RegisterMenu';
 import type { RegisterSession, RegisterStep } from './RegisterProvider';
 import { WaterForm } from './WaterForm';
 
-const TOUCH_SIZE = 44;
+/** Telas da dieta que a folha pode abrir (estado vazio dos passos). */
+export type RegisterDietScreen = 'UserFoods' | 'SavedMeals';
 
 export interface RegisterSheetProps {
   /** null = fechada. */
   session: RegisterSession | null;
   onClose: () => void;
   onSelectBlend: () => void;
+  /** Abre Meus alimentos / Refeições salvas (já com a folha fechada). */
+  onOpenDietScreen: (screen: RegisterDietScreen) => void;
 }
 
-export function RegisterSheet({ session: openSession, onClose, onSelectBlend }: RegisterSheetProps) {
+export function RegisterSheet({ session: openSession, onClose, onSelectBlend, onOpenDietScreen }: RegisterSheetProps) {
   const visible = openSession !== null;
   // Descendo, a folha continua com o conteúdo (senão some antes do fundo).
   const lastSession = useRef(openSession);
@@ -49,21 +76,107 @@ export function RegisterSheet({ session: openSession, onClose, onSelectBlend }: 
   const setStep = (next: RegisterStep) => {
     if (session) setChosen({ sessionId: session.id, step: next });
   };
+  const afterClose = useRunAfterSheetClose();
+  const marker = useDietMealMarker();
+  // "Voltar" de um passo com sub-passos (ex.: da quantidade para a busca).
+  const backHandler = useRef<(() => boolean) | null>(null);
+  const setBackHandler = useCallback((handler: (() => boolean) | null) => {
+    backHandler.current = handler;
+  }, []);
+
+  // Ações que esperam a folha descer (toast, marcar, navegar), em ordem.
+  const afterCloseQueue = useRef<Array<() => void>>([]);
+  const flushAfterClose = useCallback(() => {
+    const actions = afterCloseQueue.current;
+    afterCloseQueue.current = [];
+    actions.forEach(action => action());
+  }, []);
+  const runAfterClose = useCallback(
+    (action: () => void) => {
+      afterCloseQueue.current.push(action);
+      afterClose.run(flushAfterClose);
+    },
+    [afterClose, flushAfterClose],
+  );
+  // Fechou com algo esperando (toast de uma sessão anterior): sai depois da descida.
+  useEffect(() => {
+    if (!visible && afterCloseQueue.current.length > 0) afterClose.run(flushAfterClose);
+  }, [afterClose, flushAfterClose, visible]);
+
+  // Sessão aberta AGORA (lida fora do render pelas respostas que chegam depois).
+  const openSessionId = useRef<string | null>(openSession?.id ?? null);
+  openSessionId.current = openSession?.id ?? null;
+
+  // M-1: passo enviando (por sessão: uma folha nova nunca nasce ocupada).
+  const busyRef = useRef<string | null>(null);
+  const [busySessionId, setBusySessionId] = useState<string | null>(null);
+  const busy = session !== null && busySessionId === session.id;
+
+  // Uma saída por abertura: dois toques na mesma linha (antes de a folha
+  // re-renderizar) não enfileiram a ação duas vezes.
+  const finishedSessionId = useRef<string | null>(null);
+  /** Fecha a folha; `action` (toast, marcar, navegar) roda depois de ela descer. */
+  const finish = (action?: () => void) => {
+    if (session && finishedSessionId.current === session.id) return;
+    finishedSessionId.current = session?.id ?? null;
+    onClose();
+    if (action) runAfterClose(action);
+  };
+
+  /** Toast de uma sessão: nunca atrás de uma folha aberta. */
+  const toastFor = useCallback(
+    (message: string) => {
+      const toast = () => showToast({ message, forceCustom: true });
+      if (openSessionId.current === null) runAfterClose(toast);
+      // Outra folha na frente: espera ela fechar (o efeito acima agenda).
+      else afterCloseQueue.current.push(toast);
+    },
+    [runAfterClose],
+  );
+
+  /** O que um passo de envio avisa, preso à sessão que enviou (M-2). */
+  const logCallbacksFor = (sessionId: string): RegisterLogCallbacks => ({
+    onBusyChange: next => {
+      busyRef.current = next ? sessionId : null;
+      setBusySessionId(next ? sessionId : null);
+    },
+    onLogged: message => {
+      if (openSessionId.current === sessionId) {
+        onClose();
+        runAfterClose(() => showToast({ message, forceCustom: true }));
+        return;
+      }
+      toastFor(message);
+    },
+    onLateError: toastFor,
+  });
 
   // Aberta pelo "+" de uma refeição não há Painel atrás: só fechar.
   const canGoBack = step !== 'menu' && initialStep === 'menu';
-  const title =
-    step === 'quick' ? t('register.quick.title') : step === 'water' ? t('register.water.title') : t('register.title');
+  const isBusyNow = () => session !== null && busyRef.current === session.id;
+  const goBack = () => {
+    if (isBusyNow()) return;
+    if (backHandler.current?.()) return;
+    setStep('menu');
+  };
+  const titles: Record<RegisterStep, string> = {
+    menu: t('register.title'),
+    quick: t('register.quick.title'),
+    userFood: t('userFoods.title'),
+    savedMeal: t('savedMeals.title'),
+    water: t('register.water.title'),
+  };
+  const title = titles[step];
 
   const styles = StyleSheet.create({
     root: { flex: 1, justifyContent: 'flex-end' },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.overlay.black[45] },
     sheet: {
-      maxHeight: '90%',
-      borderTopLeftRadius: borderRadius.lg * 2,
-      borderTopRightRadius: borderRadius.lg * 2,
+      maxHeight: layoutFractions.sheetMaxHeight,
+      borderTopLeftRadius: borderRadius.sheet,
+      borderTopRightRadius: borderRadius.sheet,
       backgroundColor: colors.background.primary,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[10],
     },
     header: {
@@ -73,7 +186,8 @@ export function RegisterSheet({ session: openSession, onClose, onSelectBlend }: 
       paddingTop: spacing.xl,
       paddingHorizontal: spacing.xl,
     },
-    headerButton: { width: TOUCH_SIZE, height: TOUCH_SIZE, alignItems: 'center', justifyContent: 'center' },
+    headerButton: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },
+    disabled: { opacity: opacities.disabled },
     title: {
       flex: 1,
       color: colors.text.primary,
@@ -93,7 +207,11 @@ export function RegisterSheet({ session: openSession, onClose, onSelectBlend }: 
       transparent
       visible={visible}
       animationType="slide"
-      onRequestClose={() => (canGoBack ? setStep('menu') : onClose())}
+      onRequestClose={() => {
+        if (!canGoBack) onClose();
+        else goBack();
+      }}
+      onDismiss={afterClose.onDismiss}
       statusBarTranslucent
     >
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -112,10 +230,12 @@ export function RegisterSheet({ session: openSession, onClose, onSelectBlend }: 
                   testID="register-back"
                   accessibilityRole="button"
                   accessibilityLabel={t('register.back')}
-                  onPress={() => setStep('menu')}
-                  style={styles.headerButton}
+                  accessibilityState={{ disabled: busy }}
+                  disabled={busy}
+                  onPress={goBack}
+                  style={[styles.headerButton, busy && styles.disabled]}
                 >
-                  <Ionicons name="arrow-back" size={22} color={colors.text.primary} />
+                  <Ionicons name="arrow-back" size={sizes.iconLg} color={colors.text.primary} />
                 </Pressable>
               ) : null}
               <Text style={styles.title} accessibilityRole="header">
@@ -128,15 +248,42 @@ export function RegisterSheet({ session: openSession, onClose, onSelectBlend }: 
                 onPress={onClose}
                 style={styles.headerButton}
               >
-                <Ionicons name="close" size={22} color={colors.text.primary} />
+                <Ionicons name="close" size={sizes.iconLg} color={colors.text.primary} />
               </Pressable>
             </View>
             <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
               {step === 'menu' ? (
                 <RegisterMenu
+                  localDate={session.localDate}
+                  onSelectDietMeal={(view: DietDayMealView) => {
+                    const localDate = session.localDate;
+                    finish(() => marker.tap(view, localDate));
+                  }}
                   onSelectQuick={() => setStep('quick')}
+                  onSelectUserFood={() => setStep('userFood')}
+                  onSelectSavedMeal={() => setStep('savedMeal')}
                   onSelectWater={() => setStep('water')}
                   onSelectBlend={onSelectBlend}
+                />
+              ) : null}
+              {step === 'userFood' ? (
+                <UserFoodLogStep
+                  key={session.id}
+                  localDate={session.localDate}
+                  initialMealSlot={session.mealSlot}
+                  callbacks={logCallbacksFor(session.id)}
+                  onOpenUserFoods={() => finish(() => onOpenDietScreen('UserFoods'))}
+                  onBackHandler={setBackHandler}
+                />
+              ) : null}
+              {step === 'savedMeal' ? (
+                <SavedMealLogStep
+                  key={session.id}
+                  localDate={session.localDate}
+                  initialMealSlot={session.mealSlot}
+                  callbacks={logCallbacksFor(session.id)}
+                  onOpenSavedMeals={() => finish(() => onOpenDietScreen('SavedMeals'))}
+                  onBackHandler={setBackHandler}
                 />
               ) : null}
               {step === 'quick' ? (

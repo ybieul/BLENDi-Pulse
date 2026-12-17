@@ -44,6 +44,7 @@ import { useDiscardChangesGuard } from '../hooks/useDiscardChangesGuard';
 import { DIET_QUANTITY_DECIMALS } from '../hooks/useDietFormat';
 import { useCreateSavedMeal, useUpdateSavedMeal } from '../hooks/useDietMutations';
 import { useDietPaywall } from '../hooks/useDietPaywall';
+import { useRestoreArchivedFood } from '../hooks/useRestoreArchivedFood';
 import { useIsOnline, useRequireOnline } from '../hooks/useRequireOnline';
 import { useSavedMeal } from '../hooks/useSavedMeals';
 import { useScrollToFocusedField } from '../hooks/useScrollToFocusedField';
@@ -130,6 +131,7 @@ function SavedMealEditorBody({
   const submittingRef = useRef(false);
   const { clientRequestId, renew } = useStableClientRequestId();
   const { handleProRequiredError } = useDietPaywall();
+  const restoreFood = useRestoreArchivedFood();
   const requireOnline = useRequireOnline();
   const isOnline = useIsOnline();
   const { scrollRef, registerField, onFieldFocus, onNestedFieldFocus, onFieldBlur, scrollToField } = useScrollToFocusedField();
@@ -337,6 +339,8 @@ function SavedMealEditorBody({
             }
             onRemoveItem={itemId => change(previous => ({ ...previous, items: previous.items.filter(item => item.id !== itemId) }))}
             onAddFood={() => navigation.navigate('FoodPicker', { target: { kind: 'savedMeal', requestId } })}
+            onRestoreFood={id => void restoreFood.restore(id)}
+            restoringFoodIds={restoreFood.restoringIds}
             maxItems={SAVED_MEAL_ITEMS_MAX}
             totals={draft.totals}
             onTotalsChange={totals => change(previous => ({ ...previous, totals }))}

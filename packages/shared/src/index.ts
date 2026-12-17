@@ -44,6 +44,11 @@ export * from './schemas/diet';
 export * from './diet/dietErrorCodes';
 export * from './diet/dietUnits';
 export * from './diet/dietMappers';
+// CP-N3.3 — marcar refeição da dieta (funções puras da API e do app) e os
+// formatos de /diet-plan/meals/:mealId/log, /diet-plan/day, registro de
+// Meus alimentos e de refeição salva.
+export * from './diet/dietMarking';
+export * from './schemas/dietMarking';
 // CP-N2.2 — respostas de GET /users/me e GET /daily-missions.
 export * from './schemas/userProfile';
 export * from './schemas/dailyMission';

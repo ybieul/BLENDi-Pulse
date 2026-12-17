@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
 
 import { usePendingLogs } from '../../features/diary/usePendingBlends';
 import {
@@ -28,11 +28,32 @@ import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
 import { useAuthStore } from '../../store/auth.store';
 import { isOfflineNow } from '../../utils/offlineSubmit.utils';
-import { pendingLogType } from '../../utils/pendingBlends.utils';
+import { assertNever } from '../../utils/assertNever';
+import { pendingLogType, type PendingLogType } from '../../utils/pendingBlends.utils';
 import { formatQueueDay } from '../../utils/queueDay.utils';
 import { requestQueueSync } from '../../utils/queueSyncRequest.utils';
 
 const RECHECK_MS = 60_000;
+
+/** Ícone de cada tipo da fila (CP-N3.3: tipo novo sem ícone é erro de tipo). */
+function queueItemIcon(type: PendingLogType): keyof typeof Ionicons.glyphMap {
+  switch (type) {
+    case 'hydration':
+      return 'water-outline';
+    case 'blend':
+      return 'flash-outline';
+    case 'food':
+      return 'create-outline';
+    case 'diet_meal':
+      return 'nutrition-outline';
+    case 'user_food_log':
+      return 'basket-outline';
+    case 'saved_meal_log':
+      return 'bookmark-outline';
+    default:
+      return assertNever(type, 'tipo da fila');
+  }
+}
 
 export interface PendingQueueNoticeProps {
   testID?: string;
@@ -142,13 +163,13 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
       >
         <Ionicons
           name={late ? 'alert-circle-outline' : 'cloud-upload-outline'}
-          size={18}
+          size={sizes.iconMd}
           color={late ? colors.feedback.warning : colors.brand.pulse}
         />
         <Text style={styles.pillText} numberOfLines={2} testID={`${testID}-text`}>
           {label}
         </Text>
-        <Ionicons name="chevron-forward" size={16} color={colors.text.secondary} />
+        <Ionicons name="chevron-forward" size={sizes.iconSm} color={colors.text.secondary} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -174,8 +195,8 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
                     testID={`${testID}-item-${item.clientRequestId}`}
                   >
                     <Ionicons
-                      name={pendingLogType(item) === 'hydration' ? 'water-outline' : pendingLogType(item) === 'blend' ? 'flash-outline' : 'create-outline'}
-                      size={16}
+                      name={queueItemIcon(pendingLogType(item))}
+                      size={sizes.iconSm}
                       color={colors.text.secondary}
                     />
                     <View style={styles.rowBody}>

@@ -96,6 +96,9 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       paywall_viewed: ['trigger'],
       // CP-N3.1 — dieta criada (servidor, só formato e origem).
       diet_created: ['format', 'source'],
+      // CP-N3.3 — marcar refeição da dieta (app): opção e se foi no horário.
+      meal_marked: ['option', 'on_time'],
+      meal_skipped: [],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);

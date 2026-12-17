@@ -95,6 +95,8 @@ jest.mock('../../../components/me/DailyPulseTimeSheet', () => {
 jest.mock('../api/dietPlan.service', () => ({ getDietPlan: jest.fn(), putDietPlan: jest.fn(), deleteDietPlan: jest.fn() }));
 jest.mock('../api/userFoods.service', () => ({ getUserFood: jest.fn(), listUserFoods: jest.fn() }));
 jest.mock('../api/savedMeals.service', () => ({}));
+// CP-N3.3 (Tarefa 8): o editor lê as marcações de hoje — aqui, nenhuma.
+jest.mock('../api/dietMealLog.service', () => ({ getDietDay: jest.fn(() => Promise.resolve(null)) }));
 
 import { Alert, Pressable, Text, View, type AlertButton } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';

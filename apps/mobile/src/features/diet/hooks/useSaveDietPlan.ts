@@ -10,7 +10,9 @@
 //   • 'conflict' → a ativa no cache vira a do servidor; a tela pergunta e, se a
 //     pessoa confirmar, chama loadServerVersion(serverPlan) (descarta o rascunho);
 //   • 'conflictWithoutServerPlan' → a tela pergunta "Salvar a sua por cima?" e
-//     chama save({ overwrite: true }) (PUT sem baseRevision — D11);
+//     chama save({ overwrite: true }) (PUT sem baseRevision — D11). CP-N3.3:
+//     rascunho sem dieta de origem + 404 com data.revision → o fluxo refaz o
+//     PUT com ela em silêncio (a revision fica guardada por conta);
 //   • 'offline'/'timedOut' → o rascunho fica; o corpo que ficou sem resposta é
 //     guardado (lastNetworkFailedBody): num 409 seguinte com esse conteúdo no
 //     servidor, o fluxo rebaseia em silêncio (M5);
@@ -29,7 +31,7 @@ import { draftToPutInput } from '../model/dietDraft';
 import { useDietDraftStore } from '../model/dietDraftStore';
 import { computeDietDraftTotals } from '../model/dietDraftTotals';
 import { issuesFromFieldErrors, validateDietDraft } from '../model/dietDraftValidation';
-import { clearKnownDietRevision, getKnownRevisionAfterDelete } from '../model/dietRevision';
+import { clearKnownDietRevision, getKnownRevisionAfterDelete, rememberServerDietRevision } from '../model/dietRevision';
 import { runDietPlanSave, type DietSaveOutcome } from '../model/dietSaveFlow';
 import { applySavedDietPlan } from './dietInvalidation';
 import { dietQueryKeys } from './dietQueryKeys';
@@ -85,6 +87,8 @@ export function useSaveDietPlan({ loadedFoods, loadingFoodIds }: UseSaveDietPlan
       // reducer devolve um plan novo a cada mudança).
       const sentPlan = draft.plan;
       const noResponse: { body: PutDietPlanInput | null } = { body: null };
+      // CP-N3.3 — revision do último 404 do GET dentro deste salvar.
+      const notFound: { revision: number | null } = { revision: null };
       try {
         const totals = computeDietDraftTotals(draft, loadedFoods, { loadingFoodIds });
         const outcome = await runDietPlanSave(
@@ -101,14 +105,30 @@ export function useSaveDietPlan({ loadedFoods, loadingFoodIds }: UseSaveDietPlan
                 throw error;
               }
             },
-            get: () => getDietPlan(),
-            validationFromServer: error => issuesFromFieldErrors(draft, error.errors),
+            get: () => {
+              notFound.revision = null;
+              return getDietPlan(undefined, {
+                onNotFoundRevision: revision => {
+                  notFound.revision = revision;
+                  rememberServerDietRevision(userId, revision);
+                },
+              });
+            },
+            notFoundRevision: () => notFound.revision,
+            onBaseRevision: revision => useDietDraftStore.getState().setBaseRevision(revision),
+            validationFromServer: error => {
+              const validation = issuesFromFieldErrors(draft, error.errors);
+              // CP-N3.3: o motivo de cada item sem conta fica para o editor da refeição.
+              useDietDraftStore.getState().setServerItemIssues(validation.issues, sentPlan);
+              return validation;
+            },
             onRebase: serverPlan => useDietDraftStore.getState().rebase(serverPlan),
           },
           {
             body: draftToPutInput(draft, options),
             validation: validateDietDraft(draft, totals),
             lastNetworkFailedBody: store.lastNetworkFailedBody,
+            startedWithoutServerPlan: draft.serverPlan === null,
           },
         );
 
@@ -136,7 +156,7 @@ export function useSaveDietPlan({ loadedFoods, loadingFoodIds }: UseSaveDietPlan
         setIsSaving(false);
       }
     },
-    [allDaysName, loadedFoods, loadingFoodIds, queryClient],
+    [allDaysName, loadedFoods, loadingFoodIds, queryClient, userId],
   );
 
   return { save, isSaving, loadServerVersion };

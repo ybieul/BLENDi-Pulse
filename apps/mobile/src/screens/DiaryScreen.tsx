@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, spacing, type LocalDate } from '@blendi/shared';
 
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { DiaryDayView } from '../components/diary/DiaryDayView';
@@ -56,6 +56,17 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
     setSegment(requestedSegment);
     navigation.setParams({ segment: undefined });
   }, [navigation, requestedSegment]);
+
+  // CP-N3.3 — dia pedido de fora ("Ver todas" do card "Hoje"): abre o Dia
+  // nessa data uma vez e limpa o parâmetro.
+  const requestedDate = route.params?.date;
+  const [dateRequest, setDateRequest] = useState<{ date: LocalDate } | null>(null);
+  useEffect(() => {
+    if (!requestedDate) return;
+    setSegment('day');
+    setDateRequest({ date: requestedDate });
+    navigation.setParams({ date: undefined });
+  }, [navigation, requestedDate]);
 
   // Saindo da ABA (para Home, Pulse AI, Blend, Eu): confirma o apagar
   // pendente e volta ao segmento Dia. CP-N2.3a: só a troca de aba conta (ver
@@ -127,7 +138,7 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
       </View>
 
       <View style={styles.body}>
-        {segment === 'day' ? <DiaryDayView today={today} onManageStack={handleManageStack} onOpenPaywall={handleOpenPaywall} /> : null}
+        {segment === 'day' ? <DiaryDayView today={today} dateRequest={dateRequest} onManageStack={handleManageStack} onOpenPaywall={handleOpenPaywall} /> : null}
         {segment === 'progress' ? (
           <HistoryScreen
             header={

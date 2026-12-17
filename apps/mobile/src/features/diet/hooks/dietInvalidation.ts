@@ -17,10 +17,12 @@ import type {
   UserFoodResponse,
 } from '@blendi/shared';
 
+import { DIET_DAY_SUBKEY } from '../../../utils/diaryInvalidation.utils';
 import { dietQueryKeys } from './dietQueryKeys';
 
+/** Dieta por data (?date=) e, CP-N3.3 (M8), a dieta do dia (/day) — a versão de hoje mudou. */
 function isDatedDietPlanKey(queryKey: QueryKey): boolean {
-  return queryKey[0] === dietQueryKeys.dietPlanRoot[0] && queryKey[1] === 'date';
+  return queryKey[0] === dietQueryKeys.dietPlanRoot[0] && (queryKey[1] === 'date' || queryKey[1] === DIET_DAY_SUBKEY);
 }
 
 /** Depois do PUT: a resposta vira a dieta ativa; as por data são relidas. */

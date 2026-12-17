@@ -6,6 +6,7 @@
 import { normalizeFoodName, type LocalDate } from '@blendi/shared';
 
 import { QUERY_KEYS } from '../../../config/cache.config';
+import { DIET_DAY_SUBKEY } from '../../../utils/diaryInvalidation.utils';
 
 export const dietQueryKeys = {
   /** Raiz de tudo da dieta (invalidar a ativa E as por data). */
@@ -14,9 +15,15 @@ export const dietQueryKeys = {
   dietPlanActive: [...QUERY_KEYS.dietPlan, 'active'] as const,
   /** GET /diet-plan?date= — a de um dia (só memória). */
   dietPlanByDate: (date: LocalDate) => [...QUERY_KEYS.dietPlan, 'date', date] as const,
+  /**
+   * CP-N3.3 — GET /diet-plan/day?date= — a dieta do dia resolvida (card "Hoje"
+   * e Diário). Só a de HOJE vai para o aparelho (marcar offline — M8); null =
+   * sem dieta nesse dia. O 2º elemento é o DIET_DAY_SUBKEY da invalidação do Diário.
+   */
+  dietDay: (date: LocalDate) => [...QUERY_KEYS.dietPlan, DIET_DAY_SUBKEY, date] as const,
 
   userFoodRoot: QUERY_KEYS.userFood,
-  /** GET /user-foods/:id (persistida: rótulo da porção offline — D10). */
+  /** GET /user-foods/:id (persistida: totais ao vivo e seletor de unidade offline). */
   userFood: (id: string) => [...QUERY_KEYS.userFood, id] as const,
 
   userFoodsRoot: QUERY_KEYS.userFoods,

@@ -16,16 +16,39 @@
 // NutritionServiceError, HydrationServiceError): o Desfazer e as telas usam
 // isto sem carregar o cliente da API.
 
+import {
+  DIET_PLAN_ERROR_CODES,
+  PLAN_PRO_REQUIRED_CODE,
+  SAVED_MEAL_ERROR_CODES,
+  USER_FOOD_ERROR_CODES,
+} from '@blendi/shared';
+
 import type { TranslationKey } from '../locales/i18n';
 
-/** Códigos com que o servidor recusa um registro DE VEZ (os mesmos para os três tipos). */
-export const PERMANENT_LOG_ERROR_CODES: ReadonlySet<string> = new Set([
-  'foodlog/daily-limit',
-  'foodlog/date-out-of-window',
-  'validation/invalid-input',
-  // CP-N2.3: o id já é de outro tipo de registro — reenviar nunca vai passar.
-  'foodlog/client-request-id-conflict',
-]);
+/** Códigos com que o servidor recusa um registro DE VEZ (os mesmos para todos os tipos). */
+export const PERMANENT_LOG_ERROR_CODES: ReadonlySet<string> = new Set(
+  [
+    'foodlog/daily-limit',
+    'foodlog/date-out-of-window',
+    'validation/invalid-input',
+    // CP-N2.3: o id já é de outro tipo de registro — reenviar nunca vai passar.
+    'foodlog/client-request-id-conflict',
+    // CP-N3.3 (M3) — marcação da dieta, Meus alimentos e refeição salva:
+    // a refeição/opção não existe na versão da dieta DO DIA, não há dieta
+    // nesse dia, opção vazia, opção B/C no grátis, alimento ou refeição salva
+    // que não existe (ou é de outra conta). Reenviar nunca vai passar.
+    DIET_PLAN_ERROR_CODES.mealNotFound,
+    DIET_PLAN_ERROR_CODES.optionNotFound,
+    DIET_PLAN_ERROR_CODES.optionEmpty,
+    DIET_PLAN_ERROR_CODES.notFound,
+    DIET_PLAN_ERROR_CODES.dateOutOfWindow,
+    PLAN_PRO_REQUIRED_CODE,
+    USER_FOOD_ERROR_CODES.notFound,
+    USER_FOOD_ERROR_CODES.invalidId,
+    SAVED_MEAL_ERROR_CODES.notFound,
+    SAVED_MEAL_ERROR_CODES.invalidId,
+  ].map(code => code.toLowerCase()),
+);
 
 export type QueueErrorKind =
   | { kind: 'network' }
@@ -44,6 +67,8 @@ interface ErrorFacts {
 
 interface ServiceErrorShape {
   translationKey?: unknown;
+  /** CP-N3.3 (M15) — DietServiceError de um erro que não veio do transporte (bug). */
+  unexpected?: unknown;
   httpStatus?: unknown;
   status?: unknown;
   apiCode?: unknown;
@@ -55,6 +80,8 @@ function factsOf(error: unknown): ErrorFacts | null {
   if (!(error instanceof Error)) return null;
   const shape = error as ServiceErrorShape;
   if (typeof shape.translationKey !== 'string') return null;
+  // M15: erro inesperado sem status NÃO é "sem rede" (não vai para a fila).
+  if (shape.unexpected === true) return null;
   const rawStatus = shape.httpStatus ?? shape.status;
   return {
     status: typeof rawStatus === 'number' ? rawStatus : undefined,

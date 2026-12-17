@@ -139,7 +139,12 @@ export function effectiveStreak(stored: StoredStreak, today: LocalDate): number 
 
 // ─── CP-N2.3 — Registro ainda na fila do app: vai contar quando chegar? ─────
 
-export type PendingLogEligibilityKind = 'blend' | 'food' | 'hydration';
+/**
+ * Tipos de item da fila do app. CP-N3.3: marcação da dieta ('diet_meal'),
+ * registro de Meus alimentos ('user_food_log') e de refeição salva
+ * ('saved_meal_log') seguem a regra do registro rápido (a hora do envio).
+ */
+export type PendingLogEligibilityKind = 'blend' | 'food' | 'hydration' | 'diet_meal' | 'user_food_log' | 'saved_meal_log';
 
 export interface PendingLogEligibilityInput {
   kind: PendingLogEligibilityKind;
@@ -155,7 +160,8 @@ export interface PendingLogEligibilityInput {
  * na gravação (sem regra nova):
  * • blend: isStreakEligible(dia, fuso, resolveBlendEligibilityInstant(completedAt, now))
  *   — a hora do fim vale por até 36 h;
- * • registro rápido e água: isStreakEligible(dia, fuso, now) — hoje, ou
+ * • registro rápido, água e (CP-N3.3) marcação da dieta, alimento e refeição
+ *   salva: isStreakEligible(dia, fuso, now) — hoje, ou
  *   ontem antes das 12:00.
  * Fuso inválido lança InvalidTimeZoneError (quem chama decide o que mostrar).
  */

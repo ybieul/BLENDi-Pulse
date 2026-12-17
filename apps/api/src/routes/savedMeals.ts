@@ -4,6 +4,7 @@ import {
   deleteSavedMeal,
   getSavedMeal,
   listSavedMeals,
+  logSavedMeal,
   updateSavedMeal,
 } from '../controllers/savedMeal.controller';
 import { authenticate } from '../middlewares/authenticate';
@@ -29,3 +30,10 @@ savedMealsRouter.patch('/:id', authenticate, updateSavedMeal);
 
 /** DELETE /saved-meals/:id  🔒 autenticado — apaga de verdade (204). */
 savedMealsRouter.delete('/:id', authenticate, deleteSavedMeal);
+
+/**
+ * POST /saved-meals/:id/log  🔒 autenticado — CP-N3.3
+ * Registra a refeição salva no diário (source 'saved_meal', valores do
+ * servidor, porção opcional). Mesmo clientRequestId → 200 com o já gravado.
+ */
+savedMealsRouter.post('/:id/log', authenticate, logSavedMeal);

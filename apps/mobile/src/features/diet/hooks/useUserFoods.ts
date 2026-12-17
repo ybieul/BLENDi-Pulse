@@ -6,8 +6,9 @@
 //   API (H1): `notSearchable: true` e lista vazia. Debounce: useDebouncedValue.
 // • useUserFoodsCount(): total de ATIVOS ("N de 50" no índice; persistido).
 // • useUserFood(id): um alimento (também o arquivado; persistido — D10).
-// • useUserFoodsByIds(ids): os alimentos usados na dieta (rótulo da porção
-//   e totais ao vivo dos itens mexidos). Uma busca por id, só os que faltam
+// • useUserFoodsByIds(ids): os alimentos usados na dieta (totais ao vivo dos
+//   itens mexidos, seletor de unidade e cache offline; o rótulo da porção de
+//   item não mexido vem do `servingLabel` da resposta — CP-N3.3, T7). Uma busca por id, só os que faltam
 //   no cache (prazo USER_FOOD_TTL — limite de 120 req/min da API).
 
 import { useMemo } from 'react';

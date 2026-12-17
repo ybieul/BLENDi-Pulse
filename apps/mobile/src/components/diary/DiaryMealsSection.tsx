@@ -2,16 +2,33 @@
 // (mesmo vazia) tem o "+" do registro rápido, com a refeição e o dia da tela. Cada registro: nome (itens),
 // kcal, P/C/G, ícone da origem, "Pulei" se pulado e aviso discreto de
 // kcal × macros. Blends da fila: selo "Aguardando envio".
+// CP-N3.3 — "Planejado" da dieta por refeição (renderPlanned, montado pela
+// feature da dieta) e linhas da dieta (marcação do servidor ou da fila) com
+// opção/porção/estado que abrem a folha de marcação (dietRow). Meus
+// alimentos e refeição salva: nome do preview na fila e apagáveis.
 
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing, type FoodLogResponse, type MealSlot } from '@blendi/shared';
+import {
+  borderRadius,
+  fontSizes,
+  fonts,
+  fontWeights,
+  opacities,
+  sizes,
+  spacing,
+  textLines,
+  type FoodLogResponse,
+  type MealSlot,
+} from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
-import { isEditableSource, type DiaryMealGroup, type DiaryRow } from '../../features/diary/diaryDay.utils';
-import type { PendingLogType } from '../../utils/pendingBlends.utils';
+import { isDeletableSource, isEditableSource, type DiaryMealGroup, type DiaryRow } from '../../features/diary/diaryDay.utils';
+import { foodLogSourceOf } from '../../utils/diaryServerDelete.utils';
+import { pendingLogType, type PendingLogType, type PendingMealLog } from '../../utils/pendingBlends.utils';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
@@ -19,7 +36,42 @@ type IoniconName = keyof typeof Ionicons.glyphMap;
 function sourceIcon(source: FoodLogResponse['source']): IoniconName {
   if (source === 'blend') return 'flash-outline';
   if (source === 'manual') return 'create-outline';
+  if (source === 'diet_plan') return 'nutrition-outline';
+  if (source === 'saved_meal') return 'bookmark-outline';
+  if (source === 'user_food') return 'basket-outline';
   return 'restaurant-outline';
+}
+
+/** Tipo de um item de refeição da fila (nunca 'hydration': a água não entra nas refeições). */
+function mealPendingType(pending: PendingMealLog): Exclude<PendingLogType, 'hydration'> {
+  const type = pendingLogType(pending);
+  return type === 'hydration' ? 'blend' : type;
+}
+
+/** Nome da linha da fila (preview calculado no aparelho para os tipos da dieta). */
+function pendingName(pending: PendingMealLog, blendFallback: string): string {
+  switch (pending.type) {
+    case 'food':
+      return pending.body.items.map(item => item.name).join(', ');
+    case 'diet_meal':
+    case 'user_food_log':
+    case 'saved_meal_log':
+      return pending.preview.name;
+    default:
+      return pending.recipeName?.trim() || blendFallback;
+  }
+}
+
+/** CP-N3.3 — linha da dieta (selos de opção/porção/estado e o toque que abre a folha). */
+export interface DiaryDietRowInfo {
+  badges: string[];
+  a11y: string;
+  /** Abre a folha da marcação ("Mais opções"). */
+  onPress: () => void;
+  /** Desmarca a refeição no dia (Tarefa 9: ação do leitor de tela). */
+  onUnmark: () => void;
+  /** A marcação está sendo enviada agora. */
+  busy: boolean;
 }
 
 export interface DiaryMealsSectionProps {
@@ -34,6 +86,10 @@ export interface DiaryMealsSectionProps {
   onMealOptions?: (mealSlot: MealSlot) => void;
   /** CP-N2.3 — grátis: o menu aparece com cadeado (o toque abre o paywall). */
   isPro?: boolean;
+  /** CP-N3.3 — "Planejado" da dieta nesta refeição (fora dos anéis e do resumo — M14). */
+  renderPlanned?: (mealSlot: MealSlot) => ReactNode;
+  /** CP-N3.3 — linha da dieta (servidor ou fila): selos e o toque que abre a folha. */
+  dietRow?: (row: DiaryRow) => DiaryDietRowInfo | null;
 }
 
 export function DiaryMealsSection({
@@ -45,6 +101,8 @@ export function DiaryMealsSection({
   onEditPending,
   onMealOptions,
   isPro = true,
+  renderPlanned,
+  dietRow,
 }: DiaryMealsSectionProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
@@ -53,7 +111,7 @@ export function DiaryMealsSection({
   const styles = StyleSheet.create({
     meal: { gap: spacing.md },
     mealHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    addButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginVertical: -spacing.md },
+    addButton: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: 'center', justifyContent: 'center', marginVertical: -spacing.md },
     mealTitle: {
       flex: 1,
       color: colors.text.primary,
@@ -71,6 +129,7 @@ export function DiaryMealsSection({
       backgroundColor: colors.overlay.plum[6],
     },
     body: { flex: 1, gap: spacing.xs },
+    superseded: { opacity: opacities.disabled },
     name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md },
     nameSkipped: { textDecorationLine: 'line-through', color: colors.text.secondary },
     macros: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: fontSizes.xs },
@@ -92,12 +151,11 @@ export function DiaryMealsSection({
   const renderRow = (row: DiaryRow) => {
     const isPending = row.kind === 'pending';
     const totals = isPending ? row.totals : row.log.totals;
-    const name = isPending
-      ? row.pending.type === 'food'
-        ? row.pending.body.items.map(item => item.name).join(', ')
-        : row.pending.recipeName?.trim() || t('diary.entry.sourceBlend')
-      : row.log.items.map(item => item.name).join(', ');
-    const source = isPending ? (row.pending.type === 'food' ? 'manual' : 'blend') : row.log.source;
+    const name = isPending ? pendingName(row.pending, t('diary.entry.sourceBlend')) : row.log.items.map(item => item.name).join(', ');
+    const source = isPending ? foodLogSourceOf(mealPendingType(row.pending)) : row.log.source;
+    const superseded = !isPending && row.superseded === true;
+    // A substituída não abre a folha (a marcação que vale é a da fila).
+    const diet = superseded ? null : (dietRow?.(row) ?? null);
     const skipped = !isPending && row.log.status === 'skipped';
     const mismatch = !isPending && row.log.macroMismatch;
     const kcalText = formatCount(Math.round(totals.calories));
@@ -112,29 +170,50 @@ export function DiaryMealsSection({
       skipped ? t('diary.entry.skipped') : null,
       isPending ? t('diary.entry.pendingSync') : null,
       mismatch ? t('diary.entry.macroMismatch') : null,
+      diet?.a11y ?? null,
+      superseded ? t('dietMark.status.superseded') : null,
     ]
       .filter(Boolean)
       .join('. ');
 
     const editable = !isPending && isEditableSource(row.log.source);
+    const deletable = !isPending && isDeletableSource(row.log.source);
+    // Marcação da dieta (Tarefa 9, como no card "Hoje"), sem ação repetida:
+    // tocar = "Mais opções"; "Desmarcar" — na fila, o próprio "Apagar" desmarca
+    // (onDeletePending), então ele ganha esse rótulo em vez de uma 2ª ação.
+    const dietActions = diet
+      ? [
+          { name: 'activate', label: t('dietMark.actions.more'), onAction: diet.onPress },
+          ...(isPending ? [] : [{ name: 'unmark', label: t('dietMark.actions.unmark'), onAction: diet.onUnmark }]),
+        ]
+      : undefined;
     return (
       <SwipeToDeleteRow
         key={row.key}
         testID={`diary-row-${row.key}`}
         accessibilityLabel={label}
+        extraActions={dietActions}
+        deleteLabel={diet && isPending ? t('dietMark.actions.unmark') : undefined}
+        accessibilityState={diet ? { busy: diet.busy, checked: true } : undefined}
         onEdit={isPending ? onEditPending : editable ? () => onEdit(row.log) : undefined}
         onDelete={
           isPending
-            ? () => onDeletePending(row.pending.clientRequestId, row.pending.type === 'food' ? 'food' : 'blend')
-            : editable
+            ? () => onDeletePending(row.pending.clientRequestId, mealPendingType(row.pending))
+            : deletable
               ? () => onDeleteFood(row.log)
               : undefined
         }
       >
-        <View style={styles.row}>
-          <Ionicons name={sourceIcon(source)} size={18} color={colors.brand.pulse} />
+        <Pressable
+          style={[styles.row, superseded && styles.superseded]}
+          disabled={!diet}
+          onPress={diet?.onPress}
+          accessibilityRole={diet ? 'button' : undefined}
+          testID={diet ? `diary-diet-row-${row.key}` : undefined}
+        >
+          <Ionicons name={sourceIcon(source)} size={sizes.iconMd} color={colors.brand.pulse} />
           <View style={styles.body}>
-            <Text style={[styles.name, skipped && styles.nameSkipped]} numberOfLines={2}>
+            <Text style={[styles.name, skipped && styles.nameSkipped]} numberOfLines={textLines.double}>
               {name}
             </Text>
             <Text style={styles.macros}>
@@ -144,9 +223,19 @@ export function DiaryMealsSection({
                 fat: grams(totals.fat),
               })}
             </Text>
-            {skipped || isPending ? (
+            {skipped || isPending || superseded || (diet && diet.badges.length > 0) ? (
               <View style={styles.badges}>
-                {skipped ? (
+                {superseded ? (
+                  <View style={styles.badge} testID="diary-superseded-badge">
+                    <Text style={styles.badgeText}>{t('dietMark.status.superseded')}</Text>
+                  </View>
+                ) : null}
+                {diet?.badges.map(badge => (
+                  <View key={badge} style={styles.badge}>
+                    <Text style={styles.badgeText}>{badge}</Text>
+                  </View>
+                ))}
+                {skipped && !diet ? (
                   <View style={styles.badge}>
                     <Text style={styles.badgeText}>{t('diary.entry.skipped')}</Text>
                   </View>
@@ -160,13 +249,13 @@ export function DiaryMealsSection({
             ) : null}
             {mismatch ? (
               <View style={styles.warning}>
-                <Ionicons name="alert-circle-outline" size={12} color={colors.feedback.warning} />
+                <Ionicons name="alert-circle-outline" size={sizes.iconXs} color={colors.feedback.warning} />
                 <Text style={styles.warningText}>{t('diary.entry.macroMismatch')}</Text>
               </View>
             ) : null}
           </View>
           <Text style={styles.kcal}>{t('diary.entry.kcal', { value: kcalText })}</Text>
-        </View>
+        </Pressable>
       </SwipeToDeleteRow>
     );
   };
@@ -194,7 +283,7 @@ export function DiaryMealsSection({
               >
                 <Ionicons
                   name={isPro ? 'ellipsis-horizontal' : 'lock-closed-outline'}
-                  size={18}
+                  size={sizes.iconMd}
                   color={colors.text.secondary}
                 />
               </Pressable>
@@ -206,9 +295,10 @@ export function DiaryMealsSection({
               onPress={() => onAdd(group.mealSlot)}
               style={styles.addButton}
             >
-              <Ionicons name="add" size={20} color={colors.text.secondary} />
+              <Ionicons name="add" size={sizes.iconMd} color={colors.text.secondary} />
             </Pressable>
           </View>
+          {renderPlanned?.(group.mealSlot)}
           {group.rows.map(renderRow)}
         </View>
       ))}

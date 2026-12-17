@@ -72,6 +72,18 @@ export const MACRO_CALORIE_MISMATCH_MIN_KCAL = 10;
 // ─── Funções puras ────────────────────────────────────────────────────────────
 
 /**
+ * Algarismos significativos que tiram o "lixo" binário de uma conta antes de
+ * arredondar (14.499999999999998 → 14.5). Regra única: roundNutrient e o
+ * arredondamento de quantidades da dieta (diet/dietMarking) usam a mesma.
+ */
+export const FLOAT_NOISE_SIGNIFICANT_DIGITS = 12;
+
+/** `value` sem o "lixo" de ponto flutuante (FLOAT_NOISE_SIGNIFICANT_DIGITS). */
+export function stripFloatNoise(value: number): number {
+  return Number(value.toPrecision(FLOAT_NOISE_SIGNIFICANT_DIGITS));
+}
+
+/**
  * 1 casa decimal, metade para longe do zero, sem o erro de ponto flutuante
  * (1.45 → 1.5, 0.1 + 0.2 → 0.3) e sem -0. Valor não finito lança RangeError.
  */
@@ -79,8 +91,8 @@ export function roundNutrient(value: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new RangeError(`roundNutrient: expected a finite number, got ${String(value)}`);
   }
-  // toPrecision(12) tira o "lixo" binário (14.499999999999998 → 14.5) antes do round.
-  const scaled = Number((Math.abs(value) * 10).toPrecision(12));
+  // Sem o "lixo" binário (14.499999999999998 → 14.5) antes do round.
+  const scaled = stripFloatNoise(Math.abs(value) * 10);
   const rounded = (Math.sign(value) * Math.round(scaled)) / 10;
   return rounded === 0 ? 0 : rounded;
 }
@@ -265,6 +277,13 @@ const isoDateTimeSchema = z.string().datetime({ offset: true });
 export const foodLogItemResponseSchema = foodLogItemSchema.extend({
   id: z.string(),
   name: z.string(),
+  /**
+   * CP-N3.3 — porção do alimento (unit 'serving') de um item gravado pelo
+   * servidor (marcação da dieta, alimento, refeição salva). Só na resposta:
+   * o registro manual não manda. Permite refazer o item ("Desfazer" de uma
+   * marcação "comi diferente").
+   */
+  servingId: z.string().optional(),
 });
 
 export const foodLogSchema = z.object({
@@ -285,6 +304,20 @@ export const foodLogSchema = z.object({
    * ausente nas respostas de antes e nos registros que não são cópia.
    */
   copiedFromId: z.string().nullable().optional(),
+  /**
+   * CP-N3.3 — marcação da dieta (source 'diet_plan') e cópias vinculadas:
+   * versão da dieta usada (id, número e revision no momento da marcação), a
+   * refeição, a opção marcada (ausente em "pulei" e em "comi diferente" sem
+   * opção de base) e a porção (só "comi"). Todos opcionais: ausentes nos
+   * outros registros e nas respostas de antes (o cache do app continua
+   * válido). Gravados só pelo servidor.
+   */
+  dietPlanId: z.string().nullable().optional(),
+  dietPlanVersion: z.number().int().nullable().optional(),
+  dietPlanRevision: z.number().int().nullable().optional(),
+  dietMealId: z.string().nullable().optional(),
+  dietOptionId: z.string().nullable().optional(),
+  portionFraction: z.number().nullable().optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });

@@ -453,6 +453,12 @@ export const dietItemResponseSchema = z.discriminatedUnion('kind', [
     food: z
       .object({ name: z.string(), brand: z.string().nullable(), base: z.enum(USER_FOOD_BASES), archived: z.boolean() })
       .nullable(),
+    /**
+     * CP-N3.3 (Tarefa 0) — rótulo da porção ("1 xícara") quando unit =
+     * 'serving'; null se a porção (ou o alimento) não existe mais. Ausente nas
+     * outras unidades e nas respostas de antes (o app cai no texto genérico).
+     */
+    servingLabel: z.string().nullable().optional(),
     /** null quando unresolved. */
     nutrients: nutrientTotalsSchema.nullable(),
     resolvedGrams: z.number().nullable(),
@@ -499,6 +505,10 @@ export function buildDietItemResponse(
       unresolved,
     };
   }
+  const servingLabel =
+    item.unit === 'serving'
+      ? ((food?.servings ?? []).find(serving => serving.id === item.servingId)?.label ?? null)
+      : undefined;
   return {
     kind: 'food',
     id: item.id ?? null,
@@ -506,6 +516,7 @@ export function buildDietItemResponse(
     quantity: item.quantity,
     unit: item.unit,
     servingId: item.servingId ?? null,
+    ...(servingLabel !== undefined && { servingLabel }),
     food: food
       ? { name: food.name, brand: food.brand ?? null, base: food.base, archived: evaluation.foodArchived }
       : null,

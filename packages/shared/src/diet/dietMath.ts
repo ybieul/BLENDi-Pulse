@@ -77,6 +77,8 @@ export interface DietFoodServing {
   id: string;
   grams?: number | null;
   ml?: number | null;
+  /** CP-N3.3 — rótulo da porção (só para a resposta: servingLabel do item). */
+  label?: string | null;
 }
 
 /**

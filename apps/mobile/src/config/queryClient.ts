@@ -22,6 +22,7 @@ import { addDays, isLocalDate, todayLocalDate } from '@blendi/shared';
 import { dropInvalidPersistedQueries } from './persistedQueryValidation';
 import { createAppStorage } from './storage';
 import { reportAppError } from '../services/errorReporting';
+import { DIET_DAY_SUBKEY } from '../utils/diaryInvalidation.utils';
 
 const QUERY_CACHE_STORAGE_ID = 'blendi-pulse';
 const QUERY_CACHE_STORAGE_KEY = 'blendi_query_cache';
@@ -88,11 +89,23 @@ export const DIET_PERSISTED_SUBKEYS = {
   savedMeals: 'count',
 } as const;
 
+/**
+ * CP-N3.3 (M8) — Da dieta do dia (['dietPlan', 'day', localDate]) só se guarda
+ * a de HOJE: é o que o card "Hoje" e o Diário leem para marcar sem internet.
+ * A de outro dia (Diário navegado) fica só na memória.
+ */
+export function isTodayDietDayKey(queryKey: QueryKey, now = new Date()): boolean {
+  const [, , localDate] = queryKey;
+  return typeof localDate === 'string' && isLocalDate(localDate) && localDate === deviceToday(now);
+}
+
 export function shouldPersistQuery(queryKey: QueryKey, now = new Date()): boolean {
   const rootKey = getQueryRoot(queryKey);
   if (rootKey === null || !persistableQueryRoots.has(rootKey)) return false;
   if (rootKey === 'nutritionDay') return isRecentNutritionDayKey(queryKey, now);
   if (rootKey === 'supplementStack') return isTodaySupplementStackKey(queryKey, now);
+  // CP-N3.3 (M8) — a dieta do dia de HOJE (card "Hoje" e marcar offline).
+  if (rootKey === 'dietPlan' && queryKey[1] === DIET_DAY_SUBKEY) return isTodayDietDayKey(queryKey, now);
   if (rootKey === 'dietPlan' || rootKey === 'userFoods' || rootKey === 'savedMeals') {
     return queryKey[1] === DIET_PERSISTED_SUBKEYS[rootKey];
   }

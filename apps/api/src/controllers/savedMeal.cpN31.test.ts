@@ -162,7 +162,7 @@ describe('CP-N3.1 — POST /saved-meals', () => {
         body: body({ items: [{ kind: 'total', name: 'X', calories: 1, protein: 0, carbs: 0, fat: 0 }, { kind: 'food', userFoodId, quantity: 1, unit: 'g' }] }),
       });
       assert.equal(result.status, 400);
-      assert.deepEqual(result.body?.errors, [{ field: 'items.1', message: 'errors.validation.invalid_option' }]);
+      assert.deepEqual(result.body?.errors, [{ field: 'items.1', message: 'errors.validation.invalid_option', reason: 'food_missing' }]);
     }
     assert.equal(db.savedMeals.length, 0);
   });
@@ -173,7 +173,7 @@ describe('CP-N3.1 — POST /saved-meals', () => {
       body: body({ items: [{ kind: 'food', userFoodId: String(rice._id), quantity: 1, unit: 'slice' }] }),
     });
     assert.equal(result.status, 400);
-    assert.deepEqual(result.body?.errors, [{ field: 'items.0', message: 'errors.validation.invalid_option' }]);
+    assert.deepEqual(result.body?.errors, [{ field: 'items.0', message: 'errors.validation.invalid_option', reason: 'needs_unit_weight' }]);
   });
 
   it('alimento ARQUIVADO do próprio usuário é aceito, soma e vem marcado', async () => {

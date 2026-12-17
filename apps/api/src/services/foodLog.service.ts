@@ -14,6 +14,11 @@
 //   PATCH de 'blend' continua 409 (CP-N2.1: só para localDate e items —
 //   refeição e porção do blend passam, em blendFoodLog.service). Teto de DAILY_FOOD_LOG_MAX registros por
 //   dia (blends e manuais juntos) no POST e no PATCH que muda a data.
+// • CP-N3.3: DELETE também apaga a marcação da dieta, o registro de Meus
+//   alimentos e o de refeição salva (T1); o POST/PATCH manual descarta
+//   dietMealId/dietOptionId vindos do app (T3); createIdempotentFoodLog é o
+//   caminho comum dos registros com clientRequestId (manual, alimento,
+//   refeição salva).
 // • CP-N1.4a: streakEligible decidido aqui, na gravação (isStreakEligible no
 //   fuso da conta); o PATCH que muda o dia decide de novo com o instante da
 //   edição; o reenvio não recalcula. Quem chama (controller) passa os dias
@@ -27,6 +32,7 @@ import {
   roundNutrient,
   sumNutrients,
   type CreateFoodLogInput,
+  type DietMealLogItem,
   type FoodLogItemInput,
   type FoodLogResponse,
   type LocalDate,
@@ -35,7 +41,7 @@ import {
 import mongoose, { type ClientSession } from 'mongoose';
 
 import { BlendLogModel } from '../models/BlendLog';
-import { FoodLogModel, type IFoodLog, type IFoodLogItem } from '../models/FoodLog';
+import { DIET_MARK_UNIQUE_INDEX_NAME, FoodLogModel, type IFoodLog, type IFoodLogItem } from '../models/FoodLog';
 import type { ApiError } from '../utils/error.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 import { runInTransaction } from '../utils/transaction.utils';
@@ -60,8 +66,20 @@ export const FOOD_LOG_ERROR_CODES = {
 const EDITABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'copy']);
 /** CP-N2.1 — PATCH: manual e cópia (tudo) e blend (só refeição e porção, em blendFoodLog.service). */
 const PATCHABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'copy', 'blend']);
-/** CP-N1.2 — apagar: manual, cópia (CP-N2.3) e blend (o blend vai junto). */
-const DELETABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set(['manual', 'copy', 'blend']);
+/**
+ * CP-N1.2 — apagar: manual, cópia (CP-N2.3) e blend (o blend vai junto).
+ * CP-N3.3 (T1) — também a marcação da dieta (Desmarcar/Desfazer), o registro
+ * de Meus alimentos e o de refeição salva. O PATCH continua recusando essas
+ * origens (409): mudar uma marcação é marcar de novo pela rota da dieta.
+ */
+const DELETABLE_SOURCES: ReadonlySet<IFoodLog['source']> = new Set([
+  'manual',
+  'copy',
+  'blend',
+  'diet_plan',
+  'user_food',
+  'saved_meal',
+]);
 const DUPLICATE_KEY_ERROR = 11000;
 
 function foodLogError(statusCode: number, code: string, message: string): ApiError {
@@ -82,8 +100,53 @@ export const clientRequestIdConflict = () =>
 const dailyLimitReached = () =>
   foodLogError(409, FOOD_LOG_ERROR_CODES.dailyLimit, 'This day already has the maximum number of food logs.');
 
+/**
+ * E11000? Também o MongoBulkWriteError do insertMany (código no topo ou só em
+ * writeErrors[i].code, conforme a versão do driver).
+ */
 export function isDuplicateKeyError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === DUPLICATE_KEY_ERROR;
+  if (typeof error !== 'object' || error === null) return false;
+  if ((error as { code?: unknown }).code === DUPLICATE_KEY_ERROR) return true;
+  return writeErrorsOf(error).some(item => item.code === DUPLICATE_KEY_ERROR);
+}
+
+/** writeErrors do MongoBulkWriteError (lista, ou um só objeto nas versões antigas). */
+function writeErrorsOf(error: object): Array<{ code?: unknown; errmsg?: unknown }> {
+  const { writeErrors } = error as { writeErrors?: unknown };
+  if (Array.isArray(writeErrors)) return writeErrors.filter(item => typeof item === 'object' && item !== null);
+  return typeof writeErrors === 'object' && writeErrors !== null ? [writeErrors as { code?: unknown; errmsg?: unknown }] : [];
+}
+
+/**
+ * CP-N3.3 (S3) — Campos do índice que colidiu num E11000 (keyPattern; o
+ * driver antigo só manda keyValue). Lista vazia = não dá para saber (o
+ * MongoBulkWriteError do insertMany não traz nenhum dos dois). Só os NOMES
+ * dos campos: o valor da chave nunca sai daqui.
+ */
+export function duplicateKeyFields(error: unknown): string[] {
+  if (!isDuplicateKeyError(error)) return [];
+  const { keyPattern, keyValue } = error as { keyPattern?: unknown; keyValue?: unknown };
+  const source = keyPattern ?? keyValue;
+  return source && typeof source === 'object' ? Object.keys(source) : [];
+}
+
+/** O errmsg do servidor cita o índice: "... index: <nome> dup key: ...". */
+const DIET_MARK_INDEX_IN_MESSAGE = new RegExp(`\\bindex:\\s*${DIET_MARK_UNIQUE_INDEX_NAME}\\b`);
+
+/**
+ * E11000 do índice da marcação da dieta (userId, dietMealId, localDate)?
+ * Pelo keyPattern quando vem (create/findOneAndUpdate); senão pelo NOME do
+ * índice no errmsg (insertMany → MongoBulkWriteError, só errmsg).
+ */
+export function isDietMarkKeyError(error: unknown): boolean {
+  if (!isDuplicateKeyError(error)) return false;
+  if (duplicateKeyFields(error).includes('dietMealId')) return true;
+  const messages = [
+    (error as { errmsg?: unknown }).errmsg,
+    (error as { message?: unknown }).message,
+    ...writeErrorsOf(error as object).map(item => item.errmsg),
+  ];
+  return messages.some(message => typeof message === 'string' && DIET_MARK_INDEX_IN_MESSAGE.test(message));
 }
 
 /** Valida o fuso da conta com o erro da API (400) e confere a janela de datas. */
@@ -120,6 +183,26 @@ export function normalizeItem(item: FoodLogItemInput): Omit<IFoodLogItem, '_id'>
     carbs: roundNutrient(item.carbs),
     fat: roundNutrient(item.fat),
     ...(item.userFoodId !== undefined && { userFoodId: new mongoose.Types.ObjectId(item.userFoodId) }),
+    // CP-N3.3 (T3): dietMealId/dietOptionId mandados pelo app são DESCARTADOS —
+    // o vínculo com a dieta só nasce no servidor (marcação e cópia), senão um
+    // registro manual contaria como refeição marcada.
+  };
+}
+
+/** CP-N3.3 — Item calculado pelo servidor (snapshot do shared) → subdocumento. */
+export function toStoredLogItem(item: DietMealLogItem): Omit<IFoodLogItem, '_id'> {
+  return {
+    name: item.name,
+    ...(item.quantity !== undefined && { quantity: item.quantity }),
+    ...(item.unit !== undefined && { unit: item.unit }),
+    ...(item.resolvedGrams !== undefined && { resolvedGrams: item.resolvedGrams }),
+    ...(item.resolvedMl !== undefined && { resolvedMl: item.resolvedMl }),
+    calories: item.calories,
+    protein: item.protein,
+    carbs: item.carbs,
+    fat: item.fat,
+    ...(item.userFoodId !== undefined && { userFoodId: new mongoose.Types.ObjectId(item.userFoodId) }),
+    ...(item.servingId !== undefined && { servingId: item.servingId }),
     ...(item.dietMealId !== undefined && { dietMealId: item.dietMealId }),
     ...(item.dietOptionId !== undefined && { dietOptionId: item.dietOptionId }),
   };
@@ -155,6 +238,7 @@ export function serializeFoodLog(log: StoredFoodLog): FoodLogResponse {
       ...(item.userFoodId != null && { userFoodId: String(item.userFoodId) }),
       ...(item.dietMealId != null && { dietMealId: item.dietMealId }),
       ...(item.dietOptionId != null && { dietOptionId: item.dietOptionId }),
+      ...(item.servingId != null && { servingId: item.servingId }),
     })),
     totals: {
       calories: log.totals.calories,
@@ -165,6 +249,12 @@ export function serializeFoodLog(log: StoredFoodLog): FoodLogResponse {
     clientRequestId: log.clientRequestId,
     blendLogId: log.blendLogId ? String(log.blendLogId) : null,
     ...(log.copiedFromId != null && { copiedFromId: String(log.copiedFromId) }),
+    ...(log.dietPlanId != null && { dietPlanId: String(log.dietPlanId) }),
+    ...(log.dietPlanVersion != null && { dietPlanVersion: log.dietPlanVersion }),
+    ...(log.dietPlanRevision != null && { dietPlanRevision: log.dietPlanRevision }),
+    ...(log.dietMealId != null && { dietMealId: log.dietMealId }),
+    ...(log.dietOptionId != null && { dietOptionId: log.dietOptionId }),
+    ...(log.portionFraction != null && { portionFraction: log.portionFraction }),
     macroMismatch: log.items.some(item => hasMacroCalorieMismatch(item)),
     createdAt: new Date(log.createdAt).toISOString(),
     updatedAt: new Date(log.updatedAt).toISOString(),
@@ -182,16 +272,34 @@ export interface CreateFoodLogResult {
   streakEligible: boolean;
 }
 
-/** Reenvio só vale para um registro manual; outro tipo com o mesmo id → 409. */
-function manualReplay(existing: StoredFoodLog): CreateFoodLogResult {
-  if (existing.source !== 'manual') throw clientRequestIdConflict();
+/** Reenvio só vale para um registro da MESMA origem; outro tipo com o mesmo id → 409. */
+function replayOf(existing: StoredFoodLog, source: IFoodLog['source']): CreateFoodLogResult {
+  if (existing.source !== source) throw clientRequestIdConflict();
   return { created: false, foodLog: serializeFoodLog(existing), streakEligible: existing.streakEligible !== false };
 }
 
-/** POST /food-logs: 201 quando grava, 200 com o registro existente no reenvio. */
-export async function createManualFoodLog(
+/** CP-N3.3 — O que um registro novo grava (o resto vem da conta e do relógio). */
+export interface IdempotentFoodLogInput {
+  localDate: LocalDate;
+  mealSlot: IFoodLog['mealSlot'];
+  source: IFoodLog['source'];
+  clientRequestId: string;
+  /**
+   * Monta itens e totais. Chamado só DEPOIS do reenvio, da janela e do teto
+   * do dia: um reenvio devolve o já gravado mesmo que o alimento tenha sido
+   * mudado/arquivado depois. Pode lançar (400/404 de quem chama).
+   */
+  build: () => Promise<{ items: Array<Omit<IFoodLogItem, '_id'>>; totals: IFoodLog['totals'] }>;
+}
+
+/**
+ * POST de um registro com clientRequestId (manual; CP-N3.3: alimento e
+ * refeição salva): 201 quando grava, 200 com o já gravado no reenvio (só da
+ * mesma origem — outra origem com o mesmo id → 409).
+ */
+export async function createIdempotentFoodLog(
   user: TargetUser,
-  input: CreateFoodLogInput,
+  input: IdempotentFoodLogInput,
   now: Date
 ): Promise<CreateFoodLogResult> {
   const userId = user._id;
@@ -201,12 +309,12 @@ export async function createManualFoodLog(
   // Reenvio ANTES da janela: a resposta do primeiro POST pode ter se perdido
   // e o reenvio chegar depois da meia-noite, com o dia já fora da janela.
   const existing = await findExisting();
-  if (existing) return manualReplay(existing);
+  if (existing) return replayOf(existing, input.source);
 
   assertWithinWindow(input.localDate, user.timezone, now);
   await assertDailyCapacity(userId, input.localDate);
 
-  const { items, totals } = buildItemsAndTotals(input.items);
+  const { items, totals } = await input.build();
   const streakEligible = isStreakEligible(input.localDate, user.timezone, now);
   let created: StoredFoodLog;
   try {
@@ -214,7 +322,7 @@ export async function createManualFoodLog(
       userId,
       localDate: input.localDate,
       mealSlot: input.mealSlot,
-      source: 'manual',
+      source: input.source,
       status: 'eaten',
       items,
       totals,
@@ -228,11 +336,30 @@ export async function createManualFoodLog(
     const winner = await findExisting();
     // E11000 sem registro com o id: colidiu com outro índice único → nunca 500.
     if (!winner) throw clientRequestIdConflict();
-    return manualReplay(winner);
+    return replayOf(winner, input.source);
   }
 
   await ensureDailyTargetSafely(user, input.localDate, now);
   return { created: true, foodLog: serializeFoodLog(created), streakEligible };
+}
+
+/** POST /food-logs: 201 quando grava, 200 com o registro existente no reenvio. */
+export async function createManualFoodLog(
+  user: TargetUser,
+  input: CreateFoodLogInput,
+  now: Date
+): Promise<CreateFoodLogResult> {
+  return createIdempotentFoodLog(
+    user,
+    {
+      localDate: input.localDate,
+      mealSlot: input.mealSlot,
+      source: 'manual',
+      clientRequestId: input.clientRequestId,
+      build: async () => buildItemsAndTotals(input.items),
+    },
+    now
+  );
 }
 
 async function findOwn(user: TargetUser, id: string, allowed: ReadonlySet<IFoodLog['source']>): Promise<StoredFoodLog> {

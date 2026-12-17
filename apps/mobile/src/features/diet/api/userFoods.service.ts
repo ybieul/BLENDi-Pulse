@@ -4,8 +4,11 @@
 //   GET    /user-foods            ?search=&page=&limit= — só ATIVOS; `total` = ativos
 //   GET    /user-foods/:id        também o arquivado
 //   PATCH  /user-foods/:id        base e origem não mudam (strict)
-//   DELETE /user-foods/:id        ARQUIVA (204, idempotente). Não há rota para
-//                                 desarquivar: o "Desfazer" adia o DELETE (dietUndo).
+//   DELETE /user-foods/:id        ARQUIVA (204, idempotente). O "Desfazer" adia o
+//                                 DELETE (dietUndo) — continua igual.
+//   POST   /user-foods/:id/unarchive  CP-N3.3: desarquiva (200 com o alimento;
+//                                 já ativo → 200). Grátis com a cota de ativos
+//                                 cheia → 403 plan/pro-required { limit: 'user_foods' }.
 // Erros viram DietServiceError (preserva data/errors).
 
 import type {
@@ -79,6 +82,18 @@ export async function updateUserFood(id: string, patch: UpdateUserFoodInput): Pr
 export async function archiveUserFood(id: string): Promise<void> {
   try {
     await api.delete(`/user-foods/${encodeURIComponent(id)}`);
+  } catch (error) {
+    throw toDietServiceError(error);
+  }
+}
+
+/** POST /user-foods/:id/unarchive — volta para Meus alimentos (idempotente). */
+export async function unarchiveUserFood(id: string): Promise<UserFoodResponse> {
+  try {
+    const response = await api.post<ApiEnvelope<{ userFood: UserFoodResponse }>>(
+      `/user-foods/${encodeURIComponent(id)}/unarchive`,
+    );
+    return response.data.data.userFood;
   } catch (error) {
     throw toDietServiceError(error);
   }

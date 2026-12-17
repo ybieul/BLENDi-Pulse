@@ -22,6 +22,20 @@
 // refresh token) deixava a conta seguinte enviar os itens da anterior. Cada
 // item novo leva ownerId; o envio pula item de outra conta, e o logout guarda
 // cada item no nome do dono.
+//
+// CP-N3.3 — três tipos novos (mesmo ritmo, mesmas regras de recusa):
+//   • diet_meal: marcação da dieta (POST /diet-plan/meals/:mealId/log) —
+//     mealId + mealSlot + body (o corpo do POST, com optionId resolvido no
+//     toque e clientMarkedAt) + preview;
+//   • user_food_log: Meus alimentos (POST /food-logs com userFoodId) —
+//     mealSlot + body + preview;
+//   • saved_meal_log: refeição salva (POST /saved-meals/:id/log) —
+//     savedMealId + mealSlot + body + preview.
+// `preview` = o que o Diário mostra enquanto espera ("Aguardando envio"):
+// nome e valores calculados NO APARELHO pela mesma conta do shared
+// (buildDietMealLogSnapshot / computeItemNutrients) — nunca somam nos anéis.
+// Marcação da dieta: UMA por refeição por dia também na fila (decisão 1):
+// upsertPendingDietMeal tira a anterior da mesma (conta, dia, refeição).
 
 import {
   MEAL_SLOTS,
@@ -32,10 +46,15 @@ import {
   type CreateBlendLogInput,
   type CreateFoodLogInput,
   type LocalDate,
+  type LogSavedMealInput,
+  type MarkDietMealInput,
   type MealSlot,
+  type NutrientTotals,
+  type UserFoodLogInput,
 } from '@blendi/shared';
 
 import { createAppStorage } from '../config/storage';
+import { assertNever } from './assertNever';
 import { generateClientRequestId, isClientRequestId } from './clientRequestId.utils';
 
 const PENDING_BLEND_STORAGE_ID = 'blendi-pulse';
@@ -43,7 +62,8 @@ const PENDING_BLEND_STORAGE_KEY = 'pending_blend_logs';
 
 const pendingBlendStorage = createAppStorage(PENDING_BLEND_STORAGE_ID);
 
-export type PendingLogType = 'blend' | 'food' | 'hydration';
+export const PENDING_LOG_TYPES = ['blend', 'food', 'hydration', 'diet_meal', 'user_food_log', 'saved_meal_log'] as const;
+export type PendingLogType = (typeof PENDING_LOG_TYPES)[number];
 
 interface PendingLogBase {
   localId: string;
@@ -99,11 +119,67 @@ export interface PendingHydrationLog extends PendingLogBase {
   body: PendingHydrationBody;
 }
 
-export type PendingLog = PendingBlendLog | PendingFoodLog | PendingHydrationLog;
+// ─── CP-N3.3 — dieta, Meus alimentos e refeição salva ───────────────────────
+
+/** O que a tela mostra de um registro que espera (calculado no aparelho; nunca soma nos anéis). */
+export interface PendingLogPreview {
+  /** Nome do alimento, da refeição salva ou da refeição da dieta. */
+  name: string;
+  totals: NutrientTotals;
+}
+
+/** Marcação da dieta que espera: estado da marcação para o card e o Diário. */
+export interface PendingDietMealPreview extends PendingLogPreview {
+  status: NonNullable<MarkDietMealInput['status']>;
+  /** Opção marcada (ou a de base do "comi diferente"); null em "Pulei". */
+  optionId: string | null;
+  portionFraction: number | null;
+}
+
+export type PendingDietMealBody = MarkDietMealInput & { clientRequestId: string; localDate: LocalDate };
+
+/** CP-N3.3 — marcação da dieta sem internet (decisão 6). */
+export interface PendingDietMealLog extends PendingLogBase {
+  type: 'diet_meal';
+  /** Refeição da dieta (id estável entre versões). */
+  mealId: string;
+  /** Refeição do Diário onde a marcação vai aparecer. */
+  mealSlot: MealSlot;
+  body: PendingDietMealBody;
+  preview: PendingDietMealPreview;
+}
+
+/** CP-N3.3 — alimento de Meus alimentos sem internet. */
+export interface PendingUserFoodLog extends PendingLogBase {
+  type: 'user_food_log';
+  mealSlot: MealSlot;
+  body: UserFoodLogInput;
+  preview: PendingLogPreview;
+}
+
+/** CP-N3.3 — refeição salva sem internet. */
+export interface PendingSavedMealLog extends PendingLogBase {
+  type: 'saved_meal_log';
+  savedMealId: string;
+  mealSlot: MealSlot;
+  body: LogSavedMealInput;
+  preview: PendingLogPreview;
+}
+
+export type PendingLog =
+  | PendingBlendLog
+  | PendingFoodLog
+  | PendingHydrationLog
+  | PendingDietMealLog
+  | PendingUserFoodLog
+  | PendingSavedMealLog;
 
 export function pendingLogType(item: PendingLog): PendingLogType {
   return item.type ?? 'blend';
 }
+
+/** Registro de comida que espera (tudo menos água): aparece nas refeições do Diário. */
+export type PendingMealLog = Exclude<PendingLog, PendingHydrationLog>;
 
 /** CP-N1.2a — o que o fim do blend fixa: id do envio, dia, refeição e (CP-N1.4b) a hora. */
 export interface BlendSubmissionIds {
@@ -212,22 +288,63 @@ function hasBaseFields(value: unknown): value is PendingLogBase & { type?: unkno
   );
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** CP-N3.3 — o preview gravado tem nome e os 4 valores. */
+function isPreview(value: unknown): value is PendingLogPreview {
+  if (!value || typeof value !== 'object') return false;
+  const preview = value as Partial<PendingLogPreview>;
+  const totals = preview.totals as Partial<NutrientTotals> | undefined;
+  return (
+    typeof preview.name === 'string'
+    && !!totals
+    && isFiniteNumber(totals.calories)
+    && isFiniteNumber(totals.protein)
+    && isFiniteNumber(totals.carbs)
+    && isFiniteNumber(totals.fat)
+  );
+}
+
+function isPendingLogType(value: unknown): value is PendingLogType {
+  return (PENDING_LOG_TYPES as readonly unknown[]).includes(value);
+}
+
 /** Item legível de um tipo conhecido, já normalizado; null = desconhecido/ilegível. */
 function normalizeItem(value: unknown): PendingLog | null {
   if (!hasBaseFields(value)) return null;
-  const type = value.type;
-  if (type === undefined || type === 'blend') return withBlendSubmissionFields(value as PendingBlendLog);
+  const type = value.type ?? 'blend';
+  // Tipo de um build mais novo (depois de um downgrade): guardado, nunca enviado.
+  if (!isPendingLogType(type)) return null;
+  if (type === 'blend') return withBlendSubmissionFields(value as PendingBlendLog);
   if (!isClientRequestId(value.clientRequestId) || !isLocalDate(value.localDate)) return null;
   const body = (value as { body?: unknown }).body;
   if (!body || typeof body !== 'object') return null;
-  if (type === 'food') {
-    const food = value as PendingFoodLog;
-    return isMealSlot(food.mealSlot) ? food : null;
+  switch (type) {
+    case 'food': {
+      const food = value as PendingFoodLog;
+      return isMealSlot(food.mealSlot) ? food : null;
+    }
+    case 'hydration':
+      return typeof (body as PendingHydrationBody).amountMl === 'number' ? (value as PendingHydrationLog) : null;
+    case 'diet_meal': {
+      const item = value as PendingDietMealLog;
+      return typeof item.mealId === 'string' && item.mealId.length > 0 && isMealSlot(item.mealSlot) && isPreview(item.preview)
+        ? item
+        : null;
+    }
+    case 'user_food_log': {
+      const item = value as PendingUserFoodLog;
+      return isMealSlot(item.mealSlot) && typeof item.body.userFoodId === 'string' && isPreview(item.preview) ? item : null;
+    }
+    case 'saved_meal_log': {
+      const item = value as PendingSavedMealLog;
+      return typeof item.savedMealId === 'string' && isMealSlot(item.mealSlot) && isPreview(item.preview) ? item : null;
+    }
+    default:
+      return assertNever(type, 'tipo da fila');
   }
-  if (type === 'hydration') {
-    return typeof (body as PendingHydrationBody).amountMl === 'number' ? (value as PendingHydrationLog) : null;
-  }
-  return null;
 }
 
 // CP-N2.1 — quem mostra a fila (Diário: "Aguardando envio") é avisado a cada
@@ -447,6 +564,120 @@ export function addPendingHydrationLog(body: PendingHydrationBody, loggedAt: Dat
     loggedAt: (Number.isFinite(loggedAt.getTime()) ? loggedAt : now).toISOString(),
     body: { ...body, clientRequestId },
     ...(owner ? { ownerId: owner } : {}),
+  };
+  enqueue(item);
+  return item;
+}
+
+// ─── CP-N3.3 — dieta, Meus alimentos e refeição salva ───────────────────────
+
+function baseFields(clientRequestId: string, localDate: LocalDate, loggedAt: Date): PendingLogBase {
+  const now = new Date();
+  const id = clientRequestId.toLowerCase();
+  const owner = currentOwner();
+  return {
+    localId: newLocalId(now, id),
+    queuedAt: now.toISOString(),
+    attemptCount: 0,
+    clientRequestId: id,
+    localDate,
+    loggedAt: (Number.isFinite(loggedAt.getTime()) ? loggedAt : now).toISOString(),
+    ...(owner ? { ownerId: owner } : {}),
+  };
+}
+
+export interface PendingDietMealInput {
+  mealId: string;
+  mealSlot: MealSlot;
+  body: PendingDietMealBody;
+  preview: PendingDietMealPreview;
+}
+
+/**
+ * CP-N3.3 (revisão) — o item é da conta logada? (sem conta resolvida: sim,
+ * como em getPendingDietMeals). Marcação de outra conta no mesmo aparelho
+ * nunca aparece nem substitui a da conta logada.
+ */
+export function isPendingLogOfCurrentAccount(item: PendingLog): boolean {
+  const owner = currentOwner();
+  return owner === undefined || isPendingLogOwnedBy(item, owner);
+}
+
+/** Itens da fila com a marcação da refeição `mealId` no dia `localDate` (da conta logada). */
+export function getPendingDietMeals(localDate: LocalDate, mealId: string): PendingDietMealLog[] {
+  const owner = currentOwner();
+  return getPendingLogs().filter(
+    (item): item is PendingDietMealLog =>
+      item.type === 'diet_meal'
+      && item.localDate === localDate
+      && item.mealId === mealId
+      && (owner === undefined || isPendingLogOwnedBy(item, owner)),
+  );
+}
+
+/**
+ * Decisão 1 na fila (M4): põe a marcação e TIRA da fila a anterior da mesma
+ * (conta, dia, refeição) — só a última vai ao servidor. Sem lápide nas
+ * anteriores: se uma já estiver no ar, chega antes e a nova (clientMarkedAt
+ * mais novo) a substitui no servidor; com lápide o envio apagaria a marcação
+ * do servidor e criaria de novo (XP/streak à toa). Devolve as que saíram
+ * (o Desfazer as põe de volta — G3).
+ */
+export function upsertPendingDietMeal(
+  input: PendingDietMealInput,
+  loggedAt: Date = new Date(),
+): { item: PendingDietMealLog; replaced: PendingDietMealLog[] } {
+  const item: PendingDietMealLog = {
+    type: 'diet_meal',
+    ...baseFields(input.body.clientRequestId, input.body.localDate, loggedAt),
+    mealId: input.mealId,
+    mealSlot: input.mealSlot,
+    body: { ...input.body, clientRequestId: input.body.clientRequestId.toLowerCase() },
+    preview: input.preview,
+  };
+  const replaced = getPendingDietMeals(item.localDate, item.mealId);
+  const replacedIds = new Set(replaced.map(entry => entry.localId));
+  const { items, unknown } = readQueue();
+  persistItems(
+    [...items.filter(current => !replacedIds.has(current.localId) && current.clientRequestId !== item.clientRequestId), item],
+    unknown,
+  );
+  return { item, replaced };
+}
+
+/** CP-N3.3 — alimento de Meus alimentos sem internet (corpo do POST com o dia e a refeição do registro). */
+export function addPendingUserFoodLog(
+  body: UserFoodLogInput,
+  preview: PendingLogPreview,
+  loggedAt: Date = new Date(),
+): PendingUserFoodLog {
+  const base = baseFields(body.clientRequestId, body.localDate as LocalDate, loggedAt);
+  const item: PendingUserFoodLog = {
+    type: 'user_food_log',
+    ...base,
+    mealSlot: body.mealSlot,
+    body: { ...body, clientRequestId: base.clientRequestId },
+    preview,
+  };
+  enqueue(item);
+  return item;
+}
+
+/** CP-N3.3 — refeição salva sem internet. */
+export function addPendingSavedMealLog(
+  savedMealId: string,
+  body: LogSavedMealInput,
+  preview: PendingLogPreview,
+  loggedAt: Date = new Date(),
+): PendingSavedMealLog {
+  const base = baseFields(body.clientRequestId, body.localDate as LocalDate, loggedAt);
+  const item: PendingSavedMealLog = {
+    type: 'saved_meal_log',
+    ...base,
+    savedMealId,
+    mealSlot: body.mealSlot,
+    body: { ...body, clientRequestId: base.clientRequestId },
+    preview,
   };
   enqueue(item);
   return item;

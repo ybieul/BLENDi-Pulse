@@ -3,7 +3,7 @@
 // /saved-meals. Regras no serviço (services/savedMeal.service.ts). Nenhum
 // log: nome da refeição, itens e macros nunca vão para log nem PostHog.
 
-import { createSavedMealSchema, savedMealListQuerySchema, updateSavedMealSchema } from '@blendi/shared';
+import { createSavedMealSchema, logSavedMealSchema, savedMealListQuerySchema, updateSavedMealSchema } from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
 
 import {
@@ -11,8 +11,10 @@ import {
   deleteSavedMeal as deleteSavedMealById,
   getSavedMeal as getSavedMealById,
   listSavedMeals as listSavedMealsForUser,
+  logSavedMeal as logSavedMealForUser,
   updateSavedMeal as updateSavedMealById,
 } from '../services/savedMeal.service';
+import { onDayChangedSafely } from '../services/dayEffects.service';
 import { handleDietError, routeId, sendZodValidationError } from '../utils/dietHttp.utils';
 import { loadTargetUser } from './nutrition.controller';
 
@@ -89,6 +91,37 @@ export async function deleteSavedMeal(req: Request, res: Response, next: NextFun
 
     await deleteSavedMealById(user._id, routeId(req));
     res.status(204).end();
+  } catch (err) {
+    handleDietError(err, res, next);
+  }
+}
+
+/**
+ * CP-N3.3 — POST /saved-meals/:id/log — registra a refeição salva (201; 200 no
+ * reenvio). Como o POST /food-logs: o ponto único de efeitos roda também no
+ * reenvio, com a elegibilidade gravada.
+ */
+export async function logSavedMeal(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const parsed = logSavedMealSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendZodValidationError(res, parsed.error);
+      return;
+    }
+    const user = await loadTargetUser(req, res);
+    if (!user) return;
+
+    const now = new Date();
+    const result = await logSavedMealForUser(user, routeId(req), parsed.data, now);
+    const { localDate } = result.foodLog;
+    await onDayChangedSafely({
+      userId: user._id,
+      timeZone: user.timezone,
+      localDates: [localDate],
+      now,
+      eligibleLocalDate: result.streakEligible ? localDate : null,
+    });
+    res.status(result.created ? 201 : 200).json({ success: true, data: { foodLog: result.foodLog } });
   } catch (err) {
     handleDietError(err, res, next);
   }

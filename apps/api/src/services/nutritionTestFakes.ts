@@ -32,6 +32,15 @@
 // agrupando pelo localDate gravado).
 //
 // CP-N2.1 — updateOne do BlendLog (porção) e deleteOne do HydrationLog.
+//
+// CP-N3.3 (S15) — marcação da dieta: o índice único PARCIAL
+// (userId, dietMealId, localDate) com source 'diet_plan' e dietMealId texto,
+// conferido no create, no insertMany E no findOneAndUpdate; E11000 com
+// keyPattern (o serviço separa o índice que colidiu); $type 'string'/'objectId',
+// $not, campo-lista casando por elemento (markRequestIds), findOne com sort, e
+// $unset/$push com $each/$slice no findOneAndUpdate. Registros das origens
+// novas (diet_plan, user_food, saved_meal) passam pela validação REAL do
+// Mongoose ao serem gravados.
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -40,7 +49,7 @@ import { ActivityDayModel } from '../models/ActivityDay';
 import { BlendLogModel } from '../models/BlendLog';
 import { DailyMissionModel } from '../models/DailyMission';
 import { DailyTargetModel } from '../models/DailyTarget';
-import { FoodLogModel } from '../models/FoodLog';
+import { DIET_MARK_UNIQUE_INDEX_NAME, FoodLogModel } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel } from '../models/User';
@@ -79,21 +88,29 @@ function matchesCondition(value: unknown, condition: unknown): boolean {
   ) {
     return Object.entries(condition as Record<string, unknown>).every(([op, arg]) => {
       switch (op) {
-        case '$gt': return compare(value, arg) > 0;
-        case '$gte': return compare(value, arg) >= 0;
-        case '$lt': return compare(value, arg) < 0;
-        case '$lte': return compare(value, arg) <= 0;
+        case '$gt': return value != null && compare(value, arg) > 0;
+        case '$gte': return value != null && compare(value, arg) >= 0;
+        case '$lt': return value != null && compare(value, arg) < 0;
+        case '$lte': return value != null && compare(value, arg) <= 0;
         case '$in': return (arg as unknown[]).some(item => same(item, value));
         case '$nin': return !(arg as unknown[]).some(item => same(item, value));
         case '$ne': return !same(value, arg);
+        // CP-N3.3 — { $eq: x, $type: 'string' } (igualdade casada com o filtro parcial do índice).
+        case '$eq': return Array.isArray(value) ? value.some(item => same(item, arg)) : value !== undefined && same(value, arg);
         case '$exists': return (value !== undefined) === Boolean(arg);
         case '$type':
-          if (arg !== 'date') throw new Error(`fake: $type não suportado ${String(arg)}`);
-          return value instanceof Date;
+          if (arg === 'date') return value instanceof Date;
+          if (arg === 'string') return typeof value === 'string';
+          if (arg === 'objectId') return value instanceof mongoose.Types.ObjectId;
+          throw new Error(`fake: $type não suportado ${String(arg)}`);
+        // CP-N3.3 — { $not: { $gt: x } }: casa campo ausente ou ≤ x (como o Mongo).
+        case '$not': return !matchesCondition(value, arg);
         default: throw new Error(`fake: operador não suportado ${op}`);
       }
     });
   }
+  // CP-N3.3 — campo-lista casa se ALGUM elemento é igual (markRequestIds).
+  if (Array.isArray(value)) return value.some(item => same(item, condition));
   return same(value, condition);
 }
 
@@ -179,8 +196,31 @@ function chain<T>(resolve: (sort?: Record<string, 1 | -1>) => T) {
   return query;
 }
 
-function duplicateKeyError(): Error {
-  return Object.assign(new Error('E11000 duplicate key error'), { code: 11000, name: 'MongoServerError' });
+/** CP-N3.3 — com keyPattern (só os NOMES dos campos do índice), como o driver. */
+function duplicateKeyError(keys: readonly string[] = []): Error {
+  return Object.assign(new Error('E11000 duplicate key error'), {
+    code: 11000,
+    name: 'MongoServerError',
+    ...(keys.length > 0 && { keyPattern: Object.fromEntries(keys.map(key => [key, 1])) }),
+  });
+}
+
+/**
+ * CP-N3.3 — O E11000 do insertMany como o driver manda (MongoBulkWriteError,
+ * mongodb 6 lib/bulk/common.js): SEM keyPattern/keyValue, só
+ * writeErrors[{ index, code, errmsg }] com o NOME do índice no errmsg.
+ */
+function bulkDuplicateKeyError(error: unknown, index: number): unknown {
+  const keyPattern = (error as { keyPattern?: Record<string, number> } | null)?.keyPattern;
+  if ((error as { code?: unknown } | null)?.code !== 11000 || !keyPattern) return error;
+  const keys = Object.keys(keyPattern);
+  const indexName = keys.includes('dietMealId') ? DIET_MARK_UNIQUE_INDEX_NAME : keys.map(key => `${key}_1`).join('_');
+  const errmsg = `E11000 duplicate key error collection: test.foodlogs index: ${indexName} dup key: { }`;
+  return Object.assign(new Error(errmsg), {
+    name: 'MongoBulkWriteError',
+    code: 11000,
+    writeErrors: [{ index, code: 11000, errmsg }],
+  });
 }
 
 export interface FakeDb {
@@ -585,17 +625,36 @@ export function installNutritionFakes(): FakeDb {
   });
 
   // ─── FoodLog ───────────────────────────────────────────────────────────────
-  const insertFoodLog = (input: Doc): Doc => {
-    if (db.foodLogs.some(doc => same(doc.userId, input.userId) && doc.clientRequestId === input.clientRequestId)) {
-      throw duplicateKeyError();
+  /** CP-N3.3 — índice único parcial da marcação: só source 'diet_plan' com dietMealId texto. */
+  const isDietMark = (doc: Doc) => doc.source === 'diet_plan' && typeof doc.dietMealId === 'string';
+  const assertFoodLogUnique = (candidate: Doc) => {
+    const others = db.foodLogs.filter(doc => doc !== candidate && !same(doc._id, candidate._id) && same(doc.userId, candidate.userId));
+    if (others.some(doc => doc.clientRequestId === candidate.clientRequestId)) {
+      throw duplicateKeyError(['userId', 'clientRequestId']);
     }
     // CP-N1.2 — índice único parcial (userId, blendLogId) só com ObjectId.
     if (
-      input.blendLogId instanceof mongoose.Types.ObjectId &&
-      db.foodLogs.some(doc => same(doc.userId, input.userId) && same(doc.blendLogId, input.blendLogId))
+      candidate.blendLogId instanceof mongoose.Types.ObjectId &&
+      others.some(doc => same(doc.blendLogId, candidate.blendLogId))
     ) {
-      throw duplicateKeyError();
+      throw duplicateKeyError(['userId', 'blendLogId']);
     }
+    if (
+      isDietMark(candidate) &&
+      others.some(doc => isDietMark(doc) && doc.dietMealId === candidate.dietMealId && doc.localDate === candidate.localDate)
+    ) {
+      throw duplicateKeyError(['userId', 'dietMealId', 'localDate']);
+    }
+  };
+  /** CP-N3.3 — origens novas passam pela validação do Mongoose (tetos, enum, > 0). */
+  const VALIDATED_SOURCES = new Set(['diet_plan', 'user_food', 'saved_meal']);
+  const validateFoodLog = (doc: Doc) => {
+    if (!VALIDATED_SOURCES.has(String(doc.source))) return;
+    const error = new FoodLogModel(doc).validateSync();
+    if (error) throw error;
+  };
+
+  const insertFoodLog = (input: Doc): Doc => {
     const now = new Date();
     const doc: Doc = {
       _id: new mongoose.Types.ObjectId(),
@@ -605,13 +664,17 @@ export function installNutritionFakes(): FakeDb {
       createdAt: now,
       updatedAt: now,
     };
+    assertFoodLogUnique(doc);
+    validateFoodLog(doc);
     db.foodLogs.push(doc);
     return doc;
   };
 
   mock.method(FoodLogModel, 'findOne', (filter: Filter) =>
-    chain(() => {
-      const doc = db.foodLogs.find(item => matches(item, filter));
+    chain(sort => {
+      const found = db.foodLogs.filter(item => matches(item, filter));
+      // CP-N3.3 — com sort (a última opção comida), o primeiro na ordem pedida.
+      const [doc] = sort ? sortDocs(found, sort) : found;
       return doc ? clone(doc) : null;
     })
   );
@@ -650,7 +713,13 @@ export function installNutritionFakes(): FakeDb {
       db.raceOnNextCreate = null;
       committedByOthers.push({ list: db.foodLogs, doc: insertFoodLog(winner) });
     }
-    return input.map(item => insertFoodLog(item));
+    return input.map((item, index) => {
+      try {
+        return insertFoodLog(item);
+      } catch (error) {
+        throw bulkDuplicateKeyError(error, index);
+      }
+    });
   });
   mock.method(FoodLogModel, 'countDocuments', (filter: Filter) =>
     chain(() => db.foodLogs.filter(item => matches(item, filter)).length)
@@ -667,17 +736,33 @@ export function installNutritionFakes(): FakeDb {
     db.foodLogs.splice(0, db.foodLogs.length, ...kept);
     return { deletedCount: before - kept.length };
   });
-  mock.method(FoodLogModel, 'findOneAndUpdate', (filter: Filter, update: { $set?: Doc }) =>
-    chain(() => {
-      const doc = db.foodLogs.find(item => matches(item, filter));
-      if (!doc) return null;
-      const set = clone(update.$set ?? {});
-      if (Array.isArray(set.items)) {
-        set.items = (set.items as Doc[]).map(item => ({ _id: new mongoose.Types.ObjectId(), ...item }));
-      }
-      Object.assign(doc, set, { updatedAt: new Date() });
-      return clone(doc);
-    })
+  mock.method(
+    FoodLogModel,
+    'findOneAndUpdate',
+    (filter: Filter, update: { $set?: Doc; $unset?: Doc; $push?: Record<string, { $each: unknown[]; $slice?: number }> }) =>
+      chain(() => {
+        const index = db.foodLogs.findIndex(item => matches(item, filter));
+        if (index === -1) return null;
+        const current = db.foodLogs[index] as Doc;
+        const next = clone(current);
+        const set = clone(update.$set ?? {});
+        if (Array.isArray(set.items)) {
+          set.items = (set.items as Doc[]).map(item => ({ _id: new mongoose.Types.ObjectId(), ...item }));
+        }
+        Object.assign(next, set, { updatedAt: new Date() });
+        for (const key of Object.keys(update.$unset ?? {})) delete next[key];
+        // CP-N3.3 — $push { $each, $slice: -n } (markRequestIds).
+        for (const [key, spec] of Object.entries(update.$push ?? {})) {
+          const list = [...((next[key] as unknown[] | undefined) ?? []), ...clone(spec.$each)];
+          next[key] = spec.$slice !== undefined && spec.$slice < 0 ? list.slice(spec.$slice) : list;
+        }
+        assertFoodLogUnique(next);
+        validateFoodLog(next);
+        // No lugar (testes guardam a referência do registro gravado).
+        for (const key of Object.keys(current)) if (!(key in next)) delete current[key];
+        Object.assign(current, next);
+        return clone(current);
+      })
   );
   mock.method(FoodLogModel, 'deleteOne', async (filter: Filter) => {
     const index = db.foodLogs.findIndex(item => matches(item, filter));

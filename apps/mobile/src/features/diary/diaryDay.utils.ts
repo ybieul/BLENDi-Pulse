@@ -14,12 +14,14 @@ import {
   type NutritionDayResponse,
 } from '@blendi/shared';
 
+import { assertNever } from '../../utils/assertNever';
 import {
+  isPendingLogOfCurrentAccount,
   pendingLogType,
   type PendingBlendLog,
-  type PendingFoodLog,
   type PendingHydrationLog,
   type PendingLog,
+  type PendingMealLog,
 } from '../../utils/pendingBlends.utils';
 import { diaryItemKey } from './diaryUndo';
 
@@ -60,13 +62,23 @@ export interface DiaryFoodRow {
   kind: 'food';
   key: string;
   log: FoodLogResponse;
+  /**
+   * CP-N3.3 (revisão) — marcação do servidor que uma marcação da fila vai
+   * substituir: aparece esmaecida, com selo (o resumo ainda a conta até o
+   * envio — sem o selo pareceria incoerente).
+   */
+  superseded?: boolean;
 }
 
 export interface DiaryPendingRow {
   kind: 'pending';
   key: string;
-  /** CP-N2.3 — blend ou registro rápido da fila. */
-  pending: PendingBlendLog | PendingFoodLog;
+  /**
+   * CP-N2.3 — blend ou registro rápido da fila. CP-N3.3 — também marcação da
+   * dieta, Meus alimentos e refeição salva (valores do preview, calculados no
+   * aparelho pelo shared).
+   */
+  pending: PendingMealLog;
   /** Blend: parte bebida (receita cheia × porção); registro rápido: soma dos itens — como o servidor vai gravar. */
   totals: NutrientTotals;
 }
@@ -78,12 +90,7 @@ export interface DiaryMealGroup {
   rows: DiaryRow[];
 }
 
-function pendingTotals(pending: PendingBlendLog | PendingFoodLog): NutrientTotals {
-  if (pending.type === 'food') {
-    const sum = (field: keyof NutrientTotals) =>
-      roundNutrient(pending.body.items.reduce((total, item) => total + roundNutrient(item[field]), 0));
-    return { calories: sum('calories'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
-  }
+function blendTotals(pending: PendingBlendLog): NutrientTotals {
   const fraction = pending.portionFraction ?? 1;
   return {
     calories: roundNutrient(pending.calories * fraction),
@@ -91,6 +98,53 @@ function pendingTotals(pending: PendingBlendLog | PendingFoodLog): NutrientTotal
     carbs: roundNutrient(pending.carbs * fraction),
     fat: roundNutrient(pending.fat * fraction),
   };
+}
+
+/** Valores de um item da fila como o servidor vai gravar (nunca somam nos anéis). */
+export function pendingTotals(pending: PendingMealLog): NutrientTotals {
+  const type = pendingLogType(pending);
+  switch (type) {
+    case 'food': {
+      const food = pending as Extract<PendingMealLog, { type: 'food' }>;
+      const sum = (field: keyof NutrientTotals) =>
+        roundNutrient(food.body.items.reduce((total, item) => total + roundNutrient(item[field]), 0));
+      return { calories: sum('calories'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat') };
+    }
+    case 'diet_meal':
+    case 'user_food_log':
+    case 'saved_meal_log':
+      // CP-N3.3 — calculado no momento do registro pela conta do shared (preview).
+      return (pending as Extract<PendingMealLog, { preview: unknown }>).preview.totals;
+    case 'blend':
+      return blendTotals(pending as PendingBlendLog);
+    case 'hydration':
+      // Água não é linha de refeição (o tipo PendingMealLog já a exclui).
+      return { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    default:
+      return assertNever(type, 'tipo da fila');
+  }
+}
+
+/** Hora que ordena a linha do pendente na refeição (a do registro). */
+function pendingSortKey(pending: PendingMealLog): string {
+  return pending.type === undefined || pending.type === 'blend'
+    ? pending.completedAt
+    : (pending.loggedAt ?? pending.queuedAt);
+}
+
+/**
+ * CP-N3.3 (M4) — uma marcação por refeição por dia: das marcações da fila do
+ * mesmo (dia, refeição) só a ÚLTIMA aparece, e ela esconde a marcação do
+ * servidor daquela refeição (é o que vai valer quando chegar).
+ */
+function latestPendingDietMeals(pending: ReadonlyArray<PendingLog>, localDate: LocalDate): Map<string, PendingLog> {
+  const latest = new Map<string, PendingLog>();
+  for (const item of pending) {
+    if (item.type !== 'diet_meal' || item.localDate !== localDate || !isPendingLogOfCurrentAccount(item)) continue;
+    const current = latest.get(item.mealId);
+    if (!current || current.queuedAt.localeCompare(item.queuedAt) <= 0) latest.set(item.mealId, item);
+  }
+  return latest;
 }
 
 /**
@@ -107,11 +161,14 @@ export function buildMealGroups(
 ): DiaryMealGroup[] {
   const serverRequestIds = new Set(logs.map(log => log.clientRequestId.toLowerCase()));
   const rows: Array<DiaryRow & { mealSlot: MealSlot; sortKey: string }> = [];
+  const pendingMarks = latestPendingDietMeals(pendingBlends, localDate);
 
   for (const log of logs) {
     const key = diaryItemKey({ kind: 'food', id: log.id, localDate });
     if (hidden.has(key)) continue;
-    rows.push({ kind: 'food', key, log, mealSlot: log.mealSlot, sortKey: log.createdAt });
+    // CP-N3.3 (M4): a marcação que espera na fila vai substituir esta.
+    const superseded = log.source === 'diet_plan' && !!log.dietMealId && pendingMarks.has(log.dietMealId);
+    rows.push({ kind: 'food', key, log, mealSlot: log.mealSlot, sortKey: log.createdAt, ...(superseded ? { superseded } : {}) });
   }
 
   const seenPending = new Set<string>();
@@ -119,6 +176,7 @@ export function buildMealGroups(
     // CP-N2.3: água pendente aparece na lista de água (pendingWaterEntries).
     if (pending.type === 'hydration') continue;
     if (pending.localDate !== localDate) continue;
+    if (pending.type === 'diet_meal' && pendingMarks.get(pending.mealId) !== pending) continue;
     const requestId = pending.clientRequestId.toLowerCase();
     if (serverRequestIds.has(requestId) || seenPending.has(requestId)) continue;
     seenPending.add(requestId);
@@ -130,7 +188,7 @@ export function buildMealGroups(
       pending,
       totals: pendingTotals(pending),
       mealSlot: pending.mealSlot,
-      sortKey: pending.type === 'food' ? pending.loggedAt ?? pending.queuedAt : pending.completedAt,
+      sortKey: pendingSortKey(pending),
     });
   }
 
@@ -217,6 +275,16 @@ export function targetProgress(value: number, target: number): number {
 export function isEditableSource(source: FoodLogResponse['source']): boolean {
   // CP-N2.3: a cópia edita e apaga como o manual (a API aceita).
   return source === 'manual' || source === 'blend' || source === 'copy';
+}
+
+/**
+ * CP-N3.3 (T1, M14) — Registro que se apaga pelo deslizar do Diário: os
+ * editáveis e os de Meus alimentos e refeição salva (o PATCH recusa esses,
+ * o DELETE aceita). A marcação da dieta (diet_plan) NÃO: o toque abre a
+ * folha da marcação, que tem "Desmarcar".
+ */
+export function isDeletableSource(source: FoodLogResponse['source']): boolean {
+  return isEditableSource(source) || source === 'user_food' || source === 'saved_meal';
 }
 
 /** CP-N2.3 — o dia tem algum registro de comida (blend, manual, cópia…) do servidor ou da fila? */

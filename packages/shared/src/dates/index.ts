@@ -2,7 +2,10 @@
 // cabeçalho de localDate.ts).
 export {
   InvalidTimeZoneError,
+  HOURS_PER_DAY,
   LOCAL_DATE_RANGE_MAX_DAYS,
+  MINUTES_PER_HOUR,
+  MS_PER_MINUTE,
   addDays,
   diffDays,
   endOfLocalDayUtcExclusive,
@@ -12,10 +15,12 @@ export {
   localDateSchema,
   localDateWeekday,
   localHour,
+  localMinutesOfDay,
   parseLocalDate,
   startOfLocalDayUtc,
   toLocalDate,
   todayLocalDate,
+  wallMinutesFromLocalDate,
   weekStartLocalDate,
 } from './localDate';
 export type { LocalDate } from './localDate';

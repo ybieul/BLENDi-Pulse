@@ -477,6 +477,7 @@ export const borderRadius = {
   sm: 6,      // Tags, badges, chips
   md: 12,     // Botões, inputs, selects
   lg: 14,     // Cards, painéis, bottom sheets — alinhado com auth components
+  sheet: 28,  // Topo das folhas grandes (+ Registrar, edição do Diário): 2× lg
   full: 9999, // Pills, avatares, Goal Rings
 } as const;
 

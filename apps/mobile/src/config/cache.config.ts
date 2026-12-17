@@ -199,7 +199,10 @@ export const QUERY_KEYS = {
 // (`userFood`, para o rótulo da porção — D10) e as contagens do índice de
 // Listas (`userFoods`/`savedMeals`, só a chave 'count'), todos conferidos
 // pelo schema do shared e com prazo próprio (DIET_PERSIST_MAX_AGE).
-export const CACHE_SCHEMA_VERSION = 6;
+// 7 (CP-N3.3): entra a dieta do dia de HOJE (['dietPlan', 'day', hoje] — GET
+// /diet-plan/day, conferida pelo dietDaySchema do shared; null = sem dieta
+// hoje): o card "Hoje" e o Diário marcam refeições sem internet (M8).
+export const CACHE_SCHEMA_VERSION = 7;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
@@ -219,6 +222,7 @@ export const PERSISTABLE_QUERY_KEYS = [
   'nutritionDay',
   // CP-N3.2 — só ['dietPlan', 'active'] e as chaves 'count' das listas (ver
   // shouldPersistQuery em queryClient.ts); listas paginadas e buscas, não.
+  // CP-N3.3 — e ['dietPlan', 'day', hoje].
   'dietPlan',
   'userFood',
   'userFoods',

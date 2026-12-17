@@ -18,21 +18,29 @@ import { create } from 'zustand';
 import type { DietPlanResponse, PutDietPlanInput } from '@blendi/shared';
 
 import { generateClientRequestId } from '../../../utils/clientRequestId.utils';
+import { dietUnresolvedMessageKey, type DietDraftIssue } from './dietDraftValidation';
 import {
   createDietDraft,
   dietDraftReducer,
+  findDraftMeal,
   freshDietId,
   isDietDraftDirty,
   rebaseDietDraft,
   type AddMealInput,
   type CreateDietDraftOptions,
   type DietDraftAction,
+  type DietDraftItem,
+  type DietDraftPlan,
   type DietDraftItemInput,
   type DietDraftState,
   type DietIdGenerator,
 } from './dietDraft';
 
 let generateId: DietIdGenerator = generateClientRequestId;
+
+const NO_SERVER_ITEM_ISSUES: ReadonlyMap<string, DietServerItemIssue> = new Map();
+/** Prefixo das chaves de motivo (dietUnresolvedMessageKey('')). */
+const UNRESOLVED_MESSAGE_PREFIX = dietUnresolvedMessageKey('');
 
 /** Só para testes: gerador determinístico de ids. */
 export function setDietDraftIdGeneratorForTests(generator: DietIdGenerator | null): void {
@@ -48,6 +56,19 @@ interface DietDraftStoreState {
    * rascunho atual em silêncio (sem a tela de conflito). Só em memória.
    */
   lastNetworkFailedBody: PutDietPlanInput | null;
+  /**
+   * CP-N3.3 (Tarefa 0) — motivo que o 400 do PUT deu para cada item sem conta
+   * (diet.unresolved.<reason>), com o item como estava. Vale enquanto o item
+   * não mudar (o reducer troca o objeto do item mexido), mesmo que a pessoa
+   * edite outras partes: o editor da refeição mostra o motivo no item.
+   */
+  serverItemIssues: ReadonlyMap<string, DietServerItemIssue>;
+}
+
+export interface DietServerItemIssue {
+  message: string;
+  /** O item do rascunho quando o servidor recusou (comparado por referência). */
+  item: DietDraftItem;
 }
 
 interface DietDraftStoreActions {
@@ -70,6 +91,16 @@ interface DietDraftStoreActions {
   /** Novo tipo de dia; devolve o id ou null (limite). */
   addDayType: (name: string, weekdays: number[]) => string | null;
   setLastNetworkFailedBody: (body: PutDietPlanInput | null) => void;
+  /**
+   * CP-N3.3 (D11) — o 404 do GET trouxe a revision da conta: o próximo PUT
+   * parte dela (o conteúdo do rascunho não muda).
+   */
+  setBaseRevision: (revision: number) => void;
+  /**
+   * CP-N3.3 — guarda os motivos do 400 por item (substitui os anteriores).
+   * `sentPlan` = o conteúdo que foi no PUT (item mexido depois não herda o motivo).
+   */
+  setServerItemIssues: (issues: ReadonlyArray<DietDraftIssue>, sentPlan: DietDraftPlan) => void;
 }
 
 export type DietDraftStore = DietDraftStoreState & DietDraftStoreActions;
@@ -88,19 +119,20 @@ export const useDietDraftStore = create<DietDraftStore>((set, get) => {
   return {
     draft: null,
     lastNetworkFailedBody: null,
+    serverItemIssues: NO_SERVER_ITEM_ISSUES,
 
     start: (serverPlan, options) => {
-      set({ draft: createDietDraft(serverPlan, options), lastNetworkFailedBody: null });
+      set({ draft: createDietDraft(serverPlan, options), lastNetworkFailedBody: null, serverItemIssues: NO_SERVER_ITEM_ISSUES });
     },
 
     rebase: serverPlan => {
       const { draft } = get();
       if (!draft) return;
-      set({ draft: rebaseDietDraft(draft, serverPlan), lastNetworkFailedBody: null });
+      set({ draft: rebaseDietDraft(draft, serverPlan), lastNetworkFailedBody: null, serverItemIssues: NO_SERVER_ITEM_ISSUES });
     },
 
     discard: () => {
-      set({ draft: null, lastNetworkFailedBody: null });
+      set({ draft: null, lastNetworkFailedBody: null, serverItemIssues: NO_SERVER_ITEM_ISSUES });
     },
 
     dispatch: action => {
@@ -138,6 +170,25 @@ export const useDietDraftStore = create<DietDraftStore>((set, get) => {
 
     setLastNetworkFailedBody: body => {
       set({ lastNetworkFailedBody: body });
+    },
+
+    setServerItemIssues: (issues, sentPlan) => {
+      if (!get().draft) return;
+      const next = new Map<string, DietServerItemIssue>();
+      for (const issue of issues) {
+        if (issue.itemId === undefined || issue.mealId === undefined || issue.optionId === undefined) continue;
+        if (!issue.message.startsWith(UNRESOLVED_MESSAGE_PREFIX) || next.has(issue.itemId)) continue;
+        const option = findDraftMeal(sentPlan, issue.mealId)?.options.find(candidate => candidate.id === issue.optionId);
+        const item = option?.items.find(candidate => candidate.id === issue.itemId);
+        if (item) next.set(issue.itemId, { message: issue.message, item });
+      }
+      set({ serverItemIssues: next });
+    },
+
+    setBaseRevision: revision => {
+      const { draft } = get();
+      if (!draft || draft.baseRevision === revision) return;
+      set({ draft: { ...draft, baseRevision: revision } });
     },
   };
 });

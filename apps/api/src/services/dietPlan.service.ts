@@ -53,6 +53,10 @@
 // outra refeição numa versão futura — o app (N3.2) nunca deve reaproveitar.
 // Opção B/C e tipos de dia são guardados para TODOS os planos (decisão 2);
 // o limite do grátis vale no uso (N3.3/N3.4).
+// CP-N3.3 (Tarefa 0): item com porção traz servingLabel; 404 com
+// data.revision quando a conta já teve dieta; 400 de item sem conta com o
+// código do motivo (reason) por item. findDietPlanVersionFor é a regra
+// ÚNICA da "versão do dia" (GET ?date=, GET /day e a marcação).
 // Nenhum log; no PostHog só format/source. Nada de nome, macro ou meta.
 
 import {
@@ -97,7 +101,17 @@ interface DietPlanUser {
   timezone: string;
 }
 
-const notFound = () => dietApiError(404, DIET_PLAN_ERROR_CODES.notFound, 'Diet plan not found.');
+/**
+ * CP-N3.3 (Tarefa 0) — 404 'dietPlan/not-found' com data { revision } quando a
+ * conta JÁ teve dieta (a revision da última versão, qualquer status): o app
+ * usa como baseRevision do próximo PUT (D11). Conta sem histórico: sem data.
+ */
+export async function dietPlanNotFound(userId: unknown) {
+  const [last] = await DietPlanModel.find({ userId }).sort({ version: -1 }).limit(1).lean<StoredDietPlan[]>();
+  return dietApiError(404, DIET_PLAN_ERROR_CODES.notFound, 'Diet plan not found.', {
+    ...(last && { data: { revision: last.revision } }),
+  });
+}
 const revisionConflict = () =>
   dietApiError(409, DIET_PLAN_ERROR_CODES.revisionConflict, 'The diet plan was changed on another device.');
 const conflict = () => dietApiError(409, DIET_PLAN_ERROR_CODES.conflict, 'The diet plan was saved at the same time elsewhere.');
@@ -235,22 +249,42 @@ export function buildDietPlanResponse(plan: StoredDietPlan, foods: ReadonlyMap<s
 /** GET /diet-plan — a versão ativa. */
 export async function getActiveDietPlan(user: DietPlanUser): Promise<DietPlanResponse> {
   const plan = await DietPlanModel.findOne({ userId: user._id, status: 'active' }).lean<StoredDietPlan>();
-  if (!plan) throw notFound();
+  if (!plan) throw await dietPlanNotFound(user._id);
   return buildDietPlanResponse(plan, await loadPlanFoods(user._id, plan));
+}
+
+/**
+ * CP-N3.3 — A versão que vale em `date` (activeFrom ≤ date < activeTo, ou sem
+ * activeTo), qualquer status; null se nenhuma. Os intervalos não se
+ * sobrepõem: a candidata é a última que começou até a data.
+ */
+export async function findDietPlanVersionFor(userId: unknown, date: LocalDate): Promise<StoredDietPlan | null> {
+  const [candidate] = await DietPlanModel.find({ userId, activeFrom: { $lte: date } })
+    .sort({ activeFrom: -1 })
+    .limit(1)
+    .lean<StoredDietPlan[]>();
+  if (!candidate || (candidate.activeTo && candidate.activeTo <= date)) return null;
+  return candidate;
+}
+
+/** 400 'dietPlan/date-out-of-window' para data além de hoje + FUTURE_DATE_SLACK_DAYS. */
+export function assertDietDateNotTooFar(date: LocalDate, timezone: string, now: Date): void {
+  const today = todayLocalDateKey(timezone, now);
+  if (date > addDays(today, FUTURE_DATE_SLACK_DAYS)) {
+    throw dietApiError(400, DIET_PLAN_ERROR_CODES.dateOutOfWindow, 'The date is too far in the future.');
+  }
+}
+
+/** CP-N3.3 — Alimentos (da pessoa, arquivados inclusive) usados por uma versão. */
+export async function loadDietPlanFoods(userId: unknown, plan: Pick<IDietPlan, 'meals'>) {
+  return loadPlanFoods(userId, plan);
 }
 
 /** GET /diet-plan?date= — a versão que valia naquele dia. */
 export async function getDietPlanForDate(user: DietPlanUser, date: LocalDate, now: Date): Promise<DietPlanResponse> {
-  const today = todayLocalDateKey(user.timezone, now);
-  if (date > addDays(today, FUTURE_DATE_SLACK_DAYS)) {
-    throw dietApiError(400, DIET_PLAN_ERROR_CODES.dateOutOfWindow, 'The date is too far in the future.');
-  }
-  // Os intervalos não se sobrepõem: a candidata é a última que começou até a data.
-  const [candidate] = await DietPlanModel.find({ userId: user._id, activeFrom: { $lte: date } })
-    .sort({ activeFrom: -1 })
-    .limit(1)
-    .lean<StoredDietPlan[]>();
-  if (!candidate || (candidate.activeTo && candidate.activeTo <= date)) throw notFound();
+  assertDietDateNotTooFar(date, user.timezone, now);
+  const candidate = await findDietPlanVersionFor(user._id, date);
+  if (!candidate) throw await dietPlanNotFound(user._id);
   return buildDietPlanResponse(candidate, await loadPlanFoods(user._id, candidate));
 }
 
@@ -262,7 +296,11 @@ function assertPlanItemsResolve(input: PutDietPlanData, foods: ReadonlyMap<strin
     totals.problems.map(problem => {
       const mealIndex = input.meals.findIndex(meal => meal.id === problem.mealId);
       const optionIndex = input.meals[mealIndex]?.options.findIndex(option => option.id === problem.optionId) ?? -1;
-      return { field: `meals.${mealIndex}.options.${optionIndex}.items.${problem.itemIndex}`, message: INVALID_OPTION_MESSAGE };
+      return {
+        field: `meals.${mealIndex}.options.${optionIndex}.items.${problem.itemIndex}`,
+        message: INVALID_OPTION_MESSAGE,
+        reason: problem.unresolved,
+      };
     })
   );
 }

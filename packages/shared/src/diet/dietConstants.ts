@@ -14,7 +14,8 @@
 // solto na API, no app ou no resto do shared.
 
 import { ML_PER_US_FLUID_OUNCE } from '../blenderLimits';
-import type { FoodUnit, MealOption } from '../calorieCounter';
+import { BLEND_PORTION_FRACTIONS, FOOD_LOG_STATUSES, type FoodUnit, type MealOption } from '../calorieCounter';
+import { BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES } from '../planLimits';
 import { NUTRIENT_LIMITS } from '../schemas/nutrition';
 import { USER_UNIT_SYSTEMS } from '../schemas/user';
 import {
@@ -254,6 +255,57 @@ export const DIET_QUANTITY_DECIMALS = 2;
  * mostrar um dígito que o servidor não guarda.
  */
 export const DIET_MACRO_DECIMALS = 1;
+
+// ─── Marcar refeição da dieta (CP-N3.3) ───────────────────────────────────────
+
+/**
+ * Card "Hoje" da Home: quantas refeições do tipo de dia de hoje ele mostra
+ * (pendentes primeiro, por horário). O resto fica no "Ver todas" (Diário).
+ */
+export const HOME_TODAY_CARD_MAX_MEALS = 4;
+
+/**
+ * Decisão 7 do CP-N3.3 — o evento meal_marked manda on_time = true quando a
+ * refeição é marcada até este tanto de minutos DEPOIS do horário dela
+ * (isMealMarkedOnTime, dietMarking.ts).
+ */
+export const MEAL_ON_TIME_WINDOW_MINUTES = 60;
+
+/**
+ * Porções da marcação (¼ ½ ¾ inteira). São os MESMOS valores da parte bebida
+ * do blend: a mesma lista (mesmo objeto), não uma cópia — o teste confere.
+ */
+export const DIET_PORTION_FRACTIONS = BLEND_PORTION_FRACTIONS;
+export type DietPortionFraction = (typeof DIET_PORTION_FRACTIONS)[number];
+
+/** A porção inteira (o padrão da marcação sem portionFraction). */
+export const DIET_PORTION_FULL: DietPortionFraction = 1;
+
+/** Status de uma marcação: comi (eaten), pulei (skipped), comi diferente (deviated). */
+export const DIET_MARK_STATUSES = FOOD_LOG_STATUSES;
+export type DietMarkStatus = (typeof DIET_MARK_STATUSES)[number];
+
+/**
+ * Decisão 1 do CP-N3.3 — uma marcação por refeição por dia: marcar de novo
+ * SUBSTITUI o registro, cujo clientRequestId fica o da 1ª marcação. Os ids
+ * das marcações seguintes ficam em FoodLog.markRequestIds (o reenvio de
+ * qualquer um deles devolve o estado atual sem aplicar nada), guardando só os
+ * últimos DIET_MARK_REQUEST_IDS_MAX ($push com $slice). Um id mais antigo que
+ * isso ainda é barrado pelo clientMarkedAt (marcação mais velha que a
+ * gravada não se aplica). 20 cobre um dia de trocas de porção/opção com
+ * folga sem deixar o documento crescer sem fim.
+ */
+export const DIET_MARK_REQUEST_IDS_MAX = 20;
+
+/**
+ * Folga do relógio do aparelho para clientMarkedAt (instante do toque): no
+ * futuro além disto, vale a hora do servidor. A MESMA folga do completedAt do
+ * blend (BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES, planLimits.ts).
+ */
+export const DIET_MARK_CLIENT_CLOCK_SLACK_MINUTES = BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES;
+
+/** Itens de "Comi algo diferente": o mesmo teto de uma opção da dieta (vira UM registro). */
+export const DIET_DEVIATION_ITEMS_MAX = DIET_ITEMS_PER_OPTION_MAX;
 
 // ─── Listas fechadas ──────────────────────────────────────────────────────────
 

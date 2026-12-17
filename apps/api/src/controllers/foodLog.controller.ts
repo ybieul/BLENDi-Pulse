@@ -9,7 +9,14 @@
 // quantidade ou valor nutricional: a linha da requisição (requestLogger) já
 // leva rota, status e o código de erro.
 
-import { copyFoodLogsSchema, createFoodLogSchema, isStreakEligible, updateFoodLogSchema } from '@blendi/shared';
+import {
+  copyFoodLogsSchema,
+  createFoodLogSchema,
+  isStreakEligible,
+  isUserFoodLogBody,
+  updateFoodLogSchema,
+  userFoodLogSchema,
+} from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { ZodError } from 'zod';
 
@@ -27,6 +34,8 @@ import { onDayChangedSafely } from '../services/dayEffects.service';
 import { revokeBlendXPSafely } from '../services/dayGoals.service';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
 import { serializeFoodLog } from '../services/foodLog.service';
+import { createUserFoodLog } from '../services/userFoodLog.service';
+import { handleDietError } from '../utils/dietHttp.utils';
 import { loadTargetUser } from './nutrition.controller';
 
 function sendValidationError(res: Response, err: ZodError): void {
@@ -44,10 +53,17 @@ function routeId(req: Request): string {
   return typeof id === 'string' ? id : '';
 }
 
-/** POST /food-logs — 201 gravado; 200 com o registro existente no reenvio do mesmo clientRequestId. */
+/**
+ * POST /food-logs — 201 gravado; 200 com o registro existente no reenvio do mesmo clientRequestId.
+ * CP-N3.3 (S12) — corpo com `userFoodId` no topo = registro de Meus alimentos
+ * (userFoodLogSchema, source 'user_food', valores do servidor); sem ele, o
+ * registro manual de sempre. O schema é escolhido aqui (não z.union: o erro
+ * de validação aponta o campo certo de cada forma).
+ */
 export async function createFoodLog(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const parsed = createFoodLogSchema.safeParse(req.body);
+    const userFoodForm = isUserFoodLogBody(req.body);
+    const parsed = userFoodForm ? userFoodLogSchema.safeParse(req.body) : createFoodLogSchema.safeParse(req.body);
     if (!parsed.success) {
       sendValidationError(res, parsed.error);
       return;
@@ -57,7 +73,10 @@ export async function createFoodLog(req: Request, res: Response, next: NextFunct
     if (!user) return;
 
     const now = new Date();
-    const result = await createManualFoodLog(user, parsed.data, now);
+    const result =
+      'userFoodId' in parsed.data
+        ? await createUserFoodLog(user, parsed.data, now)
+        : await createManualFoodLog(user, parsed.data, now);
     // CP-N2.3: o reenvio (200) também passa pelo ponto único de efeitos — se a
     // 1ª vez caiu depois de gravar e antes de recalcular, o dia se acerta
     // aqui. É idempotente (dia derivado, XP com chave fixa do dia). A
@@ -72,7 +91,8 @@ export async function createFoodLog(req: Request, res: Response, next: NextFunct
     });
     res.status(result.created ? 201 : 200).json({ success: true, data: { foodLog: result.foodLog } });
   } catch (err) {
-    next(err);
+    // Erros da dieta (404 do alimento, 400 com reason) levam data/errors.
+    handleDietError(err, res, next);
   }
 }
 
@@ -115,7 +135,10 @@ export async function updateFoodLog(req: Request, res: Response, next: NextFunct
   }
 }
 
-/** DELETE /food-logs/:id — 204 sem corpo. Manual ou blend (CP-N1.2); outras origens 409. */
+/**
+ * DELETE /food-logs/:id — 204 sem corpo. Manual, cópia ou blend (CP-N1.2); CP-N3.3: também a
+ * marcação da dieta (Desmarcar), o registro de alimento e o de refeição salva. Outras origens 409.
+ */
 export async function deleteFoodLog(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const user = await loadTargetUser(req, res);

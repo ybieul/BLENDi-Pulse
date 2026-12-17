@@ -12,6 +12,9 @@ import { QUERY_KEYS } from '../config/cache.config';
 
 export type DiaryChangeKind = 'food' | 'water' | 'supplement';
 
+/** CP-N3.3 — 2º elemento da chave da dieta do dia (['dietPlan', 'day', localDate]). */
+export const DIET_DAY_SUBKEY = 'day';
+
 export function diaryInvalidationKeys(localDates: ReadonlyArray<LocalDate>, kind: DiaryChangeKind): QueryKey[] {
   const keys: QueryKey[] = [
     ...localDates.map(localDate => [...QUERY_KEYS.nutritionDay, localDate] as QueryKey),
@@ -26,6 +29,10 @@ export function diaryInvalidationKeys(localDates: ReadonlyArray<LocalDate>, kind
   } else if (kind === 'food') {
     // Blend apagado/editado: as rotas de blend leem o BlendLog.
     keys.push(QUERY_KEYS.blendHistory);
+    // CP-N3.3 (M9) — a dieta do dia (card "Hoje" e "Planejado" do Diário) lê
+    // as marcações: qualquer registro de comida do dia (marcar, desmarcar,
+    // fila, cópia, Desfazer) relê ['dietPlan', 'day', dia].
+    keys.push(...localDates.map(localDate => [...QUERY_KEYS.dietPlan, DIET_DAY_SUBKEY, localDate] as QueryKey));
   } else {
     keys.push(QUERY_KEYS.supplementStack, QUERY_KEYS.supplementHistory);
   }

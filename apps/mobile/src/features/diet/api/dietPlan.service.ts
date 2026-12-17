@@ -11,10 +11,14 @@
 //   não o timeout padrão de 10 s.
 // • D11: o DELETE devolve void; quem guarda a revision R+1 é o hook
 //   (hooks/useDietMutations.ts → model/dietRevision.ts).
+// • CP-N3.3 (Tarefa 0): o 404 dietPlan/not-found traz data.revision quando a
+//   conta já teve dieta (readDietPlanNotFoundRevision). getDietPlan continua
+//   devolvendo null; quem precisa do número passa `onNotFoundRevision`.
 
 import {
   DIET_PLAN_ERROR_CODES,
   DIET_PLAN_SAVE_TIMEOUT_MS,
+  readDietPlanNotFoundRevision,
   type DietPlanResponse,
   type LocalDate,
   type PutDietPlanInput,
@@ -38,8 +42,16 @@ export function isDietPlanRevisionConflict(error: unknown): boolean {
   return error instanceof DietServiceError && error.status === 409 && error.hasCode(DIET_PLAN_ERROR_CODES.revisionConflict);
 }
 
+export interface GetDietPlanOptions {
+  /**
+   * Só no 404 "sem dieta": a revision da última versão da conta (null = conta
+   * sem histórico ou API antiga). É o baseRevision que o próximo PUT precisa.
+   */
+  onNotFoundRevision?: (revision: number | null) => void;
+}
+
 /** GET /diet-plan — a dieta (ativa hoje, ou a de `date`); null = sem dieta. */
-export async function getDietPlan(date?: LocalDate): Promise<DietPlanResponse | null> {
+export async function getDietPlan(date?: LocalDate, options: GetDietPlanOptions = {}): Promise<DietPlanResponse | null> {
   try {
     const response = await api.get<ApiEnvelope<{ dietPlan: DietPlanResponse }>>(
       '/diet-plan',
@@ -48,7 +60,10 @@ export async function getDietPlan(date?: LocalDate): Promise<DietPlanResponse | 
     return response.data.data.dietPlan;
   } catch (error) {
     const typed = toDietServiceError(error);
-    if (isDietPlanNotFoundError(typed)) return null;
+    if (isDietPlanNotFoundError(typed)) {
+      options.onNotFoundRevision?.(readDietPlanNotFoundRevision(typed.data));
+      return null;
+    }
     throw typed;
   }
 }

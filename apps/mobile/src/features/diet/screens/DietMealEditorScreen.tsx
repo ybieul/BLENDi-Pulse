@@ -15,6 +15,8 @@
 //   • item que não dá conta mostra o motivo e bloqueia o salvar da dieta.
 // Ids só pelos criadores do store (UUID novo, nunca reaproveitado).
 // Refeição criada e largada em branco sai do rascunho ao fechar o editor.
+// CP-N3.3 (Tarefa 8): apagar refeição/opção já marcada HOJE avisa que a
+// marcação continua no Diário (useTodayDietMarks; sem dado → confirmação normal).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -56,6 +58,8 @@ import { dietQueryKeys } from '../hooks/dietQueryKeys';
 import { serverItemsFromPlan, useDietDraftLiveTotals } from '../hooks/useDietDraftLiveTotals';
 import { DIET_MACRO_DECIMALS, useDietFormat } from '../hooks/useDietFormat';
 import { useDietPaywall } from '../hooks/useDietPaywall';
+import { useRestoreArchivedFood } from '../hooks/useRestoreArchivedFood';
+import { isDietMealMarkedToday, isDietOptionMarkedToday, useTodayDietMarks } from '../hooks/useTodayDietMarks';
 import { useScrollToFocusedField } from '../hooks/useScrollToFocusedField';
 import { findDraftMeal, type DietDraftOption, type DietDraftTotals } from '../model/dietDraft';
 import { useDietDraft, useDietDraftStore } from '../model/dietDraftStore';
@@ -77,6 +81,8 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
   const isPro = useIsPro();
   const queryClient = useQueryClient();
   const { openProFeaturePaywall } = useDietPaywall();
+  const restoreFood = useRestoreArchivedFood();
+  const todayMarks = useTodayDietMarks();
   const { scrollRef, registerField, onFieldFocus, onNestedFieldFocus, onFieldBlur } = useScrollToFocusedField();
 
   const mealId = route.params?.mealId;
@@ -84,6 +90,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
   const meal = draft && mealId ? findDraftMeal(draft.plan, mealId) : undefined;
   const { foods, totals } = useDietDraftLiveTotals(draft);
   const serverItems = useMemo(() => serverItemsFromPlan(draft?.serverPlan ?? null), [draft?.serverPlan]);
+  const serverItemIssues = useDietDraftStore(state => state.serverItemIssues);
 
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -217,6 +224,15 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
       itemErrors[issue.itemId] = issue.message;
     }
   }
+  // CP-N3.3 (Tarefa 0): o motivo que o 400 do PUT deu ao item (ex.: o alimento
+  // mudou em outro aparelho e a conta local ainda não sabe). Só enquanto o
+  // item não mudar e se a conta local não tiver nada a dizer sobre ele.
+  for (const item of option.items) {
+    const fromServer = serverItemIssues.get(item.id);
+    if (!fromServer || fromServer.item !== item || item.id in itemErrors) continue;
+    if (optionIssues.some(issue => issue.itemId === item.id)) continue;
+    itemErrors[item.id] = fromServer.message;
+  }
   const totalsErrors: Partial<Record<keyof DietDraftTotals, string>> = {};
   if (showErrors) {
     for (const issue of optionIssues) {
@@ -251,7 +267,10 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
 
   const confirmRemoveOption = () => {
     const optionName = t(`diet.options.${option.label}`);
-    Alert.alert(t('diet.mealEditor.removeOptionTitle', { option: optionName }), t('diet.mealEditor.removeOptionMessage'), [
+    const message = isDietOptionMarkedToday(todayMarks, mealId, option.id)
+      ? t('diet.mealEditor.removeOptionMarkedTodayMessage')
+      : t('diet.mealEditor.removeOptionMessage');
+    Alert.alert(t('diet.mealEditor.removeOptionTitle', { option: optionName }), message, [
       { text: t('common.actions.cancel'), style: 'cancel' },
       {
         text: t('diet.mealEditor.removeConfirm'),
@@ -265,7 +284,10 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
   };
 
   const confirmRemoveMeal = () => {
-    Alert.alert(t('diet.mealEditor.removeTitle'), t('diet.mealEditor.removeMessage'), [
+    const message = isDietMealMarkedToday(todayMarks, mealId)
+      ? t('diet.mealEditor.removeMarkedTodayMessage')
+      : t('diet.mealEditor.removeMessage');
+    Alert.alert(t('diet.mealEditor.removeTitle'), message, [
       { text: t('common.actions.cancel'), style: 'cancel' },
       {
         text: t('diet.mealEditor.removeConfirm'),
@@ -520,6 +542,8 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
             onUpdateItem={(itemId, patch) => dispatch({ type: 'updateItem', mealId, optionId: option.id, itemId, patch })}
             onRemoveItem={itemId => dispatch({ type: 'removeItem', mealId, optionId: option.id, itemId })}
             onAddFood={openFoodPicker}
+            onRestoreFood={id => void restoreFood.restore(id)}
+            restoringFoodIds={restoreFood.restoringIds}
             maxItems={DIET_ITEMS_PER_OPTION_MAX}
             totals={option.totals}
             onTotalsChange={next => dispatch({ type: 'setOptionTotals', mealId, optionId: option.id, totals: next })}

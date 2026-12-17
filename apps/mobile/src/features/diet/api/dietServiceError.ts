@@ -7,12 +7,20 @@
 //     (lido por readDietQuotaErrorData do shared → `quota`);
 //   • `errors[]` — 400 validation/invalid-input com { field, message } por
 //     campo (a mensagem é chave i18n ou JSON de faixa; ver
-//     model/validationMessages.ts).
+//     model/validationMessages.ts). CP-N3.3: item sem conta traz também
+//     `reason` (DIET_ITEM_PROBLEM_CODES — readDietFieldIssues do shared); o
+//     app mostra diet.unresolved.<reason> no item.
 // Nenhum dado da dieta vai na mensagem (risco I1): só a mensagem técnica da
 // API/axios, o código e a chave de tradução.
 
 import axios from 'axios';
-import { PLAN_PRO_REQUIRED_CODE, readDietQuotaErrorData, type DietQuotaErrorData } from '@blendi/shared';
+import {
+  PLAN_PRO_REQUIRED_CODE,
+  readDietFieldIssues,
+  readDietQuotaErrorData,
+  type DietItemProblemCode,
+  type DietQuotaErrorData,
+} from '@blendi/shared';
 
 import type { TranslationKey } from '../../../locales/i18n';
 import { getAxiosErrorTranslationKey } from '../../../utils/error.utils';
@@ -21,6 +29,8 @@ import { getAxiosErrorTranslationKey } from '../../../utils/error.utils';
 export interface DietFieldError {
   field: string;
   message: string;
+  /** CP-N3.3 — motivo do item sem conta (ausente nos erros de schema). */
+  reason?: DietItemProblemCode;
 }
 
 interface DietApiErrorBody {
@@ -35,9 +45,10 @@ function readFieldErrors(value: unknown): DietFieldError[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry: unknown) => {
     const record = entry as { field?: unknown; message?: unknown } | null;
-    return record && typeof record.field === 'string' && typeof record.message === 'string'
-      ? [{ field: record.field, message: record.message }]
-      : [];
+    if (!record || typeof record.field !== 'string' || typeof record.message !== 'string') return [];
+    // Motivo desconhecido (API mais nova) não derruba o erro: só fica sem `reason`.
+    const reason = readDietFieldIssues([entry])[0]?.reason;
+    return [{ field: record.field, message: record.message, ...(reason !== undefined && { reason }) }];
   });
 }
 

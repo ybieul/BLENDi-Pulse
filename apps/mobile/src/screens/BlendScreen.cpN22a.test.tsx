@@ -181,6 +181,17 @@ jest.mock('../utils/toast.utils', () => ({
   showToast: (...args: unknown[]) => mockShowToast(...args) as unknown,
 }));
 
+// CP-N3.3 — o "+" (RegisterSheet) agora lê a dieta do dia e marca refeições:
+// aqui sem dieta e sem rede da dieta.
+jest.mock('../config/api', () => ({ api: {} }));
+jest.mock('../features/diet/marking/useDietDay', () => ({
+  ...jest.requireActual<object>('../features/diet/marking/useDietDay'),
+  useDietDayView: () => ({ status: 'noDiet', view: null, plan: null, refetch: () => undefined }),
+}));
+jest.mock('../features/diet/marking/useDietMealMarker', () => ({
+  useDietMealMarker: () => ({ tap: jest.fn(), markEaten: jest.fn(), markSkipped: jest.fn(), markDeviated: jest.fn(), unmark: jest.fn() }),
+}));
+
 import { AppNavigator } from '../navigation/AppNavigator';
 import type { RootStackParamList } from '../navigation/types';
 import { useBlendStore } from '../store/blend.store';

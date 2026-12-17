@@ -16,6 +16,10 @@
 //    .max()/.min() com número ≥ 2, constante local de limite/tamanho com
 //    número, .default() com número ≥ 2, mapa unidade → número (cup: 240) e
 //    "× 100"/"÷ 100" (base por 100 g/ml).
+//    CP-N3.3: também marcar refeição (dietMeal…, dietMark…, dietDay…,
+//    userFoodLog) e quem importa as funções/constantes da marcação (cópia
+//    com vínculo, FoodLog, app). No app, delayLongPress com número também
+//    é pego (use o padrão do Pressable ou uma constante).
 // Números como 4, 5, 10, 12, 30 são comuns demais para varrer no app inteiro:
 // por isso os limites só são procurados em arquivos de dieta.
 //
@@ -37,8 +41,18 @@ import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 
 import {
+  BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES,
+  BLEND_PORTION_FRACTIONS,
   DIET_DEFAULT_DAY_TYPE_ID,
   DIET_DEFAULT_UNITS_BY_SYSTEM,
+  DIET_DEVIATION_ITEMS_MAX,
+  DIET_MARK_CLIENT_CLOCK_SLACK_MINUTES,
+  DIET_MARK_REQUEST_IDS_MAX,
+  DIET_MEALS_MAX,
+  DIET_PORTION_FRACTIONS,
+  DIET_PORTION_FULL,
+  HOME_TODAY_CARD_MAX_MEALS,
+  MEAL_ON_TIME_WINDOW_MINUTES,
   DIET_MACRO_DECIMALS,
   DIET_PLAN_SAVE_TIMEOUT_MS,
   DIET_QUANTITY_DECIMALS,
@@ -145,6 +159,8 @@ const MOBILE_DIET_LAYOUT_RULES: Rule[] = [
   { label: 'porcentagem em texto (use layoutFractions)', pattern: /['"`]-?\d+(\.\d+)?%['"`]/ },
   { label: 'numberOfLines com número (use textLines)', pattern: /\bnumberOfLines\s*[:=]\s*\{?\s*\d/ },
   { label: 'maxLength com número (use as constantes DIET_*/USER_FOOD_*)', pattern: /\bmaxLength\s*=\s*\{\s*\d/ },
+  // CP-N3.3 — toque longo da marcação: sem número solto (padrão do Pressable ou constante).
+  { label: 'delayLongPress com número (use o padrão do Pressable ou uma constante)', pattern: /\bdelayLongPress\s*[:=]\s*\{?\s*\d/ },
   { label: 'hitSlop com número (use os tokens)', pattern: /\bhitSlop\s*[:=]\s*\{?\s*(\{[^}]*?\b\w+\s*:\s*)?\d/ },
   {
     label: 'tempo com número solto (setTimeout/setInterval, duration, delay)',
@@ -153,13 +169,25 @@ const MOBILE_DIET_LAYOUT_RULES: Rule[] = [
   },
 ];
 
+// CP-N3.3 (Tarefa 6) — arquivos FORA de features/diet/ que o N3.3 tocou e que
+// passam a seguir as mesmas regras de layout (sem número solto).
+const N33_MOBILE_LAYOUT_PATHS = [
+  'apps/mobile/src/features/register/RegisterMenu.tsx',
+  'apps/mobile/src/features/register/RegisterSheet.tsx',
+  'apps/mobile/src/features/register/RegisterProvider.tsx',
+  'apps/mobile/src/components/diary/DiaryMealsSection.tsx',
+];
+
 function isMobileDietFile(file: { path: string; code: string }): boolean {
-  return file.path.startsWith('apps/mobile/src/') && isDietFile(file);
+  return file.path.startsWith('apps/mobile/src/') && (isDietFile(file) || N33_MOBILE_LAYOUT_PATHS.includes(file.path));
 }
 
-const DIET_PATH = /(^|\/)diet\/|dietPlan|DietPlan|userFood|UserFood|savedMeal|SavedMeal|user-food|saved-meal|diet-plan/;
+// CP-N3.3 — + marcar refeição (dietMeal…/dietMark…/dietDay…) e registrar
+// alimento (userFoodLog já casa com userFood).
+const DIET_PATH =
+  /(^|\/)diet\/|dietPlan|DietPlan|userFood|UserFood|savedMeal|SavedMeal|user-food|saved-meal|diet-plan|dietMeal|DietMeal|dietMark|DietMark|dietDay|DietDay/;
 const DIET_SYMBOLS =
-  /\b(DIET_LIMITS|DIET_UNIT_CONVERSIONS|resolveAmount|computeItemNutrients|computeOptionTotals|computeMealTotals|computeDietPlanTotals|putDietPlanSchema|createUserFoodSchema|updateUserFoodSchema|createSavedMealSchema|updateSavedMealSchema)\b/;
+  /\b(DIET_LIMITS|DIET_UNIT_CONVERSIONS|resolveAmount|computeItemNutrients|computeOptionTotals|computeMealTotals|computeDietPlanTotals|putDietPlanSchema|createUserFoodSchema|updateUserFoodSchema|createSavedMealSchema|updateSavedMealSchema|buildDietMealLogSnapshot|resolveTapOption|freeMarkableOption|isOptionMarkable|isDietPortionFraction|isMealMarkedOnTime|selectTodayCardMeals|markDietMealSchema|dietDayResponseSchema|userFoodLogSchema|logSavedMealSchema|findDietPlanVersionFor|DIET_PORTION_FRACTIONS|DIET_MARK_REQUEST_IDS_MAX|HOME_TODAY_CARD_MAX_MEALS|MEAL_ON_TIME_WINDOW_MINUTES)\b/;
 
 function isDietFile(file: { path: string; code: string }): boolean {
   return file.path !== SOURCE && (DIET_PATH.test(file.path) || DIET_SYMBOLS.test(file.code));
@@ -247,6 +275,23 @@ describe('CP-N3.1 — constantes da dieta', () => {
     );
   });
 
+  it('CP-N3.3 — constantes da marcação (valores fixados)', () => {
+    assert.equal(HOME_TODAY_CARD_MAX_MEALS, 4);
+    assert.equal(MEAL_ON_TIME_WINDOW_MINUTES, 60);
+    assert.equal(DIET_MARK_REQUEST_IDS_MAX, 20);
+    assert.equal(DIET_MARK_CLIENT_CLOCK_SLACK_MINUTES, 5);
+    assert.equal(DIET_DEVIATION_ITEMS_MAX, 30);
+    assert.equal(DIET_PORTION_FULL, 1);
+    assert.deepEqual([...DIET_PORTION_FRACTIONS], [0.25, 0.5, 0.75, 1]);
+    // As porções da dieta SÃO as do blend (uma lista só) e a folga do relógio é a do blend.
+    assert.equal(DIET_PORTION_FRACTIONS, BLEND_PORTION_FRACTIONS);
+    assert.equal(DIET_MARK_CLIENT_CLOCK_SLACK_MINUTES, BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES);
+    assert.ok((DIET_PORTION_FRACTIONS as readonly number[]).includes(DIET_PORTION_FULL));
+    // "Comi diferente" vira UM registro; o card nunca pede mais que a dieta tem.
+    assert.ok(DIET_DEVIATION_ITEMS_MAX <= NUTRIENT_LIMITS.itemsPerLogMax);
+    assert.ok(HOME_TODAY_CARD_MAX_MEALS <= DIET_MEALS_MAX);
+  });
+
   it('invariantes entre limites', () => {
     // Opções: cada uma tem rótulo próprio (decisão 7 pede 5 — pendente com o Gabriel).
     assert.ok(DIET_OPTIONS_PER_MEAL_MAX <= DIET_OPTION_LABELS.length);
@@ -280,6 +325,40 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
       assert.ok(dietFiles.includes(`packages/shared/src/diet/${path}`), path);
     }
     assert.ok(!dietFiles.includes('apps/mobile/src/screens/onboarding/OnboardingDietScreen.tsx'));
+    // CP-N3.3 — os arquivos da marcação também (pelo caminho ou pelo que importam).
+    for (const path of [
+      'packages/shared/src/diet/dietMarking.ts',
+      'packages/shared/src/schemas/dietMarking.ts',
+      'apps/api/src/services/dietMealLog.service.ts',
+      'apps/api/src/controllers/dietMealLog.controller.ts',
+      'apps/api/src/services/userFoodLog.service.ts',
+      'apps/api/src/services/foodLogCopy.service.ts',
+      'apps/api/src/models/FoodLog.ts',
+      'apps/api/src/controllers/foodLog.controller.ts',
+      // CP-N3.3 — app: marcação, card "Hoje", "Comi algo diferente" e a fila da dieta.
+      'apps/mobile/src/features/diet/api/dietMealLog.service.ts',
+      'apps/mobile/src/features/diet/marking/dietDayView.ts',
+      'apps/mobile/src/features/diet/marking/dietMarkActions.ts',
+      'apps/mobile/src/features/diet/marking/dietMarkPreview.ts',
+      'apps/mobile/src/features/diet/marking/dietLogActions.ts',
+      'apps/mobile/src/features/diet/marking/DietMarkSheet.tsx',
+      'apps/mobile/src/features/diet/marking/useDiaryDietPlan.tsx',
+      'apps/mobile/src/features/diet/today/TodayCard.tsx',
+      'apps/mobile/src/features/diet/today/todayInvite.ts',
+      'apps/mobile/src/features/diet/model/deviationDraft.ts',
+      'apps/mobile/src/features/diet/screens/DietDeviationScreen.tsx',
+      // CP-N3.3 (Tarefa 6) — os passos do "+" (Meus alimentos, Refeições salvas).
+      'apps/mobile/src/features/diet/register/useRegisterDietMeal.ts',
+      'apps/mobile/src/features/diet/register/useRegisterLogSubmit.ts',
+      'apps/mobile/src/features/diet/register/RegisterMealSlotPicker.tsx',
+      'apps/mobile/src/features/diet/register/UserFoodLogStep.tsx',
+      'apps/mobile/src/features/diet/register/SavedMealLogStep.tsx',
+    ]) {
+      assert.ok(dietFiles.includes(path), path);
+    }
+    // CP-N3.3 (Tarefa 6) — o "+" (fora de features/diet/) também passa pelas regras de layout.
+    const mobileLayout = files.filter(isMobileDietFile).map(file => file.path);
+    for (const path of N33_MOBILE_LAYOUT_PATHS) assert.ok(mobileLayout.includes(path), path);
   });
 
   it('o guarda pega os padrões', () => {
@@ -345,6 +424,8 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
       'const timer = setTimeout(() => {\n  run();\n}, 3_000);',
       'Animated.timing(value, { toValue: 1, duration: 3000 })',
       'withDelay({ delay: 200 })',
+      '<Pressable delayLongPress={400} />',
+      'delayLongPress: 300,',
     ]) {
       assert.ok(hits(MOBILE_DIET_LAYOUT_RULES, [{ path: 'apps/mobile/src/features/diet/x.tsx', code }]).length > 0, code);
     }
@@ -363,6 +444,8 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
       'const timer = setTimeout(() => {\n  run(1, 2);\n}, UNDO_WINDOW_MS);',
       'showToast({ message, duration: UNDO_WINDOW_MS });',
       "t('diet.plan.diff', { value: 5 })",
+      '<Pressable delayLongPress={MEAL_LONG_PRESS_MS} />',
+      '<Pressable onLongPress={openSheet} />',
     ]) {
       assert.deepEqual(hits(MOBILE_DIET_LAYOUT_RULES, [{ path: 'apps/mobile/src/features/diet/x.tsx', code }]), [], code);
     }
@@ -421,6 +504,29 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
       'apps/mobile/src/features/diet/hooks/useDietFormat.ts': ['DIET_QUANTITY_DECIMALS', 'DIET_MACRO_DECIMALS'],
       'apps/mobile/src/features/diet/components/DietSheet.tsx': ['layoutFractions'],
       'apps/mobile/src/features/diet/components/useDietFormStyles.ts': ['layoutFractions'],
+      // CP-N3.3 — marcar refeição, registrar alimento/refeição salva e a cópia com vínculo.
+      'apps/api/src/models/FoodLog.ts': ['DIET_MARK_REQUEST_IDS_MAX', 'DIET_ID_MAX_LENGTH', 'isDietPortionFraction'],
+      'apps/api/src/services/dietMealLog.service.ts': [
+        'DIET_MARK_REQUEST_IDS_MAX',
+        'DIET_PORTION_FULL',
+        'buildDietMealLogSnapshot',
+        'resolveTapOption',
+        'isOptionMarkable',
+        'resolveClientMarkedAt',
+        'DIET_PLAN_ERROR_CODES',
+        'DIET_PRO_FEATURE_KEYS',
+      ],
+      'apps/api/src/controllers/dietMealLog.controller.ts': ['markDietMealSchema', 'dietDayQuerySchema', 'dietMealIdParamSchema'],
+      'apps/api/src/services/userFoodLog.service.ts': ['buildDietMealLogSnapshot', 'dietItemsToLogSource'],
+      'apps/api/src/services/foodLogCopy.service.ts': ['findDietPlanVersionFor'],
+      'packages/shared/src/schemas/dietMarking.ts': ['DIET_MARK_STATUSES', 'DIET_DEVIATION_ITEMS_MAX', 'DIET_ITEM_QUANTITY_MAX'],
+      'packages/shared/src/diet/dietMarking.ts': [
+        'FREE_DIET_OPTIONS_PER_MEAL',
+        'DIET_QUANTITY_DECIMALS',
+        'MEAL_ON_TIME_WINDOW_MINUTES',
+        'HOME_TODAY_CARD_MAX_MEALS',
+        'DIET_MARK_CLIENT_CLOCK_SLACK_MINUTES',
+      ],
       'packages/shared/src/schemas/diet.ts': [
         'DIET_MEALS_MAX',
         'DIET_OPTIONS_PER_MEAL_MAX',

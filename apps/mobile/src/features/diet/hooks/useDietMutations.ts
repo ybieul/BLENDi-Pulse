@@ -30,6 +30,7 @@ import {
 import {
   archiveUserFood,
   createUserFood,
+  unarchiveUserFood,
   updateUserFood,
   type CreateUserFoodResult,
 } from '../api/userFoods.service';
@@ -72,6 +73,20 @@ export function useArchiveUserFood() {
   return useMutation<void, DietServiceError, string>({
     mutationFn: id => archiveUserFood(id),
     onSuccess: (_result, id) => afterUserFoodChanged(queryClient, id),
+  });
+}
+
+/**
+ * CP-N3.3 — POST /user-foods/:id/unarchive ("Restaurar"). O alimento volta
+ * ativo: atualiza o cache por id (o aviso "arquivado" some), as listas/
+ * contagem, a dieta e as refeições salvas que o usam (afterUserFoodChanged).
+ * 403 com data.limit → a tela chama handleProRequiredError (quota_exhausted).
+ */
+export function useUnarchiveUserFood() {
+  const queryClient = useQueryClient();
+  return useMutation<Awaited<ReturnType<typeof unarchiveUserFood>>, DietServiceError, string>({
+    mutationFn: id => unarchiveUserFood(id),
+    onSuccess: food => afterUserFoodChanged(queryClient, food.id, food),
   });
 }
 

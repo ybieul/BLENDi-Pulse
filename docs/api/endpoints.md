@@ -1563,13 +1563,23 @@ To read logs, use `GET /nutrition/day`. Blend logs are created by `POST /blend-l
 | Field | Values |
 |---|---|
 | `mealSlot` | `breakfast`, `morning_snack`, `lunch`, `afternoon_snack`, `dinner`, `supper`, `other` |
-| `source` | `manual`, `blend`, `copy` (CP-N2.3, created by `POST /food-logs/copy`); reserved for later: `diet_plan`, `user_food`, `photo_ai`, `text_ai`, `saved_meal` |
+| `source` | `manual`, `blend`, `copy` (CP-N2.3, created by `POST /food-logs/copy`); CP-N3.3: `diet_plan` (a diet meal marked with `POST /diet-plan/meals/:mealId/log`, or a linked copy), `user_food` (`POST /food-logs` with `userFoodId`), `saved_meal` (`POST /saved-meals/:id/log`); reserved for later: `photo_ai`, `text_ai` |
 | `status` | `eaten`, `skipped`, `deviated` |
 | `unit` | `g`, `ml`, `oz`, `fl_oz`, `cup`, `tbsp`, `tsp`, `unit`, `slice`, `serving` |
 
 **Effects on the day**
 
 Creating, editing or deleting a log recomputes the affected days: streak, day-goal XP and the stale flag of a closed week's report. A completed mission is never undone. This is best effort: a failure there does not change the response, and no food log response carries XP. A log only earns XP when it is made on time (for today, or for yesterday until 12:00 in the account's timezone), and only counts for goal missions when it is for today.
+
+**Intentional behavior changes (CP-N3.3)**
+
+Only a diet marking links a log to a diet meal. These changes are on purpose, so that a log made some other way never counts as a marked diet meal:
+
+| Where | Before CP-N3.3 | Now |
+|---|---|---|
+| `POST /food-logs` (manual) | `items[].dietMealId` / `items[].dietOptionId` were stored on the items as sent | Still accepted, so older apps do not get a `400`, but **dropped**: they are not stored on the items or the log, and a manual log never counts as a marked meal |
+| `POST /food-logs/copy`, the source is a diet marking and the link is still valid on `toDate` (see the rules under `POST /food-logs/copy`) | The copy was a plain `source: "copy"` log | The copy comes back with `source: "diet_plan"`: it is a marking of `toDate`, with that day's diet version, the same `dietMealId`/`dietOptionId`, and `copiedFromId` |
+| `POST /food-logs/copy`, any other source, or a link that is not valid on `toDate` | `dietMealId`/`dietOptionId` were copied with the items | The copy is a plain `source: "copy"` log **without** `dietMealId`/`dietOptionId`, on the log or on its items |
 
 ### POST /food-logs
 
@@ -1595,8 +1605,22 @@ Creates a manual food log.
 | `items[].resolvedGrams` | number | No | Greater than 0, up to 100000 |
 | `items[].resolvedMl` | number | No | Greater than 0, up to 100000 |
 | `items[].userFoodId` | string | No | ObjectId; reserved, only the format is checked |
-| `items[].dietMealId` | string | No | Up to 64 characters (`A-Z a-z 0-9 _ -`); reserved |
-| `items[].dietOptionId` | string | No | Same format as `dietMealId`; reserved |
+| `items[].dietMealId` | string | No | Up to 64 characters (`A-Z a-z 0-9 _ -`). CP-N3.3: accepted for compatibility but **not stored** (only a diet marking links a log to a diet meal) |
+| `items[].dietOptionId` | string | No | Same format as `dietMealId`; same rule (not stored) |
+
+**CP-N3.3 — "My foods" form.** When the body has a top-level `userFoodId`, it is a different request: the server computes the item from the user's food (the same math as the diet, `packages/shared/src/diet/dietMath.ts`) and stores a `source: "user_food"` log with one item. Schema: `userFoodLogSchema` in `packages/shared/src/schemas/dietMarking.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `userFoodId` | string | Yes | ObjectId of one of the user's foods. An **archived** food can be logged |
+| `quantity` | number | Yes | Greater than 0, up to 10000 |
+| `unit` | string | Yes | See the fixed values above |
+| `servingId` | string | Only with `unit: "serving"` | Required with `serving`; refused with any other unit |
+| `mealSlot` | string | Yes | See the fixed values above |
+| `localDate` | string | Yes | Same window as a manual log |
+| `clientRequestId` | string | Yes | Same rules as a manual log (resend → `200`; id of another kind of log → `409 foodLog/client-request-id-conflict`) |
+
+The item carries `name` (the food's), `quantity`, `unit`, `resolvedGrams`/`resolvedMl`, the macros, `userFoodId` and, for `serving`, `servingId`. Extra statuses: `404 userFood/not-found` (food of another user or missing — same answer); `400 validation/invalid-input` with `errors: [{ field: "quantity" | "unit" | "servingId", message, reason }]` when the unit does not work for that food (`reason` is one of the `unresolved` codes of My Diet, e.g. `needs_density`, `serving_not_found`). A `user_food` log is deleted with `DELETE /food-logs/:id` and cannot be edited (`PATCH` → `409 foodLog/not-editable`).
 
 The nutritional values are those of the amount eaten, not per 100 g.
 
@@ -1749,7 +1773,7 @@ When a manual log moves to another day, both days are recomputed. Editing a log 
 
 ### DELETE /food-logs/:id
 
-Permanently deletes one of the authenticated user's food logs, `manual`, `copy` or `blend`. There is no date window for deleting (same rule as `DELETE /hydration-logs/:id`).
+Permanently deletes one of the authenticated user's food logs, `manual`, `copy`, `blend` and (CP-N3.3) `diet_plan`, `user_food` and `saved_meal`. Deleting a `diet_plan` log is how a diet meal is **unmarked**. There is no date window for deleting (same rule as `DELETE /hydration-logs/:id`).
 
 **JWT required:** Yes
 
@@ -1763,7 +1787,7 @@ Deleting a blend log also deletes the linked `BlendLog`, in the same transaction
 | `401` | Missing, invalid, or expired Bearer token |
 | `404` | `foodLog/not-found`: the log does not exist, belongs to another user, or the id is not an ObjectId |
 | `404` | Authenticated user record not found |
-| `409` | `foodLog/not-editable`: the log's `source` is not `manual`, `copy` or `blend` |
+| `409` | `foodLog/not-editable`: the log's `source` is not one of the above (today: `photo_ai`, `text_ai`, reserved) |
 | `500` | Unexpected server error |
 
 ### POST /food-logs/copy
@@ -1790,6 +1814,7 @@ Without `logIds` and `mealSlot`, the whole day is copied.
 - Each copy is a new log with `source: "copy"`, the same `mealSlot`, `status` and items (name, quantity, unit and macros), `totals` recomputed by the server, and `copiedFromId` pointing to the source log. Each copy gets a `clientRequestId` derived from the batch id and the source id.
 - A copied blend is a plain `copy` log: no `blendLogId`, no new `BlendLog`, no `blendCount`, no blend XP or blend missions.
 - Copies can be edited and deleted like manual logs (`PATCH`/`DELETE /food-logs/:id`).
+- CP-N3.3 (link to the diet): a source log that is a diet marking (`source: "diet_plan"` with `dietMealId`) is copied **as a marking** of `toDate` only when the meal exists in the diet version of `toDate`, the source option (if any) exists in that meal, the meal is not marked yet on `toDate`, and it is the first of the batch for that meal. That copy has `source: "diet_plan"`, the `dietPlanId`/`dietPlanVersion`/`dietPlanRevision` of `toDate`'s version, the same `dietMealId`, `dietOptionId`, `portionFraction` and `status`, plus `copiedFromId` (it is deleted, not edited, like any marking). In every other case the copy is a plain `copy` **without** `dietMealId`/`dietOptionId` on the log or on its items (a stale link is never carried over). If a marking of the same meal is written on `toDate` while the copy runs, the batch is redone once without links: the copy never fails because of it.
 
 **Rules**
 
@@ -2096,11 +2121,12 @@ The user's foods ("My foods"), saved meals and diet plan. The schemas (request *
 
 - Validation messages are i18n keys (`errors.validation.*`); a `400 validation/invalid-input` carries `errors: [{ field, message }]` with the path only, never the value sent.
 - Totals are **always computed by the server on read**, from the foods as they are now: editing a food applies from then on (diary logs keep their own copy). Nothing is refused on read: an item whose math no longer works (for example, the density was removed) comes back with `unresolved` set and is left out of the totals.
-- On writes (`POST`/`PATCH /saved-meals`, `PUT /diet-plan`) every item with a food is checked against **the user's own foods** (archived included). A food of another user, a food that does not exist, or an item whose math does not work → `400 validation/invalid-input` with the item's path (`items.<i>` or `meals.<i>.options.<j>.items.<k>`) and `errors.validation.invalid_option`.
+- On writes (`POST`/`PATCH /saved-meals`, `PUT /diet-plan`) every item with a food is checked against **the user's own foods** (archived included). A food of another user, a food that does not exist, or an item whose math does not work → `400 validation/invalid-input` with the item's path (`items.<i>` or `meals.<i>.options.<j>.items.<k>`) and `errors.validation.invalid_option`. CP-N3.3: each of these errors also carries `reason` (one of the `unresolved` codes below; `food_missing` for a food of another user or that does not exist) so the app can say what is wrong. `readDietFieldIssues` in `packages/shared/src/diet/dietErrorCodes.ts` reads them.
+- CP-N3.3: an item with `unit: "serving"` comes back with `servingLabel` (the label of that serving on the food, or `null` if the serving no longer exists); items with other units do not have the field.
 - `unresolved` codes: `invalid_quantity`, `unit_not_applicable`, `needs_density`, `needs_unit_weight`, `serving_not_found`, `invalid_food`, `amount_out_of_range`, `exceeds_item_limits`, `food_missing`.
 - Units: `g`, `oz` (28.3495 g) → grams; `ml`, `fl_oz` (29.5735 ml), `cup` (240 ml), `tbsp` (15 ml), `tsp` (5 ml) → ml. ml ↔ g only with the food's density (never 1:1). `unit`/`slice` use the food's unit weight (except for a food per unit). `serving` uses the food's serving with that `servingId`.
 - No food, meal or diet data is ever logged or sent to PostHog; the only event is `diet_created { format, source }`.
-- Free plan limits are checked **only when creating** (50 active foods, 5 saved meals): `403 plan/pro-required` (the existing code) with `data: { limit: "user_foods" | "saved_meals", max }`. Someone who is no longer Pro and is above the limit keeps listing, reading, editing, deleting and using everything. Options B/C and day types are stored for every plan; the free limit on them applies when they are used (later checkpoints).
+- Free plan limits are checked **only when creating** (50 active foods, 5 saved meals): `403 plan/pro-required` (the existing code) with `data: { limit: "user_foods" | "saved_meals", max }`. Someone who is no longer Pro and is above the limit keeps listing, reading, editing, deleting and using everything. Options B/C and day types are stored for every plan; the free limit on them applies when they are used: CP-N3.3 — the free plan marks only the option with the **smallest label** of each meal (`403 plan/pro-required` with `data: { feature: "diet_option" }` for the others); day types never block a marking.
 - The free limit and the account cap are "soft": two requests at the same instant on the last slot may both pass.
 
 **Fixed values**
@@ -2232,6 +2258,12 @@ The change applies from then on: diet plans and saved meals that use the food sh
 
 **Status codes:** `204` (no body; also when already archived); `400 userFood/invalid-id`; `401`; `404 userFood/not-found`; `500`.
 
+### POST /user-foods/:id/unarchive
+
+CP-N3.3 — Brings an archived food back to the list (`archivedAt: null`). No body. A food that is already active comes back unchanged (`200`). On the free plan, if the user already has 50 active foods → `403 plan/pro-required` with `data: { limit: "user_foods", max: 50 }` and nothing changes.
+
+**Status codes:** `200` (`{ "userFood": { ... } }`, as in `POST`); `400 userFood/invalid-id`; `401`; `403 plan/pro-required`; `404 userFood/not-found` (missing or another user's); `500`.
+
 ### POST /saved-meals
 
 Creates a saved meal.
@@ -2313,6 +2345,25 @@ Lists the user's saved meals, newest first. Query: `page` (from 1, default 1), `
 - `DELETE` deletes the meal permanently (`204`).
 
 **Status codes:** `200`/`204`; `400 validation/invalid-input`; `400 savedMeal/invalid-id` (not an ObjectId); `401`; `404 savedMeal/not-found` (does not exist or belongs to another user); `500`.
+
+### POST /saved-meals/:id/log
+
+CP-N3.3 — Logs the whole saved meal in the diary as one `source: "saved_meal"` food log (a snapshot: editing the meal later does not change the log). The server computes every item from the user's foods as they are now, times the portion. Schema: `logSavedMealSchema` in `packages/shared/src/schemas/dietMarking.ts`.
+
+**JWT required:** Yes
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `localDate` | string | Yes | Same window as `POST /food-logs` |
+| `mealSlot` | string | Yes | Diary meal where it goes |
+| `clientRequestId` | string | Yes | Same rules as `POST /food-logs` (resend → `200` with the stored log; id of another kind of log → `409 foodLog/client-request-id-conflict`) |
+| `portionFraction` | number | No | `0.25`, `0.5`, `0.75` or `1` (default `1`) |
+
+Portion: macros of each item × fraction (1 decimal); quantity × fraction with 2 decimals, never 0 (a quantity that would round to 0 keeps the meal's); `totals` is always the sum of the items. A meal saved with a single "total only" item logs that item with the meal's **current** name.
+
+**Response:** `201` (or `200` on resend) `{ "foodLog": { ... } }` as in `POST /food-logs`. Effects on the day as in `POST /food-logs`.
+
+**Status codes:** `201`/`200`; `400 validation/invalid-input` (body, or an item whose math no longer works: `errors: [{ field: "items.<i>", message, reason }]`); `400 savedMeal/invalid-id`; `400 foodLog/date-out-of-window`; `401`; `404 savedMeal/not-found`; `409 foodLog/daily-limit`; `409 foodLog/client-request-id-conflict`; `500`. Deleted with `DELETE /food-logs/:id`; `PATCH` → `409`.
 
 ### PUT /diet-plan
 
@@ -2448,7 +2499,7 @@ Returns the active version with everything computed. With `?date=YYYY-MM-DD`, re
 | `400` | `validation/invalid-input`: `date` is not a valid `YYYY-MM-DD` day (or is repeated) |
 | `400` | `dietPlan/date-out-of-window`: `date` is after today + 1 |
 | `401` | Missing, invalid, or expired Bearer token |
-| `404` | `dietPlan/not-found`: no active diet (or none applied on `date`, e.g. before the first version or after a deactivation) |
+| `404` | `dietPlan/not-found`: no active diet (or none applied on `date`, e.g. before the first version or after a deactivation). CP-N3.3: if the account **has had** a diet, the error carries `data: { revision }` (the current revision of the last version, any status) so the app can send it as `baseRevision` without a `409`; an account that never had a diet gets no `data` (`readDietPlanNotFoundRevision` in the shared). Same rule on every `dietPlan/not-found` (`GET /diet-plan/day`, marking) |
 | `404` | Authenticated user record not found |
 | `500` | Unexpected server error |
 
@@ -2457,6 +2508,94 @@ Returns the active version with everything computed. With `?date=YYYY-MM-DD`, re
 Leaves the user without a diet: the active version becomes `deactivated` with `activeTo` = today (or its `activeFrom`, if that is later). The history is kept. If the version started today, today is also left without a diet. `PUT` on the same day re-activates that same version. Without an active diet, nothing happens. Runs in a transaction and adds 1 to `revision`.
 
 **Status codes:** `204` (no body; idempotent); `401`; `404` (user record); `409` (`dietPlan/conflict`: a concurrent `PUT` changed the diet first); `500`.
+
+### POST /diet-plan/meals/:mealId/log
+
+CP-N3.3 — Marks a diet meal on a day: "ate it" (`eaten`), "skipped" (`skipped`) or "ate something else" (`deviated`). Schemas: `markDietMealSchema` and `dietMealLogResponseSchema` in `packages/shared/src/schemas/dietMarking.ts`; the snapshot math is `buildDietMealLogSnapshot` in `packages/shared/src/diet/dietMarking.ts` (the same function the app uses offline).
+
+**JWT required:** Yes
+
+**Request body**
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `localDate` | string | Yes | Day of the marking; same window as `POST /food-logs` |
+| `status` | string | No | `eaten` (default), `skipped`, `deviated` |
+| `optionId` | string | No | `eaten`: the option eaten (without it: the "tap" option, below). `deviated`: the option it was based on (information only). Not allowed with `skipped` |
+| `portionFraction` | number | No | Only with `eaten`: `0.25`, `0.5`, `0.75`, `1` (default `1`) |
+| `items` | array | Only with `deviated` | 1–30 items in the saved-meal item format (food + quantity + unit, or "total" with name and macros; they can be mixed). Not allowed with other statuses |
+| `clientRequestId` | string | Yes | UUID of this tap |
+| `clientMarkedAt` | string | No (the app **always** sends it) | ISO date-time with offset: when the user tapped. Orders resends of an offline queue and picks the diary meal of a meal without time. Absent, invalid or more than 5 minutes in the future → the server time; without it, the order of an offline queue relies only on the ids already seen (last 20) |
+
+**Rules**
+
+- The diet **version of `localDate`** is used (`activeFrom ≤ localDate < activeTo`), not today's: a diet changed today does not change yesterday's marking. No version on that day → `404 dietPlan/not-found` (with `data.revision` when the account has had a diet); a meal that is not in that version → `404 dietPlan/meal-not-found`; an `optionId` that is not in the meal → `404 dietPlan/option-not-found`.
+- **One marking per meal per day.** Marking again (another option or portion, skipped, something else) **updates the same log** (`200`, `outcome: "replaced"`, `previous` = the log before the change, for Undo). Its `clientRequestId` stays the first one; later ids are kept in `markRequestIds` (last 20).
+- **Idempotent:** an id already seen (first marking or a replacement) → `200`, `outcome: "unchanged"`, with the **current** state; nothing applied. An id that belongs to another meal or to another kind of log → `409 foodLog/client-request-id-conflict`. A request whose `clientMarkedAt` is older than the stored one → `200 unchanged` (the queue sent it out of order). This is checked right after the date window, **before** the version, option and Pro checks: an old tap never gets a `403`/`404` because the subscription ended or the option was removed afterwards.
+- **Option (plan):** without `optionId`, Pro marks the option of the last `eaten` marking of that meal up to `localDate`, otherwise the reference option; free marks the option with the smallest label. Free with any other `optionId` → `403 plan/pro-required` with `data: { feature: "diet_option" }`. Skipping and "something else" are never blocked. Day types never block.
+- **Values:** `eaten` → snapshot of the option × portion (macros 1 decimal, quantity 2 decimals, never 0; `totals` = sum of items); an option with declared totals only → one item named after the meal. `skipped` → one item with zeros. `deviated` → the items sent, computed by the server from the user's foods. An item whose math does not work → `400 validation/invalid-input` with `errors: [{ field: "items.<i>", message, reason }]`; an option with neither items nor totals → `400 dietPlan/option-empty`.
+- `mealSlot` of the log (one rule, `resolveDietMealSlot` in `packages/shared/src/diet/dietMarking.ts`, also used by the app for offline pending markings): the meal's `mealSlot`; without it, from the meal's time; without a time, from the **local hour of the tap** (`clientMarkedAt` as resolved, or the server time) in the account's timezone. A replacement keeps the slot of the first marking. `GET /diet-plan/day` shows an unmarked meal without time and slot with the current local hour if the day is today, otherwise `other`. A copy keeps the slot of the original log.
+- **Effects on the day** run after every answer (also `200`): a new marking counts for streak/XP as any log; a replacement keeps the eligibility of the first marking and does not count against the 100-per-day cap. Goal XP is derived from the day's totals, so eaten → skipped → eaten never gives the XP twice.
+- Unmark with `DELETE /food-logs/:id` (`204`). `PATCH` → `409 foodLog/not-editable`.
+- No event is sent by the server: `meal_marked { option, on_time }` / `meal_skipped` are sent by the app, once per user action.
+
+**Success response** — `201 Created` (first marking of the meal on that day) or `200 OK` (`replaced`/`unchanged`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "foodLog": {
+      "id": "string",
+      "localDate": "2026-12-17",
+      "mealSlot": "breakfast",
+      "source": "diet_plan",
+      "status": "eaten",
+      "items": [{ "id": "string", "name": "Oats", "quantity": 25, "unit": "g", "resolvedGrams": 25, "calories": 95, "protein": 3.5, "carbs": 15, "fat": 1.8, "userFoodId": "string", "dietMealId": "breakfast", "dietOptionId": "opt_a" }],
+      "totals": { "calories": 95, "protein": 3.5, "carbs": 15, "fat": 1.8 },
+      "clientRequestId": "uuid",
+      "blendLogId": null,
+      "macroMismatch": false,
+      "dietPlanId": "string",
+      "dietPlanVersion": 2,
+      "dietPlanRevision": 3,
+      "dietMealId": "breakfast",
+      "dietOptionId": "opt_a",
+      "portionFraction": 0.5,
+      "createdAt": "…",
+      "updatedAt": "…"
+    },
+    "outcome": "created",
+    "previous": null
+  }
+}
+```
+
+**Status codes:** `201`; `200`; `400 validation/invalid-input` (body, `mealId` format, or an item without math, with `reason`); `400 foodLog/date-out-of-window`; `400 dietPlan/option-empty`; `401`; `403 plan/pro-required` (`data.feature`); `404 dietPlan/not-found` / `dietPlan/meal-not-found` / `dietPlan/option-not-found`; `404` (user record); `409 foodLog/client-request-id-conflict`; `409 foodLog/daily-limit`; `500`.
+
+### GET /diet-plan/day
+
+CP-N3.3 — The diet of one day for the "Today" card and the Diary. Schema: `dietDayResponseSchema`. Query: `date` (`YYYY-MM-DD`, optional; default today in the account's timezone; up to today + 1).
+
+Returns `{ "day": { localDate, dietPlan: { id, version, revision, activeFrom, activeTo, status }, dayTypeId, isPro, meals, unmatchedMarks } }`:
+
+- `meals`: the meals of that day's day type, plus meals of another day type that are marked on that day (`inDayType: false`), ordered by time (meals without time last, in diet order). Each meal: `id`, `name`, `time`, `mealSlot` (the marking's, or the one a marking would get), `inDayType`, `referenceOptionId`, `lastEatenOptionId` (Pro history up to that day; `null` if none or the option no longer exists), `tapOptionId` (the option a tap marks — same rule as the marking), `options: [{ id, label, totals, totalsSource, markable }]` (`markable: false` = locked on the free plan) and `mark` (`null` or `{ foodLogId, status, optionId, portionFraction, totals, mealSlot, clientRequestId, updatedAt }`).
+- `unmatchedMarks`: markings of that day whose meal no longer exists in the version (same fields as `mark`, plus `mealId`).
+
+**Status codes:** `200`; `400 validation/invalid-input` (`date`); `400 dietPlan/date-out-of-window`; `401`; `404 dietPlan/not-found` (no version on that day; `data.revision` as above); `500`.
+
+### FoodLog fields and indexes added in CP-N3.3
+
+| Field | Notes |
+|---|---|
+| `dietPlanId`, `dietPlanVersion`, `dietPlanRevision` | The diet version the marking (or linked copy) used |
+| `dietMealId`, `dietOptionId` | The meal and the option marked (no option on `skipped`) |
+| `portionFraction` | Only on `eaten` markings: `0.25`, `0.5`, `0.75`, `1` |
+| `markRequestIds` | Ids of the later markings that replaced this one (last 20); internal, not in responses |
+| `clientMarkedAt` | When the tap happened (orders replacements); internal, not in responses |
+| `items[].servingId` | Serving of an item with `unit: "serving"` (diet markings, My foods, saved meals) |
+
+Indexes: unique `{ userId, dietMealId, localDate }` partial on `source: "diet_plan"` with `dietMealId` a string (one marking per meal per day); `{ userId, markRequestIds }` partial on `source: "diet_plan"` (resend lookup). The existing `{ userId, clientRequestId }` unique index is unchanged. Account deletion already removes every `FoodLog` of the user.
 
 ---
 

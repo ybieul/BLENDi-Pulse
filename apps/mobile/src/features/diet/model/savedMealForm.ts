@@ -31,6 +31,7 @@ import {
 } from '@blendi/shared';
 
 import { generateClientRequestId } from '../../../utils/clientRequestId.utils';
+import type { DietFieldError } from '../api/dietServiceError';
 import type { DietItemsEditorServerItem } from '../components/DietItemsEditor';
 import {
   resolveDraftTotals,
@@ -38,6 +39,7 @@ import {
   type DietDraftTotals,
   type DietOptionMode,
 } from './dietDraft';
+import { dietFieldErrorMessage } from './dietDraftValidation';
 
 export interface SavedMealDraft {
   name: string;
@@ -98,6 +100,7 @@ export function savedMealDraftFromResponse(
       quantity: item.quantity,
       unit: item.unit,
       servingId: item.servingId,
+      servingLabel: item.servingLabel ?? null,
       nutrients: item.nutrients,
       unresolved: item.unresolved,
       archived: item.food?.archived ?? false,
@@ -195,11 +198,14 @@ export function validateSavedMealDraft(draft: SavedMealDraft): SavedMealValidati
 /** Errors[] do 400 ('items.0.quantity') → os mesmos mapas da validação local. */
 export function savedMealErrorsFromServer(
   draft: SavedMealDraft,
-  errors: ReadonlyArray<{ field: string; message: string }>,
+  errors: ReadonlyArray<DietFieldError>,
 ): Pick<SavedMealValidation, 'fieldErrors' | 'itemErrors'> {
   const fieldErrors: Record<string, string> = {};
   const itemErrors: Record<string, string> = {};
-  for (const { field, message } of errors) {
+  for (const error of errors) {
+    const { field } = error;
+    // CP-N3.3: item sem conta → o motivo (diet.unresolved.<reason>) no item.
+    const message = dietFieldErrorMessage(error);
     const [head, index] = field.split('.');
     if (head === 'items' && index !== undefined && /^\d+$/.test(index) && draft.mode === 'foods') {
       const item = draft.items[Number(index)];

@@ -6,7 +6,7 @@
 // item que não dá conta. Nenhum log aqui: nome de alimento, marca, macro ou
 // meta nunca vão para log nem PostHog.
 
-import type { DietFoodWithLabel, DietItemLike, FoodUnit } from '@blendi/shared';
+import type { DietFoodWithLabel, DietItemLike, DietItemProblemCode, FoodUnit } from '@blendi/shared';
 import mongoose, { type ClientSession } from 'mongoose';
 
 import type { IDietItem } from '../models/dietItemSchema';
@@ -94,6 +94,8 @@ export function toDietFood(food: StoredUserFood): DietFoodWithLabel {
       id: serving.id,
       grams: serving.grams ?? null,
       ml: serving.ml ?? null,
+      // CP-N3.3 (Tarefa 0) — servingLabel na resposta do item.
+      label: serving.label,
     })),
     archivedAt: food.archivedAt ?? null,
   };
@@ -153,10 +155,34 @@ export function toStoredDietItem(
   };
 }
 
-/** Um campo do erro de validação: caminho + chave de i18n (nunca o valor). */
+/**
+ * Um campo do erro de validação: caminho + chave de i18n (nunca o valor).
+ * CP-N3.3 (Tarefa 0) — item que não dá conta leva também o CÓDIGO do motivo
+ * (DIET_ITEM_PROBLEM_CODES: needs_density, serving_not_found, food_missing…),
+ * nunca dado do alimento (dietFieldIssueSchema do shared).
+ */
 export interface FieldIssue {
   field: string;
   message: string;
+  reason?: DietItemProblemCode;
 }
 
 export const INVALID_OPTION_MESSAGE = 'errors.validation.invalid_option';
+
+/**
+ * CP-N3.3 — 400 de itens que não dão conta numa marcação, registro de alimento
+ * ou de refeição salva: um campo por item (caminho de `fieldOf`) com o código
+ * do motivo. Nunca o nome nem os valores do alimento.
+ */
+export function dietItemsValidationError(
+  problems: ReadonlyArray<{ itemIndex: number; reason: DietItemProblemCode }>,
+  fieldOf: (itemIndex: number, reason: DietItemProblemCode) => string
+): DietApiError {
+  return dietValidationError(
+    problems.map(problem => ({
+      field: fieldOf(problem.itemIndex, problem.reason),
+      message: INVALID_OPTION_MESSAGE,
+      reason: problem.reason,
+    }))
+  );
+}

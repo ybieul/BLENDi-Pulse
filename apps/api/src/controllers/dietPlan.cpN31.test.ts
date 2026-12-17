@@ -7,7 +7,8 @@
 // 409, ids estáveis entre versões, diet_created só na primeira versão,
 // limites da decisão 7 nas bordas, dieta máxima dentro do limite de corpo e
 // 413 acima dele, IDOR, alimento arquivado e PATCH do alimento refletidos na
-// leitura (o que quebra a conta volta unresolved, sem 500). Toda resposta de
+// leitura (o que quebra a conta volta unresolved, sem 500). CP-N3.3: o 400 de
+// item sem conta leva o código do motivo (reason). Toda resposta de
 // sucesso conferida com dietPlanResponseSchema; nada da dieta no log.
 // Rodar com: pnpm --filter @blendi/api test
 import assert from 'node:assert/strict';
@@ -396,7 +397,7 @@ describe('CP-N3.1 — alimentos na dieta', () => {
     (meal.options[0] as { items: Doc[] }).items[0] = { id: 'oats', kind: 'food', userFoodId: String(foreign._id), quantity: 50, unit: 'g' };
     const result = await put(body);
     assert.equal(result.status, 400);
-    assert.deepEqual(result.body?.errors, [{ field: 'meals.0.options.0.items.0', message: 'errors.validation.invalid_option' }]);
+    assert.deepEqual(result.body?.errors, [{ field: 'meals.0.options.0.items.0', message: 'errors.validation.invalid_option', reason: 'food_missing' }]);
     assert.equal(db.dietPlans.length, 0);
     assert.equal(captureServerEventMock.mock.callCount(), 0);
   });
@@ -407,7 +408,7 @@ describe('CP-N3.1 — alimentos na dieta', () => {
     (meal.options[0] as { items: Doc[] }).items[0] = { id: 'oats', kind: 'food', userFoodId: String(oats._id), quantity: 50, unit: 'ml' };
     const result = await put(body);
     assert.equal(result.status, 400);
-    assert.deepEqual(result.body?.errors, [{ field: 'meals.0.options.0.items.0', message: 'errors.validation.invalid_option' }]);
+    assert.deepEqual(result.body?.errors, [{ field: 'meals.0.options.0.items.0', message: 'errors.validation.invalid_option', reason: 'needs_density' }]);
   });
 
   it('alimento ARQUIVADO: a dieta continua somando com ele (marcado) e o PUT o aceita', async () => {

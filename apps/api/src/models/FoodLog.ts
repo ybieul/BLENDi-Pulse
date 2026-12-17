@@ -12,11 +12,14 @@
 // • Sem TTL: é o histórico da pessoa (apagado só com a conta).
 
 import {
+  DIET_ID_MAX_LENGTH,
+  DIET_MARK_REQUEST_IDS_MAX,
   FOOD_LOG_SOURCES,
   FOOD_LOG_STATUSES,
   FOOD_UNITS,
   MEAL_SLOTS,
   NUTRIENT_LIMITS,
+  isDietPortionFraction,
   type FoodLogSource,
   type FoodLogStatus,
   type FoodUnit,
@@ -42,6 +45,8 @@ export interface IFoodLogItem {
   userFoodId?: mongoose.Types.ObjectId;
   dietMealId?: string;
   dietOptionId?: string;
+  /** CP-N3.3 — porção do alimento (unit 'serving'), gravada só pelo servidor. */
+  servingId?: string;
 }
 
 export interface IFoodLog {
@@ -72,6 +77,27 @@ export interface IFoodLog {
   /** Reservados para a dieta. */
   dietPlanId?: mongoose.Types.ObjectId;
   dietPlanVersion?: number;
+  /**
+   * CP-N3.3 — marcação da dieta (source 'diet_plan'), gravada SÓ pelo
+   * servidor (o POST/PATCH manual descarta vínculo mandado pelo app):
+   * • dietPlanRevision: a revision da versão no momento da marcação (a dieta
+   *   pode ser regravada no mesmo dia);
+   * • dietMealId / dietOptionId: a refeição e a opção marcada (sem opção em
+   *   "pulei" e em "comi diferente" sem base) — uma marcação por refeição por
+   *   dia (índice único parcial abaixo);
+   * • portionFraction: a porção de "comi" (DIET_PORTION_FRACTIONS);
+   * • markRequestIds: os clientRequestId das marcações que SUBSTITUÍRAM esta
+   *   (o clientRequestId do registro é o da 1ª e não muda); só os últimos
+   *   DIET_MARK_REQUEST_IDS_MAX;
+   * • clientMarkedAt: o instante do toque da marcação aplicada (marcação
+   *   mais antiga que chega depois pela fila não se aplica).
+   */
+  dietPlanRevision?: number;
+  dietMealId?: string;
+  dietOptionId?: string;
+  portionFraction?: number;
+  markRequestIds?: string[];
+  clientMarkedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -102,6 +128,7 @@ const foodLogItemSchema = new mongoose.Schema<IFoodLogItem>({
   userFoodId: { type: mongoose.Schema.Types.ObjectId, required: false },
   dietMealId: { type: String, required: false, maxlength: NUTRIENT_LIMITS.reservedIdMaxLength },
   dietOptionId: { type: String, required: false, maxlength: NUTRIENT_LIMITS.reservedIdMaxLength },
+  servingId: { type: String, required: false, maxlength: DIET_ID_MAX_LENGTH },
 });
 
 const totalsSchema = new mongoose.Schema<NutrientTotals>(
@@ -146,6 +173,23 @@ const foodLogSchema = new mongoose.Schema<IFoodLog>(
     copyBatchId: { type: String, required: false },
     dietPlanId: { type: mongoose.Schema.Types.ObjectId, required: false },
     dietPlanVersion: { type: Number, required: false },
+    dietPlanRevision: { type: Number, required: false, min: 0 },
+    dietMealId: { type: String, required: false, maxlength: DIET_ID_MAX_LENGTH },
+    dietOptionId: { type: String, required: false, maxlength: DIET_ID_MAX_LENGTH },
+    portionFraction: {
+      type: Number,
+      required: false,
+      validate: { validator: isDietPortionFraction, message: 'errors.validation.invalid_option' },
+    },
+    markRequestIds: {
+      type: [String],
+      default: undefined,
+      validate: {
+        validator: (ids: unknown[]) => !Array.isArray(ids) || ids.length <= DIET_MARK_REQUEST_IDS_MAX,
+        message: 'errors.validation.too_long',
+      },
+    },
+    clientMarkedAt: { type: Date, required: false },
   },
   {
     collection: 'food_logs',
@@ -170,5 +214,25 @@ foodLogSchema.index(
   { userId: 1, copyBatchId: 1 },
   { partialFilterExpression: { copyBatchId: { $type: 'string' } } }
 );
+
+// CP-N3.3 (decisão 1): UMA marcação da dieta por refeição por dia. Parcial:
+// só registros da dieta com a refeição (o resto nunca colide). A ordem
+// (userId, dietMealId, localDate) também serve "a última opção comida
+// naquela refeição" (localDate decrescente). NOME explícito: o E11000 do
+// insertMany (MongoBulkWriteError) NÃO traz keyPattern/keyValue, só o errmsg
+// com o nome do índice — é por ele que a cópia reconhece a colisão.
+export const DIET_MARK_UNIQUE_INDEX_NAME = 'diet_mark_unique';
+foodLogSchema.index(
+  { userId: 1, dietMealId: 1, localDate: 1 },
+  {
+    name: DIET_MARK_UNIQUE_INDEX_NAME,
+    unique: true,
+    partialFilterExpression: { source: 'diet_plan', dietMealId: { $type: 'string' } },
+  }
+);
+
+// CP-N3.3: reenvio de uma marcação que substituiu outra (o id dela fica em
+// markRequestIds). NÃO único; parcial: só marcações da dieta entram.
+foodLogSchema.index({ userId: 1, markRequestIds: 1 }, { partialFilterExpression: { source: 'diet_plan' } });
 
 export const FoodLogModel = mongoose.model<IFoodLog>('FoodLog', foodLogSchema);

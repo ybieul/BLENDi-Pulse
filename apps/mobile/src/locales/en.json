@@ -2489,7 +2489,31 @@
       "generic": "Make a shake in your blender",
       "back": "Back"
     },
-    "queued": "Saved — it'll be sent when you're online"
+    "queued": "Saved — it'll be sent when you're online",
+    "dietMeal": {
+      "title": "Diet meal"
+    },
+    "diet": {
+      "meal": "Which meal",
+      "save": "Log",
+      "more": "Show more"
+    },
+    "userFood": {
+      "subtitle": "One of your foods, with the amount",
+      "hint": "Type to search, or pick from the list.",
+      "noResults": "No foods found.",
+      "empty": "You don't have any foods yet. Add the ones you always eat in My foods.",
+      "openList": "Open My foods",
+      "chooseA11y": "Log {{name}}"
+    },
+    "savedMeal": {
+      "subtitle": "A meal you repeat",
+      "empty": "No saved meals yet. Save the meals you repeat to log them in one tap.",
+      "openList": "Open Saved meals",
+      "chooseA11y": "Log {{name}}",
+      "change": "Choose another meal",
+      "notComputable": "Some item in this meal can't be calculated. Fix it in Saved meals to log it."
+    }
   },
   "queue": {
     "syncFailed": "An entry from {{date}} couldn't be sent.",
@@ -2508,7 +2532,19 @@
     "types": {
       "blend": "Blend",
       "food": "Quick log",
-      "hydration": "Water"
+      "hydration": "Water",
+      "diet_meal": "Diet meal",
+      "user_food_log": "My food",
+      "saved_meal_log": "Saved meal"
+    },
+    "reasons": {
+      "mealNotFound": "the meal is no longer in that day's diet.",
+      "optionNotFound": "the option no longer exists in that meal.",
+      "optionEmpty": "the option is empty.",
+      "noDiet": "there was no diet active on that day.",
+      "proRequired": "that option is Pro.",
+      "userFoodNotFound": "the food no longer exists in My foods.",
+      "savedMealNotFound": "the saved meal no longer exists."
     }
   },
   "copy": {
@@ -2580,6 +2616,8 @@
       "limitReached": "You've reached the limit of {{max}} items.",
       "remove": "Remove",
       "removeA11y": "Remove {{name}}",
+      "restoreFood": "Restore",
+      "restoreFoodA11y": "Restore {{name}} to My foods",
       "quantity": "Quantity",
       "quantityPlaceholder": "e.g. 150 or 1.5",
       "unit": "Unit",
@@ -2757,11 +2795,13 @@
       "removeOption": "Remove {{option}}",
       "removeOptionTitle": "Remove {{option}}?",
       "removeOptionMessage": "What's in this option will be removed.",
+      "removeOptionMarkedTodayMessage": "You already logged this option today; that entry stays in your diary. What's in this option will be removed.",
       "mealTotal": "Meal total",
       "reviewErrors": "Fix the highlighted fields.",
       "remove": "Remove meal",
       "removeTitle": "Remove this meal?",
       "removeMessage": "It leaves your diet when you save.",
+      "removeMarkedTodayMessage": "You already logged this meal today; that entry stays in your diary. The meal leaves your diet when you save.",
       "removeConfirm": "Remove",
       "done": "Done"
     },
@@ -2831,6 +2871,7 @@
     "quotaFree": "{{used}} of {{max}} foods on the free plan",
     "quotaOver": "{{used}} of {{max}} — above the free limit. You can still edit and archive; to create new foods, go Pro or archive some.",
     "quotaReached": "Limit reached",
+    "restored": "Food restored to My foods",
     "form": {
       "titleNew": "New food",
       "titleEdit": "Edit food",
@@ -2949,5 +2990,99 @@
     "quotaPro": "{{used}}",
     "undo": "Undo",
     "deleteFailed": "Couldn't delete. Try again."
+  },
+  "dietMark": {
+    "toast": {
+      "marked": "Logged",
+      "skipped": "Marked as skipped",
+      "undo": "Undo",
+      "unmarked": "Mark removed"
+    },
+    "errors": {
+      "needsInternet": "This needs an internet connection.",
+      "mealNotFound": "This meal is no longer in your diet.",
+      "optionNotFound": "This option no longer exists. We refreshed the meal.",
+      "optionEmpty": "This option is empty. Use \"I ate something different\".",
+      "unresolved": "A food in this option can't be calculated. Use \"I ate something different\".",
+      "generic": "Couldn't log it. Try again."
+    },
+    "portion": {
+      "quarter": "¼",
+      "quarterA11y": "A quarter",
+      "half": "½",
+      "halfA11y": "Half",
+      "threeQuarters": "¾",
+      "threeQuartersA11y": "Three quarters",
+      "full": "Whole",
+      "fullA11y": "Whole"
+    },
+    "sheet": {
+      "portion": "How much you ate",
+      "switchOption": "Switch option",
+      "deviated": "I ate something different",
+      "skipped": "I skipped it"
+    },
+    "status": {
+      "eaten": "Ate it",
+      "skipped": "Skipped",
+      "deviated": "Ate something different",
+      "pendingSync": "Waiting to sync",
+      "sending": "Logging…",
+      "notMarked": "Not marked",
+      "superseded": "Will be replaced by the mark waiting to sync"
+    },
+    "optionName": "Option {{letter}}",
+    "optionLocked": "Option {{letter}}, Pro",
+    "kcal": "{{value}} kcal",
+    "kcalA11y": "{{value}} kilocalories",
+    "separator": " · ",
+    "actions": {
+      "mark": "Mark",
+      "unmark": "Unmark",
+      "more": "More options"
+    }
+  },
+  "dietToday": {
+    "title": "Today",
+    "planned": "Planned",
+    "seeAll": "See all",
+    "empty": "No diet meals for today.",
+    "unavailable": "Couldn't load today's diet.",
+    "retry": "Try again",
+    "invite": {
+      "body": "Add your diet and mark meals with one tap.",
+      "cta": "Add diet",
+      "notNow": "Not now"
+    },
+    "goals": {
+      "left": "{{value}} kcal left today",
+      "protein": "Protein",
+      "carbs": "Carbs",
+      "fat": "Fat",
+      "grams": "{{value}} g",
+      "quickLog": "Log a meal"
+    }
+  },
+  "deviation": {
+    "title": "I ate something different",
+    "intro": "Adjust what you ate for {{meal}}: change amounts, remove, swap or add items.",
+    "loading": "Loading the meal…",
+    "addTotal": "Add total",
+    "liveTotal": "Total",
+    "save": "Save",
+    "needsInternetNote": "Some item can only be calculated online: without a connection, it can't be saved.",
+    "total": {
+      "name": "Name",
+      "add": "Add",
+      "caloriesHint": "Leave kcal empty to calculate from macros."
+    },
+    "errors": {
+      "empty": "Add at least one item.",
+      "unresolved": "Some item can't be calculated. Adjust or remove it.",
+      "invalid": "Check the items.",
+      "totalInvalid": "Give it a name and use valid numbers."
+    },
+    "mealGone": "This meal no longer exists in this day's diet.",
+    "needsInternet": "You need internet to open this day's diet."
   }
 }

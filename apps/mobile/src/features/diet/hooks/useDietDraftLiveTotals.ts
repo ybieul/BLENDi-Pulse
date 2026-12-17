@@ -44,6 +44,7 @@ export function serverItemsFromPlan(serverPlan: DietPlanResponse | null): Map<st
           quantity: item.quantity,
           unit: item.unit,
           servingId: item.servingId,
+          servingLabel: item.servingLabel ?? null,
           nutrients: item.nutrients,
           unresolved: item.unresolved,
           archived: item.food.archived,

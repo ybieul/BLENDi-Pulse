@@ -24,9 +24,12 @@ import { useSupplementStack } from '../hooks/useSupplementStack';
 import { useToday } from '../hooks/useToday';
 import { showToast } from '../utils/toast.utils';
 import { DietDayTypesScreen } from '../features/diet/screens/DietDayTypesScreen';
+import { DietDeviationScreen } from '../features/diet/screens/DietDeviationScreen';
 import { DietMealEditorScreen } from '../features/diet/screens/DietMealEditorScreen';
 import { DietPlanScreen } from '../features/diet/screens/DietPlanScreen';
 import { DietTargetsScreen } from '../features/diet/screens/DietTargetsScreen';
+import { clearTodayInviteDismissal } from '../features/diet/today/todayInvite';
+import { useAuthStore } from '../store/auth.store';
 import { FoodPickerScreen } from '../features/diet/screens/FoodPickerScreen';
 import { SavedMealEditorScreen } from '../features/diet/screens/SavedMealEditorScreen';
 import { SavedMealsScreen } from '../features/diet/screens/SavedMealsScreen';
@@ -125,7 +128,12 @@ export function TrackNavigator() {
       <Stack.Screen name="ManageStack" component={ManageStackRoute} />
       <Stack.Screen name="ShoppingListDetail" component={ShoppingListDetailScreen} />
       {/* CP-N3.2 — Dieta. */}
-      <Stack.Screen name="DietPlan" component={DietPlanScreen} />
+      <Stack.Screen
+        name="DietPlan"
+        component={DietPlanScreen}
+        // CP-N3.3 — abrir Minha dieta traz de volta o convite do card "Hoje" (M16).
+        listeners={{ focus: () => clearTodayInviteDismissal(useAuthStore.getState().user?.id) }}
+      />
       <Stack.Screen name="DietMealEditor" component={DietMealEditorScreen} />
       <Stack.Screen name="DietTargets" component={DietTargetsScreen} />
       <Stack.Screen name="DietDayTypes" component={DietDayTypesScreen} />
@@ -134,6 +142,7 @@ export function TrackNavigator() {
       <Stack.Screen name="SavedMeals" component={SavedMealsScreen} />
       <Stack.Screen name="SavedMealEditor" component={SavedMealEditorScreen} />
       <Stack.Screen name="FoodPicker" component={FoodPickerScreen} />
+      <Stack.Screen name="DietDeviation" component={DietDeviationScreen} />
     </Stack.Navigator>
   );
 }

@@ -19,6 +19,8 @@
 // • PATCH vale daqui para frente (decisão 3); a coerência (porção que não dá
 //   conta, soma dos macros acima da massa) é conferida no alimento JÁ
 //   mesclado (userFoodConsistencyIssues do shared).
+// • CP-N3.3: desarquivar (unarchiveUserFood) respeita a cota de ativos do
+//   grátis e é idempotente.
 // Nenhum log: nome, marca e macros nunca vão para log nem PostHog.
 
 import {
@@ -284,4 +286,42 @@ export async function archiveUserFood(userId: unknown, id: string, now: Date): P
   const current = await findOwn(userId, id);
   if (current.archivedAt) return;
   await UserFoodModel.updateOne({ _id: current._id, userId, archivedAt: null }, { $set: { archivedAt: now } });
+}
+
+/**
+ * CP-N3.3 (Tarefa 0) — POST /user-foods/:id/unarchive: volta o alimento para
+ * as listas. Só o dono (alheio/inexistente → 404). Já ativo → 200 sem mudar
+ * nada (idempotente). Grátis com FREE_USER_FOODS ativos → 403 com a mesma
+ * cota da criação ({ limit: 'user_foods', max }): desarquivar não pode virar
+ * um jeito de passar da cota. O teto total não muda (já conta os arquivados).
+ */
+export async function unarchiveUserFood(userId: unknown, id: string): Promise<UserFoodResponse> {
+  const current = await findOwn(userId, id);
+  if (!current.archivedAt) return serializeUserFood(current);
+
+  if (!(await loadIsPro(userId))) {
+    const active = await UserFoodModel.countDocuments({ userId, archivedAt: null });
+    if (active >= FREE_USER_FOODS) {
+      throw dietApiError(403, PRO_REQUIRED_CODE, 'Pulse Pro required.', {
+        data: { limit: DIET_QUOTA_LIMIT_KEYS.userFoods, max: FREE_USER_FOODS },
+      });
+    }
+  }
+  const updated = await UserFoodModel.findOneAndUpdate(
+    { _id: current._id, userId },
+    { $set: { archivedAt: null } },
+    { new: true, runValidators: true }
+  ).lean<StoredUserFood>();
+  if (!updated) throw notFound();
+  return serializeUserFood(updated);
+}
+
+/**
+ * CP-N3.3 (Tarefa 2) — Alimento da pessoa para REGISTRAR (arquivado
+ * inclusive: arquivar só tira das listas, o alimento continua sendo dela e
+ * vale na dieta; registrar um que ficou numa refeição antiga não pode
+ * falhar). Alheio ou inexistente → 404 'userFood/not-found'.
+ */
+export async function findOwnUserFoodForLog(userId: unknown, id: string): Promise<StoredUserFood> {
+  return findOwn(userId, id);
 }

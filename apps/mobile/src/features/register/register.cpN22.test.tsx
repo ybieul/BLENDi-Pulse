@@ -194,6 +194,18 @@ jest.mock('../../utils/toast.utils', () => ({
   showToast: (...args: unknown[]) => mockShowToast(...args) as unknown,
 }));
 
+// CP-N3.3 — o Painel ganhou "Refeição da dieta", Meus alimentos e Refeições
+// salvas: aqui sem dieta (a opção da dieta não aparece) e sem rede da dieta.
+// Os passos novos têm o teste próprio (features/diet/register/registerDiet.cpN33).
+jest.mock('../../config/api', () => ({ api: {} }));
+jest.mock('../diet/marking/useDietDay', () => ({
+  ...jest.requireActual<object>('../diet/marking/useDietDay'),
+  useDietDayView: () => ({ status: 'noDiet', view: null, plan: null, refetch: () => undefined }),
+}));
+jest.mock('../diet/marking/useDietMealMarker', () => ({
+  useDietMealMarker: () => ({ tap: jest.fn(), markEaten: jest.fn(), markSkipped: jest.fn(), markDeviated: jest.fn(), unmark: jest.fn() }),
+}));
+
 import { AppNavigator } from '../../navigation/AppNavigator';
 import type { RootStackParamList } from '../../navigation/types';
 import { useBlendStore } from '../../store/blend.store';
@@ -367,12 +379,14 @@ describe('CP-N2.2 — botão "+ Registrar" na barra', () => {
 });
 
 describe('CP-N2.2 — Painel', () => {
-  it('três opções, nesta ordem, do mesmo tamanho', () => {
+  it('sem dieta: cinco opções, nesta ordem, do mesmo tamanho (CP-N3.3: sem "Refeição da dieta")', () => {
     renderApp();
     pressPlus();
     const rows = screen.getAllByTestId(/^register-option-/);
     expect(rows.map(row => row.props.accessibilityLabel as string)).toEqual([
       'Registro rápido. Digite as calorias e os macros',
+      'Meus alimentos. Um alimento seu, com a quantidade',
+      'Refeições salvas. Uma refeição que você repete',
       'Água. +1 copo (250 ml) ou outra quantidade',
       'Blend. Fazer um shake no BLENDi Pro+',
     ]);

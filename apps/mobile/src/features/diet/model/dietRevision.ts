@@ -17,6 +17,14 @@
 // um número e o id da conta — nada do conteúdo da dieta. Sai depois de um PUT
 // que deu certo (a revision passa a vir da resposta — C3) e no fim de sessão
 // (clearDietDeviceData, chamado por clearAccountDeviceData).
+//
+// CP-N3.3 (Tarefa 0) — o 404 dietPlan/not-found passou a trazer data.revision
+// (a revision da última versão da conta). Ela é a fonte da verdade e cobre o
+// que o R+1 não cobria: primeira dieta depois de um DELETE feito em OUTRO
+// aparelho, ou app reinstalado. Toda vez que o GET da ativa dá 404 com
+// revision, ela vai para a MESMA chave (rememberServerDietRevision). O R+1 do
+// próprio DELETE continua: vale offline logo depois de desativar (sem GET) e
+// quando o DELETE ficou sem resposta; o próximo 404 com revision o corrige.
 
 import { createAppStorage } from '../../../config/storage';
 
@@ -70,7 +78,21 @@ export function rememberDeletedDietRevision(userId: string | null | undefined, d
   }
 }
 
-/** R+1 guardado para ESTA conta (outra conta ou nada guardado → null). */
+/**
+ * CP-N3.3 — O servidor disse (404 com data.revision) que a conta não tem
+ * dieta ativa e que a última versão tem esta revision: é o baseRevision do
+ * próximo PUT. Sem conta ou valor inválido, não mexe no que está guardado.
+ */
+export function rememberServerDietRevision(userId: string | null | undefined, revision: number | null): void {
+  if (!userId || revision === null || !isValidRevision(revision)) return;
+  try {
+    storage.set(DIET_REVISION_STORAGE_KEY, JSON.stringify({ userId, revision } satisfies StoredRevision));
+  } catch {
+    // Melhor esforço (ver readStored).
+  }
+}
+
+/** R+1 (ou a revision do 404 — CP-N3.3) guardada para ESTA conta (outra conta ou nada guardado → null). */
 export function getKnownRevisionAfterDelete(userId: string | null | undefined): number | null {
   if (!userId) return null;
   const stored = readStored();

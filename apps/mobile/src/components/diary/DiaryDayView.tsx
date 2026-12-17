@@ -9,6 +9,9 @@
 // Apagar: some na hora e abre "Desfazer" (features/diary/diaryUndo.ts).
 // Editar: folha (DiaryEditSheet). Blends da fila offline aparecem com selo
 // "Aguardando envio" (e apagam só da fila, sem servidor).
+// CP-N3.3: a dieta do dia ("Planejado" + "Marcar", marcações com selos e a
+// folha) vem de features/diet/marking/useDiaryDietPlan — fora dos anéis e do
+// resumo (M14). `dateRequest`: dia pedido de fora ("Ver todas" do card "Hoje").
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -48,6 +51,7 @@ import {
   isSameAsYesterdayDismissed,
   summarizeYesterday,
 } from '../../features/copy/sameAsYesterday.utils';
+import { useDiaryDietPlan } from '../../features/diet/marking/useDiaryDietPlan';
 import { useRegister } from '../../features/register/registerContext';
 import { TutorialAnchor } from '../../features/tutorial/TutorialAnchor';
 import { useTutorialScrollRef } from '../../features/tutorial/useTutorialScrollRef';
@@ -87,13 +91,15 @@ export interface DiaryDayViewProps {
   onManageStack: () => void;
   /** CP-N2.3 — paywall do recurso Pro (cadeado de copiar). */
   onOpenPaywall?: () => void;
+  /** CP-N3.3 — abre o Dia nesta data (uma vez por pedido). */
+  dateRequest?: { date: LocalDate } | null;
 }
 
 const noop = () => undefined;
 
 type HydrationWeekKey = readonly [...typeof QUERY_KEYS.hydrationHistory, LocalDate, '7days'];
 
-export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: DiaryDayViewProps) {
+export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateRequest = null }: DiaryDayViewProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
@@ -115,6 +121,12 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
     setDate(current => (wasOnToday ? today : clampDiaryDate(current, today)));
   }, [date, today]);
   const isToday = date === today;
+  useEffect(() => {
+    if (dateRequest) setDate(clampDiaryDate(dateRequest.date, today));
+    // Só um pedido novo muda o dia (não a virada do "hoje").
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateRequest]);
+  const dietPlan = useDiaryDietPlan(date, today);
 
   const [editing, setEditing] = useState<FoodLogResponse | null>(null);
 
@@ -253,10 +265,20 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
     },
     [],
   );
+  const { unmarkPending } = dietPlan;
   const handleDeletePending = useCallback(
-    (clientRequestId: string, logType: PendingLogType) =>
-      scheduleDiaryDeletion({ kind: 'queue', clientRequestId, localDate: date, logType }),
-    [date],
+    (clientRequestId: string, logType: PendingLogType) => {
+      // CP-N3.3 (revisão): marcação da dieta da fila = DESMARCAR a refeição no
+      // dia (fila e servidor). Só tirar o pendente faria a marcação antiga do
+      // servidor reaparecer, e apagar pelo id não acha a do servidor (ela
+      // guarda o id da 1ª marcação).
+      if (logType === 'diet_meal') {
+        unmarkPending(clientRequestId);
+        return;
+      }
+      scheduleDiaryDeletion({ kind: 'queue', clientRequestId, localDate: date, logType });
+    },
+    [date, unmarkPending],
   );
   const handleDeletePendingWater = useCallback(
     (clientRequestId: string) => handleDeletePending(clientRequestId, 'hydration'),
@@ -418,6 +440,8 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
           onEditPending={handleEditPending}
           onMealOptions={handleMealOptions}
           isPro={isPro}
+          renderPlanned={dietPlan.renderPlanned}
+          dietRow={dietPlan.dietRow}
         />
 
         <TutorialAnchor id="track.hydration">
@@ -490,6 +514,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop }: Dia
         {renderBody()}
       </ScrollView>
 
+      {dietPlan.sheet}
       <DiaryEditSheet log={editing} today={today} onClose={() => setEditing(null)} onDelete={handleDeleteFood} />
       <CopyDayPickerSheet
         visible={picker !== null}

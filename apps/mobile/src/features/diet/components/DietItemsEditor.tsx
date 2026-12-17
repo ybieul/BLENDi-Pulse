@@ -8,6 +8,7 @@
 //   conta da API); item que não dá conta mostra o MOTIVO (diet.unresolved.*).
 //   Alimento ainda não carregado: usa o que o servidor devolveu
 //   (`serverItems`) enquanto o item não for mexido, senão "Carregando…".
+//   Rótulo da porção sem o alimento: `servingLabel` da resposta (CP-N3.3, T7).
 //   "+ Adicionar alimento" chama onAddFood (a tela abre o FoodPicker); some no
 //   limite (`maxItems`: DIET_ITEMS_PER_OPTION_MAX ou SAVED_MEAL_ITEMS_MAX).
 // • 'total' — kcal/P/C/G digitados; kcal vazio = calculado pelos macros
@@ -53,6 +54,12 @@ export interface DietItemsEditorServerItem {
   quantity: number;
   unit: DietDraftFoodItem['unit'];
   servingId: string | null;
+  /**
+   * CP-N3.3 (T7) — rótulo da porção como o servidor devolveu (só com unit
+   * 'serving'; null/ausente → texto genérico diet.common.servingGeneric).
+   * Sem buscar o alimento só para isso.
+   */
+  servingLabel?: string | null;
   nutrients: NutrientTotals | null;
   unresolved: DietItemProblemCode | null;
   archived: boolean;
@@ -71,6 +78,13 @@ export interface DietItemsEditorProps {
   onUpdateItem: (itemId: string, patch: DietItemPatch) => void;
   onRemoveItem: (itemId: string) => void;
   onAddFood: () => void;
+  /**
+   * CP-N3.3 — "Restaurar" no aviso de alimento arquivado (useRestoreArchivedFood).
+   * Sem isto, o aviso aparece sem o botão.
+   */
+  onRestoreFood?: (userFoodId: string) => void;
+  /** Alimentos com o "Restaurar" no ar. */
+  restoringFoodIds?: ReadonlySet<string>;
   /** Limite de itens (constante do shared). */
   maxItems: number;
   /** Modo 'total': os totais digitados. */
@@ -205,8 +219,19 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
   const styles = useDietFormStyles();
   const { formatDecimal } = useFormatNumbers();
   const { formatInputNumber, unitLabel } = useDietFormat();
-  const { foods, loadingFoodIds, serverItems, onUpdateItem, onRemoveItem, itemErrors, accessoryId, onFieldFocus, disabled } =
-    editor;
+  const {
+    foods,
+    loadingFoodIds,
+    serverItems,
+    onUpdateItem,
+    onRemoveItem,
+    onRestoreFood,
+    restoringFoodIds,
+    itemErrors,
+    accessoryId,
+    onFieldFocus,
+    disabled,
+  } = editor;
   const testID = `${editor.testID ?? 'diet-items-editor'}-item-${item.id}`;
   const rowY = useRef(0);
   const quantityValue = item.kind === 'food' ? item.quantity : null;
@@ -233,6 +258,13 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
         server?.name ??
         (loadingFoodIds?.has(item.userFoodId) ? t('diet.items.loadingFood') : t('diet.items.unknownFood')));
   const archived = item.kind === 'food' && Boolean(food ? food.archivedAt : server?.archived);
+  // T7: sem o alimento carregado, o rótulo da porção vem da resposta (se a
+  // porção ainda é a mesma do servidor); senão, o texto genérico.
+  const serverServingLabel =
+    item.kind === 'food' && server !== undefined && server.servingId === (item.servingId ?? null)
+      ? (server.servingLabel ?? null)
+      : null;
+  const servingText = serverServingLabel ?? t('diet.common.servingGeneric');
 
   let itemTotals: NutrientTotals | null = null;
   let reason: string | null = null;
@@ -272,7 +304,22 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
         </Pressable>
       </View>
 
-      {archived ? <Text style={styles.warning}>{t('diet.common.archivedFood')}</Text> : null}
+      {archived ? (
+        <View style={styles.rowHeader}>
+          <Text style={[styles.warning, styles.grow]} testID={`${testID}-archived`}>
+            {t('diet.common.archivedFood')}
+          </Text>
+          {onRestoreFood && item.kind === 'food' ? (
+            <RestoreFoodButton
+              testID={`${testID}-restore`}
+              name={name}
+              busy={restoringFoodIds?.has(item.userFoodId) ?? false}
+              disabled={disabled}
+              onPress={() => onRestoreFood(item.userFoodId)}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       {item.kind === 'food' ? (
         <>
@@ -281,7 +328,11 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
             <ItemQuantityInput
               testID={`${testID}-quantity`}
               value={quantityText}
-              unitText={unitLabel(item.unit, Number.isFinite(item.quantity) ? item.quantity : 1)}
+              unitText={
+                item.unit === 'serving' && !food
+                  ? servingText
+                  : unitLabel(item.unit, Number.isFinite(item.quantity) ? item.quantity : 1)
+              }
               accessoryId={accessoryId}
               disabled={disabled}
               invalid={errorText !== null}
@@ -305,7 +356,7 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
           ) : (
             <Text style={styles.note}>
               {item.unit === 'serving'
-                ? t('diet.common.servingGeneric')
+                ? servingText
                 : unitLabel(item.unit, Number.isFinite(item.quantity) ? item.quantity : 1)}
             </Text>
           )}
@@ -331,6 +382,31 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
         </Text>
       ) : null}
     </View>
+  );
+}
+
+function RestoreFoodButton(props: {
+  testID: string;
+  name: string;
+  busy: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useAppTranslation();
+  const styles = useDietFormStyles();
+  const blocked = props.busy || props.disabled === true;
+  return (
+    <Pressable
+      testID={props.testID}
+      accessibilityRole="button"
+      accessibilityLabel={t('diet.items.restoreFoodA11y', { name: props.name })}
+      accessibilityState={{ disabled: blocked, busy: props.busy }}
+      disabled={blocked}
+      onPress={props.onPress}
+      style={[styles.iconButton, blocked && styles.disabled]}
+    >
+      <Text style={styles.linkText}>{t('diet.items.restoreFood')}</Text>
+    </Pressable>
   );
 }
 

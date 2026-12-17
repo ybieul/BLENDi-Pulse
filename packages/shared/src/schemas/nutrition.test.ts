@@ -15,6 +15,7 @@ import {
   roundNutrient,
   sumNutrients,
   updateFoodLogSchema,
+  stripFloatNoise,
 } from './nutrition';
 
 const UUID = '3f1c2a4b-5d6e-4f70-8a9b-0c1d2e3f4a5b';
@@ -62,6 +63,14 @@ describe('CP-N1.1 — roundNutrient e sumNutrients', () => {
     ]);
     assert.deepEqual(totals, { calories: 0.3, protein: 0.3, carbs: 0.3, fat: 0.3 });
     assert.deepEqual(sumNutrients([]), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+  });
+});
+
+describe('CP-N3.3 (auditoria) — stripFloatNoise (regra única do lixo binário)', () => {
+  it('tira o lixo de ponto flutuante sem mudar valores exatos', () => {
+    assert.equal(stripFloatNoise(0.1 + 0.2), 0.3);
+    assert.equal(stripFloatNoise(1.45 * 10), 14.5);
+    assert.equal(stripFloatNoise(150), 150);
   });
 });
 

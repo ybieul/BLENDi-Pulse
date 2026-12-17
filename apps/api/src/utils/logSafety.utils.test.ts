@@ -239,13 +239,18 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       'models/SavedMeal.ts',
       'models/DietPlan.ts',
       'models/dietItemSchema.ts',
+      // CP-N3.3 — marcar refeição, registrar alimento/refeição salva e a cópia com vínculo.
+      'controllers/dietMealLog.controller.ts',
+      'services/dietMealLog.service.ts',
+      'services/userFoodLog.service.ts',
+      'services/foodLogCopy.service.ts',
     ]);
     // O guarda enxerga os arquivos (um arquivo renomeado não some em silêncio).
     const seen = new Set(sourceFiles(SRC).map(path => relative(SRC, path)));
     for (const file of nutritionFiles) assert.ok(seen.has(file), file);
 
     const forbidden =
-      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot|brand|servings?|label|density\w*|unitWeightGrams|declaredTargets|dayTypes|meals?|options?|search|normalizedName|userFood|savedMeal|dietPlan|food)\b/;
+      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot|brand|servings?|label|density\w*|unitWeightGrams|declaredTargets|dayTypes|meals?|options?|search|normalizedName|userFood|savedMeal|dietPlan|food|dietMealId|dietOptionId|optionId|mealId|markRequestIds|clientMarkedAt|outcome|previous|mark|day)\b/;
     const hits = calls
       .filter(({ path }) => nutritionFiles.has(path))
       .filter(({ args }) => forbidden.test(args.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, "''")))

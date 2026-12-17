@@ -59,6 +59,7 @@ jest.mock('../components/home/QuickActionTrigger', () => {
   return { QuickActionTrigger: ({ onLogWater }: { onLogWater: () => void }) => <Pressable testID="agua" onPress={() => void onLogWater()} /> };
 });
 jest.mock('../components/home/StreakBadge', () => ({ StreakBadge: () => null }));
+jest.mock('../features/diet/today/TodayCard', () => ({ TodayCard: () => null }));
 jest.mock('../components/home/QuickProtocolCards', () => ({ QuickProtocolCards: () => null }));
 jest.mock('../components/home/DailyRecipeCard', () => ({ DailyRecipeCard: () => null }));
 jest.mock('../components/home/PantryFridgeCard', () => ({ PantryFridgeCard: () => null }));

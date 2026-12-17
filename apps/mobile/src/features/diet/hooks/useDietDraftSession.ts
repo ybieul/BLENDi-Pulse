@@ -38,11 +38,16 @@ export function useDietDraftSession() {
     const store = useDietDraftStore.getState();
     const current = store.draft;
     const startedFrom = current ? planSignature(current.serverPlan) : null;
-    if (current && (startedFrom === signature || isDietDraftDirty(current))) return;
-    store.start(serverPlan, { allDaysName, knownRevisionAfterDelete: getKnownRevisionAfterDelete(userId) });
-    // `signature` resume serverPlan (revision + updatedAt).
+    const known = getKnownRevisionAfterDelete(userId);
+    // CP-N3.3: sem dieta, um refetch (404) pode trazer uma revision nova
+    // (DELETE em outro aparelho): o rascunho intocado passa a usá-la.
+    const staleBase = current !== null && serverPlan === null && known !== null && current.baseRevision !== known;
+    if (current && ((startedFrom === signature && !staleBase) || isDietDraftDirty(current))) return;
+    store.start(serverPlan, { allDaysName, knownRevisionAfterDelete: known });
+    // `signature` resume serverPlan (revision + updatedAt); `dataUpdatedAt`
+    // avisa do refetch que trouxe o mesmo null (com a revision guardada nova).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, allDaysName, userId]);
+  }, [signature, query.dataUpdatedAt, allDaysName, userId]);
 
   useEffect(() => () => useDietDraftStore.getState().discard(), []);
 

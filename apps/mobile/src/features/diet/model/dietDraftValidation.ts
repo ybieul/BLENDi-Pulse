@@ -31,6 +31,14 @@ export function dietUnresolvedMessageKey(code: string): string {
   return `diet.unresolved.${code}`;
 }
 
+/**
+ * CP-N3.3 (Tarefa 0) — Mensagem de um erro do 400: com `reason` (item sem
+ * conta), o motivo (diet.unresolved.*); sem, a mensagem da API.
+ */
+export function dietFieldErrorMessage(error: Pick<DietFieldError, 'message' | 'reason'>): string {
+  return error.reason !== undefined ? dietUnresolvedMessageKey(error.reason) : error.message;
+}
+
 export interface DietDraftIssue {
   /** Caminho do schema (índices), como a API manda em errors[].field. */
   path: ReadonlyArray<string | number>;
@@ -181,8 +189,8 @@ export function issuesFromFieldErrors(state: DietDraftState, errors: ReadonlyArr
         .split('.')
         .filter(segment => segment.length > 0)
         .map(segment => (/^\d+$/.test(segment) ? Number(segment) : segment));
-      const issue = issueFromPath(input, path, error.message);
-      return { ...issue, message: friendlyMessage(input, issue) };
+      const issue = issueFromPath(input, path, dietFieldErrorMessage(error));
+      return { ...issue, message: error.reason !== undefined ? issue.message : friendlyMessage(input, issue) };
     }),
   );
 }

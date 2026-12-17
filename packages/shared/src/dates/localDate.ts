@@ -43,6 +43,10 @@ export type LocalDate = string & { readonly __localDateBrand: true };
 export const LOCAL_DATE_RANGE_MAX_DAYS = 400;
 
 const MS_PER_SECOND = 1000;
+/** CP-N3.3 — minutos numa hora e ms num minuto (para quem conta horário de parede). */
+export const MINUTES_PER_HOUR = 60;
+export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
+export const HOURS_PER_DAY = 24;
 const MS_PER_HOUR = 60 * 60 * MS_PER_SECOND;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 const LOCAL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -263,6 +267,27 @@ export function todayLocalDate(timeZone: string, now: Date): LocalDate {
 export function localHour(now: Date, timeZone: string): number {
   assertTimeZone(timeZone);
   return wallParts(assertInstant(now, 'localHour'), timeZone).hour;
+}
+
+/**
+ * CP-N3.3 — Minutos desde a meia-noite (0–1439) do instante `now` no fuso
+ * `timeZone` (hora de parede: 07:30 → 450). Fuso inválido lança.
+ */
+export function localMinutesOfDay(now: Date, timeZone: string): number {
+  assertTimeZone(timeZone);
+  const parts = wallParts(assertInstant(now, 'localMinutesOfDay'), timeZone);
+  return parts.hour * MINUTES_PER_HOUR + parts.minute;
+}
+
+/**
+ * CP-N3.3 — Minutos de RELÓGIO DE PAREDE entre 00:00 do dia `date` e o
+ * instante `instant` no fuso: dias inteiros × 24 h + minutos do dia local do
+ * instante (07:30 do próprio dia → 450; 00:10 do dia seguinte → 1450; antes
+ * do dia → negativo). Conta pela hora escrita, sem o salto do horário de verão.
+ */
+export function wallMinutesFromLocalDate(date: LocalDate, instant: Date, timeZone: string): number {
+  const days = diffDays(date, toLocalDate(instant, timeZone));
+  return days * HOURS_PER_DAY * MINUTES_PER_HOUR + localMinutesOfDay(instant, timeZone);
 }
 
 /**

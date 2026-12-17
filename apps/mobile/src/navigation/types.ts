@@ -9,7 +9,7 @@ import type {
   BottomTabScreenProps,
 } from '@react-navigation/bottom-tabs';
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { BlendiModel, BlendiOwnership, DietaryPreference, PulseAiRecipe, UserGoal } from '@blendi/shared';
+import type { BlendiModel, BlendiOwnership, DietaryPreference, LocalDate, PulseAiRecipe, UserGoal } from '@blendi/shared';
 import type { FoodPickerTarget } from '../features/diet/model/foodPickerResult';
 import type { ConversationDetail } from '../services/conversation.service';
 import type { PulseAITabsNavigationProp } from './PulseAITabNavigator';
@@ -72,7 +72,7 @@ export type TrackStackParamList = {
    * (deep link do histórico, "criar lista", tutorial) e é limpo em seguida.
    * History e ShoppingLists deixaram de ser rotas (viraram segmentos).
    */
-  TrackMain: { segment?: DiarySegment } | undefined;
+  TrackMain: { segment?: DiarySegment; date?: LocalDate } | undefined;
   ManageStack: undefined;
   ShoppingListDetail: {
     listId: string;
@@ -111,6 +111,12 @@ export type TrackStackParamList = {
    * UserFoodForm (returnTo 'FoodPicker'), já selecionado ao voltar.
    */
   FoodPicker: { target: FoodPickerTarget; createdUserFoodId?: string };
+  /**
+   * CP-N3.3 — "Comi algo diferente" de uma refeição da dieta no dia (G4).
+   * optionId: a opção de base (itens iniciais). returnTo 'Home': aberto pelo
+   * card "Hoje" — ao sair, volta para a Home (não para o Diário embaixo).
+   */
+  DietDeviation: { localDate: LocalDate; mealId: string; optionId?: string | null; returnTo?: 'Home' };
 };
 
 export type AppTabParamList = {

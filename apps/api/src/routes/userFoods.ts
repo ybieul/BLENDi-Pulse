@@ -4,6 +4,7 @@ import {
   deleteUserFood,
   getUserFood,
   listUserFoods,
+  unarchiveUserFood,
   updateUserFood,
 } from '../controllers/userFood.controller';
 import { authenticate } from '../middlewares/authenticate';
@@ -29,3 +30,10 @@ userFoodsRouter.patch('/:id', authenticate, updateUserFood);
 
 /** DELETE /user-foods/:id  🔒 autenticado — arquiva (204, idempotente). */
 userFoodsRouter.delete('/:id', authenticate, deleteUserFood);
+
+/**
+ * POST /user-foods/:id/unarchive  🔒 autenticado — CP-N3.3
+ * Desarquiva (200 com o alimento; já ativo → 200 igual). Grátis com a cota de
+ * ativos cheia → 403 plan/pro-required { limit: 'user_foods', max }.
+ */
+userFoodsRouter.post('/:id/unarchive', authenticate, unarchiveUserFood);

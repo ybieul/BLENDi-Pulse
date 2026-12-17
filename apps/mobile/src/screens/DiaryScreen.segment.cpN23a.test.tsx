@@ -10,7 +10,7 @@
 // rotas da pilha do Diário — voltar delas também mantém Listas.
 import { Pressable, Text, View } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -98,6 +98,10 @@ jest.mock('./ShoppingListsScreen', () => {
 });
 
 import { DiaryScreen } from './DiaryScreen';
+
+// O React Query avisa os componentes num setTimeout(0) — fora do act() (aviso
+// "not wrapped in act" intermitente). Aqui, avisa na hora.
+notifyManager.setScheduler(callback => callback());
 
 function BackScreen({ navigation, testID }: { navigation: NavigationProp<ParamListBase>; testID: string }) {
   return (

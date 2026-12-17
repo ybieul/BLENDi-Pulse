@@ -2489,7 +2489,31 @@
       "generic": "Fazer um shake no liquidificador",
       "back": "Voltar"
     },
-    "queued": "Salvo — será enviado quando houver internet"
+    "queued": "Salvo — será enviado quando houver internet",
+    "dietMeal": {
+      "title": "Refeição da dieta"
+    },
+    "diet": {
+      "meal": "Em qual refeição",
+      "save": "Registrar",
+      "more": "Mostrar mais"
+    },
+    "userFood": {
+      "subtitle": "Um alimento seu, com a quantidade",
+      "hint": "Digite para buscar, ou escolha da lista.",
+      "noResults": "Nenhum alimento encontrado.",
+      "empty": "Você ainda não tem alimentos. Cadastre os que você come sempre em Meus alimentos.",
+      "openList": "Abrir Meus alimentos",
+      "chooseA11y": "Registrar {{name}}"
+    },
+    "savedMeal": {
+      "subtitle": "Uma refeição que você repete",
+      "empty": "Nenhuma refeição salva ainda. Salve as refeições que você repete para registrar com um toque.",
+      "openList": "Abrir Refeições salvas",
+      "chooseA11y": "Registrar {{name}}",
+      "change": "Escolher outra refeição",
+      "notComputable": "Algum item desta refeição não tem conta. Corrija em Refeições salvas para registrar."
+    }
   },
   "queue": {
     "syncFailed": "Um registro de {{date}} não pôde ser enviado.",
@@ -2508,7 +2532,19 @@
     "types": {
       "blend": "Blend",
       "food": "Registro rápido",
-      "hydration": "Água"
+      "hydration": "Água",
+      "diet_meal": "Refeição da dieta",
+      "user_food_log": "Meu alimento",
+      "saved_meal_log": "Refeição salva"
+    },
+    "reasons": {
+      "mealNotFound": "a refeição não está mais na dieta desse dia.",
+      "optionNotFound": "a opção não existe mais nessa refeição.",
+      "optionEmpty": "a opção está vazia.",
+      "noDiet": "não havia dieta valendo nesse dia.",
+      "proRequired": "essa opção é do Pro.",
+      "userFoodNotFound": "o alimento não existe mais em Meus alimentos.",
+      "savedMealNotFound": "a refeição salva não existe mais."
     }
   },
   "copy": {
@@ -2580,6 +2616,8 @@
       "limitReached": "Você chegou ao limite de {{max}} itens.",
       "remove": "Remover",
       "removeA11y": "Remover {{name}}",
+      "restoreFood": "Restaurar",
+      "restoreFoodA11y": "Restaurar {{name}} em Meus alimentos",
       "quantity": "Quantidade",
       "quantityPlaceholder": "ex.: 150 ou 1,5",
       "unit": "Unidade",
@@ -2757,11 +2795,13 @@
       "removeOption": "Remover {{option}}",
       "removeOptionTitle": "Remover {{option}}?",
       "removeOptionMessage": "O que está nesta opção sai junto.",
+      "removeOptionMarkedTodayMessage": "Você já marcou esta opção hoje; a marcação continua no seu diário. O que está nesta opção sai junto.",
       "mealTotal": "Total da refeição",
       "reviewErrors": "Corrija os campos marcados.",
       "remove": "Remover refeição",
       "removeTitle": "Remover esta refeição?",
       "removeMessage": "Ela sai da dieta quando você salvar.",
+      "removeMarkedTodayMessage": "Você já marcou esta refeição hoje; a marcação continua no seu diário. Ela sai da dieta quando você salvar.",
       "removeConfirm": "Remover",
       "done": "Pronto"
     },
@@ -2831,6 +2871,7 @@
     "quotaFree": "{{used}} de {{max}} alimentos no plano grátis",
     "quotaOver": "{{used}} de {{max}} — acima do limite do grátis. Você ainda pode editar e arquivar; para criar novos, assine o Pro ou arquive alguns.",
     "quotaReached": "Limite atingido",
+    "restored": "Alimento restaurado em Meus alimentos",
     "form": {
       "titleNew": "Novo alimento",
       "titleEdit": "Editar alimento",
@@ -2949,5 +2990,99 @@
     "quotaPro": "{{used}}",
     "undo": "Desfazer",
     "deleteFailed": "Não deu para apagar. Tente de novo."
+  },
+  "dietMark": {
+    "toast": {
+      "marked": "Registrado",
+      "skipped": "Marcado como pulado",
+      "undo": "Desfazer",
+      "unmarked": "Marcação desfeita"
+    },
+    "errors": {
+      "needsInternet": "Precisa de internet para isso.",
+      "mealNotFound": "Essa refeição não está mais na sua dieta.",
+      "optionNotFound": "Essa opção não existe mais. Atualizamos a refeição.",
+      "optionEmpty": "Essa opção está vazia. Use \"Comi algo diferente\".",
+      "unresolved": "Algum alimento dessa opção não tem conta. Use \"Comi algo diferente\".",
+      "generic": "Não deu para registrar. Tente de novo."
+    },
+    "portion": {
+      "quarter": "¼",
+      "quarterA11y": "Um quarto",
+      "half": "½",
+      "halfA11y": "Metade",
+      "threeQuarters": "¾",
+      "threeQuartersA11y": "Três quartos",
+      "full": "Inteira",
+      "fullA11y": "Inteira"
+    },
+    "sheet": {
+      "portion": "Quanto você comeu",
+      "switchOption": "Trocar opção",
+      "deviated": "Comi algo diferente",
+      "skipped": "Pulei"
+    },
+    "status": {
+      "eaten": "Comi",
+      "skipped": "Pulei",
+      "deviated": "Comi diferente",
+      "pendingSync": "Aguardando envio",
+      "sending": "Registrando…",
+      "notMarked": "Não marcada",
+      "superseded": "Será substituída pela marcação que aguarda envio"
+    },
+    "optionName": "Opção {{letter}}",
+    "optionLocked": "Opção {{letter}}, Pro",
+    "kcal": "{{value}} kcal",
+    "kcalA11y": "{{value}} quilocalorias",
+    "separator": " · ",
+    "actions": {
+      "mark": "Marcar",
+      "unmark": "Desmarcar",
+      "more": "Mais opções"
+    }
+  },
+  "dietToday": {
+    "title": "Hoje",
+    "planned": "Planejado",
+    "seeAll": "Ver todas",
+    "empty": "Nenhuma refeição da dieta para hoje.",
+    "unavailable": "Não deu para carregar a dieta de hoje.",
+    "retry": "Tentar de novo",
+    "invite": {
+      "body": "Cadastre sua dieta e marque as refeições com um toque.",
+      "cta": "Cadastrar dieta",
+      "notNow": "Agora não"
+    },
+    "goals": {
+      "left": "Faltam {{value}} kcal hoje",
+      "protein": "Proteína",
+      "carbs": "Carboidratos",
+      "fat": "Gorduras",
+      "grams": "{{value}} g",
+      "quickLog": "Registrar refeição"
+    }
+  },
+  "deviation": {
+    "title": "Comi algo diferente",
+    "intro": "Ajuste o que você comeu em {{meal}}: mude quantidades, tire, troque ou adicione itens.",
+    "loading": "Carregando a refeição…",
+    "addTotal": "Adicionar total",
+    "liveTotal": "Total",
+    "save": "Salvar",
+    "needsInternetNote": "Algum item só tem conta com internet: sem conexão, não dá para salvar.",
+    "total": {
+      "name": "Nome",
+      "add": "Adicionar",
+      "caloriesHint": "Deixe kcal vazio para calcular pelos macros."
+    },
+    "errors": {
+      "empty": "Adicione pelo menos um item.",
+      "unresolved": "Algum item não tem conta. Ajuste ou tire o item.",
+      "invalid": "Confira os itens.",
+      "totalInvalid": "Dê um nome e use números válidos."
+    },
+    "mealGone": "Essa refeição não existe mais na dieta deste dia.",
+    "needsInternet": "Precisa de internet para abrir a dieta deste dia."
   }
 }

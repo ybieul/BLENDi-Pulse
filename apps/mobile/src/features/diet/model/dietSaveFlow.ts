@@ -22,6 +22,14 @@
 // próprio aparelho. Em vez da tela de conflito, o rascunho atual é rebaseado
 // em silêncio (deps.onRebase) e o PUT vai de novo, uma vez, com a revision do
 // servidor.
+//
+// CP-N3.3 (Tarefa 0, D11) — 409 e o GET dá 404 COM data.revision: se o
+// rascunho nasceu SEM dieta no servidor (primeira dieta, ou depois de
+// desativar), não há dieta ativa para perder — o aparelho só não conhecia a
+// revision (DELETE em outro aparelho, app reinstalado). O PUT vai de novo,
+// uma vez, com essa revision, sem perguntar "Salvar a sua por cima?". Se o
+// rascunho partiu de uma dieta que outro aparelho desativou, a pergunta
+// continua (é uma decisão da pessoa). 404 sem revision (API antiga) → pergunta.
 
 import {
   DIET_PLAN_ERROR_CODES,
@@ -49,6 +57,10 @@ export interface DietSaveFlowDeps {
   put: (body: PutDietPlanInput) => Promise<DietPlanResponse>;
   /** GET /diet-plan (null = sem dieta). */
   get: () => Promise<DietPlanResponse | null>;
+  /** CP-N3.3 — depois de `get` dar null: a revision que veio no 404 (null = sem ela). */
+  notFoundRevision?: () => number | null;
+  /** CP-N3.3 — o PUT vai de novo com a revision do 404: o rascunho passa a usá-la. */
+  onBaseRevision?: (revision: number) => void;
   /** 400 da API (errors[]) → issues por id. */
   validationFromServer: (error: DietServiceError) => DietDraftValidation;
   /** M5 — o servidor tem o corpo de um PUT anterior deste aparelho: rebasear o rascunho nele. */
@@ -62,6 +74,8 @@ export interface DietSaveFlowInput {
   validation: DietDraftValidation;
   /** C1/M5 — corpo do último PUT que ficou sem resposta (null = nenhum). */
   lastNetworkFailedBody?: PutDietPlanInput | null;
+  /** CP-N3.3 — o rascunho nasceu sem dieta no servidor (draft.serverPlan === null). */
+  startedWithoutServerPlan?: boolean;
 }
 
 function isRevisionConflict(error: DietServiceError): boolean {
@@ -107,7 +121,16 @@ async function attemptPut(
       const getError = toDietServiceError(getRaw);
       return noResponseOutcome(getError) ?? { status: 'error', error: getError };
     }
-    if (serverPlan === null) return { status: 'conflictWithoutServerPlan' };
+    if (serverPlan === null) {
+      const revision = deps.notFoundRevision?.() ?? null;
+      const canRetry =
+        allowRebase && input.startedWithoutServerPlan === true && revision !== null && body.baseRevision !== undefined;
+      if (canRetry && revision !== body.baseRevision) {
+        deps.onBaseRevision?.(revision);
+        return attemptPut(deps, input, { ...body, baseRevision: revision }, false);
+      }
+      return { status: 'conflictWithoutServerPlan' };
+    }
     const serverContent = dietPlanResponseToInput(serverPlan);
     // C1: o PUT anterior (que ficou sem resposta) chegou com este mesmo conteúdo → sucesso.
     if (sameDietPlanContent(serverContent, body)) {

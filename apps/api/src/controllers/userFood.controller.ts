@@ -13,6 +13,7 @@ import {
   createUserFood as createUserFoodForUser,
   getUserFood as getUserFoodById,
   listUserFoods as listUserFoodsForUser,
+  unarchiveUserFood as unarchiveUserFoodById,
   updateUserFood as updateUserFoodById,
 } from '../services/userFood.service';
 import { handleDietError, routeId, sendZodValidationError } from '../utils/dietHttp.utils';
@@ -91,6 +92,19 @@ export async function deleteUserFood(req: Request, res: Response, next: NextFunc
 
     await archiveUserFood(user._id, routeId(req), new Date());
     res.status(204).end();
+  } catch (err) {
+    handleDietError(err, res, next);
+  }
+}
+
+/** CP-N3.3 — POST /user-foods/:id/unarchive — volta para as listas (200, idempotente). */
+export async function unarchiveUserFood(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await loadTargetUser(req, res);
+    if (!user) return;
+
+    const userFood = await unarchiveUserFoodById(user._id, routeId(req));
+    res.status(200).json({ success: true, data: { userFood } });
   } catch (err) {
     handleDietError(err, res, next);
   }

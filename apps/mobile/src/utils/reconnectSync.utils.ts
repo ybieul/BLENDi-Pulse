@@ -1,19 +1,32 @@
-import { DATE_RULES, type CreateBlendLogInput, type LocalDate } from '@blendi/shared';
+import {
+  DATE_RULES,
+  DIET_PLAN_ERROR_CODES,
+  PLAN_PRO_REQUIRED_CODE,
+  SAVED_MEAL_ERROR_CODES,
+  USER_FOOD_ERROR_CODES,
+  type CreateBlendLogInput,
+  type DietMealLogResponse,
+  type LocalDate,
+} from '@blendi/shared';
 import type { ShoppingListDetail } from '@blendi/shared';
 import type { QueryClient } from '@tanstack/react-query';
 
 import i18n, { type TranslationKey } from '../locales/i18n';
 import { QUERY_KEYS } from '../config/cache.config';
+import { postDietMealLog, postSavedMealLog, postUserFoodLog } from '../features/diet/api/dietMealLog.service';
 import { createBlendLog } from '../services/blendLog.service';
 import { logWater } from '../services/hydration.service';
 import { createFoodLog } from '../services/nutrition.service';
 import { updateItems } from '../services/shoppingList.service';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
+import { assertNever } from './assertNever';
 import { invalidateAfterDiaryChange, type DiaryChangeKind } from './diaryInvalidation.utils';
-import { deleteServerLogByClientRequestId } from './diaryServerDelete.utils';
+import { deleteLateDietMarkIfCurrent, deleteServerLogByClientRequestId } from './diaryServerDelete.utils';
+import { getLateDietMarkHandler, type LateDietMarkHandler } from './lateDietMarkHandler.utils';
 import { RETRY_AFTER_MAX_MS } from './error.utils';
 import {
+  getPendingDietMeals,
   getPendingLogs,
   isPendingLogHeld,
   isPendingLogOwnedBy,
@@ -103,21 +116,50 @@ function toCreateBlendLogInput(pendingBlend: PendingBlendLog): CreateBlendLogInp
   };
 }
 
-/** Envia UM item pelo serviço do tipo dele (201 e 200 de reenvio são sucesso). */
-async function sendPendingLog(item: PendingLog, signal: AbortSignal): Promise<void> {
-  if (item.type === 'food') {
-    await createFoodLog(item.body, { signal });
-    return;
+/**
+ * Envia UM item pelo serviço do tipo dele (201 e 200 de reenvio são sucesso).
+ * CP-N3.3: marcação da dieta, Meus alimentos e refeição salva. Os eventos
+ * (meal_marked/meal_skipped/meal_logged) saíram no TOQUE — o reenvio nunca
+ * manda evento (T8).
+ */
+/** Envia; devolve a resposta da marcação da dieta (o resto não precisa). */
+async function sendPendingLog(item: PendingLog, signal: AbortSignal): Promise<DietMealLogResponse | null> {
+  const type = pendingLogType(item);
+  switch (type) {
+    case 'food': {
+      const food = item as Extract<PendingLog, { type: 'food' }>;
+      await createFoodLog(food.body, { signal });
+      return null;
+    }
+    case 'hydration': {
+      const water = item as Extract<PendingLog, { type: 'hydration' }>;
+      await logWater(
+        water.body.amountMl,
+        { clientRequestId: water.body.clientRequestId, localDate: water.body.localDate },
+        { signal },
+      );
+      return null;
+    }
+    case 'diet_meal': {
+      const mark = item as Extract<PendingLog, { type: 'diet_meal' }>;
+      return postDietMealLog(mark.mealId, mark.body, { signal });
+    }
+    case 'user_food_log': {
+      const food = item as Extract<PendingLog, { type: 'user_food_log' }>;
+      await postUserFoodLog(food.body, { signal });
+      return null;
+    }
+    case 'saved_meal_log': {
+      const meal = item as Extract<PendingLog, { type: 'saved_meal_log' }>;
+      await postSavedMealLog(meal.savedMealId, meal.body, { signal });
+      return null;
+    }
+    case 'blend':
+      await createBlendLog(toCreateBlendLogInput(item as PendingBlendLog), { signal });
+      return null;
+    default:
+      return assertNever(type, 'tipo da fila');
   }
-  if (item.type === 'hydration') {
-    await logWater(
-      item.body.amountMl,
-      { clientRequestId: item.body.clientRequestId, localDate: item.body.localDate },
-      { signal },
-    );
-    return;
-  }
-  await createBlendLog(toCreateBlendLogInput(item), { signal });
 }
 
 // ─── CP-N2.3 (achado #11) — cancelar a rodada no logout ──────────────────────
@@ -190,7 +232,34 @@ function getPermanentFailureMessage(item: PendingLog, translationKey: Translatio
   if (apiCode === 'foodlog/date-out-of-window') {
     return String(i18n.t('queue.refusedOutOfWindow', { date, days: DATE_RULES.backdateMaxDays }));
   }
+  // CP-N3.3 (Tarefa 7) — recusa da dieta com aviso claro (sem nome de refeição/alimento).
+  const dietReason = dietRefusalReasonKey(apiCode);
+  if (dietReason) return String(i18n.t('queue.refused', { date, reason: String(i18n.t(dietReason)) }));
   return String(i18n.t('queue.refused', { date, reason }));
+}
+
+/** CP-N3.3 — motivo próprio das recusas da dieta (o genérico do axios não diz o que houve). */
+function dietRefusalReasonKey(apiCode: string): TranslationKey | null {
+  switch (apiCode) {
+    case DIET_PLAN_ERROR_CODES.mealNotFound.toLowerCase():
+      return 'queue.reasons.mealNotFound';
+    case DIET_PLAN_ERROR_CODES.optionNotFound.toLowerCase():
+      return 'queue.reasons.optionNotFound';
+    case DIET_PLAN_ERROR_CODES.optionEmpty.toLowerCase():
+      return 'queue.reasons.optionEmpty';
+    case DIET_PLAN_ERROR_CODES.notFound.toLowerCase():
+      return 'queue.reasons.noDiet';
+    case PLAN_PRO_REQUIRED_CODE.toLowerCase():
+      return 'queue.reasons.proRequired';
+    case USER_FOOD_ERROR_CODES.notFound.toLowerCase():
+    case USER_FOOD_ERROR_CODES.invalidId.toLowerCase():
+      return 'queue.reasons.userFoodNotFound';
+    case SAVED_MEAL_ERROR_CODES.notFound.toLowerCase():
+    case SAVED_MEAL_ERROR_CODES.invalidId.toLowerCase():
+      return 'queue.reasons.savedMealNotFound';
+    default:
+      return null;
+  }
 }
 
 function currentUserId(): string | undefined {
@@ -220,7 +289,18 @@ interface SentChanges {
 }
 
 function invalidationKind(type: PendingLogType): DiaryChangeKind {
-  return type === 'hydration' ? 'water' : 'food';
+  switch (type) {
+    case 'hydration':
+      return 'water';
+    case 'blend':
+    case 'food':
+    case 'diet_meal':
+    case 'user_food_log':
+    case 'saved_meal_log':
+      return 'food';
+    default:
+      return assertNever(type, 'tipo da fila');
+  }
 }
 
 function recordSent(changes: SentChanges, item: PendingLog): void {
@@ -267,7 +347,8 @@ async function processPendingLogQueue(changes: SentChanges): Promise<void> {
     }
     sentAny = true;
 
-    const outcome = await sendWithRateLimit(item, guard);
+    const sink: { response: DietMealLogResponse | null } = { response: null };
+    const outcome = await sendWithRateLimit(item, guard, sink);
     if (outcome === 'stop') return;
     if (outcome === 'sent') {
       removePendingLog(item.localId);
@@ -275,7 +356,13 @@ async function processPendingLogQueue(changes: SentChanges): Promise<void> {
       // Apagado enquanto o envio estava no ar: o registro chegou ao servidor
       // depois do apagar — remove de lá também (best-effort; a lápide segue).
       if (isPendingLogTombstoned(requestId)) {
-        await deleteServerLogByClientRequestId(pendingLogType(item), requestId, item.localDate).catch(() => undefined);
+        if (item.type === 'diet_meal') {
+          // CP-N3.3 (revisão): só a marcação QUE ESTE envio gravou, e só se
+          // nada mais novo da mesma refeição/dia existe (lateDietMarkHandler).
+          if (sink.response) await lateDietMarkHandler(item, sink.response).catch(() => undefined);
+        } else {
+          await deleteServerLogByClientRequestId(pendingLogType(item), requestId, item.localDate).catch(() => undefined);
+        }
       }
     }
   }
@@ -283,16 +370,34 @@ async function processPendingLogQueue(changes: SentChanges): Promise<void> {
 
 type SendOutcome = 'sent' | 'dropped' | 'kept' | 'stop';
 
+// ─── CP-N3.3 (revisão) — marcação da dieta que chegou depois da lápide ───────
+
+/**
+ * Padrão: apaga só se ainda é ela e não há marcação mais nova na fila. A
+ * marcação (features/diet/marking/lateDietMark) registra a sua versão, que
+ * considera também o toque no ar e, no Desfazer de substituição (G3), reenvia
+ * o anterior.
+ */
+const lateDietMarkHandler: LateDietMarkHandler = async (item, response) => {
+  const registered = getLateDietMarkHandler();
+  if (registered) return registered(item, response);
+  await deleteLateDietMarkIfCurrent(item.localDate, response, () => getPendingDietMeals(item.localDate, item.mealId).length > 0);
+};
+
 /**
  * Envia um item, esperando o 429 (Retry-After ou backoff) sem gastar
  * tentativa. 'stop' = parar o envio inteiro (sem rede, sessão, servidor
  * mal ou 429 que não passa).
  */
-async function sendWithRateLimit(item: PendingLog, guard: RunGuard): Promise<SendOutcome> {
+async function sendWithRateLimit(
+  item: PendingLog,
+  guard: RunGuard,
+  sink: { response: DietMealLogResponse | null },
+): Promise<SendOutcome> {
   const { ownerId } = guard;
   for (let waits = 0; ; waits += 1) {
     try {
-      await sendPendingLog(item, guard.signal);
+      sink.response = await sendPendingLog(item, guard.signal);
       if (!guard.isValid()) return 'stop';
       return 'sent';
     } catch (error) {

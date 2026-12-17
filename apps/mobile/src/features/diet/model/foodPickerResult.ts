@@ -29,7 +29,9 @@ export type FoodPickerTarget =
   /** Editor de refeição da dieta: item novo na opção `optionId` da refeição `mealId`. */
   | { kind: 'dietOption'; requestId: string; mealId: string; optionId: string }
   /** Editor de refeição salva: item novo na lista. */
-  | { kind: 'savedMeal'; requestId: string };
+  | { kind: 'savedMeal'; requestId: string }
+  /** CP-N3.3 — "Comi algo diferente": item novo no desvio (G4). */
+  | { kind: 'deviation'; requestId: string };
 
 export interface FoodPickerResult {
   food: UserFoodResponse;

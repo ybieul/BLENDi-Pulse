@@ -16,10 +16,18 @@
 //   frente (decisão 3). Na leitura nada é recusado: item sem conta volta com
 //   `unresolved` e fica fora da soma.
 // • DELETE apaga de verdade.
+// • CP-N3.3 (Tarefa 2): POST /saved-meals/:id/log registra a refeição
+//   inteira como UM FoodLog (source 'saved_meal'), snapshot de todos os itens
+//   × porção (buildDietMealLogSnapshot do shared). Refeição com um único item
+//   "só total" leva o nome ATUAL da refeição (savedMealResponseToLogSource).
+//   Item sem conta → 400 com reason. Cota do grátis não se aplica.
 // Nenhum log: nome da refeição, dos itens e macros nunca vão para log nem PostHog.
 
 import {
   DIET_LIST_FIRST_PAGE,
+  buildDietMealLogSnapshot,
+  savedMealResponseToLogSource,
+  type LogSavedMealData,
   DIET_QUOTA_LIMIT_KEYS,
   FREE_SAVED_MEALS,
   SAVED_MEALS_TOTAL_MAX,
@@ -44,6 +52,7 @@ import {
   INVALID_OPTION_MESSAGE,
   collectUserFoodIds,
   dietApiError,
+  dietItemsValidationError,
   dietValidationError,
   isDuplicateKeyError,
   isObjectIdString,
@@ -52,6 +61,8 @@ import {
   toDietItemLike,
   toStoredDietItem,
 } from './dietFoods.service';
+import type { TargetUser } from './dailyTarget.service';
+import { createIdempotentFoodLog, toStoredLogItem, type CreateFoodLogResult } from './foodLog.service';
 import { loadIsPro } from './userFood.service';
 
 // CP-N3.2 — SAVED_MEAL_ERROR_CODES e o valor de data.limit do 403 do grátis
@@ -104,7 +115,11 @@ async function prepareItems(userId: unknown, items: readonly ValidatedItem[]): P
   const result = computeOptionTotals({ items: stored.map(toDietItemLike) }, foods);
   if (result.problems.length > 0) {
     throw dietValidationError(
-      result.problems.map(problem => ({ field: `items.${problem.itemIndex}`, message: INVALID_OPTION_MESSAGE }))
+      result.problems.map(problem => ({
+        field: `items.${problem.itemIndex}`,
+        message: INVALID_OPTION_MESSAGE,
+        reason: problem.unresolved,
+      }))
     );
   }
   return stored;
@@ -215,4 +230,36 @@ export async function deleteSavedMeal(userId: unknown, id: string): Promise<void
   const current = await findOwn(userId, id);
   const result = await SavedMealModel.deleteOne({ _id: current._id, userId });
   if (result.deletedCount === 0) throw notFound();
+}
+
+/** CP-N3.3 — POST /saved-meals/:id/log: 201 registrado; 200 no reenvio do mesmo clientRequestId. */
+export async function logSavedMeal(
+  user: TargetUser,
+  id: string,
+  input: LogSavedMealData,
+  now: Date
+): Promise<CreateFoodLogResult> {
+  if (!isObjectIdString(id)) throw invalidId();
+  return createIdempotentFoodLog(
+    user,
+    {
+      localDate: input.localDate,
+      mealSlot: input.mealSlot,
+      source: 'saved_meal',
+      clientRequestId: input.clientRequestId,
+      build: async () => {
+        const [meal] = await serializeMany(user._id, [await findOwn(user._id, id)]);
+        const snapshot = buildDietMealLogSnapshot({
+          mealName: meal.name,
+          source: savedMealResponseToLogSource(meal),
+          ...(input.portionFraction !== undefined && { fraction: input.portionFraction }),
+        });
+        if (!snapshot.ok) {
+          throw dietItemsValidationError(snapshot.error === 'unresolved' ? snapshot.problems : [], index => `items.${index}`);
+        }
+        return { items: snapshot.items.map(toStoredLogItem), totals: snapshot.totals };
+      },
+    },
+    now
+  );
 }

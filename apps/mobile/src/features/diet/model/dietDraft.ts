@@ -479,7 +479,7 @@ export function findDraftMeal(plan: DietDraftPlan, mealId: string): DietDraftMea
   return plan.meals.find(meal => meal.id === mealId);
 }
 
-/** Ids dos alimentos usados no rascunho (para carregar: rótulo da porção — D10 — e totais híbridos). */
+/** Ids dos alimentos usados no rascunho (para carregar: totais híbridos e seletor de unidade; o rótulo da porção vem da resposta — T7). */
 export function draftUserFoodIds(plan: DietDraftPlan): string[] {
   const ids = new Set<string>();
   for (const meal of plan.meals) {

@@ -15,6 +15,10 @@ function mockStore(): MockStores {
   return holder.__cpN23aStore;
 }
 
+// CP-N3.3 — a dieta do Diário tem testes próprios (diaryDiet.cpN33 / dietMarking.cpN33).
+jest.mock('../../features/diet/marking/useDiaryDietPlan', () => ({
+  useDiaryDietPlan: () => ({ renderPlanned: () => null, dietRow: () => null, sheet: null, unmarkPending: () => undefined }),
+}));
 jest.mock('../../config/storage', () => ({
   createAppStorage: () => ({
     getString: (key: string) => mockStore().get(key),
@@ -138,7 +142,7 @@ jest.mock('../../screens/ManageStackScreen', () => ({
 }));
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { LocalDate, NutritionDayResponse } from '@blendi/shared';
 
@@ -149,6 +153,10 @@ import { resetTodayClockForTests, setDeviceTimeZoneForTests, useToday } from '..
 import { ManageStackRoute } from '../../navigation/TrackNavigator';
 import { clearAllPendingBlends, getPendingLogs } from '../../utils/pendingBlends.utils';
 import { DiaryDayView } from './DiaryDayView';
+
+// O React Query avisa os componentes num setTimeout(0) — fora do act() (aviso
+// "not wrapped in act" intermitente). Aqui, avisa na hora.
+notifyManager.setScheduler(callback => callback());
 
 const SP = 'America/Sao_Paulo';
 const D = '2026-12-15';

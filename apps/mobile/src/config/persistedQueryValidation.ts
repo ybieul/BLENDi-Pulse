@@ -14,6 +14,7 @@ import type { PersistedClient } from '@tanstack/query-persist-client-core';
 import {
   blendHistorySchema,
   dailyMissionSchema,
+  dietDaySchema,
   dietPlanSchema,
   savedMealListResponseSchema,
   userFoodListResponseSchema,
@@ -101,7 +102,8 @@ export function isSupplementStackData(data: unknown): boolean {
  * o estado vazio também abre offline.
  */
 export function isDietPlanCacheData(data: unknown): boolean {
-  return data === null || dietPlanSchema.safeParse(data).success;
+  // CP-N3.3 (M8): a mesma raiz guarda a dieta do dia de hoje (GET /diet-plan/day).
+  return data === null || dietPlanSchema.safeParse(data).success || dietDaySchema.safeParse(data).success;
 }
 
 export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck | null> = {

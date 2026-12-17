@@ -12,6 +12,7 @@ import {
   Text,
   View,
   type AccessibilityActionEvent,
+  type AccessibilityState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
@@ -22,15 +23,36 @@ import { useColors } from '../../hooks/useColors';
 const SWIPE_DELETE_THRESHOLD = 88;
 const SWIPE_START_DISTANCE = 12;
 
+/** Ação extra do leitor de tela ('activate' = o toque duplo da linha). */
+export interface SwipeRowAction {
+  name: string;
+  label: string;
+  onAction: () => void;
+}
+
 export interface SwipeToDeleteRowProps {
   children: ReactNode;
   onDelete?: () => void;
   onEdit?: () => void;
   accessibilityLabel: string;
+  /** CP-N3.3 — rótulo próprio do "Apagar" (marcação da dieta na fila: "Desmarcar"). */
+  deleteLabel?: string;
+  /** CP-N3.3 — ações extras (marcação da dieta: "Mais opções" / "Desmarcar"). */
+  extraActions?: ReadonlyArray<SwipeRowAction>;
+  accessibilityState?: AccessibilityState;
   testID?: string;
 }
 
-export function SwipeToDeleteRow({ children, onDelete, onEdit, accessibilityLabel, testID }: SwipeToDeleteRowProps) {
+export function SwipeToDeleteRow({
+  children,
+  onDelete,
+  onEdit,
+  accessibilityLabel,
+  deleteLabel,
+  extraActions = [],
+  accessibilityState,
+  testID,
+}: SwipeToDeleteRowProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const translateX = useRef(new Animated.Value(0)).current;
@@ -64,15 +86,25 @@ export function SwipeToDeleteRow({ children, onDelete, onEdit, accessibilityLabe
     [translateX],
   );
 
+  const activate = extraActions.find(action => action.name === 'activate');
   const actions = [
+    ...extraActions.map(({ name, label }) => ({ name, label })),
     ...(onEdit ? [{ name: 'edit', label: t('diary.actions.edit') }] : []),
-    ...(onDelete ? [{ name: 'delete', label: t('diary.actions.delete') }] : []),
+    ...(onDelete ? [{ name: 'delete', label: deleteLabel ?? t('diary.actions.delete') }] : []),
   ];
 
   const handleAction = (event: AccessibilityActionEvent) => {
-    if (event.nativeEvent.actionName === 'edit') onEdit?.();
-    if (event.nativeEvent.actionName === 'delete') onDelete?.();
+    const { actionName } = event.nativeEvent;
+    const extra = extraActions.find(action => action.name === actionName);
+    if (extra) {
+      extra.onAction();
+      return;
+    }
+    if (actionName === 'activate') (onEdit ?? activate?.onAction)?.();
+    if (actionName === 'edit') onEdit?.();
+    if (actionName === 'delete') onDelete?.();
   };
+  const onPress = onEdit ?? activate?.onAction;
 
   const styles = StyleSheet.create({
     container: { borderRadius: borderRadius.md, overflow: 'hidden' },
@@ -106,9 +138,10 @@ export function SwipeToDeleteRow({ children, onDelete, onEdit, accessibilityLabe
       <Animated.View style={[styles.front, { transform: [{ translateX }] }]} {...panResponder.panHandlers}>
         <Pressable
           testID={testID}
-          onPress={onEdit}
-          accessibilityRole={onEdit ? 'button' : undefined}
+          onPress={onPress}
+          accessibilityRole={onPress ? 'button' : undefined}
           accessibilityLabel={accessibilityLabel}
+          accessibilityState={accessibilityState}
           accessibilityHint={onDelete ? t('diary.entry.swipeHint') : undefined}
           accessibilityActions={actions}
           onAccessibilityAction={handleAction}
