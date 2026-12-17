@@ -104,12 +104,30 @@ export function sanitizeSingleLineText(value: string): string {
 }
 
 /**
- * CP-N3.1 — Nome de alimento para BUSCA (Meus alimentos): a mesma
- * normalização de normalizeMatchText — sem acento, minúsculas, pontuação vira
- * espaço, espaços colapsados. A API grava normalizedName com ela e normaliza
- * o ?search= igual (o app também, para filtrar a lista local). Só sobram
- * [a-z0-9 ], então o termo não carrega metacaractere de regex.
+ * CP-N3.1 / CP-N3.2 (D9) — Nome de alimento para BUSCA e para UNICIDADE (Meus
+ * alimentos, rótulo de porção, nome de tipo de dia). Diferente de
+ * normalizeMatchText (receitas e alergias, que continuam só com [a-z0-9]),
+ * aqui vale QUALQUER escrita:
+ * 1. minúsculas ANTES de decompor ("İ" → "i̇" → "i") e de novo DEPOIS (a
+ *    decomposição pode criar maiúscula: "ℌ" → "H" → "h");
+ * 2. NFKD: tira acento e decompõe compatibilidade ("½" → "1⁄2", "ﬁ" → "fi",
+ *    "²" → "2", letras de largura total → as normais);
+ * 3. remove as marcas combinantes (\p{M}: acentos, seletor de variação de
+ *    emoji, "1️⃣" → "1");
+ * 4. mantém letras e números Unicode (\p{L}\p{N}: "一杯", "кофе", "قهوة");
+ *    todo o resto (pontuação, símbolo, emoji, espaço) vira UM espaço;
+ * 5. trim.
+ * "Pão" == "pao"; "½ xícara" ≠ "xícara" ("1 2 xicara"); "😀 bolo" → "bolo";
+ * "😀" → "" (o schema de Meus alimentos recusa esse nome — USER_FOOD_NAME_NOT_SEARCHABLE_MESSAGE).
+ * Só sobram letras, números e espaço: nenhum metacaractere de regex (a API
+ * ainda escapa o termo, por defesa).
  */
 export function normalizeFoodName(value: string): string {
-  return normalizeMatchText(value);
+  return value
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
 }

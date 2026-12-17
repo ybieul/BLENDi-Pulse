@@ -83,6 +83,33 @@ export const CACHE_CONFIG = {
   NUTRITION_DAY_PERSISTED_DAYS: 7,
 
   /**
+   * CP-N3.2 — 5 minutos. Minha dieta, Meus alimentos e refeições salvas só
+   * mudam por ação da própria pessoa (quem grava atualiza o cache: PUT faz
+   * setQueryData, editar/arquivar invalida); o prazo cobre a edição feita em
+   * outro aparelho ao reabrir a tela.
+   */
+  DIET_TTL: 5 * 60 * 1000,
+
+  /**
+   * CP-N3.2 — 24 horas. Alimento por id (GET /user-foods/:id): a Minha dieta
+   * busca TODOS os alimentos usados nela (rótulo da porção — D10). Com o prazo
+   * curto da dieta, cada abertura refaria dezenas de GETs (limite da API: 120
+   * por minuto). Quem edita/arquiva no app atualiza o cache na hora; a edição
+   * feita em outro aparelho aparece no dia seguinte (o total oficial vem do
+   * servidor de qualquer jeito).
+   */
+  USER_FOOD_TTL: 24 * 60 * 60 * 1000,
+
+  /**
+   * CP-N3.2 — 30 dias: por quanto tempo a dieta ativa, os alimentos usados nela
+   * e as contagens do índice de Listas guardados no aparelho ainda são
+   * reidratados. A dieta é lida offline (decisão 5) e o N3.3 marca refeições
+   * a partir dela; uma dieta muda pouco, então um mês cobre uma viagem sem
+   * rede sem guardar dado de saúde por tempo indeterminado.
+   */
+  DIET_PERSIST_MAX_AGE: 30 * 24 * 60 * 60 * 1000,
+
+  /**
    * Limite de receitas persistidas localmente para modo offline.
    * Aumentar melhora cobertura offline, mas consome mais armazenamento no dispositivo.
    */
@@ -114,6 +141,20 @@ export const QUERY_KEYS = {
   nutritionDay: ['nutritionDay'],
   /** CP-N2.1 — ['nutritionHistory', from, to] (GET /nutrition/history). */
   nutritionHistory: ['nutritionHistory'],
+  /**
+   * CP-N3.2 — Dieta. ['dietPlan', 'active'] = GET /diet-plan (a ativa; null =
+   * sem dieta), a ÚNICA persistida; ['dietPlan', 'date', localDate] = a de um
+   * dia (só memória). Chaves montadas em features/diet/hooks/dietQueryKeys.ts.
+   */
+  dietPlan: ['dietPlan'],
+  /** CP-N3.2 — ['userFood', id] (GET /user-foods/:id; também o arquivado). */
+  userFood: ['userFood'],
+  /** CP-N3.2 — ['userFoods', 'count'] (persistida) e ['userFoods', 'infinite', busca]. */
+  userFoods: ['userFoods'],
+  /** CP-N3.2 — ['savedMeal', id] (GET /saved-meals/:id). */
+  savedMeal: ['savedMeal'],
+  /** CP-N3.2 — ['savedMeals', 'count'] (persistida) e ['savedMeals', 'infinite']. */
+  savedMeals: ['savedMeals'],
 } as const;
 
 // `pantryScans` e `conversations` ficam fora da persistência em MMKV: quota
@@ -153,7 +194,12 @@ export const QUERY_KEYS = {
 // na chave, ganha prazo no aparelho e conferência de formato. Sem subir, a
 // entrada antiga (sem data) seria restaurada e ficaria guardada sem nenhuma
 // tela ler — e o teste desta lista falha.
-export const CACHE_SCHEMA_VERSION = 5;
+// 6 (CP-N3.2): entram a dieta ativa (`dietPlan`, inclusive `null` = sem
+// dieta, para o estado vazio abrir offline), os alimentos usados nela
+// (`userFood`, para o rótulo da porção — D10) e as contagens do índice de
+// Listas (`userFoods`/`savedMeals`, só a chave 'count'), todos conferidos
+// pelo schema do shared e com prazo próprio (DIET_PERSIST_MAX_AGE).
+export const CACHE_SCHEMA_VERSION = 6;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
@@ -171,6 +217,12 @@ export const PERSISTABLE_QUERY_KEYS = [
   // CP-N2.1 — só os dias recentes (NUTRITION_DAY_PERSISTED_DAYS): ver
   // shouldPersistQuery em queryClient.ts.
   'nutritionDay',
+  // CP-N3.2 — só ['dietPlan', 'active'] e as chaves 'count' das listas (ver
+  // shouldPersistQuery em queryClient.ts); listas paginadas e buscas, não.
+  'dietPlan',
+  'userFood',
+  'userFoods',
+  'savedMeals',
 ] as const satisfies ReadonlyArray<keyof typeof QUERY_KEYS>;
 
 export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, number>> = {
@@ -179,6 +231,11 @@ export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, n
   nutritionDay: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
   // CP-N2.3a — o stack de hoje vence junto com os dias recentes do Diário.
   supplementStack: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
+  // CP-N3.2 — prazo explícito da dieta e do que o índice/rótulos leem offline.
+  dietPlan: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
+  userFood: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
+  userFoods: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
+  savedMeals: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
 };
 
 export const HOME_INTERACTION_DELAY = 100;

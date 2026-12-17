@@ -38,12 +38,23 @@ import { describe, it } from 'node:test';
 
 import {
   DIET_DEFAULT_DAY_TYPE_ID,
+  DIET_DEFAULT_UNITS_BY_SYSTEM,
+  DIET_MACRO_DECIMALS,
+  DIET_PLAN_SAVE_TIMEOUT_MS,
+  DIET_QUANTITY_DECIMALS,
+  DIET_SEARCH_DEBOUNCE_MS,
+  DIET_UNIT_BLOCKING_ERROR_CODES,
+  KCAL_PER_GRAM_CARBS,
+  KCAL_PER_GRAM_FAT,
+  KCAL_PER_GRAM_PROTEIN,
+  PERCENT_SCALE,
   DIET_ITEMS_PER_OPTION_MAX,
   DIET_LIMITS,
   DIET_OPTIONS_PER_MEAL_MAX,
   DIET_OPTION_LABELS,
   DIET_RESOLVED_AMOUNT_MIN,
   DIET_UNIT_CONVERSIONS,
+  DIET_UNIT_SYSTEMS,
   FREE_SAVED_MEALS,
   FREE_USER_FOODS,
   MEAL_OPTIONS,
@@ -52,6 +63,7 @@ import {
   SAVED_MEAL_ITEMS_MAX,
   USER_FOODS_TOTAL_MAX,
   USER_FOOD_NAME_MAX_LENGTH,
+  USER_UNIT_SYSTEMS,
   WEEKDAYS,
   reservedIdSchema,
   roundNutrient,
@@ -114,6 +126,36 @@ const DIET_FILE_RULES: Rule[] = [
   { label: 'mapa unidade → número', pattern: /\b(cup|tbsp|tsp|oz|fl_oz)['"]?\s*:\s*\d|case\s+['"](cup|tbsp|tsp|oz|fl_oz)['"]\s*:\s*return\s+\d/ },
   { label: 'conta com 100 (use USER_FOOD_BASE_AMOUNT)', pattern: /[*/]\s*100\b/ },
 ];
+
+// CP-N3.2 — Telas da dieta no app: medida de layout com número solto
+// (minHeight: 44, size={20}, padding: 12, opacity: 0.45…) — use os tokens do
+// tema (sizes, spacing, borderRadius, opacities). 0 e flex não contam.
+const MOBILE_DIET_LAYOUT_RULES: Rule[] = [
+  {
+    label: 'medida de layout com número (use os tokens do tema)',
+    pattern:
+      /\b(width|height|minWidth|minHeight|maxWidth|maxHeight|padding\w*|margin\w*|gap|rowGap|columnGap|borderRadius|border\w*Width|lineHeight|letterSpacing|top|left|right|bottom|size|opacity|elevation)\s*[:=]\s*\{?\s*(?!0(?![.\d]))\d/,
+  },
+  // CP-N3.2 (correções da auditoria) — buracos que a regra acima deixava passar.
+  {
+    label: 'medida de layout com número (traço, sombra, camada)',
+    pattern: /\b(stroke\w*|shadow\w*|zIndex)\s*[:=]\s*\{?\s*-?(?!0(?![.\d]))\d/,
+  },
+  { label: 'flex/flexBasis/flexGrow/flexShrink com número diferente de 0 e 1', pattern: /\bflex(Grow|Shrink|Basis)?\s*[:=]\s*\{?\s*(?![01](?![.\d]))\d/ },
+  { label: 'porcentagem em texto (use layoutFractions)', pattern: /['"`]-?\d+(\.\d+)?%['"`]/ },
+  { label: 'numberOfLines com número (use textLines)', pattern: /\bnumberOfLines\s*[:=]\s*\{?\s*\d/ },
+  { label: 'maxLength com número (use as constantes DIET_*/USER_FOOD_*)', pattern: /\bmaxLength\s*=\s*\{\s*\d/ },
+  { label: 'hitSlop com número (use os tokens)', pattern: /\bhitSlop\s*[:=]\s*\{?\s*(\{[^}]*?\b\w+\s*:\s*)?\d/ },
+  {
+    label: 'tempo com número solto (setTimeout/setInterval, duration, delay)',
+    pattern:
+      /\bset(Timeout|Interval)\(\s*\w+\s*,\s*\d|\bset(Timeout|Interval)\((?:(?!\bset(?:Timeout|Interval)\()[\s\S])*?[)}]\s*,\s*\d[\d_]*\s*\)|\b(duration|delay)\s*[:=]\s*\{?\s*\d/,
+  },
+];
+
+function isMobileDietFile(file: { path: string; code: string }): boolean {
+  return file.path.startsWith('apps/mobile/src/') && isDietFile(file);
+}
 
 const DIET_PATH = /(^|\/)diet\/|dietPlan|DietPlan|userFood|UserFood|savedMeal|SavedMeal|user-food|saved-meal|diet-plan/;
 const DIET_SYMBOLS =
@@ -183,6 +225,28 @@ describe('CP-N3.1 — constantes da dieta', () => {
     assert.deepEqual([...DIET_OPTION_LABELS], ['a', 'b', 'c']);
   });
 
+  it('CP-N3.2 — constantes das telas (valores fixados)', () => {
+    assert.deepEqual([KCAL_PER_GRAM_PROTEIN, KCAL_PER_GRAM_CARBS, KCAL_PER_GRAM_FAT], [4, 4, 9]);
+    assert.equal(DIET_SEARCH_DEBOUNCE_MS, 300);
+    assert.equal(DIET_PLAN_SAVE_TIMEOUT_MS, 30_000);
+    assert.equal(PERCENT_SCALE, 100);
+    assert.deepEqual(DIET_DEFAULT_UNITS_BY_SYSTEM, { metric: ['g', 'ml'], imperial: ['oz', 'fl_oz'] });
+    // CP-N3.2 (correções) — casas decimais das telas (vieram do app para cá).
+    assert.equal(DIET_QUANTITY_DECIMALS, 2);
+    assert.equal(DIET_MACRO_DECIMALS, 1);
+    // A precisão dos macros na tela é a mesma com que a API grava (roundNutrient).
+    assert.equal(roundNutrient(1.25), 1.3);
+    assert.equal(Number((1.25).toFixed(DIET_MACRO_DECIMALS)), 1.3);
+    // A lista de sistemas de unidade da dieta é a MESMA do unitSystem da conta.
+    assert.equal(DIET_UNIT_SYSTEMS, USER_UNIT_SYSTEMS);
+    assert.deepEqual([...DIET_UNIT_SYSTEMS], ['metric', 'imperial']);
+    assert.deepEqual(Object.keys(DIET_DEFAULT_UNITS_BY_SYSTEM).sort(), [...DIET_UNIT_SYSTEMS].sort());
+    assert.deepEqual(
+      [...DIET_UNIT_BLOCKING_ERROR_CODES],
+      ['unit_not_applicable', 'needs_density', 'needs_unit_weight', 'serving_not_found', 'invalid_food']
+    );
+  });
+
   it('invariantes entre limites', () => {
     // Opções: cada uma tem rótulo próprio (decisão 7 pede 5 — pendente com o Gabriel).
     assert.ok(DIET_OPTIONS_PER_MEAL_MAX <= DIET_OPTION_LABELS.length);
@@ -211,6 +275,10 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
     const dietFiles = files.filter(isDietFile).map(file => file.path);
     assert.ok(dietFiles.includes('packages/shared/src/diet/dietMath.ts'));
     assert.ok(dietFiles.includes('packages/shared/src/schemas/diet.ts'));
+    // CP-N3.2 — os arquivos novos de diet/ também.
+    for (const path of ['dietUnits.ts', 'dietMappers.ts', 'dietErrorCodes.ts']) {
+      assert.ok(dietFiles.includes(`packages/shared/src/diet/${path}`), path);
+    }
     assert.ok(!dietFiles.includes('apps/mobile/src/screens/onboarding/OnboardingDietScreen.tsx'));
   });
 
@@ -246,6 +314,61 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
     assert.deepEqual(hits(DIET_FILE_RULES, files.filter(isDietFile)), []);
   });
 
+  it('CP-N3.2 — as telas da dieta do app (features/diet/) são arquivos de dieta, sem medida de layout solta', () => {
+    const mobileDiet = files.filter(isMobileDietFile).map(file => file.path);
+    const feature = files.filter(file => file.path.startsWith('apps/mobile/src/features/diet/')).map(file => file.path);
+    assert.ok(feature.length > 0, 'apps/mobile/src/features/diet/ existe');
+    for (const path of feature) assert.ok(mobileDiet.includes(path), path);
+    for (const code of ['minHeight: 44,', '<Ionicons size={20} />', 'padding: 12,', 'opacity: 0.45,', 'fontSize: 16,']) {
+      assert.ok(hits([...DIET_FILE_RULES, ...MOBILE_DIET_LAYOUT_RULES], [{ path: 'apps/mobile/src/features/diet/x.tsx', code }]).length > 0, code);
+    }
+    for (const code of ['flex: 1,', 'gap: spacing.md,', '<Ionicons size={sizes.iconMd} />', 'margin: 0,', 'opacity: opacities.disabled,']) {
+      assert.deepEqual(hits(MOBILE_DIET_LAYOUT_RULES, [{ path: 'apps/mobile/src/features/diet/x.tsx', code }]), [], code);
+    }
+    // CP-N3.2 (correções) — os buracos achados na auditoria agora são pegos…
+    for (const code of [
+      '<TextInput maxLength={40} />',
+      'flex: 2,',
+      "flexBasis: '45%',",
+      'flexGrow: 3,',
+      "height: '90%',",
+      "maxHeight: `90%`,",
+      '<Text numberOfLines={2}>',
+      'numberOfLines: 1,',
+      'zIndex: 10,',
+      'hitSlop={8}',
+      'hitSlop={{ top: 8, bottom: 8 }}',
+      'strokeWidth: 2,',
+      'shadowOpacity: 0.2,',
+      'setTimeout(flush, 500);',
+      'setTimeout(() => setOpen(false), 450);',
+      'const timer = setTimeout(() => {\n  run();\n}, 3_000);',
+      'Animated.timing(value, { toValue: 1, duration: 3000 })',
+      'withDelay({ delay: 200 })',
+    ]) {
+      assert.ok(hits(MOBILE_DIET_LAYOUT_RULES, [{ path: 'apps/mobile/src/features/diet/x.tsx', code }]).length > 0, code);
+    }
+    // …e o que usa token/constante continua passando.
+    for (const code of [
+      '<TextInput maxLength={USER_FOOD_NAME_MAX_LENGTH} />',
+      'flex: 1,',
+      'flexGrow: 1,',
+      'flexShrink: 0,',
+      'flexBasis: layoutFractions.halfColumn,',
+      'maxHeight: layoutFractions.sheetMaxHeight,',
+      '<Text numberOfLines={textLines.double}>',
+      'zIndex: 0,',
+      'hitSlop={sizes.hitSlop}',
+      'setTimeout(flush, SHEET_CLOSE_MS);',
+      'const timer = setTimeout(() => {\n  run(1, 2);\n}, UNDO_WINDOW_MS);',
+      'showToast({ message, duration: UNDO_WINDOW_MS });',
+      "t('diet.plan.diff', { value: 5 })",
+    ]) {
+      assert.deepEqual(hits(MOBILE_DIET_LAYOUT_RULES, [{ path: 'apps/mobile/src/features/diet/x.tsx', code }]), [], code);
+    }
+    assert.deepEqual(hits(MOBILE_DIET_LAYOUT_RULES, files.filter(isMobileDietFile)), []);
+  });
+
   it('o shared usa a fonte única', () => {
     // CP-N3.1 — a API (modelos, serviços, controllers e o parser de corpo de
     // /user-foods, /saved-meals, /diet-plan) também, como em planLimits.test.ts.
@@ -261,13 +384,43 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
       ],
       'apps/api/src/models/dietItemSchema.ts': ['DIET_ITEM_QUANTITY_MAX', 'DIET_ID_MAX_LENGTH'],
       'apps/api/src/middlewares/dietPlanBody.ts': ['DIET_PLAN_BODY_MAX_BYTES'],
-      'apps/api/src/services/userFood.service.ts': ['USER_FOODS_TOTAL_MAX', 'userFoodConsistencyIssues', 'normalizeFoodName'],
-      'apps/api/src/services/savedMeal.service.ts': ['SAVED_MEALS_TOTAL_MAX', 'computeOptionTotals', 'buildDietItemResponse'],
-      'apps/api/src/services/dietPlan.service.ts': ['computeDietPlanTotals', 'buildDietItemResponse', 'FUTURE_DATE_SLACK_DAYS'],
+      'apps/api/src/services/userFood.service.ts': [
+        'USER_FOODS_TOTAL_MAX',
+        'userFoodConsistencyIssues',
+        'normalizeFoodName',
+        'USER_FOOD_ERROR_CODES',
+        'DIET_QUOTA_LIMIT_KEYS',
+      ],
+      'apps/api/src/services/savedMeal.service.ts': [
+        'SAVED_MEALS_TOTAL_MAX',
+        'computeOptionTotals',
+        'buildDietItemResponse',
+        'SAVED_MEAL_ERROR_CODES',
+        'DIET_QUOTA_LIMIT_KEYS',
+      ],
+      'apps/api/src/services/dietPlan.service.ts': [
+        'computeDietPlanTotals',
+        'buildDietItemResponse',
+        'FUTURE_DATE_SLACK_DAYS',
+        'DIET_PLAN_ERROR_CODES',
+      ],
       'apps/api/src/controllers/userFood.controller.ts': ['createUserFoodSchema', 'updateUserFoodSchema', 'userFoodListQuerySchema'],
       'apps/api/src/controllers/savedMeal.controller.ts': ['createSavedMealSchema', 'updateSavedMealSchema', 'savedMealListQuerySchema'],
       'apps/api/src/controllers/dietPlan.controller.ts': ['putDietPlanSchema', 'dietPlanQuerySchema'],
-      'packages/shared/src/diet/dietMath.ts': ['DIET_UNIT_CONVERSIONS', 'USER_FOOD_BASE_AMOUNT', 'DIET_RESOLVED_AMOUNT_MAX'],
+      'packages/shared/src/diet/dietMath.ts': [
+        'DIET_UNIT_CONVERSIONS',
+        'USER_FOOD_BASE_AMOUNT',
+        'DIET_RESOLVED_AMOUNT_MAX',
+        'KCAL_PER_GRAM_PROTEIN',
+        'KCAL_PER_GRAM_CARBS',
+        'KCAL_PER_GRAM_FAT',
+      ],
+      'packages/shared/src/diet/dietUnits.ts': ['resolveAmount', 'DIET_DEFAULT_UNITS_BY_SYSTEM', 'DIET_UNIT_BLOCKING_ERROR_CODES'],
+      'packages/shared/src/utils/percent.utils.ts': ['PERCENT_SCALE'],
+      // CP-N3.2 (correções) — casas decimais e frações de layout vêm do shared.
+      'apps/mobile/src/features/diet/hooks/useDietFormat.ts': ['DIET_QUANTITY_DECIMALS', 'DIET_MACRO_DECIMALS'],
+      'apps/mobile/src/features/diet/components/DietSheet.tsx': ['layoutFractions'],
+      'apps/mobile/src/features/diet/components/useDietFormStyles.ts': ['layoutFractions'],
       'packages/shared/src/schemas/diet.ts': [
         'DIET_MEALS_MAX',
         'DIET_OPTIONS_PER_MEAL_MAX',

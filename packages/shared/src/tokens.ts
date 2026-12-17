@@ -480,6 +480,40 @@ export const borderRadius = {
   full: 9999, // Pills, avatares, Goal Rings
 } as const;
 
+// ─── Tamanhos de layout (CP-N3.2) ────────────────────────────────────────────
+// Alvos de toque, controles e ícones. Antes cada tela repetia 44/48/20 soltos;
+// as telas da dieta (cobertas pelo teste-guarda de número solto) usam daqui.
+
+export const sizes = {
+  hairline: 1,      // borda fina
+  touchTarget: 44,  // menor alvo de toque acessível (iOS HIG / Material)
+  control: 48,      // botão/campo de altura confortável
+  iconXs: 14,       // selo dentro de chip
+  iconSm: 16,       // ícone inline em texto
+  iconMd: 20,       // ícone de linha/lista
+  iconLg: 24,       // ícone de cabeçalho/ação
+  iconXl: 40,       // ícone de estado de erro
+  iconHero: 64,     // ícone de estado vazio
+} as const;
+
+// Opacidades de estado (desabilitado, pressionado).
+export const opacities = {
+  disabled: 0.45,
+  pressed: 0.7,
+} as const;
+
+// Frações de layout em porcentagem (CP-N3.2 — correções da auditoria).
+export const layoutFractions = {
+  sheetMaxHeight: '90%', // folha (Modal) de baixo para cima: altura máxima, como as folhas do app
+  halfColumn: '45%',     // campo numérico em duas colunas (sobra espaço para o gap entre elas)
+} as const;
+
+// Linhas máximas de texto truncado (numberOfLines).
+export const textLines = {
+  single: 1, // título de cabeçalho, linha de detalhe
+  double: 2, // nome de alimento/refeição em lista
+} as const;
+
 // ─── Sombras ─────────────────────────────────────────────────────────────────
 // Compatível com React Native (iOS: shadow* props | Android: elevation).
 
@@ -523,6 +557,10 @@ export const tokens = {
   spacing,
   borderRadius,
   shadows,
+  sizes,
+  opacities,
+  layoutFractions,
+  textLines,
 } as const;
 
 // ─── Tipos inferidos ──────────────────────────────────────────────────────────
@@ -534,4 +572,8 @@ export type LineHeights = typeof lineHeights;
 export type Spacing = typeof spacing;
 export type BorderRadius = typeof borderRadius;
 export type Shadows = typeof shadows;
+export type Sizes = typeof sizes;
+export type Opacities = typeof opacities;
+export type LayoutFractions = typeof layoutFractions;
+export type TextLines = typeof textLines;
 export type Tokens = typeof tokens;

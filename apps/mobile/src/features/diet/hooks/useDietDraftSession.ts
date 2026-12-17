@@ -1,0 +1,50 @@
+// apps/mobile/src/features/diet/hooks/useDietDraftSession.ts
+// CP-N3.2 — Sessão do rascunho da Minha dieta (ver model/dietDraftStore.ts).
+// Chamado SÓ pela tela DietPlan (a dona da sessão):
+//   • quando a dieta do cache chega (inclusive null = sem dieta, e offline
+//     pelo cache persistido), abre o rascunho;
+//   • se a dieta do servidor muda (outro aparelho, refetch) e o rascunho NÃO
+//     tem alteração, reabre a partir da nova; com alteração, mantém (o
+//     salvar trata o 409);
+//   • ao desmontar (sair da Minha dieta), descarta.
+// As telas filhas (DietMealEditor, DietTargets, DietDayTypes) usam
+// useDietDraft()/useDietDraftStore() e NÃO chamam este hook.
+
+import { useEffect } from 'react';
+
+import { useAppTranslation } from '../../../hooks/useAppTranslation';
+import { useAuthStore } from '../../../store/auth.store';
+import { isDietDraftDirty } from '../model/dietDraft';
+import { useDietDraft, useDietDraftStore } from '../model/dietDraftStore';
+import { getKnownRevisionAfterDelete } from '../model/dietRevision';
+import { useDietPlan } from './useDietPlan';
+
+function planSignature(plan: { revision: number; updatedAt: string } | null | undefined): string {
+  if (plan === undefined) return 'loading';
+  return plan === null ? 'none' : `${plan.revision}@${plan.updatedAt}`;
+}
+
+export function useDietDraftSession() {
+  const query = useDietPlan();
+  const draft = useDietDraft();
+  const { t } = useAppTranslation();
+  const userId = useAuthStore(state => state.user?.id ?? null);
+  const allDaysName = t('diet.dayTypes.allDays');
+  const serverPlan = query.data;
+  const signature = planSignature(serverPlan);
+
+  useEffect(() => {
+    if (serverPlan === undefined) return;
+    const store = useDietDraftStore.getState();
+    const current = store.draft;
+    const startedFrom = current ? planSignature(current.serverPlan) : null;
+    if (current && (startedFrom === signature || isDietDraftDirty(current))) return;
+    store.start(serverPlan, { allDaysName, knownRevisionAfterDelete: getKnownRevisionAfterDelete(userId) });
+    // `signature` resume serverPlan (revision + updatedAt).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, allDaysName, userId]);
+
+  useEffect(() => () => useDietDraftStore.getState().discard(), []);
+
+  return { query, draft, serverPlan: serverPlan ?? null };
+}

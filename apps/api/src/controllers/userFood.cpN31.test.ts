@@ -369,3 +369,46 @@ describe('CP-N3.1 — GET/PATCH/DELETE /user-foods/:id: dono, estranho e id inv�
     assert.ok(!text.includes(SECRET_BRAND), 'marca no log');
   });
 });
+
+describe('CP-N3.2 — D9: nome de alimento em qualquer escrita (normalização Unicode)', () => {
+  const BASIC = { base: 'per_100g', calories: 100, protein: 1, carbs: 1, fat: 1 };
+
+  it('POST "一杯" cria (normalizedName não vazio) e GET ?search=一 encontra', async () => {
+    const created = await call('', { method: 'POST', body: { ...BASIC, name: '一杯' } });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(userFoodOf(created).name, '一杯');
+    assert.equal(db.userFoods[0]?.normalizedName, '一杯');
+    storedFood(me.user._id, { name: 'Arroz', normalizedName: 'arroz' });
+
+    const found = listOf(await call(`?search=${encodeURIComponent('一')}`));
+    assert.deepEqual(found.userFoods.map(food => food.name), ['一杯']);
+    // "Contém" (não só prefixo) também funciona com CJK.
+    const contains = listOf(await call(`?search=${encodeURIComponent('杯')}`));
+    assert.deepEqual(contains.userFoods.map(food => food.name), ['一杯']);
+  });
+
+  it('"😀 bolo" grava "bolo"; "½ xícara" e "xícara" são porções diferentes', async () => {
+    const servings = [
+      { id: 'cup', label: 'xícara', grams: 120 },
+      { id: 'half', label: '½ xícara', grams: 60 },
+    ];
+    const created = await call('', { method: 'POST', body: { ...BASIC, name: '😀 bolo', servings } });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(db.userFoods[0]?.normalizedName, 'bolo');
+    assert.deepEqual(listOf(await call('?search=bolo')).userFoods.map(food => food.name), ['😀 bolo']);
+  });
+
+  it('nome só com emoji → 400 no campo name com a chave própria (POST e PATCH), nada gravado', async () => {
+    const rejected = await call('', { method: 'POST', body: { ...BASIC, name: '😀' } });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body?.code, 'validation/invalid-input');
+    assert.deepEqual(rejected.body?.errors, [{ field: 'name', message: 'errors.validation.name_not_searchable' }]);
+    assert.equal(db.userFoods.length, 0);
+
+    const created = userFoodOf(await call('', { method: 'POST', body: { ...BASIC, name: 'Pão' } }));
+    const patch = await call(`/${created.id}`, { method: 'PATCH', body: { name: '🍞' } });
+    assert.equal(patch.status, 400);
+    assert.deepEqual(patch.body?.errors, [{ field: 'name', message: 'errors.validation.name_not_searchable' }]);
+    assert.equal(db.userFoods[0]?.normalizedName, 'pao');
+  });
+});

@@ -2128,13 +2128,13 @@ Creates a food. Macros are given **once**, per the food's `base` (per 100 g, per
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `name` | string | Yes | 1 to 80 characters (one line, sanitized) |
+| `name` | string | Yes | 1 to 80 characters (one line, sanitized). Any script (CJK, Cyrillic, Arabic…) and emoji are accepted, but the name needs at least one letter or digit: a name of only emoji/punctuation → `errors.validation.name_not_searchable` on `name` (CP-N3.2). Same rule in PATCH |
 | `brand` | string \| null | No | Up to 60 characters |
 | `base` | string | Yes | See the fixed values; cannot be changed later |
 | `calories`, `protein`, `carbs`, `fat` | number | Yes | Per base. Per 100 g: up to 900 kcal and 100 g each, and protein + carbs + fat ≤ 100 g (+2 g tolerance). Per 100 ml: up to 2700 kcal and 300 g each (with density: the sum ≤ 100 × density + 2). Per unit: up to 5000 kcal and 500 g each |
 | `unitWeightGrams` | number \| null | No | Weight of one unit/slice, greater than 0, up to 5000 |
 | `densityGPerMl` | number \| null | No | g/ml, 0.1 to 3 |
-| `servings` | array | No | Up to 10; `{ id, label, grams }` or `{ id, label, ml }` (exactly one of the two, greater than 0, up to 5000). `id`: up to 64 characters `A-Z a-z 0-9 _ -`, unique; `label` up to 40 characters, unique. Every serving must be computable (a serving in ml of a `per_100g` food needs the density, and so on) |
+| `servings` | array | No | Up to 10; `{ id, label, grams }` or `{ id, label, ml }` (exactly one of the two, greater than 0, up to 5000). `id`: up to 64 characters `A-Z a-z 0-9 _ -`, unique; `label` up to 40 characters, unique by the food-name normalization (`Xícara` = `xicara`, but `½ xícara` ≠ `xícara`; labels with no letter/digit are compared as written). Every serving must be computable (a serving in ml of a `per_100g` food needs the density, and so on) |
 | `state` | string \| null | No | See the fixed values |
 | `origin` | string | No | Default `manual` |
 | `clientRequestId` | string | No | UUID; resending it returns the food already created (`200`) without using the quota |
@@ -2195,7 +2195,7 @@ Lists the **active** foods (archived ones are left out).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `search` | string | No | Up to 80 characters; accents, case and punctuation are ignored. Foods whose name **starts** with the term come first, then those that **contain** it |
+| `search` | string | No | Up to 80 characters; accents, case and punctuation are ignored (`normalizeFoodName`: NFKD, letters and digits of any script — CP-N3.2). A term with no letter/digit means no search. Foods whose name **starts** with the term come first, then those that **contain** it |
 | `page` | integer | No | From 1 (default 1) |
 | `limit` | integer | No | 1 to 50 (default 20) |
 

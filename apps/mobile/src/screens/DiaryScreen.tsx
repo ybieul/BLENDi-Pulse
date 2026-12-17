@@ -6,8 +6,10 @@
 //   vez e é limpo em seguida.
 // • Progresso: o Histórico de antes (sem redesenho, N4.1) + atalho para o
 //   Relatório semanal (Pro; quem é free vê o paywall da própria tela).
-// • Listas: as listas de compras de antes (lista + detalhe). "Meus
-//   alimentos", refeições salvas e dieta entram aqui no bloco 3.
+// • Listas: CP-N3.2 — índice (features/diet/components/ListsIndex.tsx):
+//   Minha dieta, Meus alimentos, Refeições salvas e, logo abaixo, as listas
+//   de compras de antes (lista + detalhe). Cada entrada abre uma rota da
+//   pilha do Diário; voltar mantém o segmento Listas.
 // • Apagar com Desfazer: o apagar pendente é confirmado quando o app vai
 //   para o segundo plano ou a pessoa troca de aba.
 // • CP-N2.3a: o segmento só volta para Dia ao TROCAR DE ABA. Abrir o
@@ -26,6 +28,7 @@ import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { DiaryDayView } from '../components/diary/DiaryDayView';
 import { DiarySegmentedControl } from '../components/diary/DiarySegmentedControl';
 import { bindDiaryUndoQueryClient, flushDiaryDeletions } from '../features/diary/diaryUndo';
+import { ListsIndex } from '../features/diet/components/ListsIndex';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { useToday } from '../hooks/useToday';
@@ -33,7 +36,6 @@ import type { DiarySegment, RootStackParamList, TrackStackScreenProps } from '..
 import { useLeaveAppTab } from '../navigation/useLeaveAppTab';
 import { openPaywall } from '../utils/paywall.utils';
 import { HistoryScreen } from './HistoryScreen';
-import { ShoppingListsScreen } from './ShoppingListsScreen';
 
 export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackMain'>) {
   const colors = useColors();
@@ -147,7 +149,7 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
             }
           />
         ) : null}
-        {segment === 'lists' ? <ShoppingListsScreen navigation={navigation} /> : null}
+        {segment === 'lists' ? <ListsIndex navigation={navigation} /> : null}
       </View>
     </View>
   );

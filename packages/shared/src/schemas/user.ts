@@ -48,7 +48,8 @@ export function isWeightGoalAllowedForGoal(goal: UserGoal | null | undefined, we
 
 const userGoalValues = USER_GOAL_VALUES;
 const imcClassificationValues = ['underweight', 'normal', 'overweight', 'obese'] as const;
-const unitSystemValues = ['metric', 'imperial'] as const;
+/** Sistemas de unidades da conta (também a lista da dieta: DIET_UNIT_SYSTEMS). */
+export const USER_UNIT_SYSTEMS = ['metric', 'imperial'] as const;
 const biologicalSexValues = ['male', 'female'] as const;
 const weightGoalValues = WEIGHT_GOAL_VALUES;
 const activityLevelValues = [
@@ -411,7 +412,7 @@ export const updateUserSchema = z
       message: 'errors.validation.invalid_option',
     }),
 
-    unitSystem: z.enum(unitSystemValues, {
+    unitSystem: z.enum(USER_UNIT_SYSTEMS, {
       required_error: 'errors.validation.required',
       message: 'errors.validation.invalid_option',
     }),
@@ -490,7 +491,7 @@ export const calculateMacrosSchema = z.object({
     message: 'errors.validation.invalid_option',
   }),
 
-  unitSystem: z.enum(unitSystemValues, {
+  unitSystem: z.enum(USER_UNIT_SYSTEMS, {
     required_error: 'errors.validation.required',
     message: 'errors.validation.invalid_option',
   }),

@@ -8,8 +8,10 @@
 //   dieta e a refeição salva que usam o alimento continuam valendo.
 // • Editar vale daqui para frente (decisão 3): a dieta passa a usar o valor
 //   novo; o FoodLog guarda a cópia dos valores (snapshot) e não muda.
-// • normalizedName (normalizeFoodName do shared: sem acento, minúsculas) é o
-//   campo da busca de GET /user-foods.
+// • normalizedName (normalizeFoodName do shared: sem acento, minúsculas,
+//   letras e números de QUALQUER escrita — CP-N3.2/D9) é o campo da busca de
+//   GET /user-foods. Nunca vazio: o schema do shared recusa o nome sem letra
+//   nem número antes de chegar aqui.
 // • Todo limite vem de diet/dietConstants.ts (guarda dietConstants.guard.test.ts).
 // • Sem TTL: é dado da pessoa (apagado só com a conta).
 

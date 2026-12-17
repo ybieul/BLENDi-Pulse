@@ -78,7 +78,7 @@ import {
   type DietItemEvaluation,
   type DietItemLike,
 } from '../diet/dietMath';
-import { normalizeFoodName, normalizeMatchText, sanitizeSingleLineText } from '../utils/textMatching';
+import { normalizeFoodName, sanitizeSingleLineText } from '../utils/textMatching';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
 import {
   NUTRIENT_LIMITS,
@@ -93,6 +93,32 @@ import {
 const INVALID = 'errors.validation.invalid_option';
 const REQUIRED = 'errors.validation.required';
 const TOO_LONG = 'errors.validation.too_long';
+
+/**
+ * CP-N3.2 (D9) — Nome de alimento sem NENHUMA letra ou número em escrita
+ * alguma (só emoji, só pontuação): normalizeFoodName dá vazio e o alimento
+ * não teria como ser achado na busca. O schema recusa no campo `name` com
+ * esta chave de i18n (antes virava um 400 sem campo do Mongoose).
+ */
+export const USER_FOOD_NAME_NOT_SEARCHABLE_MESSAGE = 'errors.validation.name_not_searchable';
+
+/**
+ * CP-N3.2 (D9) — Chave de unicidade de rótulo de porção e de nome de tipo de
+ * dia: normalizeFoodName (Unicode: "xícara" ≠ "½ xícara", "训练" ≠ "休息",
+ * "Café" = "cafe"). Texto que normaliza vazio (só emoji: "🏋️" × "😴") é
+ * comparado como foi escrito (já saneado), para não virar "repetido" à toa.
+ */
+export function dietTextUniquenessKey(value: string): string {
+  return normalizeFoodName(value) || sanitizeSingleLineText(value);
+}
+
+/** Nome de Meus alimentos: texto obrigatório que precisa normalizar não vazio. */
+function userFoodNameSchema() {
+  // Vazio já é 'required' (requiredText): não repetir o aviso.
+  return requiredText(USER_FOOD_NAME_MAX_LENGTH).refine(value => value === '' || normalizeFoodName(value) !== '', {
+    message: USER_FOOD_NAME_NOT_SEARCHABLE_MESSAGE,
+  });
+}
 
 /** Hora da refeição 'HH:MM' (00:00–23:59). */
 export const DIET_MEAL_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -191,7 +217,7 @@ const userFoodServingsSchema = z
     servings.forEach((serving, index) => {
       if (ids.has(serving.id)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: INVALID });
       ids.add(serving.id);
-      const label = normalizeMatchText(serving.label);
+      const label = dietTextUniquenessKey(serving.label);
       if (labels.has(label)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'label'], message: INVALID });
       labels.add(label);
     });
@@ -252,7 +278,7 @@ export function userFoodConsistencyIssues(food: UserFoodConsistencyInput): UserF
 /** POST /user-foods. aiSuggested/aiModel/aiPromptVersion são do servidor (reservados). */
 export const createUserFoodSchema = z
   .object({
-    name: requiredText(USER_FOOD_NAME_MAX_LENGTH),
+    name: userFoodNameSchema(),
     brand: optionalText(USER_FOOD_BRAND_MAX_LENGTH),
     base: userFoodBaseSchema,
     calories: userFoodCaloriesSchema,
@@ -288,7 +314,7 @@ export type CreateUserFoodData = z.output<typeof createUserFoodSchema>;
  */
 export const updateUserFoodSchema = z
   .object({
-    name: requiredText(USER_FOOD_NAME_MAX_LENGTH).optional(),
+    name: userFoodNameSchema().optional(),
     brand: optionalText(USER_FOOD_BRAND_MAX_LENGTH),
     calories: userFoodCaloriesSchema.optional(),
     protein: userFoodMacroSchema.optional(),
@@ -640,7 +666,7 @@ function checkDietPlanIntegrity(plan: PlanForIntegrity, ctx: z.RefinementCtx): v
   // Tipos de dia.
   const dayTypeIds = plan.dayTypes.map(type => type.id);
   for (const index of duplicateIndexes(dayTypeIds)) addIssue(ctx, ['dayTypes', index, 'id']);
-  for (const index of duplicateIndexes(plan.dayTypes.map(type => normalizeMatchText(type.name)))) {
+  for (const index of duplicateIndexes(plan.dayTypes.map(type => dietTextUniquenessKey(type.name)))) {
     addIssue(ctx, ['dayTypes', index, 'name']);
   }
   if (!dayTypeIds.includes(DIET_DEFAULT_DAY_TYPE_ID)) addIssue(ctx, ['dayTypes'], REQUIRED);

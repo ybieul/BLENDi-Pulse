@@ -10,6 +10,7 @@ import type {
 } from '@react-navigation/bottom-tabs';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { BlendiModel, BlendiOwnership, DietaryPreference, PulseAiRecipe, UserGoal } from '@blendi/shared';
+import type { FoodPickerTarget } from '../features/diet/model/foodPickerResult';
 import type { ConversationDetail } from '../services/conversation.service';
 import type { PulseAITabsNavigationProp } from './PulseAITabNavigator';
 
@@ -77,6 +78,39 @@ export type TrackStackParamList = {
     listId: string;
     listName: string;
   };
+  // ─── CP-N3.2 — Dieta (abertas pelo segmento Listas; voltar mantém Listas) ──
+  /** Minha dieta. Dona do rascunho (model/dietDraftStore.ts): sair dela descarta. */
+  DietPlan: undefined;
+  /**
+   * Editor de uma refeição do rascunho; sem mealId = refeição nova.
+   * showErrors: aberto pelo "Revisar" do salvar que falhou — já mostra os erros.
+   */
+  DietMealEditor: { mealId?: string; showErrors?: boolean } | undefined;
+  /** Metas declaradas (kcal, P, C, G — os 4 ou nenhum, D12). */
+  DietTargets: undefined;
+  /** Tipos de dia (Pro). */
+  DietDayTypes: undefined;
+  /** Meus alimentos. */
+  UserFoods: undefined;
+  /**
+   * Formulário de alimento; sem userFoodId = novo. returnTo 'FoodPicker':
+   * criado pelo "Criar novo alimento" do FoodPicker — ao salvar, volta para
+   * o FoodPicker que já está na pilha com
+   * StackActions.popTo('FoodPicker', { createdUserFoodId }, { merge: true })
+   * (no React Navigation 7, navigate EMPILHARIA outro FoodPicker).
+   */
+  UserFoodForm: { userFoodId?: string; returnTo?: 'FoodPicker' } | undefined;
+  /** Refeições salvas. */
+  SavedMeals: undefined;
+  /** Editor de refeição salva; sem savedMealId = nova. */
+  SavedMealEditor: { savedMealId?: string } | undefined;
+  /**
+   * Escolher alimento (busca em Meus alimentos + quantidade e unidade). O
+   * resultado volta pelo canal de features/diet/model/foodPickerResult.ts
+   * (target.requestId). createdUserFoodId: alimento recém-criado no
+   * UserFoodForm (returnTo 'FoodPicker'), já selecionado ao voltar.
+   */
+  FoodPicker: { target: FoodPickerTarget; createdUserFoodId?: string };
 };
 
 export type AppTabParamList = {

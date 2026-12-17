@@ -39,6 +39,11 @@ export * from './diet/dietConstants';
 export * from './diet/dietMath';
 export * from './diet/dietFixtures';
 export * from './schemas/diet';
+// CP-N3.2 — códigos de erro e data.limit da dieta (movidos da API), unidades
+// que resolvem por alimento, mapeadores resposta → entrada e lookup híbrido.
+export * from './diet/dietErrorCodes';
+export * from './diet/dietUnits';
+export * from './diet/dietMappers';
 // CP-N2.2 — respostas de GET /users/me e GET /daily-missions.
 export * from './schemas/userProfile';
 export * from './schemas/dailyMission';
@@ -53,6 +58,8 @@ export * from './utils/timezone.utils';
 export * from './utils/calorieGoal.utils';
 // CP-N1.3 — função única das metas diárias (carbo/gordura/água ausentes).
 export * from './utils/dailyTargets.utils';
+// CP-N3.2 — diferença em % (total da dieta × meta declarada).
+export * from './utils/percent.utils';
 // CP-N0.3 — datas e "hoje" (dia local, janela de retroativo, semana).
 export * from './dates';
 export type { HistoryQuery, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';

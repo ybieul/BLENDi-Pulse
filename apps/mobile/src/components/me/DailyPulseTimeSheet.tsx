@@ -53,6 +53,10 @@ export interface DailyPulseTimeSheetProps {
   initialMinute: number;
   onConfirm: (time: { hour: number; minute: number }) => void;
   onClose: () => void;
+  /** CP-N3.2 — título próprio (padrão: o do Daily Pulse). Reusado no horário da refeição da dieta. */
+  title?: string;
+  /** CP-N3.2 — texto do botão de confirmar (padrão: o do Daily Pulse). */
+  confirmLabel?: string;
 }
 
 // ─── WheelColumn ──────────────────────────────────────────────────────────────
@@ -182,6 +186,8 @@ export function DailyPulseTimeSheet({
   initialMinute,
   onConfirm,
   onClose,
+  title,
+  confirmLabel,
 }: DailyPulseTimeSheetProps) {
   const { t } = useAppTranslation();
   const colors = useColors();
@@ -346,7 +352,7 @@ export function DailyPulseTimeSheet({
         >
           <View style={styles.handle} />
 
-          <Text style={styles.title}>{t('me.notifications.timePicker.title')}</Text>
+          <Text style={styles.title}>{title ?? t('me.notifications.timePicker.title')}</Text>
 
           <View style={styles.wheelsRow}>
             <WheelColumn
@@ -368,7 +374,7 @@ export function DailyPulseTimeSheet({
 
           <View style={styles.confirmButton}>
             <AuthButton onPress={handleConfirm}>
-              {t('me.notifications.timePicker.done')}
+              {confirmLabel ?? t('me.notifications.timePicker.done')}
             </AuthButton>
           </View>
         </Animated.View>

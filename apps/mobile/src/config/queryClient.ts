@@ -76,11 +76,27 @@ export function isTodaySupplementStackKey(queryKey: QueryKey, now = new Date()):
   return typeof localDate === 'string' && isLocalDate(localDate) && localDate === deviceToday(now);
 }
 
+/**
+ * CP-N3.2 — Da dieta só se guarda a ATIVA (['dietPlan', 'active']): a de um
+ * dia (?date=) é consulta pontual. Das listas de Meus alimentos e refeições
+ * salvas só a contagem do índice (['userFoods'|'savedMeals', 'count']): as
+ * páginas e buscas são de edição, que é online (decisão 5; risco D2).
+ */
+export const DIET_PERSISTED_SUBKEYS = {
+  dietPlan: 'active',
+  userFoods: 'count',
+  savedMeals: 'count',
+} as const;
+
 export function shouldPersistQuery(queryKey: QueryKey, now = new Date()): boolean {
   const rootKey = getQueryRoot(queryKey);
   if (rootKey === null || !persistableQueryRoots.has(rootKey)) return false;
   if (rootKey === 'nutritionDay') return isRecentNutritionDayKey(queryKey, now);
   if (rootKey === 'supplementStack') return isTodaySupplementStackKey(queryKey, now);
+  if (rootKey === 'dietPlan' || rootKey === 'userFoods' || rootKey === 'savedMeals') {
+    return queryKey[1] === DIET_PERSISTED_SUBKEYS[rootKey];
+  }
+  if (rootKey === 'userFood') return typeof queryKey[1] === 'string' && queryKey[1].length > 0;
   return true;
 }
 

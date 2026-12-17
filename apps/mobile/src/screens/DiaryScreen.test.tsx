@@ -71,6 +71,11 @@ jest.mock('./HistoryScreen', () => {
   const { View: MockView } = require('react-native') as typeof import('react-native');
   return { HistoryScreen: ({ header }: { header: ReactNode }) => <MockView testID="history-screen">{header}</MockView> };
 });
+// CP-N3.2 — o segmento Listas virou índice (ListsIndex): os dados da dieta
+// vêm de hooks do React Query; aqui, sem rede.
+jest.mock('../features/diet/hooks/useDietPlan', () => ({ useDietPlan: () => ({ data: null }) }));
+jest.mock('../features/diet/hooks/useUserFoods', () => ({ useUserFoodsCount: () => ({ data: 3 }) }));
+jest.mock('../features/diet/hooks/useSavedMeals', () => ({ useSavedMealsCount: () => ({ data: 1 }) }));
 jest.mock('./ShoppingListsScreen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const { View: MockView } = require('react-native') as typeof import('react-native');

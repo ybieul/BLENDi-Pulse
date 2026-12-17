@@ -23,7 +23,9 @@
 
 import {
   DIET_LIST_FIRST_PAGE,
+  DIET_QUOTA_LIMIT_KEYS,
   FREE_USER_FOODS,
+  USER_FOOD_ERROR_CODES,
   USER_FOODS_TOTAL_MAX,
   normalizeFoodName,
   userFoodConsistencyIssues,
@@ -45,17 +47,9 @@ import {
   type StoredUserFood,
 } from './dietFoods.service';
 
-export const USER_FOOD_ERROR_CODES = {
-  invalidId: 'userFood/invalid-id',
-  notFound: 'userFood/not-found',
-  /** Teto total da conta (todos os planos, arquivados inclusive). */
-  totalLimit: 'userFood/total-limit',
-  /** E11000 sem alimento com o clientRequestId (não deveria acontecer). */
-  conflict: 'userFood/conflict',
-} as const;
-
-/** Valor de `data.limit` no 403 do grátis (o app abre o paywall certo). */
-export const USER_FOOD_FREE_LIMIT_KEY = 'user_foods';
+// CP-N3.2 — USER_FOOD_ERROR_CODES e o valor de data.limit do 403 do grátis
+// (DIET_QUOTA_LIMIT_KEYS.userFoods = 'user_foods') vêm do shared (mesmos
+// valores de antes): o app compara com as mesmas constantes.
 
 const invalidId = () => dietApiError(400, USER_FOOD_ERROR_CODES.invalidId, 'Invalid user food id.');
 const notFound = () => dietApiError(404, USER_FOOD_ERROR_CODES.notFound, 'User food not found.');
@@ -126,7 +120,7 @@ export async function createUserFood(userId: unknown, input: CreateUserFoodData)
     const active = await UserFoodModel.countDocuments({ userId, archivedAt: null });
     if (active >= FREE_USER_FOODS) {
       throw dietApiError(403, PRO_REQUIRED_CODE, 'Pulse Pro required.', {
-        data: { limit: USER_FOOD_FREE_LIMIT_KEY, max: FREE_USER_FOODS },
+        data: { limit: DIET_QUOTA_LIMIT_KEYS.userFoods, max: FREE_USER_FOODS },
       });
     }
   }

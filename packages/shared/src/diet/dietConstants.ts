@@ -14,8 +14,9 @@
 // solto na API, no app ou no resto do shared.
 
 import { ML_PER_US_FLUID_OUNCE } from '../blenderLimits';
-import type { MealOption } from '../calorieCounter';
+import type { FoodUnit, MealOption } from '../calorieCounter';
 import { NUTRIENT_LIMITS } from '../schemas/nutrition';
+import { USER_UNIT_SYSTEMS } from '../schemas/user';
 import {
   DAILY_CALORIE_TARGET_MAX,
   DAILY_CALORIE_TARGET_MIN,
@@ -133,6 +134,14 @@ export const USER_FOOD_BASE_AMOUNT = 100;
  */
 export const USER_FOOD_MACRO_PER_100_MAX = USER_FOOD_BASE_AMOUNT;
 export const KCAL_PER_GRAM_FAT = 9;
+/**
+ * CP-N3.2 — kcal por grama de proteína e de carboidrato (Atwater 4/4/9, com
+ * KCAL_PER_GRAM_FAT): "kcal vazio = calculado pelos macros" no formulário de
+ * alimento e no total da opção (caloriesFromMacros, dietMath.ts), igual ao
+ * registro rápido.
+ */
+export const KCAL_PER_GRAM_PROTEIN = 4;
+export const KCAL_PER_GRAM_CARBS = 4;
 export const USER_FOOD_CALORIES_PER_100_MAX = USER_FOOD_MACRO_PER_100_MAX * KCAL_PER_GRAM_FAT;
 
 /**
@@ -207,6 +216,44 @@ export const DIET_TARGET_RANGES = {
 export const DIET_LIST_FIRST_PAGE = 1;
 export const DIET_LIST_PAGE_SIZE_DEFAULT = 20;
 export const DIET_LIST_PAGE_SIZE_MAX = 50;
+
+// ─── Tempos das telas (CP-N3.2) ───────────────────────────────────────────────
+
+/**
+ * Espera depois da última tecla antes de buscar em GET /user-foods (FoodPicker
+ * e Meus alimentos). 300 ms: digitação contínua (≈ 150–250 ms entre teclas)
+ * não dispara uma busca por letra (limite de 120 req/min por pessoa na API),
+ * e a lista ainda parece responder na hora.
+ */
+export const DIET_SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * Timeout do app no PUT /diet-plan (as outras rotas usam DEFAULT_API_TIMEOUT_MS
+ * = 10 s no app). O corpo pode chegar a DIET_PLAN_BODY_MAX_BYTES (512 KB: em
+ * rede móvel lenta o envio sozinho leva vários segundos) e o servidor carrega
+ * os alimentos, recalcula a dieta inteira e grava numa transação que pode ser
+ * repetida (WriteConflict). Não chama IA, então fica abaixo do timeout das
+ * rotas de IA (AI_CLIENT_TIMEOUT_MS, 45–100 s): 30 s = 3× o padrão. Um
+ * timeout que chegou ao servidor é tratado no app (C1: GET e comparar antes
+ * de mostrar conflito).
+ */
+export const DIET_PLAN_SAVE_TIMEOUT_MS = 30_000;
+
+// ─── Exibição (CP-N3.2) ───────────────────────────────────────────────────────
+
+/**
+ * Casas decimais da QUANTIDADE de um item nas telas e campos (risco G1: nunca
+ * 3+). A quantidade é o que a pessoa digita (1,25 xícara); 2 casas cobrem
+ * frações comuns (¼ = 0,25) sem mostrar ruído de ponto flutuante.
+ */
+export const DIET_QUANTITY_DECIMALS = 2;
+
+/**
+ * Casas decimais dos macros em gramas nas telas. Igual à precisão com que a
+ * API arredonda e grava os nutrientes (roundNutrient: 1 casa), para a tela não
+ * mostrar um dígito que o servidor não guarda.
+ */
+export const DIET_MACRO_DECIMALS = 1;
 
 // ─── Listas fechadas ──────────────────────────────────────────────────────────
 
@@ -292,6 +339,35 @@ export const DIET_AMOUNT_ERROR_CODES = [
   'exceeds_item_limits',
 ] as const;
 export type DietAmountErrorCode = (typeof DIET_AMOUNT_ERROR_CODES)[number];
+
+/**
+ * CP-N3.2 — Erros de resolveAmount que dizem que a UNIDADE não serve para o
+ * alimento (o seletor esconde a unidade). Os outros (invalid_quantity,
+ * amount_out_of_range, exceeds_item_limits) dependem da QUANTIDADE digitada:
+ * a unidade aparece e o campo de quantidade mostra o motivo.
+ */
+export const DIET_UNIT_BLOCKING_ERROR_CODES = [
+  'unit_not_applicable',
+  'needs_density',
+  'needs_unit_weight',
+  'serving_not_found',
+  'invalid_food',
+] as const satisfies readonly DietAmountErrorCode[];
+
+/** Sistema de unidades da conta: a MESMA lista do unitSystem de schemas/user.ts. */
+export const DIET_UNIT_SYSTEMS = USER_UNIT_SYSTEMS;
+export type DietUnitSystem = (typeof DIET_UNIT_SYSTEMS)[number];
+
+/**
+ * CP-N3.2 (decisão 4) — Unidade padrão ao adicionar um alimento, pela conta:
+ * métrico → g, imperial → oz. Se a de massa não resolve (por 100 ml sem
+ * densidade), a de volume do mesmo sistema (ml / fl oz); senão, a primeira de
+ * FOOD_UNITS que resolve (defaultUnitFor, dietUnits.ts).
+ */
+export const DIET_DEFAULT_UNITS_BY_SYSTEM = {
+  metric: ['g', 'ml'],
+  imperial: ['oz', 'fl_oz'],
+} as const satisfies Record<DietUnitSystem, readonly FoodUnit[]>;
 
 /**
  * Por que um item ficou SEM CONTA (campo `unresolved`): os da conta + alimento

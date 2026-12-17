@@ -15,11 +15,12 @@ import { useBlendStore } from '../../store/blend.store';
 import { hasUnfinishedBlend } from '../../utils/blendTimer.utils';
 import { createBlendSubmissionIds } from '../../utils/pendingBlends.utils';
 import { generateClientRequestId } from '../../utils/clientRequestId.utils';
+import { SHEET_CLOSE_MS } from '../../utils/sheetTiming';
 import { RegisterSheet } from './RegisterSheet';
 import { RegisterContext, type QuickLogTarget } from './registerContext';
 
 /** Tempo da folha descendo: até lá ela ainda conta como na tela. */
-export const REGISTER_SHEET_CLOSE_MS = 450;
+export const REGISTER_SHEET_CLOSE_MS = SHEET_CLOSE_MS;
 
 export type RegisterStep = 'menu' | 'quick' | 'water';
 

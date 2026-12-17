@@ -42,6 +42,7 @@ import { api } from '../config/api';
 import { createAppStorage } from '../config/storage';
 import { clearLastPantryPreview } from '../utils/pantryLastPreview.utils';
 import { queryClient, queryPersister } from '../config/queryClient';
+import { clearDietDeviceData } from '../features/diet/model/dietDeviceData';
 import { clearProfilePhotoCache } from '../utils/profilePhotoCache.utils';
 import {
   clearAllPendingBlends,
@@ -304,6 +305,9 @@ function clearAccountDeviceData(userId: string | undefined, options: { accountDe
   bestEffort(() => useBlendStore.getState().resetForSignOut());
   bestEffort(() => usePulseAIStore.getState().clearPendingProtocol());
   bestEffort(() => useOnboardingStore.getState().resetOnboarding());
+  // CP-N3.2 (risco D4): rascunho da Minha dieta, revision guardada depois do
+  // próprio DELETE (D11) e FoodPicker pendente — a conta seguinte começa sem nada.
+  bestEffort(() => clearDietDeviceData());
 }
 
 /**

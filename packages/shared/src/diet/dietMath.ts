@@ -55,6 +55,9 @@ import {
   DIET_RESOLVED_AMOUNT_MAX,
   DIET_RESOLVED_AMOUNT_MIN,
   DIET_UNIT_CONVERSIONS,
+  KCAL_PER_GRAM_CARBS,
+  KCAL_PER_GRAM_FAT,
+  KCAL_PER_GRAM_PROTEIN,
   WEEKDAYS,
   USER_FOOD_BASE_AMOUNT,
   type DietAmountErrorCode,
@@ -348,6 +351,22 @@ export function findUnresolvableServings(
     const result = resolveAmount(1, 'serving', food, serving.id);
     return result.ok ? [] : [{ servingIndex, servingId: serving.id, error: result.error }];
   });
+}
+
+// ─── kcal a partir dos macros (CP-N3.2) ───────────────────────────────────────
+
+/**
+ * kcal calculadas pelos macros (4/4/9: KCAL_PER_GRAM_PROTEIN,
+ * KCAL_PER_GRAM_CARBS, KCAL_PER_GRAM_FAT), INTEIRAS — o valor mostrado
+ * ("Calculado pelos macros") é o que vai no envio, como no registro rápido
+ * (apps/mobile/src/features/register/quickLog.utils.ts). Valor não finito
+ * ou negativo conta como 0. Quem chama confere o teto do campo.
+ */
+export function caloriesFromMacros(protein: number, carbs: number, fat: number): number {
+  const grams = (value: number) => (isFiniteNumber(value) && value > 0 ? value : 0);
+  return Math.round(
+    grams(protein) * KCAL_PER_GRAM_PROTEIN + grams(carbs) * KCAL_PER_GRAM_CARBS + grams(fat) * KCAL_PER_GRAM_FAT
+  );
 }
 
 // ─── Item, opção, refeição ────────────────────────────────────────────────────

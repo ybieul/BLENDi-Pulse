@@ -20,8 +20,10 @@
 
 import {
   DIET_LIST_FIRST_PAGE,
+  DIET_QUOTA_LIMIT_KEYS,
   FREE_SAVED_MEALS,
   SAVED_MEALS_TOTAL_MAX,
+  SAVED_MEAL_ERROR_CODES,
   buildDietItemResponse,
   computeOptionTotals,
   evaluateDietItem,
@@ -52,15 +54,8 @@ import {
 } from './dietFoods.service';
 import { loadIsPro } from './userFood.service';
 
-export const SAVED_MEAL_ERROR_CODES = {
-  invalidId: 'savedMeal/invalid-id',
-  notFound: 'savedMeal/not-found',
-  totalLimit: 'savedMeal/total-limit',
-  conflict: 'savedMeal/conflict',
-} as const;
-
-/** Valor de `data.limit` no 403 do grátis. */
-export const SAVED_MEAL_FREE_LIMIT_KEY = 'saved_meals';
+// CP-N3.2 — SAVED_MEAL_ERROR_CODES e o valor de data.limit do 403 do grátis
+// (DIET_QUOTA_LIMIT_KEYS.savedMeals = 'saved_meals') vêm do shared (mesmos valores).
 
 type StoredSavedMeal = ISavedMeal & { _id: mongoose.Types.ObjectId };
 type ValidatedItem = CreateSavedMealData['items'][number];
@@ -134,7 +129,7 @@ export async function createSavedMeal(userId: unknown, input: CreateSavedMealDat
   const count = await SavedMealModel.countDocuments({ userId });
   if (count >= FREE_SAVED_MEALS && !(await loadIsPro(userId))) {
     throw dietApiError(403, PRO_REQUIRED_CODE, 'Pulse Pro required.', {
-      data: { limit: SAVED_MEAL_FREE_LIMIT_KEY, max: FREE_SAVED_MEALS },
+      data: { limit: DIET_QUOTA_LIMIT_KEYS.savedMeals, max: FREE_SAVED_MEALS },
     });
   }
   if (count >= SAVED_MEALS_TOTAL_MAX) {

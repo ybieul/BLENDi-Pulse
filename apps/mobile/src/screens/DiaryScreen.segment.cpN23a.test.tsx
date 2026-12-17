@@ -5,6 +5,9 @@
 //   - abrir uma tela da pilha do Diário (lista, Gerenciar stack) ou por cima
 //     (Relatório, Upgrade) e voltar mantém o segmento;
 //   - só trocar de ABA volta para Dia e confirma o apagar pendente.
+// CP-N3.2: o segmento Listas virou índice (Minha dieta, Meus alimentos,
+// Refeições salvas + as listas de compras logo abaixo). As entradas abrem
+// rotas da pilha do Diário — voltar delas também mantém Listas.
 import { Pressable, Text, View } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -70,6 +73,12 @@ jest.mock('./HistoryScreen', () => {
   const RN = require('react-native') as typeof import('react-native');
   return { HistoryScreen: ({ header }: { header: import('react').ReactNode }) => <RN.View testID="progress-view">{header}</RN.View> };
 });
+// CP-N3.2 — dados do índice de Listas (sem rede).
+jest.mock('../hooks/useIsPro', () => ({ useIsPro: () => false }));
+jest.mock('../hooks/useDateFormat', () => ({ useDateFormat: () => ({ formatShortDate: (date: string) => date }) }));
+jest.mock('../features/diet/hooks/useDietPlan', () => ({ useDietPlan: () => ({ data: null }) }));
+jest.mock('../features/diet/hooks/useUserFoods', () => ({ useUserFoodsCount: () => ({ data: 3 }) }));
+jest.mock('../features/diet/hooks/useSavedMeals', () => ({ useSavedMealsCount: () => ({ data: 1 }) }));
 jest.mock('./ShoppingListsScreen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const RN = require('react-native') as typeof import('react-native');
@@ -110,6 +119,10 @@ function TrackStack() {
       <Track.Screen name="TrackMain" component={DiaryScreen as never} />
       <Track.Screen name="ShoppingListDetail">{(props: { navigation: NavigationProp<ParamListBase> }) => <BackScreen navigation={props.navigation} testID="list-detail" />}</Track.Screen>
       <Track.Screen name="ManageStack">{(props: { navigation: NavigationProp<ParamListBase> }) => <BackScreen navigation={props.navigation} testID="manage-stack" />}</Track.Screen>
+      {/* CP-N3.2 — rotas da dieta abertas pelo índice. */}
+      <Track.Screen name="DietPlan">{(props: { navigation: NavigationProp<ParamListBase> }) => <BackScreen navigation={props.navigation} testID="diet-plan" />}</Track.Screen>
+      <Track.Screen name="UserFoods">{(props: { navigation: NavigationProp<ParamListBase> }) => <BackScreen navigation={props.navigation} testID="user-foods" />}</Track.Screen>
+      <Track.Screen name="SavedMeals">{(props: { navigation: NavigationProp<ParamListBase> }) => <BackScreen navigation={props.navigation} testID="saved-meals" />}</Track.Screen>
     </Track.Navigator>
   );
 }
@@ -230,6 +243,39 @@ describe('CP-N2.3a — segmento do Diário só volta para Dia ao trocar de aba',
 
     expect(screen.getByTestId('list-detail')).toBeTruthy();
     press('list-detail-back');
+    expect(selected('lists')).toBe(true);
+  });
+
+  it('CP-N3.2 — Listas → Minha dieta / Meus alimentos / Refeições salvas → voltar = Listas', () => {
+    renderApp();
+    press('diary-segment-lists');
+    expect(screen.getByTestId('lists-index')).toBeTruthy();
+    expect(screen.getByTestId('lists-view')).toBeTruthy();
+
+    for (const [entry, target] of [
+      ['lists-entry-diet', 'diet-plan'],
+      ['lists-entry-user-foods', 'user-foods'],
+      ['lists-entry-saved-meals', 'saved-meals'],
+    ] as const) {
+      press(entry);
+      expect(screen.getByTestId(target)).toBeTruthy();
+      press(`${target}-back`);
+      expect(selected('lists')).toBe(true);
+      expect(screen.getByTestId('lists-index')).toBeTruthy();
+    }
+    expect(mockFlush).not.toHaveBeenCalled();
+  });
+
+  it('CP-N3.2 — trocar de aba com a Minha dieta aberta: na volta, a Minha dieta e depois Listas', () => {
+    renderApp();
+    press('diary-segment-lists');
+    press('lists-entry-diet');
+
+    goToTab('Home');
+    goToTab('Track');
+
+    expect(screen.getByTestId('diet-plan')).toBeTruthy();
+    press('diet-plan-back');
     expect(selected('lists')).toBe(true);
   });
 });

@@ -14,6 +14,10 @@ import type { PersistedClient } from '@tanstack/query-persist-client-core';
 import {
   blendHistorySchema,
   dailyMissionSchema,
+  dietPlanSchema,
+  savedMealListResponseSchema,
+  userFoodListResponseSchema,
+  userFoodSchema,
   hydrationHistorySchema,
   nutritionDaySchema,
   supplementHistorySchema,
@@ -91,6 +95,15 @@ export function isSupplementStackData(data: unknown): boolean {
   );
 }
 
+/**
+ * CP-N3.2 — A dieta ativa guarda o objeto da dieta (DietPlanResponse) ou
+ * `null` = "sem dieta" (404 dietPlan/not-found virou sucesso no queryFn — D1):
+ * o estado vazio também abre offline.
+ */
+export function isDietPlanCacheData(data: unknown): boolean {
+  return data === null || dietPlanSchema.safeParse(data).success;
+}
+
 export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck | null> = {
   nutritionDay: matches(nutritionDaySchema),
   blendHistory: pageOrInfinite(blendHistorySchema),
@@ -101,6 +114,11 @@ export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck
   dailyMissions: matches(dailyMissionSchema),
   // CP-N2.3a — conferência do app (o shared não tem o schema da resposta).
   supplementStack: isSupplementStackData,
+  // CP-N3.2 — dieta ativa (ou null), alimento por id e contagens do índice.
+  dietPlan: isDietPlanCacheData,
+  userFood: matches(userFoodSchema),
+  userFoods: pageOrInfinite(userFoodListResponseSchema),
+  savedMeals: pageOrInfinite(savedMealListResponseSchema),
   // Sem schema de resposta no shared (ainda): só a versão protege.
   user: null,
   favorites: null,

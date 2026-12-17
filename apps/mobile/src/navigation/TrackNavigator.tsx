@@ -2,6 +2,10 @@
 // Stack navigator da aba Diário (rota "Track"): Diário (Dia | Progresso |
 // Listas), gerenciar stack e detalhe de uma lista. CP-N2.1: Histórico e
 // Listas deixaram de ser rotas — são segmentos do Diário.
+// CP-N3.2: as telas da dieta (Minha dieta, Meus alimentos, refeições salvas,
+// FoodPicker) são rotas desta pilha, abertas pelo índice do segmento Listas.
+// Por ficarem na pilha da aba, voltar delas mantém o segmento Listas
+// (useLeaveAppTab só volta para Dia ao TROCAR de aba).
 
 import { useCallback } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -19,6 +23,15 @@ import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useSupplementStack } from '../hooks/useSupplementStack';
 import { useToday } from '../hooks/useToday';
 import { showToast } from '../utils/toast.utils';
+import { DietDayTypesScreen } from '../features/diet/screens/DietDayTypesScreen';
+import { DietMealEditorScreen } from '../features/diet/screens/DietMealEditorScreen';
+import { DietPlanScreen } from '../features/diet/screens/DietPlanScreen';
+import { DietTargetsScreen } from '../features/diet/screens/DietTargetsScreen';
+import { FoodPickerScreen } from '../features/diet/screens/FoodPickerScreen';
+import { SavedMealEditorScreen } from '../features/diet/screens/SavedMealEditorScreen';
+import { SavedMealsScreen } from '../features/diet/screens/SavedMealsScreen';
+import { UserFoodFormScreen } from '../features/diet/screens/UserFoodFormScreen';
+import { UserFoodsScreen } from '../features/diet/screens/UserFoodsScreen';
 
 const Stack = createNativeStackNavigator<TrackStackParamList>();
 
@@ -111,6 +124,16 @@ export function TrackNavigator() {
       <Stack.Screen name="TrackMain" component={DiaryScreen} />
       <Stack.Screen name="ManageStack" component={ManageStackRoute} />
       <Stack.Screen name="ShoppingListDetail" component={ShoppingListDetailScreen} />
+      {/* CP-N3.2 — Dieta. */}
+      <Stack.Screen name="DietPlan" component={DietPlanScreen} />
+      <Stack.Screen name="DietMealEditor" component={DietMealEditorScreen} />
+      <Stack.Screen name="DietTargets" component={DietTargetsScreen} />
+      <Stack.Screen name="DietDayTypes" component={DietDayTypesScreen} />
+      <Stack.Screen name="UserFoods" component={UserFoodsScreen} />
+      <Stack.Screen name="UserFoodForm" component={UserFoodFormScreen} />
+      <Stack.Screen name="SavedMeals" component={SavedMealsScreen} />
+      <Stack.Screen name="SavedMealEditor" component={SavedMealEditorScreen} />
+      <Stack.Screen name="FoodPicker" component={FoodPickerScreen} />
     </Stack.Navigator>
   );
 }

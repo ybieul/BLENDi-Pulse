@@ -56,6 +56,7 @@
 // Nenhum log; no PostHog só format/source. Nada de nome, macro ou meta.
 
 import {
+  DIET_PLAN_ERROR_CODES,
   FUTURE_DATE_SLACK_DAYS,
   addDays,
   buildDietItemResponse,
@@ -87,12 +88,7 @@ import {
   toStoredDietItem,
 } from './dietFoods.service';
 
-export const DIET_PLAN_ERROR_CODES = {
-  notFound: 'dietPlan/not-found',
-  revisionConflict: 'dietPlan/revision-conflict',
-  conflict: 'dietPlan/conflict',
-  dateOutOfWindow: 'dietPlan/date-out-of-window',
-} as const;
+// CP-N3.2 — DIET_PLAN_ERROR_CODES vem do shared (mesmos valores).
 
 export type StoredDietPlan = IDietPlan & { _id: mongoose.Types.ObjectId };
 
