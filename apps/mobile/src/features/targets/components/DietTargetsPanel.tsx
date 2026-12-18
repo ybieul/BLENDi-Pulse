@@ -22,6 +22,8 @@ import {
   type DietTargetsBasis,
 } from '@blendi/shared';
 
+import { WithInfo } from '../../../components/ui/InfoButton';
+import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
@@ -128,9 +130,11 @@ export function DietTargetsPanel({ diet, basis, isPro, disabled, onSelectBasis, 
   return (
     <View style={styles.panel} testID="targets-diet-panel">
       <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {t('targets.diet.basisTitle')}
-        </Text>
+        <WithInfo info={<InfoTopicButton name="targetsBasis" />}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {t('targets.diet.basisTitle')}
+          </Text>
+        </WithInfo>
         <View accessibilityRole="radiogroup" style={styles.panel}>
           {DIET_TARGETS_BASIS.map(value => {
             const preview = dietPreviewFor(diet, value);

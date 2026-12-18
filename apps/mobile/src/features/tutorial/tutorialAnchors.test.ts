@@ -57,13 +57,13 @@ describe('CP-C2 — âncoras e telas do roteiro inicial', () => {
   it('toda tela do roteiro é uma rota que o motor abre', () => {
     const bad = (content?.steps ?? []).filter((step) => !isTutorialScreen(step.screen));
     expect(bad.map((step) => `${step.id} → ${step.screen}`)).toEqual([]);
-    expect(TUTORIAL_SCREEN_NAMES).toEqual(['Home', 'PulseAIChat', 'Blend', 'TrackMain', 'Me']);
+    expect(TUTORIAL_SCREEN_NAMES).toEqual(['Home', 'PulseAIChat', 'Blend', 'TrackMain', 'TrackLists', 'DietPlan', 'DietMealPreview', 'Me']);
   });
 
   it('para plano grátis e Pro, só a condição tira etapas do plano', () => {
     if (!content) throw new Error('roteiro inválido');
-    for (const isPro of [false, true]) {
-      const plan = planTutorial(content, { isPro, blendiOwnership: 'blendi' }, 'en', {
+    for (const [isPro, hasDiet] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+      const plan = planTutorial(content, { isPro, blendiOwnership: 'blendi', hasDiet }, 'en', {
         isScreenSupported: isTutorialScreen,
         isAnchorSupported: isKnownTutorialAnchor,
       }, buildTutorialMarkerValues('250 ml'));

@@ -35,6 +35,7 @@ import { useDietFormat } from '../hooks/useDietFormat';
 import { useDietPlan } from '../hooks/useDietPlan';
 import { useSavedMealsCount } from '../hooks/useSavedMeals';
 import { useUserFoodsCount } from '../hooks/useUserFoods';
+import { TutorialAnchor } from '../../tutorial/TutorialAnchor';
 
 type IndexRoute = Extract<keyof TrackStackParamList, 'DietPlan' | 'UserFoods' | 'SavedMeals'>;
 
@@ -111,6 +112,7 @@ export function ListsIndex({ navigation }: { navigation: TrackStackScreenProps<'
 
   return (
     <View style={styles.root} testID="lists-index">
+      <TutorialAnchor id="diet.listsEntries">
       <View style={styles.entries}>
         {entries.map(entry => (
           <Pressable
@@ -135,6 +137,7 @@ export function ListsIndex({ navigation }: { navigation: TrackStackScreenProps<'
           </Pressable>
         ))}
       </View>
+      </TutorialAnchor>
       {/* 4ª entrada: Listas de compras (a tela de antes, com título "Listas de compras" e "+"). */}
       <View style={styles.shopping}>
         <ShoppingListsScreen navigation={navigation} />

@@ -9,7 +9,7 @@ import { after, before, beforeEach, describe, it, mock } from 'node:test';
 
 import express from 'express';
 import mongoose from 'mongoose';
-import { TUTORIAL_MAX_STEPS, tutorialContentSchema } from '@blendi/shared';
+import { TUTORIAL_MAX_STEPS, TUTORIAL_SCHEMA_HEADER, TUTORIAL_SCHEMA_VERSION, tutorialContentSchema, tutorialLegacyContentSchema } from '@blendi/shared';
 
 import { TutorialProgressModel } from '../models/TutorialProgress';
 import { tutorialRouter } from '../routes/tutorial';
@@ -129,8 +129,23 @@ describe('CP-C2 — rotas /tutorial', () => {
     assert.equal(updateCalls.length + deleteCalls.length, 0);
   });
 
-  it('GET /tutorial devolve o roteiro válido com ETag e cache curto; If-None-Match → 304', async () => {
+  it('CP-N3.5 — sem cabeçalho (build antigo): formato 1 válido para o schema antigo, Vary e 304 por versão', async () => {
     const res = await call('/tutorial');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('vary') ?? '', new RegExp(TUTORIAL_SCHEMA_HEADER, 'i'));
+    const body = (await res.json()) as { data: { content: { schemaVersion: number; steps: Array<Record<string, unknown>> } } };
+    assert.equal(body.data.content.schemaVersion, 1);
+    assert.equal(tutorialLegacyContentSchema.safeParse(body.data.content).success, true);
+    assert.equal(body.data.content.steps.some(step => 'topic' in step), false);
+    const legacyEtag = res.headers.get('etag');
+    assert.ok(legacyEtag);
+    // O ETag do formato 1 não vale para o app novo (e vice-versa).
+    const fresh = await call('/tutorial', { headers: { 'If-None-Match': legacyEtag, [TUTORIAL_SCHEMA_HEADER]: String(TUTORIAL_SCHEMA_VERSION) } });
+    assert.equal(fresh.status, 200);
+  });
+
+  it('GET /tutorial devolve o roteiro válido com ETag e cache curto; If-None-Match → 304', async () => {
+    const res = await call('/tutorial', { headers: { [TUTORIAL_SCHEMA_HEADER]: String(TUTORIAL_SCHEMA_VERSION) } });
     assert.equal(res.status, 200);
     const etag = res.headers.get('etag');
     assert.ok(etag);
@@ -139,7 +154,7 @@ describe('CP-C2 — rotas /tutorial', () => {
     assert.equal(body.success, true);
     assert.equal(tutorialContentSchema.safeParse(body.data.content).success, true);
 
-    const cachedRes = await call('/tutorial', { headers: { 'If-None-Match': etag } });
+    const cachedRes = await call('/tutorial', { headers: { 'If-None-Match': etag, [TUTORIAL_SCHEMA_HEADER]: String(TUTORIAL_SCHEMA_VERSION) } });
     assert.equal(cachedRes.status, 304);
   });
 

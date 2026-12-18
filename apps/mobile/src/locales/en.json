@@ -2428,7 +2428,7 @@
     "stepCounter": "{{current}} of {{total}}",
     "stepA11y": "Step {{current}} of {{total}}",
     "skipA11yHint": "Ends the tour. You can replay it from Me.",
-    "replayRow": "Replay tutorial"
+    "replayRow": "Tutorials"
   },
   "diary": {
     "segments": {
@@ -2933,6 +2933,25 @@
       "twoSentences": "{{first}}. {{second}}",
       "labelWithUnit": "{{label}} ({{unit}})",
       "labelWithDetail": "{{label}}, {{detail}}"
+    },
+    "preview": {
+      "title": "Meal Editor",
+      "banner": "Example",
+      "bannerBody": "Sample data to show the editor. Nothing here is saved.",
+      "example": {
+        "mealName": "Breakfast",
+        "foods": {
+          "oats": "Rolled oats",
+          "milk": "Milk",
+          "banana": "Banana",
+          "yogurt": "Plain yogurt",
+          "granola": "Granola"
+        },
+        "dayTypes": {
+          "training": "Training",
+          "rest": "Rest"
+        }
+      }
     }
   },
   "userFoods": {
@@ -3230,5 +3249,108 @@
     },
     "minorBlocked": "For people under 18, BLENDi doesn't create weight-loss targets. Go back and choose another goal.",
     "minorBlockedBack": "Back to goal"
+  },
+  "timeWheel": {
+    "hours": "Hours",
+    "minutes": "Minutes",
+    "close": "Close"
+  },
+  "tutorials": {
+    "title": "Tutorials",
+    "subtitle": "See the full tour again or just the part you want. Each item shows how many steps it has for you.",
+    "loading": "Loading the tutorials.",
+    "byTopic": "By Topic",
+    "rowHint": "Starts this tour. You can skip at any time.",
+    "rowA11y": "{{title}}. {{description}}. {{steps}}",
+    "stepsCount_one": "{{count}} step",
+    "stepsCount_other": "{{count}} steps",
+    "full": {
+      "title": "Full Tutorial",
+      "description": "The whole tour, from the start."
+    },
+    "topics": {
+      "home": {
+        "title": "Home",
+        "description": "Level, water, rings, streak, missions and recipes."
+      },
+      "register": {
+        "title": "Register",
+        "description": "Everything you can log from the Register button."
+      },
+      "diary": {
+        "title": "Diary",
+        "description": "Day, Progress and Lists, and how to add to a meal."
+      },
+      "diet": {
+        "title": "My Diet",
+        "description": "Set up your diet, mark meals and a look at the meal editor."
+      },
+      "blend": {
+        "title": "Blend",
+        "description": "The blend timer, step by step and how to log a blend."
+      },
+      "pulseAi": {
+        "title": "Pulse AI",
+        "description": "Ask for recipes, history, favorites and the Pantry Scanner."
+      },
+      "profile": {
+        "title": "Me",
+        "description": "Progress, goals, allergies, preferences and your plan."
+      }
+    }
+  },
+  "info": {
+    "a11yLabel": "Learn more about {{topic}}",
+    "close": "Close",
+    "dietFormats": {
+      "topic": "the two ways to set up a diet",
+      "title": "Only Targets or Meals",
+      "body": "Only daily targets is for when you just have the calories and macros of the day, for example from your nutritionist. Build meals is for when you have the meals and their foods: then you can mark each meal on the Today card and see what is planned in the Diary."
+    },
+    "dayTypes": {
+      "topic": "day types",
+      "title": "Day Types",
+      "body": "Day types let your diet change by day, like training and rest days, each with its own meals and targets. Pick the weekdays of each type. Day types are part of Pulse Pro."
+    },
+    "declaredTargets": {
+      "topic": "the day total and the targets",
+      "title": "Day Total and Targets",
+      "body": "The day total adds up the meals of the selected day type. The targets are the totals written in your diet, by your nutritionist or by you. If they do not match, check the amounts in the meals. Values are estimates."
+    },
+    "mealTime": {
+      "topic": "the meal time",
+      "title": "Meal Time",
+      "body": "The time is optional. It keeps your meals in order during the day, on the Today card and in My Diet."
+    },
+    "mealOptions": {
+      "topic": "options and the star",
+      "title": "Options and the Star",
+      "body": "Options are alternatives for the same meal, like eggs or yogurt for breakfast. The star marks the option used to add up your day and compare it with your targets. When you mark the meal, you choose which option you ate."
+    },
+    "mealMode": {
+      "topic": "totals or foods",
+      "title": "Totals or Foods",
+      "body": "By totals: type the calories and macros of the option, as they are in your diet. By foods: choose each food and its amount, and the app adds up the total for you. Use foods when the diet lists amounts, like 40 g of oats. Values are estimates."
+    },
+    "userFoodBase": {
+      "topic": "how to fill the values",
+      "title": "How to Fill the Values",
+      "body": "Copy the values from the label. Per 100 g is for solid food you weigh, per 100 ml for drinks and liquids, and per unit for food you count, like one egg or one bar. The base cannot change after the food is created."
+    },
+    "userFoodServings": {
+      "topic": "servings and density",
+      "title": "Servings and Density",
+      "body": "Servings are your own measures, like one scoop or one cup, with their weight or volume. Then you can log that food by the serving. Density is only needed to log in ml a food with values per 100 g, or the other way around."
+    },
+    "calorieFloor": {
+      "topic": "the calorie floor",
+      "title": "Calorie Floor",
+      "body": "BLENDi warns when a target goes below a minimum of calories per day, because very low targets can be harmful. If a health professional set a lower target for you, follow their guidance."
+    },
+    "targetsBasis": {
+      "topic": "which total counts as your target",
+      "title": "Which Total Counts",
+      "body": "The declared totals are the numbers written in your diet, by your nutritionist or by you. The calculated sum adds up the meals you entered, so it only works with every meal complete. Pick the one you trust more. Values are estimates."
+    }
   }
 }

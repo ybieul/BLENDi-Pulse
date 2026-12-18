@@ -25,6 +25,7 @@
 // lança) — usado pelo trackEvent do app e pelo captureServerEvent da API.
 
 import { AI_FEATURES } from '../aiFeatures';
+import { TUTORIAL_TOPICS } from '../schemas/tutorial';
 import { BLENDI_MODELS } from '../blenderLimits';
 import {
   DIET_FORMATS,
@@ -99,7 +100,9 @@ export const ANALYTICS_SCREEN_NAMES = [
   'PantryScanner',
 ] as const;
 const PANTRY_OPEN_SOURCES = ['tab', 'home_card', 'daily_recipe', 'deep_link'] as const;
-const TUTORIAL_MODES = ['full', 'whatsNew', 'review'] as const;
+// CP-N3.5 — 'topic': tour de um tema (página Tutoriais). Valor novo no enum,
+// mesma propriedade.
+const TUTORIAL_MODES = ['full', 'whatsNew', 'review', 'topic'] as const;
 const TUTORIAL_UNAVAILABLE_REASONS = [
   'condition',
   'route',
@@ -160,6 +163,9 @@ export const ANALYTICS_EVENTS = {
   },
   // Tutorial guiado (features/tutorial/TutorialController.ts)
   tutorial_started: { source: 'app', properties: { mode: enumOf(TUTORIAL_MODES), steps: num } },
+  // CP-N3.5 — tour de um tema da página Tutoriais. Evento novo (não muda o
+  // tutorial_started): sai junto com ele, com o tema da lista fechada.
+  tutorial_topic_started: { source: 'app', properties: { topic: enumOf(TUTORIAL_TOPICS), steps: num } },
   tutorial_step_viewed: {
     source: 'app',
     properties: { step_id: token(TUTORIAL_STEP_PATTERN), index: num, total: num },

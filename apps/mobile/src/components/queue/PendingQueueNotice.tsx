@@ -26,6 +26,7 @@ import {
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
+import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
 import { useAuthStore } from '../../store/auth.store';
 import { isOfflineNow } from '../../utils/offlineSubmit.utils';
 import { assertNever } from '../../utils/assertNever';
@@ -73,6 +74,9 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
   const opacity = useRef(new Animated.Value(0)).current;
 
   const hasItems = items.length > 0;
+  // CP-N3.5 — a folha aberta pausa o tour. Sem itens o componente some (e o
+  // Modal junto) mesmo com open true: aí não pode segurar o tour.
+  useTutorialBlockingSurface(open && hasItems);
   useEffect(() => {
     if (!hasItems) return undefined;
     setNow(new Date());

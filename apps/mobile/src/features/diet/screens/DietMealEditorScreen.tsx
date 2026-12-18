@@ -3,7 +3,7 @@
 // Edita direto no rascunho (store da base — dietDraftStore); quem grava é o
 // Salvar da Minha dieta (que continua montada embaixo, dona da sessão).
 //   • nome (DIET_MEAL_NAME_MAX_LENGTH), horário 'HH:MM' 24 h nas rodas do
-//     DailyPulseTimeSheet (sem lib nova; exibição no idioma), tipos de dia
+//     TimeWheelSheet (sem lib nova; exibição no idioma), tipos de dia
 //     (multi; grátis só "Todos os dias" — os outros com cadeado → paywall);
 //   • abas Opção A | B | C (DIET_OPTIONS_PER_MEAL_MAX, DIET_OPTION_LABELS),
 //     adicionar/remover; estrela "Usar na meta" = a opção de referência
@@ -43,7 +43,9 @@ import {
   spacing,
 } from '@blendi/shared';
 
-import { DailyPulseTimeSheet } from '../../../components/me/DailyPulseTimeSheet';
+import { TimeWheelSheet } from '../../../components/ui/TimeWheelSheet';
+import { WithInfo } from '../../../components/ui/InfoButton';
+import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
@@ -95,6 +97,9 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const [timeSheetVisible, setTimeSheetVisible] = useState(false);
+  // CP-N3.5 — horário inicial das rodas, tirado no toque (não a cada render:
+  // new Date() no render reabria a folha a cada virada de minuto).
+  const [timeSheetInitial, setTimeSheetInitial] = useState<{ hour: number; minute: number } | null>(null);
   const showErrors = attempted || route.params?.showErrors === true;
 
   const mealIdRef = useRef(mealId);
@@ -317,8 +322,11 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
   };
 
   const timeText = formatMealTime(meal.time);
-  const now = new Date();
-  const initialTime = mealTimeParts(meal.time, { hour: now.getHours(), minute: now.getMinutes() });
+  const openTimeSheet = () => {
+    const now = new Date();
+    setTimeSheetInitial(mealTimeParts(meal.time, { hour: now.getHours(), minute: now.getMinutes() }));
+    setTimeSheetVisible(true);
+  };
   const otherDayTypes = draft.plan.dayTypes.filter(
     type => type.id !== DIET_DEFAULT_DAY_TYPE_ID || meal.dayTypeIds.includes(type.id),
   );
@@ -359,7 +367,9 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
 
         {/* Horário */}
         <View style={styles.section}>
-          <Text style={styles.label}>{t('diet.mealEditor.timeLabel')}</Text>
+          <WithInfo info={<InfoTopicButton name="mealTime" />}>
+            <Text style={styles.label}>{t('diet.mealEditor.timeLabel')}</Text>
+          </WithInfo>
           <View style={localStyles.timeRow}>
             <Pressable
               testID="diet-meal-time"
@@ -369,7 +379,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                 value: timeText ?? t('diet.plan.mealNoTime'),
               })}
               accessibilityHint={t('diet.mealEditor.timePick')}
-              onPress={() => setTimeSheetVisible(true)}
+              onPress={openTimeSheet}
               style={[styles.input, styles.grow, styles.rowHeader]}
             >
               <Ionicons name="time-outline" size={sizes.iconMd} color={colors.text.secondary} />
@@ -432,7 +442,9 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
 
         {/* Abas de opção */}
         <View style={styles.section}>
-          <Text style={styles.label}>{t('diet.mealEditor.optionsLabel')}</Text>
+          <WithInfo info={<InfoTopicButton name="mealOptions" />}>
+            <Text style={styles.label}>{t('diet.mealEditor.optionsLabel')}</Text>
+          </WithInfo>
           <View style={localStyles.tabs} accessibilityRole="tablist" testID="diet-meal-tabs">
             {meal.options.map(item => {
               const selected = item.id === option.id;
@@ -535,6 +547,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
             testID="diet-meal-items"
             mode={option.mode}
             onModeChange={mode => dispatch({ type: 'setOptionMode', mealId, optionId: option.id, mode })}
+            modeLabelAccessory={<InfoTopicButton name="mealMode" />}
             items={option.items}
             foods={foods.foods}
             loadingFoodIds={foods.loadingIds}
@@ -587,10 +600,10 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
         </Pressable>
       </View>
 
-      <DailyPulseTimeSheet
+      <TimeWheelSheet
         visible={timeSheetVisible}
-        initialHour={initialTime.hour}
-        initialMinute={initialTime.minute}
+        initialHour={timeSheetInitial?.hour ?? 0}
+        initialMinute={timeSheetInitial?.minute ?? 0}
         title={t('diet.mealEditor.timeTitle')}
         confirmLabel={t('diet.mealEditor.timeDone')}
         onClose={() => setTimeSheetVisible(false)}

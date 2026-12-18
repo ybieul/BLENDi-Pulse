@@ -11,6 +11,7 @@ import {
   nextHealthConsentGateState,
 } from '../features/consent/healthConsentGateDecision';
 import { HealthDataConsentGateScreen } from '../features/consent/HealthDataConsentGateScreen';
+import { TutorialsScreen } from '../features/tutorial/TutorialsScreen';
 import { HealthDataPrivacyScreen } from '../features/consent/HealthDataPrivacyScreen';
 import { AppNavigator } from './AppNavigator';
 import { AuthNavigator } from './AuthNavigator';
@@ -114,6 +115,7 @@ export function RootNavigator() {
           <RootStack.Screen name="Allergies" component={AllergiesScreen} />
           <RootStack.Screen name="ProfileName" component={ProfileNameScreen} />
           <RootStack.Screen name="HealthDataPrivacy" component={HealthDataPrivacyScreen} />
+          <RootStack.Screen name="Tutorials" component={TutorialsScreen} />
         </>
       ) : (
         <RootStack.Screen name="AuthFlow" component={AuthNavigator} />

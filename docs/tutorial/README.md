@@ -1,6 +1,6 @@
 # Tutorial guiado (coach marks)
 
-O tour que passa por Home, Pulse AI, Blend, Track e Me. O **roteiro é dado**: um arquivo só, servido pela API e embutido no app. O **motor** (mobile) não sabe nada de etapas específicas: lê o roteiro, navega, espera a âncora, destaca e mostra o balão.
+O tour que passa por Home, + Registrar, Diário (Dia, Listas, Minha dieta), Blend, Pulse AI e Perfil. O **roteiro é dado**: um arquivo só, servido pela API e embutido no app. O **motor** (mobile) não sabe nada de etapas específicas: lê o roteiro, navega, espera a âncora, destaca e mostra o balão.
 
 | Peça | Onde |
 |---|---|
@@ -10,6 +10,9 @@ O tour que passa por Home, Pulse AI, Blend, Track e Me. O **roteiro é dado**: u
 | Motor | `apps/mobile/src/features/tutorial/` |
 | Catálogo de âncoras desta versão do app | `apps/mobile/src/features/tutorial/tutorialAnchors.ts` |
 | Telas por onde o tour passa | `apps/mobile/src/features/tutorial/tutorialScreens.ts` |
+| Página Tutoriais (Perfil) | `apps/mobile/src/features/tutorial/TutorialsScreen.tsx` |
+| Prévia do editor da refeição (só exemplo) | `apps/mobile/src/features/diet/screens/DietMealPreviewScreen.tsx` |
+| Botão ⓘ e folha de explicação | `apps/mobile/src/components/ui/InfoButton.tsx`, temas em `infoTopics.tsx` |
 | Rotas | `docs/api/endpoints.md`, seção "Tutorial" |
 
 ## Como adicionar uma etapa
@@ -36,12 +39,13 @@ O tour que passa por Home, Pulse AI, Blend, Track e Me. O **roteiro é dado**: u
    ```ts
    {
      id: 'track.newThing',          // estável; nunca reaproveite id de etapa removida
-     order: 335,                     // posição; deixe folga (10 em 10)
+     topic: 'diary',                 // tema da página Tutoriais (TUTORIAL_TOPICS)
+     order: 255,                     // posição dentro da faixa do tema; deixe folga (5 ou 10)
      screen: 'TrackMain',            // uma das telas de tutorialScreens.ts
      anchor: 'track.newThing',       // sem anchor = balão no centro, sem destaque
      placement: 'below',             // above | below | auto (padrão auto)
-     condition: 'notPro',            // opcional: isPro | notPro | hasBlendi | noBlendi
-     addedInVersion: 2,              // a contentVersion em que a etapa entrou
+     condition: 'notPro',            // opcional: isPro | notPro | hasBlendi | noBlendi | hasDiet | noDiet
+     addedInVersion: 5,              // a contentVersion em que a etapa entrou
      text: {
        en: { title: 'New Thing', body: 'What it does, in one or two sentences.' },
        'pt-BR': { title: 'Coisa nova', body: 'O que faz, em uma ou duas frases.' },
@@ -53,11 +57,28 @@ O tour que passa por Home, Pulse AI, Blend, Track e Me. O **roteiro é dado**: u
 
 4. **Número no texto? Use marcador** (seção abaixo).
 
-5. **Suba `contentVersion`** no topo do roteiro (1 → 2). Mudou só um texto? Suba também: é o que diz "este roteiro mudou". O ETag da API é calculado do conteúdo, então o app baixa o roteiro novo mesmo se alguém esquecer.
+   **Tema e ordem (CP-N3.5).** Toda etapa tem `topic`, um de `TUTORIAL_TOPICS` (home, register, diary, diet, blend, pulseAi, profile). A ordem do tour completo segue a ordem dessa lista, com uma faixa de `order` por tema: home 10–99, register 100–199, diary 200–299, diet 300–419, blend 420–499, pulseAi 500–599, profile 600–999, e o fechamento em 1000. O teste do shared quebra se, em ordem de `order`, os temas não seguirem a ordem de `TUTORIAL_TOPICS`. `fullTourOnly: true` marca abertura e fechamento (só no tour completo, nunca no tour de um tema). Etapa em tela da pilha do Diário (`TrackMain`, `TrackLists`, `DietPlan`, `DietMealPreview`) só acha a âncora com aquela rota em foco.
+
+   **Prévia do editor.** Etapa sobre o editor da refeição aponta para `screen: 'DietMealPreview'`, uma tela só de exemplo (faixa "Exemplo", nada gravado) que o tour abre e fecha. Não aponte para `DietMealEditor`: ele mexe no rascunho de verdade.
+
+5. **Suba `contentVersion`** no topo do roteiro (está em 4). Mudou só um texto? Suba também: é o que diz "este roteiro mudou". O ETag da API é calculado do conteúdo, então o app baixa o roteiro novo mesmo se alguém esquecer.
 
 6. **Rode os testes:** `pnpm test` na raiz (build do shared + suítes do shared, da API e do mobile), ou cada um: `pnpm --filter @blendi/shared test`, `pnpm --filter @blendi/api test`, `pnpm --filter @blendi/mobile test`.
 
-Condição nova (fora das quatro) ou mudança no formato: suba `TUTORIAL_SCHEMA_VERSION`. App antigo recusa o roteiro do servidor inteiro e fica com a cópia embutida dele (não quebra, só não vê as novidades).
+Condição nova ou mudança no formato: suba `TUTORIAL_SCHEMA_VERSION` (está em 2) e mantenha a conversão para os apps antigos (seção abaixo).
+
+## Apps antigos (negociação pelo cabeçalho, CP-N3.5)
+
+O app até o CP-N3.4 valida o roteiro com `schemaVersion: 1` e uma lista fechada de condições. Se recebesse `hasDiet`/`noDiet` ou `schemaVersion: 2`, recusaria o roteiro inteiro (ficaria com a cópia embutida, que já tem os temas antigos). Para ele continuar recebendo correções de texto:
+
+- O app novo manda `x-tutorial-schema: 2` no `GET /tutorial` (`tutorialHttpRemote.ts`).
+- Sem o cabeçalho (ou com valor menor), a API serve `toLegacyTutorialContent(roteiro)`: tira as etapas com condição que o app antigo não conhece, apaga `topic`/`fullTourOnly` e põe `schemaVersion: 1`. O resultado é validado com o schema antigo antes de sair.
+- ETag diferente por variante (`"tutorial-<schema>-<contentVersion>-<hash>"`) e `Vary: x-tutorial-schema`, para cache nenhum trocar uma pela outra.
+- O `PATCH /tutorial/progress` aceita os ids do roteiro atual mais `TUTORIAL_RETIRED_STEP_IDS` (ids que saíram), então a fila de progresso de um app antigo nunca trava em 400.
+- Nunca remova id de etapa do roteiro sem pôr em `TUTORIAL_RETIRED_STEP_IDS`; o teste "builds antigos" do shared confere.
+- **Campo novo no PATCH do progresso sai primeiro na API.** O `updateTutorialProgressSchema` é `.strict()`: campo desconhecido vira 400. A fila de progresso do app (`tutorialProgressSync.flush`) para no primeiro erro, 4xx incluído, e a operação recusada continua no começo da fila: cada envio novo bate no mesmo 400 e tudo o que vem depois fica preso no aparelho. Ordem obrigatória: (1) API aceitando o campo, publicada; (2) só então o app mandando o campo. Vale também para valor novo de enum (`status`, por exemplo).
+
+Mudou o formato de novo (schemaVersion 3)? Faça a mesma coisa: a API resolve a versão pelo cabeçalho (`resolveTutorialSchemaVersion`) e converte para cada versão que ainda tem app instalado.
 
 ## Marcadores no texto
 
@@ -93,12 +114,13 @@ A schemaVersion 1 nunca foi publicada sem marcadores (CP-C2 e CP-C2a saem juntos
 - Mudou só o texto de uma etapa existente: quem já viu não vê de novo (o id é o mesmo). Para mostrar de novo, crie uma etapa com id novo.
 - **Elemento que mudou de forma ou de lugar: âncora nova também, não só id de etapa novo** (CP-D2). O servidor entrega o roteiro novo também para quem ainda está no app antigo; com a âncora antiga, o app antigo acharia o elemento antigo e mostraria o texto novo em cima dele. Com âncora nova, o app antigo pula a etapa sem marcá-la como vista e ela aparece depois da atualização. A âncora antiga sai do catálogo e não volta (`tutorialAnchors.test.ts`, "âncoras aposentadas"). Ex.: `home.dailyRecipe` → `home.dailyRecipes` (carrossel) e `pulseAi.pantry` → `pulseAi.pantryTab` (aba).
 - **Publique a API antes (ou junto) do app** quando o roteiro ganhar etapas para telas novas: com a API antiga, o app novo recebe o roteiro antigo do servidor (o servidor vence a cópia embutida) e as etapas novas só aparecem depois do deploy.
-- "Ver tutorial de novo" (Me) apaga o progresso e começa da primeira etapa.
+- **Perfil → Tutoriais** abre a página dos tutoriais. "Tutorial completo" apaga o progresso e começa da primeira etapa (como o antigo "Ver tutorial de novo"). Cada tema roda só as etapas daquele tema que se aplicam à pessoa (sem abertura nem fechamento) e, ao concluir ou pular, marca o tema todo como visto **sem** `status` e **sem** `lastStepId`: não dispensa nem conclui o tour completo, não mexe no ponto de retomada e não é retomado depois de fechar o app. A lista sai do plano (roteiro + condições): tema sem etapa aplicável não aparece; sem rede, sai da cópia embutida.
+- Ao fim de qualquer tour, a pilha do Diário volta como estava: a prévia sai sempre, e o que o tour abriu (Minha dieta) sai se a pilha estava na raiz quando o tour começou.
 
 ## Como testar
 
 - **Automático:** `features/tutorial/*.test.ts(x)` usam um roteiro de teste (`testUtils/tutorialTestKit.ts`), não o real. O roteiro real é testado por `tutorialAnchors.test.ts` e `tutorialMarkers.test.tsx` no mobile (âncoras, telas, marcadores preenchidos) e no shared por `tutorialContent.test.ts` (schema, marcadores, regras de texto). A API testa o serviço (`tutorial.service.test.ts`) e as rotas.
-- **No aparelho, tour completo:** Me → "Ver tutorial de novo".
+- **No aparelho, tour completo:** Perfil → Tutoriais → Tutorial completo. Um tema: Perfil → Tutoriais → o tema.
 - **Modo novidades no aparelho (dev):** adicione uma etapa com id novo no roteiro, suba `contentVersion`, rode a API local e abra o app numa conta que já concluiu o tour.
 - **Sem rede:** com o modo avião, o app usa o último roteiro baixado ou a cópia embutida; o progresso fica no aparelho e vai para o servidor quando a rede volta.
 - Logs em dev: `[tutorial] etapa pulada: <id> (<motivo>)`. Motivos: `condition`, `route`, `anchorUnknown`, `anchorTimeout`, `duplicate`, `invalidText`.
@@ -107,8 +129,9 @@ A schemaVersion 1 nunca foi publicada sem marcadores (CP-C2 e CP-C2a saem juntos
 
 - Na Home, uma vez por sessão do app, 0,9 s depois de a Home ficar livre.
 - Nunca com folha/modal aberto, celebração de nível, rota de raiz por cima (paywall, Minhas metas, Alergias...) ou alerta do sistema (app `inactive`). Se um desses aparecer no meio, o tour pausa e retoma a mesma etapa.
+- Durante o tour, abrir Minha dieta não reabre o convite do card Hoje que a pessoa dispensou (`isTutorialTourActive`).
 - Âncora que não aparece em 5 s (tela sem dados, elemento condicional como o seletor Timer/Passo a passo sem receita) é pulada em silêncio.
 
 ## Analytics (PostHog)
 
-`tutorial_started` (`mode`: full, whatsNew, review), `tutorial_step_viewed` (`step_id`, `index`, `total`), `tutorial_skipped` (`step_id`, `mode`), `tutorial_completed` (`mode`), `tutorial_step_unavailable` (`step_id`, `reason`). Nenhum dado pessoal.
+`tutorial_started` (`mode`: full, whatsNew, review, topic), `tutorial_topic_started` (`topic`, `steps`; CP-N3.5, junto com o `tutorial_started` de modo topic), `tutorial_step_viewed` (`step_id`, `index`, `total`), `tutorial_skipped` (`step_id`, `mode`), `tutorial_completed` (`mode`), `tutorial_step_unavailable` (`step_id`, `reason`). Nenhum dado pessoal.

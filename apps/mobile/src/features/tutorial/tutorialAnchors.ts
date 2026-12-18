@@ -37,6 +37,25 @@ export const TUTORIAL_ANCHOR_IDS = [
   'track.hydration',
   'track.stack',
   'track.history',
+  // CP-N3.5 — Registrar (botão do meio da barra), Diário (segmentos, "+" da
+  // refeição, Planejado), Minha dieta (card Hoje, Listas, tela Minha dieta) e
+  // a prévia do editor de refeição (DietMealPreviewScreen).
+  'register.button',
+  'diary.segments',
+  'diary.mealAdd',
+  'diary.planned',
+  'diet.todayCard',
+  'diet.listsEntries',
+  'diet.planEmpty',
+  'diet.planOverview',
+  'diet.planTotals',
+  'dietPreview.banner',
+  'dietPreview.nameTime',
+  'dietPreview.dayTypes',
+  'dietPreview.mode',
+  'dietPreview.options',
+  'dietPreview.foods',
+  'dietPreview.total',
   // Me
   'me.level',
   'me.weeklyReport',

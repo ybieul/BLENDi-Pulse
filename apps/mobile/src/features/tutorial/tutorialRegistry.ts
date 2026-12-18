@@ -15,6 +15,20 @@ const scrollables = new Map<string, RefObject<ScrollView | null>>();
 const anchorLayoutListeners = new Set<(id: string) => void>();
 const blockerListeners = new Set<Listener>();
 let blockerCount = 0;
+/** CP-N3.5 — um tour está em andamento (o motor liga/desliga em beginTour/endTour). */
+let tourActive = false;
+
+export function setTutorialTourActive(active: boolean): void {
+  tourActive = active;
+}
+
+/**
+ * true enquanto o tour roda. Telas que reagem a "a pessoa abriu" (ex.: Minha
+ * dieta traz de volta o convite do card Hoje) ignoram a visita do tour.
+ */
+export function isTutorialTourActive(): boolean {
+  return tourActive;
+}
 
 export function registerTutorialAnchor(id: string, ref: RefObject<View | null>): () => void {
   anchors.set(id, ref);
@@ -88,5 +102,6 @@ export function resetTutorialRegistryForTests(): void {
   scrollables.clear();
   anchorLayoutListeners.clear();
   blockerListeners.clear();
+  tourActive = false;
   blockerCount = 0;
 }

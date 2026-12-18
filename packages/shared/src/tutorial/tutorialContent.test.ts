@@ -27,7 +27,16 @@ import {
   type TutorialContentInput,
   type TutorialMarkerValues,
 } from '../schemas/tutorial';
-import { TUTORIAL_CONTENT } from './tutorial.content';
+import {
+  TUTORIAL_LEGACY_CONDITION_VALUES,
+  TUTORIAL_LEGACY_SCHEMA_VERSION,
+  TUTORIAL_SCHEMA_VERSION,
+  TUTORIAL_TOPICS,
+  resolveTutorialSchemaVersion,
+  toLegacyTutorialContent,
+  tutorialLegacyContentSchema,
+} from '../schemas/tutorial';
+import { TUTORIAL_CONTENT, TUTORIAL_RETIRED_STEP_IDS } from './tutorial.content';
 
 function clone(): TutorialContentInput {
   return JSON.parse(JSON.stringify(TUTORIAL_CONTENT)) as TutorialContentInput;
@@ -96,7 +105,8 @@ describe('CP-C2 — schema do roteiro', () => {
     const future = clone();
     future.steps[0]!.addedInVersion = future.contentVersion + 1;
     assert.equal(parseTutorialContent(future), null);
-    assert.equal(parseTutorialContent({ ...clone(), schemaVersion: 2 }), null);
+    assert.equal(parseTutorialContent({ ...clone(), schemaVersion: 3 }), null);
+    assert.equal(parseTutorialContent({ ...clone(), schemaVersion: 1 }), null);
     assert.equal(parseTutorialContent({ ...clone(), steps: [] }), null);
     assert.equal(parseTutorialContent(null), null);
   });
@@ -176,7 +186,7 @@ describe('CP-C2a — marcadores', () => {
     newer.steps[0]!.text.en.body = 'You have {{freeBlendsPerWeek}} free blends.';
     assert.equal(parseTutorialContent(newer), null);
     // Regra: marcador novo sobe a schemaVersion; app antigo recusa por isso também.
-    assert.equal(parseTutorialContent({ ...clone(), schemaVersion: 2 }), null);
+    assert.equal(parseTutorialContent({ ...clone(), schemaVersion: 3 }), null);
   });
 
   it('o limite vale para o texto preenchido, com o maior valor possível de cada marcador', () => {
@@ -242,7 +252,7 @@ describe('CP-C2 — regras de texto do roteiro (Jon)', () => {
   });
 
   it('nutrição como estimativa nas etapas que falam de valores', () => {
-    for (const id of ['home.rings', 'pulseAi.input']) {
+    for (const id of ['home.rings', 'pulseAi.input', 'diet.planTotals', 'diet.previewTotal']) {
       assert.match(step(id).text.en.body, /estimate/i, id);
       assert.match(step(id).text['pt-BR'].body, /estimativa/i, id);
     }
@@ -276,5 +286,134 @@ describe('CP-C2a — Pulse Pro ilimitado e Passo a passo', () => {
     assert.match(timer.text['pt-BR'].body, /uma etapa por vez/);
     assert.ok(toggle.order > timer.order);
     assert.doesNotMatch(toggle.text.en.body, /how long to blend/);
+  });
+});
+
+// ─── CP-N3.5 — temas, condições de dieta, versão 4 e builds antigos ─────────
+
+/** Ids publicados no roteiro v3 (CP-D2, commit 1af24cd): nenhum pode sumir. */
+const V3_STEP_IDS = [
+  'home.welcome', 'home.header', 'home.logWater', 'home.quickBlend', 'home.rings', 'home.streak', 'home.missions',
+  'home.protocols', 'home.dailyRecipes', 'home.pantryCard', 'pulseAi.input', 'pulseAi.howToUse', 'pulseAi.usage',
+  'pulseAi.history', 'pulseAi.favorites', 'pulseAi.pantryTab', 'pulseAi.pantryTabPro', 'blend.modeToggle',
+  'blend.timer', 'blend.log', 'track.shoppingLists', 'track.hydration', 'track.stack', 'track.history', 'me.level',
+  'me.weeklyReport', 'me.weeklyReportFree', 'me.badges', 'me.modelGoal', 'me.goals', 'me.allergies',
+  'me.preferences', 'me.replay', 'me.planPro', 'me.planFree', 'end.done',
+];
+
+function parsedContent() {
+  const parsed = parseTutorialContent(TUTORIAL_CONTENT);
+  assert.ok(parsed);
+  return parsed;
+}
+
+describe('CP-N3.5 — roteiro v4', () => {
+  it('contentVersion 4 e schemaVersion atual', () => {
+    assert.equal(TUTORIAL_CONTENT.contentVersion, 4);
+    assert.equal(TUTORIAL_CONTENT.schemaVersion, TUTORIAL_SCHEMA_VERSION);
+  });
+
+  it('toda etapa tem tema da lista fechada e todo tema tem etapa', () => {
+    const content = parsedContent();
+    for (const item of content.steps) assert.ok((TUTORIAL_TOPICS as readonly string[]).includes(item.topic), item.id);
+    for (const topic of TUTORIAL_TOPICS) assert.ok(content.steps.some(item => item.topic === topic), topic);
+    const missing = clone() as unknown as { steps: Array<Record<string, unknown>> };
+    delete missing.steps[0]!.topic;
+    assert.equal(parseTutorialContent(missing), null);
+    const unknown = clone() as unknown as { steps: Array<Record<string, unknown>> };
+    unknown.steps[0]!.topic = 'settings';
+    assert.equal(parseTutorialContent(unknown), null);
+  });
+
+  it('a ordem do tour completo segue a ordem dos temas (o fechamento por último)', () => {
+    const ordered = [...parsedContent().steps].sort((a, b) => a.order - b.order).filter(item => !item.fullTourOnly);
+    const ranks = ordered.map(item => TUTORIAL_TOPICS.indexOf(item.topic));
+    assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b));
+    const last = [...parsedContent().steps].sort((a, b) => a.order - b.order).at(-1);
+    assert.equal(last?.id, 'end.done');
+  });
+
+  it('só a abertura e o fechamento ficam fora do tour por tema', () => {
+    const only = parsedContent().steps.filter(item => item.fullTourOnly).map(item => item.id).sort();
+    assert.deepEqual(only, ['end.done', 'home.welcome']);
+  });
+
+  it('nenhum id do v3 sumiu; id aposentado nunca volta; ids novos entram na versão 4', () => {
+    const ids = new Set(parsedContent().steps.map(item => item.id));
+    for (const id of V3_STEP_IDS) assert.ok(ids.has(id), `${id} saiu do roteiro: mova para TUTORIAL_RETIRED_STEP_IDS`);
+    for (const id of TUTORIAL_RETIRED_STEP_IDS) assert.equal(ids.has(id), false, id);
+    for (const item of parsedContent().steps) {
+      if (!V3_STEP_IDS.includes(item.id)) assert.equal(item.addedInVersion, 4, item.id);
+    }
+  });
+
+  it('etapas da dieta: sem dieta vê os formatos, com dieta vê o card Hoje e a tela', () => {
+    const byId = new Map(parsedContent().steps.map(item => [item.id, item]));
+    assert.equal(byId.get('diet.empty')?.condition, 'noDiet');
+    for (const id of ['diet.todayCard', 'diet.plan', 'diet.planTotals', 'diary.planned']) assert.equal(byId.get(id)?.condition, 'hasDiet', id);
+    // Prévia e Listas: para todos (com e sem dieta).
+    for (const id of ['diet.listsEntries', 'diet.preview', 'diet.previewMode', 'diet.previewOptions', 'diet.previewFoods', 'diet.previewTotal']) {
+      assert.equal(byId.get(id)?.condition, undefined, id);
+    }
+    // Card Hoje: tocar marca, segurar abre as frações, trocar opção, comi diferente, pulei, Desfazer.
+    const today = byId.get('diet.todayCard')!.text;
+    for (const word of [/Tap/, /Hold/, /¼, ½ or ¾/, /option/, /different/, /skipped/, /Undo/]) assert.match(today.en.body, word);
+    for (const word of [/Toque/, /Segure/, /¼, ½ ou ¾/, /opção/, /diferente/, /pulou/, /Desfazer/]) assert.match(today['pt-BR'].body, word);
+  });
+
+  it('Blend parte do Registrar e nenhum texto fala em botão central', () => {
+    const byId = new Map(parsedContent().steps.map(item => [item.id, item]));
+    const bridge = byId.get('blend.fromRegister')!;
+    assert.equal(bridge.anchor, 'register.button');
+    assert.ok(bridge.order < byId.get('blend.timer')!.order);
+    for (const { id, text } of allTexts(TUTORIAL_CONTENT)) {
+      assert.doesNotMatch(text.en.body, /center button|middle button/i, id);
+      assert.doesNotMatch(text['pt-BR'].body, /botão (central|do meio)/i, id);
+    }
+  });
+});
+
+describe('CP-N3.5 — builds antigos (schemaVersion 1)', () => {
+  it('o roteiro v4 cru seria recusado pelo app antigo (por isso a API converte)', () => {
+    assert.equal(tutorialLegacyContentSchema.safeParse(TUTORIAL_CONTENT).success, false);
+  });
+
+  it('a conversão passa no schema do app antigo, sem tema e sem condição nova', () => {
+    const legacy = toLegacyTutorialContent(parsedContent());
+    const result = tutorialLegacyContentSchema.safeParse(legacy);
+    assert.equal(result.success, true, result.success ? '' : JSON.stringify(result.error.issues));
+    assert.equal(legacy.schemaVersion, TUTORIAL_LEGACY_SCHEMA_VERSION);
+    assert.equal(legacy.contentVersion, TUTORIAL_CONTENT.contentVersion);
+    for (const item of legacy.steps) {
+      assert.equal('topic' in item, false, item.id);
+      assert.equal('fullTourOnly' in item, false, item.id);
+      if (item.condition) assert.ok((TUTORIAL_LEGACY_CONDITION_VALUES as readonly string[]).includes(item.condition), item.id);
+    }
+  });
+
+  it('a conversão só tira as etapas de condição nova; ids e textos iguais', () => {
+    const current = parsedContent();
+    const legacy = toLegacyTutorialContent(current);
+    const dropped = current.steps.filter(item => item.condition === 'hasDiet' || item.condition === 'noDiet').map(item => item.id);
+    assert.ok(dropped.length > 0);
+    assert.deepEqual(
+      legacy.steps.map(item => item.id),
+      current.steps.map(item => item.id).filter(id => !dropped.includes(id))
+    );
+    const byId = new Map(current.steps.map(item => [item.id, item]));
+    for (const item of legacy.steps) assert.deepEqual(item.text, byId.get(item.id)!.text, item.id);
+    // Todos os ids que o app antigo mostrava continuam lá (progresso compatível).
+    const legacyIds = new Set(legacy.steps.map(item => item.id));
+    for (const id of V3_STEP_IDS) assert.ok(legacyIds.has(id), id);
+  });
+
+  it('versão pelo cabeçalho: ausente/inválido/antigo = 1; atual ou maior = atual', () => {
+    assert.equal(resolveTutorialSchemaVersion(undefined), TUTORIAL_LEGACY_SCHEMA_VERSION);
+    assert.equal(resolveTutorialSchemaVersion(''), TUTORIAL_LEGACY_SCHEMA_VERSION);
+    assert.equal(resolveTutorialSchemaVersion('abc'), TUTORIAL_LEGACY_SCHEMA_VERSION);
+    assert.equal(resolveTutorialSchemaVersion('1'), TUTORIAL_LEGACY_SCHEMA_VERSION);
+    assert.equal(resolveTutorialSchemaVersion(String(TUTORIAL_SCHEMA_VERSION)), TUTORIAL_SCHEMA_VERSION);
+    assert.equal(resolveTutorialSchemaVersion(String(TUTORIAL_SCHEMA_VERSION + 1)), TUTORIAL_SCHEMA_VERSION);
+    assert.equal(resolveTutorialSchemaVersion([String(TUTORIAL_SCHEMA_VERSION)]), TUTORIAL_SCHEMA_VERSION);
   });
 });

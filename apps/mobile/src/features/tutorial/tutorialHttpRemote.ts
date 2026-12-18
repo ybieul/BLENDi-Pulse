@@ -1,5 +1,11 @@
 // CP-C2 — Cliente HTTP do tutorial (GET /tutorial, /tutorial/progress...).
-import { tutorialProgressSchema, type TutorialProgress, type UpdateTutorialProgressInput } from '@blendi/shared';
+import {
+  TUTORIAL_SCHEMA_HEADER,
+  TUTORIAL_SCHEMA_VERSION,
+  tutorialProgressSchema,
+  type TutorialProgress,
+  type UpdateTutorialProgressInput,
+} from '@blendi/shared';
 
 import { api } from '../../config/api';
 import type { TutorialContentRemote } from './tutorialApi';
@@ -21,7 +27,12 @@ export const tutorialHttpRemote: TutorialProgressRemote & TutorialContentRemote 
   fetchContent: async (etag) => {
     const response = await api.get<unknown>('/tutorial', {
       timeout: CONTENT_TIMEOUT_MS,
-      headers: etag ? { 'If-None-Match': etag } : undefined,
+      // CP-N3.5 — a versão do formato que este app entende (sem ela, a API
+      // serve o formato dos builds antigos).
+      headers: {
+        [TUTORIAL_SCHEMA_HEADER]: String(TUTORIAL_SCHEMA_VERSION),
+        ...(etag ? { 'If-None-Match': etag } : {}),
+      },
       validateStatus: (status) => (status >= 200 && status < 300) || status === 304,
     });
     const headerEtag = response.headers?.etag as unknown;

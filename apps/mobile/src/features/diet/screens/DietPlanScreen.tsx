@@ -23,6 +23,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { WithInfo } from '../../../components/ui/InfoButton';
+import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import {
   DIET_AUTHORS,
   DIET_DEFAULT_DAY_TYPE_ID,
@@ -74,6 +76,8 @@ import {
   type TargetDifferences,
 } from '../model/dietPlanView';
 import { translateValidationMessage } from '../model/validationMessages';
+import { TutorialAnchor } from '../../tutorial/TutorialAnchor';
+import { useTutorialScrollRef } from '../../tutorial/useTutorialScrollRef';
 
 const NUTRIENT_LABEL_KEYS = {
   calories: 'common.macros.calories',
@@ -86,6 +90,8 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
+  // CP-N3.5 — o tutorial rola até as âncoras desta tela.
+  const tutorialScrollRef = useTutorialScrollRef('DietPlan');
   const styles = useDietFormStyles();
   const { formatDecimal } = useFormatNumbers();
   const { formatActiveFrom, dayTypeLabel } = useDietFormat();
@@ -452,12 +458,16 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
     return (
       <View style={localStyles.root} testID="diet-plan-screen">
         {header}
-        <ScrollView contentContainerStyle={localStyles.content}>
+        <ScrollView ref={tutorialScrollRef} contentContainerStyle={localStyles.content}>
+          {/* CP-N3.5 — âncora do tutorial (sem dieta): os dois formatos. */}
+          <TutorialAnchor id="diet.planEmpty">
           <View style={localStyles.emptyBox} testID="diet-plan-empty">
             <Ionicons name="restaurant-outline" size={sizes.iconHero} color={colors.overlay.pulse[35]} />
-            <Text style={localStyles.emptyTitle} accessibilityRole="header">
-              {t('diet.plan.emptyTitle')}
-            </Text>
+            <WithInfo info={<InfoTopicButton name="dietFormats" />}>
+              <Text style={localStyles.emptyTitle} accessibilityRole="header">
+                {t('diet.plan.emptyTitle')}
+              </Text>
+            </WithInfo>
             <Text style={localStyles.emptySubtitle}>{t('diet.plan.emptySubtitle')}</Text>
           </View>
           <Pressable
@@ -480,6 +490,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
             <Text style={styles.sectionTitle}>{t('diet.plan.buildMeals')}</Text>
             <Text style={styles.note}>{t('diet.plan.buildMealsHint')}</Text>
           </Pressable>
+          </TutorialAnchor>
         </ScrollView>
         {menu}
       </View>
@@ -489,8 +500,9 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
   return (
     <View style={localStyles.root} testID="diet-plan-screen">
       {header}
-      <ScrollView contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
-        {/* Cabeçalho: autor, desde quando vale, tipos de dia. */}
+      <ScrollView ref={tutorialScrollRef} contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
+        {/* Cabeçalho: autor, desde quando vale, tipos de dia. CP-N3.5: âncora do tutorial. */}
+        <TutorialAnchor id="diet.planOverview">
         <View style={styles.section}>
           <Text style={styles.label}>{t('diet.plan.authorLabel')}</Text>
           <View style={styles.chips} accessibilityRole="radiogroup">
@@ -503,6 +515,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
               {t('diet.plan.since', { date: formatActiveFrom(serverPlan.activeFrom) })}
             </Text>
           ) : null}
+          <WithInfo info={<InfoTopicButton name="dayTypes" />}>
           <View style={styles.chips} accessibilityRole="tablist" testID="diet-plan-day-types">
             {plan.dayTypes.map(type => {
               const selected = type.id === dayTypeId;
@@ -526,11 +539,16 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
               );
             })}
           </View>
+          </WithInfo>
         </View>
+        </TutorialAnchor>
 
         {/* Total do dia do tipo selecionado e metas declaradas ao lado. */}
+        <TutorialAnchor id="diet.planTotals">
         <View style={styles.card} testID="diet-plan-day-totals">
-          <Text style={styles.sectionTitle}>{t('diet.plan.dayTotalTitle')}</Text>
+          <WithInfo info={<InfoTopicButton name="declaredTargets" />}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{t('diet.plan.dayTotalTitle')}</Text>
+          </WithInfo>
           <NutrientTotalsRow
             totals={mealsTotals}
             variant="emphasis"
@@ -550,6 +568,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
             </View>
           ) : null}
         </View>
+        </TutorialAnchor>
 
         {/* Problemas do último salvar: aponta a refeição/campo. */}
         {firstIssue ? (

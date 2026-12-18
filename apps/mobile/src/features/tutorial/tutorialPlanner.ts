@@ -14,6 +14,8 @@ import {
   type TutorialMarkerValues,
   type TutorialProgress,
   type TutorialStep,
+  type TutorialTopic,
+  TUTORIAL_TOPICS,
 } from '@blendi/shared';
 
 import type {
@@ -46,6 +48,10 @@ export function evaluateTutorialCondition(
       return (context.blendiOwnership ?? 'blendi') === 'blendi';
     case 'noBlendi':
       return (context.blendiOwnership ?? 'blendi') !== 'blendi';
+    case 'hasDiet':
+      return context.hasDiet === true;
+    case 'noDiet':
+      return context.hasDiet !== true;
     default:
       // Lista fechada no schema; aqui por segurança (nunca mostra o que não entende).
       return false;
@@ -62,6 +68,8 @@ export interface TutorialPlan {
   steps: PlannedTutorialStep[];
   /** Ids que esta versão sabe mostrar (qualquer condição). */
   supportedStepIds: string[];
+  /** CP-N3.5 — tema de cada id de supportedStepIds (tour por tema marca o tema inteiro). */
+  topicByStepId: ReadonlyMap<string, TutorialTopic>;
   unavailable: Array<{ id: string; reason: TutorialUnavailableReason }>;
 }
 
@@ -88,6 +96,8 @@ function toPlannedStep(
     placement: step.placement,
     title,
     body,
+    topic: step.topic,
+    ...(step.fullTourOnly === true && { fullTourOnly: true }),
   };
 }
 
@@ -100,7 +110,8 @@ export function planTutorial(
 ): TutorialPlan {
   const ordered = [...content.steps].sort((a, b) => a.order - b.order);
   const seenIds = new Set<string>();
-  const plan: TutorialPlan = { steps: [], supportedStepIds: [], unavailable: [] };
+  const topicByStepId = new Map<string, TutorialTopic>();
+  const plan: TutorialPlan = { steps: [], supportedStepIds: [], topicByStepId, unavailable: [] };
 
   for (const step of ordered) {
     if (seenIds.has(step.id)) {
@@ -119,6 +130,7 @@ export function planTutorial(
     }
 
     plan.supportedStepIds.push(step.id);
+    topicByStepId.set(step.id, step.topic);
 
     if (!evaluateTutorialCondition(step.condition, context)) {
       plan.unavailable.push({ id: step.id, reason: 'condition' });
@@ -167,6 +179,7 @@ export function decideTutorialStart(
   const seen = new Set(progress.seenStepIds);
 
   if (!hasFinished(progress)) {
+    // 'topic' nunca é retomado sozinho: vira o tour completo, como 'full'.
     const mode: TutorialMode = activeMode === 'review' ? 'review' : 'full';
     const lastIndex = progress.lastStepId
       ? plan.steps.findIndex((step) => step.id === progress.lastStepId)
@@ -199,4 +212,33 @@ export function decideTutorialStart(
   };
 
   return { mode: 'whatsNew', steps: [introStep, ...fresh], startIndex: 0 };
+}
+
+// ─── Tour por tema (CP-N3.5) ─────────────────────────────────────────────────
+
+/** Etapas de um tema que se aplicam a esta pessoa (sem abertura/fechamento do tour completo). */
+export function topicTutorialSteps(plan: TutorialPlan, topic: TutorialTopic): PlannedTutorialStep[] {
+  return plan.steps.filter((step) => step.topic === topic && step.fullTourOnly !== true);
+}
+
+/** Ids de um tema que esta versão sabe mostrar (qualquer condição): vão para o "visto" ao terminar o tema. */
+export function topicSupportedStepIds(plan: TutorialPlan, topic: TutorialTopic): string[] {
+  return plan.supportedStepIds.filter((id) => plan.topicByStepId.get(id) === topic);
+}
+
+export interface TutorialTopicSummary {
+  topic: TutorialTopic;
+  /** Etapas que se aplicam a esta pessoa. */
+  steps: number;
+}
+
+/**
+ * Itens da página Tutoriais: um por tema de TUTORIAL_TOPICS (nesta ordem),
+ * com o número de etapas que se aplicam. Tema sem etapa fica de fora.
+ */
+export function summarizeTutorialTopics(plan: TutorialPlan | null): TutorialTopicSummary[] {
+  if (!plan) return [];
+  return TUTORIAL_TOPICS.map((topic) => ({ topic, steps: topicTutorialSteps(plan, topic).length })).filter(
+    (item) => item.steps > 0
+  );
 }

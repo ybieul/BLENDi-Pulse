@@ -49,6 +49,8 @@ import {
 } from '@blendi/shared';
 
 import { keyboardAccessoryId, NumericKeyboardAccessory } from '../../../components/ui/NumericKeyboardAccessory';
+import { WithInfo } from '../../../components/ui/InfoButton';
+import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
@@ -368,7 +370,9 @@ function UserFoodFormBody({
 
         {/* Base */}
         <View style={form.section} onLayout={registerField('base')}>
-          <Text style={form.sectionTitle}>{t('userFoods.form.base')}</Text>
+          <WithInfo info={<InfoTopicButton name="userFoodBase" />}>
+            <Text style={form.sectionTitle}>{t('userFoods.form.base')}</Text>
+          </WithInfo>
           {original ? (
             <View style={form.card} testID="user-food-form-base-locked">
               <Text style={form.buttonText}>{baseLabel}</Text>
@@ -445,7 +449,9 @@ function UserFoodFormBody({
 
         {/* Porções */}
         <View style={form.section} onLayout={registerField('servings')}>
-          <Text style={form.sectionTitle}>{t('userFoods.form.servingsTitle')}</Text>
+          <WithInfo info={<InfoTopicButton name="userFoodServings" />}>
+            <Text style={form.sectionTitle}>{t('userFoods.form.servingsTitle')}</Text>
+          </WithInfo>
           <Text style={form.note}>{t('userFoods.form.servingsHint')}</Text>
           {state.servings.map((serving, index) => (
             <ServingRow

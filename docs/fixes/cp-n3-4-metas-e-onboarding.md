@@ -319,7 +319,7 @@ Textos em i18n (en e pt-BR), com namespaces `targets.*`, `consent.*` e `onboardi
 | Missão concluída | Nunca volta atrás (como antes): o XP da missão pode ficar mesmo se o dia cair abaixo do piso depois. |
 | Histórico × XP | O histórico soma todos os registros e o XP só os elegíveis (diferença que já existia). |
 | Refeições opcionais | Não existem. Uma "ceia se tiver fome" entra na soma calculada. |
-| Script de backfill | Não foi rodado. O Gabriel roda depois do commit (primeiro dry-run no Atlas `test`). |
+| Script de backfill | **Rodado em 18/12/2026 no Atlas `test`** (conferência antes: 1 linha `MONGODB_URI` ativa, sem nome de banco). **Dry-run:** scanned 8, scannedPending 0, activeByBlend 3, activeByBody 1, activeByFoodLog 0, inactiveLeftUnknown 4, toMark 4. **`--apply`:** mesmas contagens, written 4, failed 0. **Conferência:** novo dry-run com scanned 4, toMark 0 (só as 4 inativas, que continuam `unknown`). Leitura de `users` (8 contas): com data **0 → 4**, null 0 → 0, campo ausente 8 → 4. |
 | Conferência visual | Claro/escuro, leitor de tela e en/pt-BR foram verificados por testes e tokens, não no aparelho. |
 
 ---

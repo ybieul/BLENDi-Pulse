@@ -51,6 +51,8 @@ export type RootStackParamList = {
   HealthDataConsentGate: undefined;
   /** CP-N3.4 — Perfil → Privacidade: ver e mudar o consentimento. */
   HealthDataPrivacy: undefined;
+  /** CP-N3.5 — Perfil → Tutoriais: tour completo e um tour por tema. */
+  Tutorials: undefined;
 };
 
 /**
@@ -133,6 +135,11 @@ export type TrackStackParamList = {
    * card "Hoje" — ao sair, volta para a Home (não para o Diário embaixo).
    */
   DietDeviation: { localDate: LocalDate; mealId: string; optionId?: string | null; returnTo?: 'Home' };
+  /**
+   * CP-N3.5 — Prévia do editor de refeição, só para o tutorial: refeição de
+   * exemplo, somente leitura, nada é gravado. O motor do tutorial abre e tira.
+   */
+  DietMealPreview: undefined;
 };
 
 export type AppTabParamList = {

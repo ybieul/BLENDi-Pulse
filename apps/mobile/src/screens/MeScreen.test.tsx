@@ -248,22 +248,23 @@ describe('MeScreen — card de configurações', () => {
     expect(() => getByText(/3[.,]?000/)).toThrow();
   });
 
-  it('CP-C2: "Ver tutorial de novo" chama o replay do tutorial', () => {
+  it('CP-N3.5: a linha Tutoriais abre a página Tutoriais (não apaga o progresso)', () => {
     const replay = jest.fn();
+    mockNavigate.mockClear();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     queryClient.setQueryData(QUERY_KEYS.userProfile, { success: true, data: { user: PROFILE } });
     const props = { navigation, route: { key: 'me', name: 'Me' } } as unknown as MeProps;
     const { getByText } = render(
       <QueryClientProvider client={queryClient}>
-        <TutorialContext.Provider value={{ replay, isRunning: false }}>
+        <TutorialContext.Provider value={{ replay, startTopic: () => false, topics: [], fullTourSteps: 0, isRunning: false }}>
           <MeScreen {...props} />
         </TutorialContext.Provider>
       </QueryClientProvider>,
     );
 
     fireEvent.press(getByText(en.tutorial.replayRow));
-    expect(replay).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('Tutorials');
+    expect(replay).not.toHaveBeenCalled();
   });
 
   it('modelo, goal, unidade, idioma e tema continuam no card', () => {

@@ -19,7 +19,7 @@
 // Itens da refeição salva não têm id no servidor: a tela dá ids locais
 // (generateClientRequestId) e tira antes do POST/PATCH.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -34,6 +34,7 @@ import {
 } from '@blendi/shared';
 
 import { NumericKeyboardAccessory } from '../../../components/ui/NumericKeyboardAccessory';
+import { WithInfo } from '../../../components/ui/InfoButton';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
@@ -44,6 +45,7 @@ import { DIET_MACRO_DECIMALS, DIET_QUANTITY_DECIMALS, useDietFormat } from '../h
 import type { DietDraftFoodItem, DietDraftItem, DietDraftTotals, DietItemPatch, DietOptionMode } from '../model/dietDraft';
 import { dietUnresolvedMessageKey } from '../model/dietDraftValidation';
 import { translateValidationMessage } from '../model/validationMessages';
+import { TutorialAnchor } from '../../tutorial/TutorialAnchor';
 import { NutrientTotalsRow } from './NutrientTotalsRow';
 import { UnitPicker } from './UnitPicker';
 import { useDietFormStyles } from './useDietFormStyles';
@@ -100,6 +102,13 @@ export interface DietItemsEditorProps {
   accessoryId: string;
   onFieldFocus?: (fieldKey: string, yWithinEditor: number) => void;
   disabled?: boolean;
+  /**
+   * CP-N3.5 — prévia do editor no tutorial: marca o seletor de modo e a lista
+   * de alimentos como âncoras (dietPreview.mode / dietPreview.foods).
+   */
+  previewAnchors?: boolean;
+  /** CP-N3.5 — algo ao lado do rótulo do modo (o ⓘ "por totais × por alimentos"). */
+  modeLabelAccessory?: ReactNode;
   testID?: string;
 }
 
@@ -145,6 +154,8 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
     sumTotals,
     accessoryId,
     disabled = false,
+    previewAnchors = false,
+    modeLabelAccessory,
     testID = 'diet-items-editor',
   } = props;
   const { t } = useAppTranslation();
@@ -154,8 +165,15 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
   return (
     <View style={styles.section} testID={testID}>
       {onModeChange ? (
+        <AnchorIf when={previewAnchors} kind="mode">
         <View style={styles.section}>
-          <Text style={styles.label}>{t('diet.items.modeLabel')}</Text>
+          {modeLabelAccessory ? (
+            <WithInfo info={modeLabelAccessory}>
+              <Text style={styles.label}>{t('diet.items.modeLabel')}</Text>
+            </WithInfo>
+          ) : (
+            <Text style={styles.label}>{t('diet.items.modeLabel')}</Text>
+          )}
           <View style={styles.chips} accessibilityRole="radiogroup">
             {(['foods', 'total'] as const).map(option => {
               const selected = mode === option;
@@ -177,11 +195,13 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
             })}
           </View>
         </View>
+        </AnchorIf>
       ) : null}
 
       {mode === 'total' ? (
         <TotalsFields {...props} />
       ) : (
+        <AnchorIf when={previewAnchors} kind="foods">
         <View style={styles.section}>
           {items.map(item => (
             <ItemRow key={item.id} item={item} editor={props} />
@@ -202,12 +222,23 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
             </Text>
           )}
         </View>
+        </AnchorIf>
       )}
 
       {sumTotals !== undefined ? <NutrientTotalsRow totals={sumTotals} testID={`${testID}-sum`} /> : null}
       {/* Quantidades: cada campo é independente — a barra só fecha o teclado. */}
       <NumericKeyboardAccessory nativeID={accessoryId} isLastField onNext={() => undefined} />
     </View>
+  );
+}
+
+/** CP-N3.5 — âncora do tutorial só na prévia (ids por extenso: o teste do catálogo os procura assim). */
+function AnchorIf({ when, kind, children }: { when: boolean; kind: 'mode' | 'foods'; children: ReactNode }) {
+  if (!when) return <>{children}</>;
+  return kind === 'mode' ? (
+    <TutorialAnchor id="dietPreview.mode">{children}</TutorialAnchor>
+  ) : (
+    <TutorialAnchor id="dietPreview.foods">{children}</TutorialAnchor>
   );
 }
 

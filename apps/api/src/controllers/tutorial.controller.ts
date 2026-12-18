@@ -1,7 +1,7 @@
 // CP-C2 — Tutorial guiado: roteiro (GET /tutorial) e progresso por conta.
 // Logs: nunca o corpo nem o userId; só códigos de erro.
 import type { NextFunction, Request, Response } from 'express';
-import { updateTutorialProgressSchema } from '@blendi/shared';
+import { TUTORIAL_SCHEMA_HEADER, resolveTutorialSchemaVersion, updateTutorialProgressSchema } from '@blendi/shared';
 import { TutorialProgressModel } from '../models/TutorialProgress';
 import {
   buildTutorialProgressUpdate,
@@ -42,7 +42,8 @@ export function getTutorial(req: Request, res: Response): void {
     return;
   }
 
-  const loaded = getTutorialContent();
+  // CP-N3.5 — formato pelo cabeçalho do app (ausente = build antigo, formato 1).
+  const loaded = getTutorialContent(resolveTutorialSchemaVersion(req.headers[TUTORIAL_SCHEMA_HEADER]));
   if (!loaded) {
     sendContentUnavailable(res);
     return;
@@ -50,6 +51,8 @@ export function getTutorial(req: Request, res: Response): void {
 
   res.setHeader('ETag', loaded.etag);
   res.setHeader('Cache-Control', TUTORIAL_CACHE_CONTROL);
+  // A resposta depende do cabeçalho: nenhum cache intermediário mistura as versões.
+  res.setHeader('Vary', TUTORIAL_SCHEMA_HEADER);
 
   if (matchesIfNoneMatch(req.headers['if-none-match'], loaded.etag)) {
     res.status(304).end();

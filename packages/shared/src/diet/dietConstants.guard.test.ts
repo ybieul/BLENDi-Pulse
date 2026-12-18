@@ -178,8 +178,33 @@ const N33_MOBILE_LAYOUT_PATHS = [
   'apps/mobile/src/components/diary/DiaryMealsSection.tsx',
 ];
 
+// CP-N3.5 — arquivos novos/tocados pelo N3.5 fora de features/diet/ (folha de
+// horário, botão ⓘ, página Tutoriais, prévia do editor): mesmas regras de
+// layout e mais as de N35_EXTRA_LAYOUT_RULES (fonte, número negativo, mola).
+export const N35_MOBILE_LAYOUT_PATHS = [
+  'apps/mobile/src/components/ui/TimeWheelSheet.tsx',
+  'apps/mobile/src/components/ui/InfoButton.tsx',
+  'apps/mobile/src/components/ui/infoTopics.tsx',
+  'apps/mobile/src/features/tutorial/TutorialsScreen.tsx',
+  'apps/mobile/src/features/diet/screens/DietMealPreviewScreen.tsx',
+  'apps/mobile/src/features/diet/preview/dietMealPreviewExample.ts',
+];
+
+// Buracos da regra geral que o N3.5 fecha nos arquivos dele (as telas antigas
+// da dieta ainda não foram auditadas para estas).
+const N35_EXTRA_LAYOUT_RULES: Rule[] = [
+  { label: 'fontSize com número (use fontSizes ou um token)', pattern: /\bfontSize\s*[:=]\s*\{?\s*\d/ },
+  { label: 'medida de layout negativa com número (use um token)', pattern: /\b(letterSpacing|margin\w*|top|left|right|bottom)\s*[:=]\s*\{?\s*-\s*\d/ },
+  { label: 'mola/animação com número (use sheetMotion)', pattern: /\b(stiffness|damping|mass)\s*:\s*\d|\btoValue\s*:\s*-?(?![01](?![.\d]))\d/ },
+  { label: 'scrollEventThrottle/snapToInterval com número', pattern: /\b(scrollEventThrottle|snapToInterval)\s*=\s*\{\s*\d/ },
+  { label: 'zIndex com número', pattern: /\bzIndex\s*:\s*-?[1-9]/ },
+];
+
 function isMobileDietFile(file: { path: string; code: string }): boolean {
-  return file.path.startsWith('apps/mobile/src/') && (isDietFile(file) || N33_MOBILE_LAYOUT_PATHS.includes(file.path));
+  return (
+    file.path.startsWith('apps/mobile/src/') &&
+    (isDietFile(file) || N33_MOBILE_LAYOUT_PATHS.includes(file.path) || N35_MOBILE_LAYOUT_PATHS.includes(file.path))
+  );
 }
 
 // CP-N3.3 — + marcar refeição (dietMeal…/dietMark…/dietDay…) e registrar
@@ -359,6 +384,20 @@ describe('CP-N3.1 — guarda contra número solto da dieta', () => {
     // CP-N3.3 (Tarefa 6) — o "+" (fora de features/diet/) também passa pelas regras de layout.
     const mobileLayout = files.filter(isMobileDietFile).map(file => file.path);
     for (const path of N33_MOBILE_LAYOUT_PATHS) assert.ok(mobileLayout.includes(path), path);
+    // CP-N3.5 — todo caminho da lista existe (renomear sem atualizar quebra aqui).
+    for (const path of N35_MOBILE_LAYOUT_PATHS) assert.ok(mobileLayout.includes(path), path);
+  });
+
+  it('CP-N3.5 — arquivos do N3.5 sem fonte, número negativo, mola ou camada soltos', () => {
+    for (const code of ['fontSize: 28,', 'letterSpacing: -0.5,', 'stiffness: 230,', 'scrollEventThrottle={16}', 'zIndex: 1,']) {
+      assert.ok(hits(N35_EXTRA_LAYOUT_RULES, [{ path: 'x.tsx', code }]).length > 0, code);
+    }
+    for (const code of ['fontSize: fontSizes.lg,', 'letterSpacing: timeWheel.digitLetterSpacing,', '...sheetMotion.spring,', 'toValue: 0,', 'toValue: 1,']) {
+      assert.deepEqual(hits(N35_EXTRA_LAYOUT_RULES, [{ path: 'x.tsx', code }]), [], code);
+    }
+    const n35 = files.filter(file => N35_MOBILE_LAYOUT_PATHS.includes(file.path));
+    assert.equal(n35.length, N35_MOBILE_LAYOUT_PATHS.length);
+    assert.deepEqual(hits(N35_EXTRA_LAYOUT_RULES, n35), []);
   });
 
   it('o guarda pega os padrões', () => {

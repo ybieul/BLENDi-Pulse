@@ -9,6 +9,7 @@ import { diaryDateTitle, oldestNavigableDate } from '../../features/diary/diaryD
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
+import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
 
 export interface CopyDayPickerSheetProps {
   visible: boolean;
@@ -32,6 +33,8 @@ export function CopyDayPickerSheet({ visible, today, fromDate, onPick, onClose }
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatDate } = useDateFormat();
+  // CP-N3.5 — aberta, o tour pausa (não fica balão por cima da folha).
+  useTutorialBlockingSurface(visible);
 
   const styles = StyleSheet.create({
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay.black[45] },

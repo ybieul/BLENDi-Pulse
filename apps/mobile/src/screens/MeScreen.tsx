@@ -99,7 +99,7 @@ import {
   type NotificationPrefKey,
 } from "../hooks/useNotificationPreferences";
 import { usePulseProPurchase } from "../hooks/usePulseProPurchase";
-import { DailyPulseTimeSheet } from "../components/me/DailyPulseTimeSheet";
+import { TimeWheelSheet } from "../components/ui/TimeWheelSheet";
 import { DeleteAccountSheet } from "../components/me/DeleteAccountSheet";
 import { formatUsdCurrency } from "../utils/pricing.utils";
 import { countAllergens, readProfileAllergies } from "../utils/allergies.utils";
@@ -121,7 +121,6 @@ import { getAxiosErrorTranslationKey } from "../utils/error.utils";
 import { resolveBlenderTextKey } from "../utils/blenderText.utils";
 import axios from "axios";
 import { TutorialAnchor } from "../features/tutorial/TutorialAnchor";
-import { useTutorial } from "../features/tutorial/tutorialContext";
 import { useTutorialScrollRef } from "../features/tutorial/useTutorialScrollRef";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -475,7 +474,6 @@ function getProfilePhotoActionCopy(
 export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
   // CP-C2: rolagem para o tutorial e "Ver tutorial de novo".
   const tutorialScrollRef = useTutorialScrollRef("Me");
-  const { replay: replayTutorial } = useTutorial();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t, locale, changeLocale } = useAppTranslation();
@@ -2126,12 +2124,14 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
             </TutorialAnchor>
             <View style={styles.divider} />
 
-            {/* CP-C2: apaga o progresso do tutorial e começa da primeira etapa. */}
+            {/* CP-N3.5: abre a página Tutoriais (tour completo e um por tema). */}
             <TutorialAnchor id="me.replay">
               <SettingRow
                 label={t("tutorial.replayRow")}
                 value=""
-                onPress={replayTutorial}
+                onPress={() => {
+                  navigation.getParent<RootNavigationProp<"Tutorials">>()?.navigate("Tutorials");
+                }}
               />
             </TutorialAnchor>
           </View>
@@ -2331,7 +2331,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
         }}
       />
 
-      <DailyPulseTimeSheet
+      <TimeWheelSheet
         visible={editingTime}
         initialHour={dailyPulseTime.hour}
         initialMinute={dailyPulseTime.minute}

@@ -42,6 +42,7 @@ import {
 
 import { CACHE_CONFIG, QUERY_KEYS } from '../config/cache.config';
 import { useAppTranslation } from '../hooks/useAppTranslation';
+import { useTutorialBlockingSurface } from '../features/tutorial/useTutorialBlockingSurface';
 import { useColors } from '../hooks/useColors';
 import { useDateFormat } from '../hooks/useDateFormat';
 import { useNetworkStore } from '../store/network.store';
@@ -305,6 +306,8 @@ function ListNameSheet({
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const [isMounted, setIsMounted] = useState(visible);
   const [name, setName] = useState(initialName);
+  // CP-N3.5 — montada (inclusive na animação de saída), o tour pausa.
+  useTutorialBlockingSurface(isMounted);
 
   useEffect(() => {
     translateY.setValue(height);
@@ -421,6 +424,7 @@ function ListNameSheet({
           accessibilityRole="button"
           onPress={onClose}
           style={StyleSheet.absoluteFillObject}
+          testID="shopping-list-name-sheet-backdrop"
         >
           <Animated.View style={[sheetStyles.sheetBackdrop, { opacity: backdropOpacity }]} />
         </Pressable>

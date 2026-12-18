@@ -16,7 +16,8 @@ const LOCAL_STATE_PREFIX = 'state:';
 /** Teto da fila offline: além disso, as operações mais antigas são descartadas. */
 export const TUTORIAL_MAX_PENDING_OPERATIONS = 20;
 
-const MODES: ReadonlySet<string> = new Set<TutorialMode>(['full', 'whatsNew', 'review']);
+// CP-N3.5: 'topic' nunca é gravado, mas se aparecer não pode descartar o estado inteiro (fila incluída).
+const MODES: ReadonlySet<string> = new Set<TutorialMode>(['full', 'whatsNew', 'review', 'topic']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

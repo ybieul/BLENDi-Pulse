@@ -49,43 +49,45 @@ export function DiarySegmentedControl({ value, onChange }: DiarySegmentedControl
   });
 
   return (
-    <View style={styles.container} accessibilityRole="tablist" accessibilityLabel={t('diary.segments.label')}>
-      {SEGMENTS.map(segment => {
-        const selected = segment === value;
-        const button = (
-          <Pressable
-            testID={`diary-segment-${segment}`}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            onPress={() => onChange(segment)}
-            style={[styles.button, selected && styles.buttonSelected]}
-          >
-            <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>
-              {t(`diary.segments.${segment}`)}
-            </Text>
-          </Pressable>
-        );
-        // Âncoras escritas por extenso (o teste do catálogo as procura assim).
-        if (segment === 'progress') {
-          return (
-            <TutorialAnchor id="track.history" key={segment} style={styles.slot}>
-              {button}
-            </TutorialAnchor>
+    <TutorialAnchor id="diary.segments">
+      <View style={styles.container} accessibilityRole="tablist" accessibilityLabel={t('diary.segments.label')}>
+        {SEGMENTS.map(segment => {
+          const selected = segment === value;
+          const button = (
+            <Pressable
+              testID={`diary-segment-${segment}`}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onPress={() => onChange(segment)}
+              style={[styles.button, selected && styles.buttonSelected]}
+            >
+              <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>
+                {t(`diary.segments.${segment}`)}
+              </Text>
+            </Pressable>
           );
-        }
-        if (segment === 'lists') {
+          // Âncoras escritas por extenso (o teste do catálogo as procura assim).
+          if (segment === 'progress') {
+            return (
+              <TutorialAnchor id="track.history" key={segment} style={styles.slot}>
+                {button}
+              </TutorialAnchor>
+            );
+          }
+          if (segment === 'lists') {
+            return (
+              <TutorialAnchor id="track.shoppingLists" key={segment} style={styles.slot}>
+                {button}
+              </TutorialAnchor>
+            );
+          }
           return (
-            <TutorialAnchor id="track.shoppingLists" key={segment} style={styles.slot}>
+            <View key={segment} style={styles.slot}>
               {button}
-            </TutorialAnchor>
+            </View>
           );
-        }
-        return (
-          <View key={segment} style={styles.slot}>
-            {button}
-          </View>
-        );
-      })}
-    </View>
+        })}
+      </View>
+    </TutorialAnchor>
   );
 }

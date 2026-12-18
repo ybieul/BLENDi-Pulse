@@ -24,18 +24,18 @@ function text(label: string) {
 
 /** Roteiro de teste: 2 telas, uma etapa sem âncora, uma tela inexistente, uma condição. */
 export const TEST_CONTENT_INPUT: TutorialContentInput = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   contentVersion: 1,
   whatsNewIntro: text('News'),
   steps: [
-    { id: 'test.welcome', order: 10, screen: 'Home', addedInVersion: 1, text: text('Welcome') },
-    { id: 'test.homeA', order: 20, screen: 'Home', anchor: 'test.anchorA', addedInVersion: 1, text: text('Home A') },
-    { id: 'test.missing', order: 30, screen: 'Home', anchor: 'test.neverRendered', addedInVersion: 1, text: text('Missing') },
-    { id: 'test.ghostScreen', order: 40, screen: 'GhostScreen', anchor: 'test.anchorA', addedInVersion: 1, text: text('Ghost') },
-    { id: 'test.proOnly', order: 50, screen: 'Me', anchor: 'test.anchorMe', condition: 'isPro', addedInVersion: 1, text: text('Pro') },
-    { id: 'test.blend', order: 60, screen: 'Blend', anchor: 'test.anchorBlend', addedInVersion: 1, text: text('Blend') },
-    { id: 'test.me', order: 70, screen: 'Me', anchor: 'test.anchorMe', addedInVersion: 1, text: text('Me') },
-    { id: 'test.done', order: 80, screen: 'Home', addedInVersion: 1, text: text('Done') },
+    { id: 'test.welcome', topic: 'home', fullTourOnly: true, order: 10, screen: 'Home', addedInVersion: 1, text: text('Welcome') },
+    { id: 'test.homeA', topic: 'home', order: 20, screen: 'Home', anchor: 'test.anchorA', addedInVersion: 1, text: text('Home A') },
+    { id: 'test.missing', topic: 'home', order: 30, screen: 'Home', anchor: 'test.neverRendered', addedInVersion: 1, text: text('Missing') },
+    { id: 'test.ghostScreen', topic: 'home', order: 40, screen: 'GhostScreen', anchor: 'test.anchorA', addedInVersion: 1, text: text('Ghost') },
+    { id: 'test.proOnly', topic: 'profile', order: 50, screen: 'Me', anchor: 'test.anchorMe', condition: 'isPro', addedInVersion: 1, text: text('Pro') },
+    { id: 'test.blend', topic: 'blend', order: 60, screen: 'Blend', anchor: 'test.anchorBlend', addedInVersion: 1, text: text('Blend') },
+    { id: 'test.me', topic: 'profile', order: 70, screen: 'Me', anchor: 'test.anchorMe', addedInVersion: 1, text: text('Me') },
+    { id: 'test.done', topic: 'home', fullTourOnly: true, order: 80, screen: 'Home', addedInVersion: 1, text: text('Done') },
   ],
 };
 
@@ -138,6 +138,9 @@ export interface FakeEnvironment extends TutorialEnvironment {
   setFree: (free: boolean) => void;
   scrolledToTop: number;
   keyboardDismissed: number;
+  /** CP-N3.5 — quantas vezes o tour começou/terminou (pilhas do Diário). */
+  toursBegun: number;
+  toursEnded: number;
 }
 
 const RECT: TutorialRect = { x: 10, y: 100, width: 200, height: 60 };
@@ -155,6 +158,14 @@ export function createFakeEnvironment(): FakeEnvironment {
     free: true,
     scrolledToTop: 0,
     keyboardDismissed: 0,
+    toursBegun: 0,
+    toursEnded: 0,
+    beginTour: () => {
+      env.toursBegun += 1;
+    },
+    endTour: () => {
+      env.toursEnded += 1;
+    },
     setFree: (free) => {
       env.free = free;
       listeners.forEach((listener) => listener());

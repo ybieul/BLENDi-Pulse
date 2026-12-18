@@ -507,6 +507,37 @@ export const opacities = {
 export const layoutFractions = {
   sheetMaxHeight: '90%', // folha (Modal) de baixo para cima: altura máxima, como as folhas do app
   halfColumn: '45%',     // campo numérico em duas colunas (sobra espaço para o gap entre elas)
+  full: '100%',          // ocupa a largura toda do pai (botão de confirmar da folha)
+} as const;
+
+// ─── Movimento das folhas (CP-N3.5) ──────────────────────────────────────────
+// Folha animada à mão (Animated, sem animationType do Modal): a roda de
+// horário. Antes cada número vivia solto no arquivo.
+export const sheetMotion = {
+  openDelayMs: 20,     // espera o Modal ficar visível antes de animar
+  backdropInMs: 200,   // fundo escurecendo ao abrir
+  backdropOutMs: 160,  // fundo clareando ao fechar
+  slideOutMs: 200,     // folha descendo ao fechar
+  spring: { stiffness: 230, damping: 28, mass: 0.9 }, // folha subindo ao abrir
+} as const;
+
+// ─── Roda de horário (CP-N3.5) ───────────────────────────────────────────────
+// Folha com duas rodas (horas : minutos). Usada pelo Daily Pulse (Perfil) e
+// pelo horário da refeição (editor da dieta).
+export const timeWheel = {
+  itemHeight: 48,          // altura de cada número (= sizes.control)
+  visibleItems: 5,         // números visíveis (o do meio é o escolhido)
+  columnWidth: 80,         // largura de cada roda
+  digitFontSize: 28,       // tamanho dos números
+  digitLetterSpacing: -0.5,
+  titleLetterSpacing: -0.3,
+  dimOpacity: 0.3,         // números fora do centro
+  separatorOpacity: 0.35,  // os dois pontos entre as rodas
+  titleOpacity: 0.75,
+  sheetRadius: 24,         // cantos de cima da folha
+  handleWidth: 40,         // alça no topo da folha
+  handleHeight: 4,
+  scrollThrottleMs: 16,    // onScroll a cada quadro (60 fps): o centro acompanha o dedo
 } as const;
 
 // Linhas máximas de texto truncado (numberOfLines).
@@ -562,6 +593,8 @@ export const tokens = {
   opacities,
   layoutFractions,
   textLines,
+  sheetMotion,
+  timeWheel,
 } as const;
 
 // ─── Tipos inferidos ──────────────────────────────────────────────────────────
@@ -577,4 +610,6 @@ export type Sizes = typeof sizes;
 export type Opacities = typeof opacities;
 export type LayoutFractions = typeof layoutFractions;
 export type TextLines = typeof textLines;
+export type SheetMotion = typeof sheetMotion;
+export type TimeWheel = typeof timeWheel;
 export type Tokens = typeof tokens;

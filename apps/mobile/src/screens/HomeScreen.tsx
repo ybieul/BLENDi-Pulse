@@ -488,9 +488,12 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
             {/* ── CP-N3.4: aviso único "dieta desativada → meta calculada" ── */}
             <TargetNoticeBanner notice={profile?.targetNotice} style={[styles.rowPad, styles.todayCard]} />
 
-            {/* ── CP-N3.3: card "Hoje" (dieta, só metas ou convite) — fora das
-                âncoras; reserva a altura enquanto carrega (M16) ─────────── */}
-            <TodayCard style={[styles.rowPad, styles.todayCard]} />
+            {/* ── CP-N3.3: card "Hoje" (dieta, só metas ou convite); reserva a
+                altura enquanto carrega (M16). CP-N3.5: âncora do tutorial
+                (etapa só com dieta: tocar marca, segurar abre a folha) ──── */}
+            <TutorialAnchor id="diet.todayCard">
+              <TodayCard style={[styles.rowPad, styles.todayCard]} />
+            </TutorialAnchor>
 
             <View style={styles.spacer24} />
 

@@ -133,6 +133,8 @@ import {
 } from '../features/targets/model/targetsView';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import { WithInfo } from '../components/ui/InfoButton';
+import { InfoTopicButton } from '../components/ui/infoTopics';
 import { useFormatNumbers } from '../hooks/useFormatNumbers';
 import { useUnits } from '../hooks/useUnits';
 import type { TranslationKey } from '../locales/i18n';
@@ -877,9 +879,11 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
 
     return (
       <View style={styles.modeSection} testID="targets-mode-section">
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
-          {t('targets.modeTitle')}
-        </Text>
+        <WithInfo info={<InfoTopicButton name="calorieFloor" />}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            {t('targets.modeTitle')}
+          </Text>
+        </WithInfo>
         {!targetsState.personalizationAllowed ? (
           <TargetWarningBox message={t('targets.consentDeclined')} testID="targets-consent-declined" />
         ) : null}

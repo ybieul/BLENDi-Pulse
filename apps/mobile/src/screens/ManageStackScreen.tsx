@@ -39,6 +39,7 @@ import { NumericKeyboardAccessory } from '../components/ui/NumericKeyboardAccess
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { useNumericFieldChain } from '../hooks/useNumericFieldChain';
+import { useTutorialBlockingSurface } from '../features/tutorial/useTutorialBlockingSurface';
 import { useNetworkStore } from '../store/network.store';
 import type { SupplementStackItem } from '../services/supplementStack.service';
 import type { TrackStackParamList } from '../navigation/types';
@@ -258,6 +259,8 @@ export function ManageStackScreen({
   // ── Bottom sheet visibility ─────────────────────────────────────────────
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetMounted, setSheetMounted] = useState(false);
+  // CP-N3.5 — a folha do suplemento montada pausa o tour.
+  useTutorialBlockingSurface(sheetMounted);
   // Setado em handleSave, consultado quando isSaving vira false — evita
   // fechar a sheet antes da mutation de adicionar suplemento resolver.
   const awaitingSaveRef = useRef(false);

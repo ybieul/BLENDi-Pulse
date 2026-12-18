@@ -4,8 +4,9 @@
 //     (servidor + cópia local com fila offline);
 //   - abre o tour sozinho na Home quando a tela está livre;
 //   - mede de novo a âncora em layout, rotação e teclado;
-//   - botão voltar do Android = "Voltar" do balão;
-//   - expõe `replay()` para a linha "Ver tutorial de novo" em Me.
+//   - botão voltar do Android = "Voltar" do balão (só com o balão na tela);
+//   - expõe `replay()`, `startTopic()` e os temas para a página Tutoriais
+//     (CP-N3.5), e a dieta ativa (hasDiet) no contexto do roteiro.
 import {
   useCallback,
   useEffect,
@@ -17,14 +18,21 @@ import {
 } from 'react';
 import { BackHandler, Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { QUICK_WATER_GLASS_ML } from '@blendi/shared';
+import { QUICK_WATER_GLASS_ML, type TutorialTopic } from '@blendi/shared';
+
+import { useDietPlan } from '../diet/hooks/useDietPlan';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useUnits } from '../../hooks/useUnits';
 import { useAuthStore } from '../../store/auth.store';
 import { useNetworkStore } from '../../store/network.store';
 import { useReduceMotion } from './useReduceMotion';
-import { TutorialController, type TutorialEnvironment, type TutorialTelemetry } from './TutorialController';
+import {
+  EMPTY_TOPICS_SNAPSHOT,
+  TutorialController,
+  type TutorialEnvironment,
+  type TutorialTelemetry,
+} from './TutorialController';
 import { TutorialOverlay } from './TutorialOverlay';
 import { TutorialContext } from './tutorialContext';
 import { IDLE_TUTORIAL_VIEW_STATE, type TutorialViewState } from './tutorial.types';
@@ -50,6 +58,7 @@ const REFRESH_INTERVAL_MS = 700;
 
 const noopSubscribe = () => () => undefined;
 const idleSnapshot = () => IDLE_TUTORIAL_VIEW_STATE;
+const noTopics = () => EMPTY_TOPICS_SNAPSHOT;
 
 export interface TutorialProviderProps {
   children: ReactNode;
@@ -61,6 +70,17 @@ export interface TutorialProviderProps {
   autoStartDelayMs?: number;
   getCurrentRouteName?: () => string | undefined;
   support?: TutorialPlanSupport;
+  /**
+   * CP-N3.5 — dieta ativa (condições hasDiet/noDiet). Padrão: a dieta do
+   * cache/servidor (useDietPlan); sem resposta = sem dieta. Testes injetam.
+   */
+  useHasDiet?: () => boolean;
+}
+
+/** Dieta ativa no cache/servidor. Carregando, erro ou offline sem cache = false. */
+export function useTutorialHasDiet(): boolean {
+  const dietPlan = useDietPlan();
+  return dietPlan.data !== undefined && dietPlan.data !== null;
 }
 
 const DEFAULT_SUPPORT: TutorialPlanSupport = {
@@ -83,7 +103,9 @@ export function TutorialProvider({
   autoStartDelayMs = TUTORIAL_AUTO_START_DELAY_MS,
   getCurrentRouteName = getCurrentTutorialRouteName,
   support = DEFAULT_SUPPORT,
+  useHasDiet = useTutorialHasDiet,
 }: TutorialProviderProps) {
+  const hasDiet = useHasDiet();
   const userId = useAuthStore((state) => state.user?.id);
   const isPro = useAuthStore((state) => state.user?.isPro ?? false);
   const blendiOwnership = useAuthStore((state) => state.user?.blendiOwnership);
@@ -100,8 +122,8 @@ export function TutorialProvider({
   reduceMotionRef.current = reduceMotion;
   const windowHeightRef = useRef(windowHeight);
   windowHeightRef.current = windowHeight;
-  const contextRef = useRef({ isPro, blendiOwnership, contentLocale, markers });
-  contextRef.current = { isPro, blendiOwnership, contentLocale, markers };
+  const contextRef = useRef({ isPro, blendiOwnership, hasDiet, contentLocale, markers });
+  contextRef.current = { isPro, blendiOwnership, hasDiet, contentLocale, markers };
 
   const env = useMemo(
     () =>
@@ -124,12 +146,13 @@ export function TutorialProvider({
     const {
       isPro: currentIsPro,
       blendiOwnership: currentOwnership,
+      hasDiet: currentHasDiet,
       contentLocale: currentLocale,
       markers: currentMarkers,
     } = contextRef.current;
     const next = new TutorialController({
       userId,
-      context: { isPro: currentIsPro, blendiOwnership: currentOwnership },
+      context: { isPro: currentIsPro, blendiOwnership: currentOwnership, hasDiet: currentHasDiet },
       locale: currentLocale,
       markers: currentMarkers,
       env,
@@ -149,12 +172,16 @@ export function TutorialProvider({
   }, [env, remote, storage, support, telemetry, userId]);
 
   useEffect(() => {
-    controller?.updateContext({ isPro, blendiOwnership }, contentLocale, markers);
-  }, [blendiOwnership, contentLocale, controller, isPro, markers]);
+    controller?.updateContext({ isPro, blendiOwnership, hasDiet }, contentLocale, markers);
+  }, [blendiOwnership, contentLocale, controller, hasDiet, isPro, markers]);
 
   const state: TutorialViewState = useSyncExternalStore(
     controller?.subscribe ?? noopSubscribe,
     controller?.getState ?? idleSnapshot
+  );
+  const { topics, fullTourSteps } = useSyncExternalStore(
+    controller?.subscribePlan ?? noopSubscribe,
+    controller?.getTopicsSnapshot ?? noTopics
   );
 
   // Abertura automática: depois de carregar e a cada mudança de rota/tela livre.
@@ -216,20 +243,28 @@ export function TutorialProvider({
   }, [controller, windowHeight, windowWidth]);
 
   // Android: voltar = "Voltar" do balão; nunca sai do app no meio do tour.
+  // CP-N3.5: só com o tour na frente. Pausado (folha, paywall, Metas por
+  // cima), o voltar é da tela de cima: antes ficava morto até o tour voltar.
+  const tourInFront = state.isRunning && state.phase !== 'paused';
   useEffect(() => {
-    if (!controller || !state.isRunning) return undefined;
+    if (!controller || !tourInFront) return undefined;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       controller.back();
       return true;
     });
     return () => subscription.remove();
-  }, [controller, state.isRunning]);
+  }, [controller, tourInFront]);
 
   const replay = useCallback(() => {
     controller?.replay();
   }, [controller]);
 
-  const value = useMemo(() => ({ replay, isRunning: state.isRunning }), [replay, state.isRunning]);
+  const startTopic = useCallback((topic: TutorialTopic) => controller?.startTopic(topic) ?? false, [controller]);
+
+  const value = useMemo(
+    () => ({ replay, startTopic, topics, fullTourSteps, isRunning: state.isRunning }),
+    [fullTourSteps, replay, startTopic, state.isRunning, topics]
+  );
   const hidesApp = state.isRunning && state.phase !== 'paused';
 
   return (

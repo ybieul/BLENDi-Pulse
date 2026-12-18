@@ -7,6 +7,7 @@
 // opção/porção/estado que abrem a folha de marcação (dietRow). Meus
 // alimentos e refeição salva: nome do preview na fila e apagáveis.
 
+import { TutorialAnchor } from '../../features/tutorial/TutorialAnchor';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -260,10 +261,15 @@ export function DiaryMealsSection({
     );
   };
 
+  // CP-N3.5 — âncoras do tutorial: o "+" da primeira refeição e o primeiro
+  // "Planejado" da dieta (o que existir).
+  const planned = renderPlanned ? groups.map(group => renderPlanned(group.mealSlot)) : [];
+  const firstPlannedIndex = planned.findIndex(node => node !== null && node !== undefined && node !== false);
+
   return (
     <View style={{ gap: spacing['2xl'] }}>
-      {groups.map(group => (
-        <View key={group.mealSlot} style={styles.meal} testID={`diary-meal-${group.mealSlot}`}>
+      {groups.map((group, groupIndex) => {
+        const header = (
           <View style={styles.mealHeader}>
             <Text style={styles.mealTitle} accessibilityRole="header">
               {t(`diary.meals.${group.mealSlot}`)}
@@ -298,10 +304,16 @@ export function DiaryMealsSection({
               <Ionicons name="add" size={sizes.iconMd} color={colors.text.secondary} />
             </Pressable>
           </View>
-          {renderPlanned?.(group.mealSlot)}
-          {group.rows.map(renderRow)}
-        </View>
-      ))}
+        );
+        const plannedNode = planned[groupIndex] ?? null;
+        return (
+          <View key={group.mealSlot} style={styles.meal} testID={`diary-meal-${group.mealSlot}`}>
+            {groupIndex === 0 ? <TutorialAnchor id="diary.mealAdd">{header}</TutorialAnchor> : header}
+            {groupIndex === firstPlannedIndex ? <TutorialAnchor id="diary.planned">{plannedNode}</TutorialAnchor> : plannedNode}
+            {group.rows.map(renderRow)}
+          </View>
+        );
+      })}
     </View>
   );
 }

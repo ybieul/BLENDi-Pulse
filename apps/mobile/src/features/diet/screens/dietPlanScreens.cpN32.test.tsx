@@ -84,11 +84,11 @@ jest.mock('../../../components/ui/NumericKeyboardAccessory', () => ({
   NumericKeyboardAccessory: () => null,
 }));
 // Rodas de hora: confirma 07:30 direto.
-jest.mock('../../../components/me/DailyPulseTimeSheet', () => {
+jest.mock('../../../components/ui/TimeWheelSheet', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const RN = require('react-native') as typeof import('react-native');
   return {
-    DailyPulseTimeSheet: ({ visible, onConfirm }: { visible: boolean; onConfirm: (time: { hour: number; minute: number }) => void }) =>
+    TimeWheelSheet: ({ visible, onConfirm }: { visible: boolean; onConfirm: (time: { hour: number; minute: number }) => void }) =>
       visible ? <RN.Pressable testID="time-sheet-confirm" onPress={() => onConfirm({ hour: 7, minute: 30 })} /> : null,
   };
 });

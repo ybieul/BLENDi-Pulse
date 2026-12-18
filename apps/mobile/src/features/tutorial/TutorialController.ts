@@ -9,7 +9,7 @@
 //     e retoma quando a tela fica livre;
 //   - cada etapa mostrada vai para o progresso (local + servidor), o que dá
 //     a retomada depois de fechar o app.
-import type { TutorialContent, TutorialMarkerValues } from '@blendi/shared';
+import type { TutorialContent, TutorialMarkerValues, TutorialTopic } from '@blendi/shared';
 
 import {
   IDLE_TUTORIAL_VIEW_STATE,
@@ -23,7 +23,11 @@ import {
 import {
   decideTutorialStart,
   planTutorial,
+  summarizeTutorialTopics,
+  topicSupportedStepIds,
+  topicTutorialSteps,
   type TutorialContentLocale,
+  type TutorialTopicSummary,
   type TutorialPlan,
   type TutorialPlanSupport,
   type TutorialStartDecision,
@@ -44,10 +48,18 @@ export interface TutorialEnvironment {
   scrollToTop: () => void;
   dismissKeyboard: () => void;
   wait: (ms: number) => Promise<void>;
+  /**
+   * CP-N3.5 — começo e fim de um tour: o motor pode empilhar telas na pilha do
+   * Diário (Minha dieta, prévia do editor); no fim elas saem e a pilha volta
+   * como a pessoa deixou. Opcionais (ambientes de teste não precisam).
+   */
+  beginTour?: () => void;
+  endTour?: () => void;
 }
 
 export type TutorialAnalyticsEvent =
   | 'tutorial_started'
+  | 'tutorial_topic_started'
   | 'tutorial_step_viewed'
   | 'tutorial_skipped'
   | 'tutorial_completed'
@@ -74,6 +86,17 @@ export interface TutorialControllerOptions {
 
 /** Com a tela ocupada, quanto esperar entre uma checagem e outra. */
 const SURFACE_POLL_MS = 300;
+/** CP-N3.5 — o que a página Tutoriais mostra (temas e o tamanho do tour completo). */
+export interface TutorialTopicsSnapshot {
+  topics: TutorialTopicSummary[];
+  /** Etapas do tour completo para esta pessoa (com abertura e fechamento). */
+  fullTourSteps: number;
+}
+
+export const EMPTY_TOPICS_SNAPSHOT: TutorialTopicsSnapshot = { topics: [], fullTourSteps: 0 };
+
+/** CP-N3.5 — onde o tour de um tema termina: o Perfil, de onde a página Tutoriais abriu. */
+export const TUTORIAL_TOPIC_RETURN_SCREEN = 'Me';
 
 export class TutorialController {
   private state: TutorialViewState = IDLE_TUTORIAL_VIEW_STATE;
@@ -90,6 +113,9 @@ export class TutorialController {
   private markers: TutorialMarkerValues;
   private readonly unsubscribeSurface: () => void;
   private surfaceWaiters = new Set<() => void>();
+  private topic: TutorialTopic | null = null;
+  private topicsSnapshot: TutorialTopicsSnapshot = EMPTY_TOPICS_SNAPSHOT;
+  private readonly planListeners = new Set<() => void>();
 
   constructor(private readonly options: TutorialControllerOptions) {
     this.context = options.context;
@@ -114,6 +140,16 @@ export class TutorialController {
     this.state = { ...this.state, ...partial };
     this.listeners.forEach((listener) => listener());
   }
+
+  /** CP-N3.5 — temas para a página Tutoriais (mesma referência até o plano mudar). */
+  getTopicsSnapshot = (): TutorialTopicsSnapshot => this.topicsSnapshot;
+
+  subscribePlan = (listener: () => void): (() => void) => {
+    this.planListeners.add(listener);
+    return () => {
+      this.planListeners.delete(listener);
+    };
+  };
 
   get isReady(): boolean {
     return this.ready;
@@ -147,6 +183,7 @@ export class TutorialController {
     this.surfaceWaiters.forEach((resolve) => resolve());
     this.surfaceWaiters.clear();
     this.listeners.clear();
+    this.planListeners.clear();
   }
 
   /** Plano, posse do liquidificador, idioma ou unidade (marcadores) mudou. */
@@ -154,6 +191,7 @@ export class TutorialController {
     const changed =
       context.isPro !== this.context.isPro ||
       context.blendiOwnership !== this.context.blendiOwnership ||
+      (context.hasDiet === true) !== (this.context.hasDiet === true) ||
       locale !== this.locale ||
       JSON.stringify(markers) !== JSON.stringify(this.markers);
     if (!changed) return;
@@ -178,6 +216,11 @@ export class TutorialController {
     this.plan = this.content
       ? planTutorial(this.content, this.context, this.locale, this.options.support, this.markers)
       : null;
+    this.topicsSnapshot = {
+      topics: summarizeTutorialTopics(this.plan),
+      fullTourSteps: this.plan?.steps.length ?? 0,
+    };
+    if (!this.disposed) this.planListeners.forEach((listener) => listener());
   }
 
   // ─── Quando o tour abre ───────────────────────────────────────────────────
@@ -216,10 +259,32 @@ export class TutorialController {
     return true;
   }
 
+  /**
+   * CP-N3.5 — Tour de um tema (página Tutoriais). Não apaga o progresso:
+   * cada etapa mostrada fica vista e, ao terminar ou pular, o tema inteiro
+   * fica visto (o modo novidades não repete). Não mexe no ponto de retomada
+   * do tour completo (lastStepId) nem é retomado depois de fechar o app.
+   */
+  startTopic(topic: TutorialTopic): boolean {
+    if (!this.ready || this.disposed || !this.plan) return false;
+    const steps = topicTutorialSteps(this.plan, topic);
+    if (steps.length === 0) return false;
+    this.generation += 1;
+    this.autoStartHandled = true;
+    this.topic = topic;
+    this.start({ mode: 'topic', steps, startIndex: 0 });
+    this.options.telemetry.track('tutorial_topic_started', { topic, steps: steps.length });
+    return true;
+  }
+
   private start(decision: TutorialStartDecision): void {
     this.steps = [...decision.steps];
-    this.options.sync.setActiveMode(decision.mode);
+    if (decision.mode !== 'topic') {
+      this.topic = null;
+      this.options.sync.setActiveMode(decision.mode);
+    }
     this.options.env.dismissKeyboard();
+    this.options.env.beginTour?.();
     this.options.telemetry.track('tutorial_started', { mode: decision.mode, steps: this.steps.length });
     for (const item of this.plan?.unavailable ?? []) {
       this.reportUnavailable(item.id, item.reason);
@@ -227,6 +292,7 @@ export class TutorialController {
     this.setState({
       isRunning: true,
       mode: decision.mode,
+      topic: decision.mode === 'topic' ? this.topic : null,
       phase: 'resolving',
       step: null,
       index: decision.startIndex,
@@ -263,12 +329,36 @@ export class TutorialController {
 
   private complete(): void {
     this.options.telemetry.track('tutorial_completed', { mode: this.state.mode ?? 'full' });
+    if (this.state.mode === 'topic') {
+      this.finishTopic();
+      this.options.env.navigateTo(TUTORIAL_TOPIC_RETURN_SCREEN);
+      return;
+    }
     this.finish('completed');
     this.options.env.navigateTo('Home');
     this.options.env.scrollToTop();
   }
 
+  /** CP-N3.5 — fim do tour de um tema (concluir ou pular): marca o tema, sem status. */
+  private finishTopic(): void {
+    this.generation += 1;
+    const topic = this.topic;
+    this.options.sync.apply({
+      type: 'patch',
+      seenStepIds: this.plan && topic ? topicSupportedStepIds(this.plan, topic) : [],
+      ...(this.content && { contentVersion: this.content.contentVersion }),
+    });
+    this.topic = null;
+    this.steps = [];
+    this.options.env.endTour?.();
+    this.setState(IDLE_TUTORIAL_VIEW_STATE);
+  }
+
   private finish(status: 'completed' | 'skipped'): void {
+    if (this.state.mode === 'topic') {
+      this.finishTopic();
+      return;
+    }
     this.generation += 1;
     // Tudo o que esta versão sabe mostrar fica "visto": o modo novidades só
     // volta com etapa realmente nova (ver tutorialPlanner.ts).
@@ -281,6 +371,7 @@ export class TutorialController {
     });
     this.options.sync.setActiveMode(null);
     this.steps = [];
+    this.options.env.endTour?.();
     this.setState(IDLE_TUTORIAL_VIEW_STATE);
   }
 
@@ -369,7 +460,8 @@ export class TutorialController {
         this.options.sync.apply({
           type: 'patch',
           seenStepIds: [step.id],
-          lastStepId: step.id,
+          // O tour de um tema não muda de onde o tour completo retoma.
+          ...(this.state.mode !== 'topic' && { lastStepId: step.id }),
           ...(this.content && { contentVersion: this.content.contentVersion }),
         });
       }

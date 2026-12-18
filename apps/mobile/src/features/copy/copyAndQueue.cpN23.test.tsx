@@ -72,11 +72,13 @@ const mockRequestQueueSync = jest.fn();
 jest.mock('../../utils/queueSyncRequest.utils', () => ({ requestQueueSync: () => mockRequestQueueSync() as unknown }));
 
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Modal } from 'react-native';
 import type { FoodLogResponse, HydrationLogEntry, LocalDate } from '@blendi/shared';
 
 import { PendingQueueNotice } from '../../components/queue/PendingQueueNotice';
 import { SameAsYesterdayCard } from '../../components/diary/SameAsYesterdayCard';
-import { copyTargetDays } from '../../components/diary/CopyDayPickerSheet';
+import { CopyDayPickerSheet, copyTargetDays } from '../../components/diary/CopyDayPickerSheet';
+import { getTutorialBlockerCount, resetTutorialRegistryForTests } from '../tutorial/tutorialRegistry';
 import {
   addPendingBlend,
   addPendingFoodLog,
@@ -312,5 +314,44 @@ describe('CP-N2.3 — aviso de fila parada', () => {
   it('fila vazia: nada na tela', () => {
     render(<PendingQueueNotice />);
     expect(screen.queryByTestId('pending-queue-notice')).toBeNull();
+  });
+});
+
+// CP-N3.5 — essas folhas não pausavam o tour (achado da análise do N3.5).
+describe('CP-N3.5 — folhas pausam o tour', () => {
+  beforeEach(() => {
+    resetTutorialRegistryForTests();
+  });
+
+  it('CopyDayPickerSheet: aberta pausa o tour; fechada libera', () => {
+    const props = { today: TODAY, fromDate: YESTERDAY, onPick: jest.fn(), onClose: jest.fn() };
+    const view = render(<CopyDayPickerSheet visible {...props} />);
+    expect(getTutorialBlockerCount()).toBe(1);
+    view.rerender(<CopyDayPickerSheet visible={false} {...props} />);
+    expect(getTutorialBlockerCount()).toBe(0);
+  });
+
+  it('PendingQueueNotice: a folha aberta pausa o tour; fechada libera', () => {
+    addPendingHydrationLog({ amountMl: 250, clientRequestId: generateClientRequestId(), localDate: TODAY });
+    render(<PendingQueueNotice />);
+    expect(getTutorialBlockerCount()).toBe(0);
+    fireEvent.press(screen.getByTestId('pending-queue-notice'));
+    expect(getTutorialBlockerCount()).toBe(1);
+    act(() => {
+      (screen.UNSAFE_getByType(Modal).props as { onRequestClose: () => void }).onRequestClose();
+    });
+    expect(getTutorialBlockerCount()).toBe(0);
+  });
+
+  it('PendingQueueNotice: a fila esvazia com a folha aberta → o aviso some e libera o tour', () => {
+    addPendingHydrationLog({ amountMl: 250, clientRequestId: generateClientRequestId(), localDate: TODAY });
+    render(<PendingQueueNotice />);
+    fireEvent.press(screen.getByTestId('pending-queue-notice'));
+    expect(getTutorialBlockerCount()).toBe(1);
+    act(() => {
+      clearAllPendingBlends();
+    });
+    expect(screen.queryByTestId('pending-queue-notice')).toBeNull();
+    expect(getTutorialBlockerCount()).toBe(0);
   });
 });

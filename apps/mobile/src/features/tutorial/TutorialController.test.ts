@@ -185,9 +185,9 @@ describe('CP-C2 — TutorialController', () => {
       contentVersion: 2,
       steps: [
         ...TEST_CONTENT_INPUT.steps,
-        { id: 'test.newFeature', order: 65, screen: 'Blend', anchor: 'test.anchorBlend', addedInVersion: 2, text: TEST_CONTENT_INPUT.steps[0].text },
+        { id: 'test.newFeature', topic: 'blend', order: 65, screen: 'Blend', anchor: 'test.anchorBlend', addedInVersion: 2, text: TEST_CONTENT_INPUT.steps[0].text },
         // Âncora que esta versão do app não tem: fica para depois da atualização do app.
-        { id: 'test.futureAnchor', order: 66, screen: 'Blend', anchor: 'test.notInThisBuild', addedInVersion: 2, text: TEST_CONTENT_INPUT.steps[0].text },
+        { id: 'test.futureAnchor', topic: 'blend', order: 66, screen: 'Blend', anchor: 'test.notInThisBuild', addedInVersion: 2, text: TEST_CONTENT_INPUT.steps[0].text },
       ],
     };
     h.server.content = updated;

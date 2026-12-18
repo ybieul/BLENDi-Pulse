@@ -100,7 +100,7 @@ describe('CP-C2 — tutorialPlanner', () => {
       contentVersion: 2,
       steps: [
         ...TEST_CONTENT_INPUT.steps,
-        { id: 'test.new', order: 65, screen: 'Blend', anchor: 'test.anchorBlend', addedInVersion: 2, text: TEST_CONTENT_INPUT.steps[0].text },
+        { id: 'test.new', topic: 'blend', order: 65, screen: 'Blend', anchor: 'test.anchorBlend', addedInVersion: 2, text: TEST_CONTENT_INPUT.steps[0].text },
       ],
     });
     const plan = planTutorial(content, free, 'en', testSupport, TEST_MARKERS);

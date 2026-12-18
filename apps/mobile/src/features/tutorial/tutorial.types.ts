@@ -1,9 +1,12 @@
 // CP-C2 — Tipos do motor do tutorial guiado (o roteiro em si é tipado pelo
 // schema de @blendi/shared).
-import type { BlendiOwnership, TutorialPlacement, TutorialProgress } from '@blendi/shared';
+import type { BlendiOwnership, TutorialPlacement, TutorialProgress, TutorialTopic } from '@blendi/shared';
 
-/** full = primeira vez; whatsNew = só etapas novas; review = "Ver tutorial de novo". */
-export type TutorialMode = 'full' | 'whatsNew' | 'review';
+/**
+ * full = primeira vez; whatsNew = só etapas novas; review = tour completo de
+ * novo (Tutoriais → Tutorial completo); topic = só um tema (CP-N3.5).
+ */
+export type TutorialMode = 'full' | 'whatsNew' | 'review' | 'topic';
 
 /** Por que uma etapa não apareceu (vai para log e analytics, sem dado do usuário). */
 export type TutorialUnavailableReason =
@@ -19,6 +22,11 @@ export interface TutorialUserContext {
   isPro: boolean;
   /** Ausente = 'blendi' (mesmo padrão do app para contas antigas). */
   blendiOwnership?: BlendiOwnership;
+  /**
+   * CP-N3.5 — dieta ativa em Minha dieta. Ausente/false = sem dieta (inclusive
+   * enquanto a dieta não carregou ou sem resposta do servidor).
+   */
+  hasDiet?: boolean;
 }
 
 export interface TutorialRect {
@@ -36,6 +44,10 @@ export interface PlannedTutorialStep {
   placement: TutorialPlacement;
   title: string;
   body: string;
+  /** CP-N3.5 — tema (ausente só na abertura sintética do modo novidades). */
+  topic?: TutorialTopic;
+  /** CP-N3.5 — só no tour completo (boas-vindas e fechamento). */
+  fullTourOnly?: boolean;
   /** Abertura do modo novidades: não é etapa do roteiro, não vai para o progresso. */
   isSynthetic?: boolean;
 }
@@ -51,11 +63,14 @@ export interface TutorialViewState {
   index: number;
   total: number;
   targetRect: TutorialRect | null;
+  /** CP-N3.5 — tema do tour em andamento (só no modo topic). */
+  topic?: TutorialTopic | null;
 }
 
 export const IDLE_TUTORIAL_VIEW_STATE: TutorialViewState = {
   isRunning: false,
   mode: null,
+  topic: null,
   phase: null,
   step: null,
   index: 0,

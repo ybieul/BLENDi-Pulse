@@ -2428,7 +2428,7 @@
     "stepCounter": "{{current}} de {{total}}",
     "stepA11y": "Etapa {{current}} de {{total}}",
     "skipA11yHint": "Encerra o tour. Você pode rever em Perfil.",
-    "replayRow": "Ver tutorial de novo"
+    "replayRow": "Tutoriais"
   },
   "diary": {
     "segments": {
@@ -2933,6 +2933,25 @@
       "twoSentences": "{{first}}. {{second}}",
       "labelWithUnit": "{{label}} ({{unit}})",
       "labelWithDetail": "{{label}}, {{detail}}"
+    },
+    "preview": {
+      "title": "Editor de refeição",
+      "banner": "Exemplo",
+      "bannerBody": "Dados de exemplo para mostrar o editor. Nada aqui é salvo.",
+      "example": {
+        "mealName": "Café da manhã",
+        "foods": {
+          "oats": "Aveia em flocos",
+          "milk": "Leite",
+          "banana": "Banana",
+          "yogurt": "Iogurte natural",
+          "granola": "Granola"
+        },
+        "dayTypes": {
+          "training": "Treino",
+          "rest": "Descanso"
+        }
+      }
     }
   },
   "userFoods": {
@@ -3230,5 +3249,108 @@
     },
     "minorBlocked": "Para quem tem menos de 18 anos, o BLENDi não cria metas para perder peso. Volte e escolha outro objetivo.",
     "minorBlockedBack": "Voltar ao objetivo"
+  },
+  "timeWheel": {
+    "hours": "Horas",
+    "minutes": "Minutos",
+    "close": "Fechar"
+  },
+  "tutorials": {
+    "title": "Tutoriais",
+    "subtitle": "Veja o tour completo de novo ou só a parte que quiser. Cada item mostra quantas etapas tem para você.",
+    "loading": "Carregando os tutoriais.",
+    "byTopic": "Por tema",
+    "rowHint": "Começa este tour. Você pode pular quando quiser.",
+    "rowA11y": "{{title}}. {{description}}. {{steps}}",
+    "stepsCount_one": "{{count}} etapa",
+    "stepsCount_other": "{{count}} etapas",
+    "full": {
+      "title": "Tutorial completo",
+      "description": "O tour inteiro, do começo."
+    },
+    "topics": {
+      "home": {
+        "title": "Início",
+        "description": "Nível, água, anéis, sequência, missões e receitas."
+      },
+      "register": {
+        "title": "Registrar",
+        "description": "Tudo o que dá para registrar pelo botão Registrar."
+      },
+      "diary": {
+        "title": "Diário",
+        "description": "Dia, Progresso e Listas, e como adicionar a uma refeição."
+      },
+      "diet": {
+        "title": "Minha dieta",
+        "description": "Monte a sua dieta, marque refeições e veja o editor de refeição."
+      },
+      "blend": {
+        "title": "Blend",
+        "description": "O timer do blend, o passo a passo e como registrar um blend."
+      },
+      "pulseAi": {
+        "title": "Pulse AI",
+        "description": "Peça receitas, histórico, favoritos e o Pantry Scanner."
+      },
+      "profile": {
+        "title": "Perfil",
+        "description": "Progresso, metas, alergias, preferências e o seu plano."
+      }
+    }
+  },
+  "info": {
+    "a11yLabel": "Saiba mais sobre {{topic}}",
+    "close": "Fechar",
+    "dietFormats": {
+      "topic": "os dois jeitos de montar a dieta",
+      "title": "Só metas ou refeições",
+      "body": "Só metas diárias serve quando você tem só as calorias e os macros do dia, por exemplo passados pela nutricionista. Montar refeições serve quando você tem as refeições e os alimentos: aí dá para marcar cada refeição no card Hoje e ver o planejado no Diário."
+    },
+    "dayTypes": {
+      "topic": "tipos de dia",
+      "title": "Tipos de dia",
+      "body": "Os tipos de dia deixam a dieta mudar conforme o dia, como treino e descanso, cada um com as suas refeições e metas. Escolha os dias da semana de cada tipo. Os tipos de dia fazem parte do Pulse Pro."
+    },
+    "declaredTargets": {
+      "topic": "o total do dia e as metas",
+      "title": "Total do dia e metas",
+      "body": "O total do dia soma as refeições do tipo de dia escolhido. As metas são os totais escritos na sua dieta, pela nutricionista ou por você. Se não baterem, confira as quantidades das refeições. Os valores são estimativas."
+    },
+    "mealTime": {
+      "topic": "o horário da refeição",
+      "title": "Horário da refeição",
+      "body": "O horário é opcional. Ele deixa as refeições em ordem ao longo do dia, no card Hoje e em Minha dieta."
+    },
+    "mealOptions": {
+      "topic": "as opções e a estrela",
+      "title": "Opções e a estrela",
+      "body": "As opções são alternativas para a mesma refeição, como ovos ou iogurte no café da manhã. A estrela marca a opção usada para somar o dia e comparar com as metas. Quando você marca a refeição, escolhe qual opção comeu."
+    },
+    "mealMode": {
+      "topic": "por totais ou por alimentos",
+      "title": "Por totais ou por alimentos",
+      "body": "Por totais: digite as calorias e os macros da opção, como estão na sua dieta. Por alimentos: escolha cada alimento e a quantidade, e o app soma o total para você. Use alimentos quando a dieta traz quantidades, como 40 g de aveia. Os valores são estimativas."
+    },
+    "userFoodBase": {
+      "topic": "como preencher os valores",
+      "title": "Como preencher os valores",
+      "body": "Copie os valores do rótulo. Por 100 g é para alimentos sólidos que você pesa, por 100 ml para bebidas e líquidos, e por unidade para o que você conta, como um ovo ou uma barra. A base não muda depois que o alimento é criado."
+    },
+    "userFoodServings": {
+      "topic": "porções e densidade",
+      "title": "Porções e densidade",
+      "body": "Porções são as suas medidas, como um scoop ou uma xícara, com o peso ou o volume delas. Aí você registra o alimento pela porção. A densidade só é preciso para registrar em ml um alimento com valores por 100 g, ou o contrário."
+    },
+    "calorieFloor": {
+      "topic": "o mínimo de calorias",
+      "title": "Mínimo de calorias",
+      "body": "O BLENDi avisa quando uma meta fica abaixo de um mínimo de calorias por dia, porque metas muito baixas podem fazer mal. Se um profissional de saúde passou uma meta menor para você, siga a orientação dele."
+    },
+    "targetsBasis": {
+      "topic": "qual total vale como meta",
+      "title": "Qual total vale",
+      "body": "Os totais declarados são os números escritos na sua dieta, pela nutricionista ou por você. A soma calculada junta as refeições que você cadastrou, então só funciona com todas completas. Escolha a que você confia mais. Os valores são estimativas."
+    }
   }
 }

@@ -7,21 +7,38 @@
 // Regras do texto (Jon): sem travessão, sem exclamação, Title Case nos
 // títulos em inglês, dizer o que o produto faz, números de nutrição como
 // estimativa, texto neutro para quem não tem BLENDi. Os testes do roteiro
-// (apps/api/src/services/tutorialContent.test.ts) checam essas regras.
+// (packages/shared/src/tutorial/tutorialContent.test.ts) checam essas regras.
 //
 // Ordem: segue a posição dos elementos de cima para baixo em cada tela, para
 // o tour não ficar subindo e descendo a rolagem. `order` com folga de 10.
+// CP-N3.5: os temas seguem a ordem de TUTORIAL_TOPICS (home 10-99, register
+// 100-199, diary 200-299, diet 300-419, blend 420-499, pulseAi 500-599,
+// profile 600-999; fechamento em 1000). Toda etapa tem `topic`.
 import type { TutorialContentInput } from '../schemas/tutorial';
 
+/**
+ * CP-N3.5 — Ids que já saíram do roteiro. Nunca voltam (nem com outro
+ * sentido), e a API continua aceitando-os no PATCH do progresso: um build
+ * antigo que ainda mostra a etapa não perde o "visto" (senão o modo novidades
+ * reabriria a cada sessão). Ao tirar uma etapa do roteiro, o id vem para cá.
+ */
+export const TUTORIAL_RETIRED_STEP_IDS = ['home.dailyRecipe', 'pulseAi.pantry', 'pulseAi.pantryPro'] as const;
+
 export const TUTORIAL_CONTENT: TutorialContentInput = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   // 2 (CP-C2a): marcadores nos textos, Pulse AI ilimitado no Pro, Passo a
   // passo explicado no timer.
   // 3 (CP-D2): receitas do dia para deslizar e abrir, card da geladeira na
   // Home e Pantry Scanner como aba do Pulse AI. Etapas com id novo (o modo
   // novidades mostra a quem já viu o tour); os ids antigos home.dailyRecipe,
   // pulseAi.pantry e pulseAi.pantryPro saíram e não podem ser reaproveitados.
-  contentVersion: 3,
+  // 4 (CP-N3.5): schemaVersion 2 (tema por etapa, hasDiet/noDiet). Etapas
+  // novas de Registrar, Diário, Minha dieta (card Hoje, Listas, tela Minha
+  // dieta, prévia do editor) e Blend partindo do Registrar; textos revisados
+  // de home.welcome, home.rings, track.history, track.shoppingLists,
+  // me.goals, me.replay e end.done; `order` renumerado por tema. Nenhum id
+  // saiu. Builds antigos recebem a conversão toLegacyTutorialContent.
+  contentVersion: 4,
   whatsNewIntro: {
     en: {
       title: 'What Is New',
@@ -38,15 +55,17 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.welcome',
       order: 10,
       screen: 'Home',
+      fullTourOnly: true,
+      topic: 'home',
       addedInVersion: 1,
       text: {
         en: {
           title: 'Welcome to BLENDi Pulse',
-          body: 'Here is a quick tour of the app. We will go through Home, Pulse AI, Blend, Diary and Me and show what each part does. It takes about two minutes. You can skip at any time and replay it later from Me.',
+          body: 'Here is a quick tour of the app. We will go through Home, Register, Diary, My Diet, Blend, Pulse AI and Me and show what each part does. It takes a few minutes. You can skip at any time and see any part again later in Me, under Tutorials.',
         },
         'pt-BR': {
           title: 'Boas-vindas ao BLENDi Pulse',
-          body: 'Este é um tour rápido pelo app. Vamos passar por Início, Pulse AI, Blend, Diário e Perfil e mostrar o que cada parte faz. Leva uns dois minutos. Você pode pular quando quiser e rever depois em Perfil.',
+          body: 'Este é um tour rápido pelo app. Vamos passar por Início, Registrar, Diário, Minha dieta, Blend, Pulse AI e Perfil e mostrar o que cada parte faz. Leva alguns minutos. Você pode pular quando quiser e rever qualquer parte depois em Perfil, em Tutoriais.',
         },
       },
     },
@@ -54,6 +73,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.header',
       order: 20,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.header',
       placement: 'below',
       addedInVersion: 1,
@@ -72,6 +92,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.logWater',
       order: 30,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.logWater',
       addedInVersion: 1,
       text: {
@@ -89,6 +110,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.quickBlend',
       order: 40,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.quickBlend',
       addedInVersion: 1,
       text: {
@@ -106,16 +128,17 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.rings',
       order: 50,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.rings',
       addedInVersion: 1,
       text: {
         en: {
           title: 'Your Daily Rings',
-          body: 'The rings compare your protein, carbs, calories and water with your daily targets. They fill as you log blends and water and start over every day. Values from recipes are estimates. Change your targets in Me, under My Goals.',
+          body: 'The rings compare your protein, carbs, calories and water with your daily targets. They fill as you log meals, blends and water and start over every day. Nutrition values are estimates. Change your targets in Me, under My Goals.',
         },
         'pt-BR': {
           title: 'Seus anéis do dia',
-          body: 'Os anéis comparam proteína, carboidratos, calorias e água com as suas metas do dia. Eles enchem conforme você registra blends e água e recomeçam todo dia. Os valores das receitas são estimativas. Mude as metas em Perfil, em Minhas metas.',
+          body: 'Os anéis comparam proteína, carboidratos, calorias e água com as suas metas do dia. Eles enchem conforme você registra refeições, blends e água e recomeçam todo dia. Os valores nutricionais são estimativas. Mude as metas em Perfil, em Minhas metas.',
         },
       },
     },
@@ -123,6 +146,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.streak',
       order: 60,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.streak',
       addedInVersion: 1,
       text: {
@@ -140,6 +164,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.missions',
       order: 70,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.missions',
       addedInVersion: 1,
       text: {
@@ -157,6 +182,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.protocols',
       order: 80,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.protocols',
       addedInVersion: 1,
       text: {
@@ -174,6 +200,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.dailyRecipes',
       order: 90,
       screen: 'Home',
+      topic: 'home',
       // Âncora nova: app antigo (card de uma receita) não a tem e pula a
       // etapa sem marcá-la como vista; ela aparece depois da atualização.
       anchor: 'home.dailyRecipes',
@@ -194,6 +221,7 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'home.pantryCard',
       order: 95,
       screen: 'Home',
+      topic: 'home',
       anchor: 'home.pantryCard',
       placement: 'above',
       addedInVersion: 3,
@@ -208,12 +236,34 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
         },
       },
     },
+    // ─── Registrar (CP-N3.5) ────────────────────────────────────────────────
+    {
+      // CP-N3.5 — o botão do meio da barra (a folha que ele abre é Modal: o texto descreve as opções).
+      id: 'register.button',
+      order: 110,
+      screen: 'Home',
+      topic: 'register',
+      anchor: 'register.button',
+      placement: 'above',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Register Anything',
+          body: 'Tap Register to log what you ate or drank. It opens a meal from your diet, a quick log with calories and macros, your foods, your saved meals, water and a blend with the timer.',
+        },
+        'pt-BR': {
+          title: 'Registre qualquer coisa',
+          body: 'Toque em Registrar para anotar o que você comeu ou bebeu. Ele abre uma refeição da dieta, o registro rápido com calorias e macros, os seus alimentos, as refeições salvas, a água e o blend com o timer.',
+        },
+      },
+    },
 
     // ─── Pulse AI ──────────────────────────────────────────────────────────
     {
       id: 'pulseAi.input',
-      order: 100,
+      order: 500,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.input',
       placement: 'above',
       addedInVersion: 1,
@@ -230,8 +280,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'pulseAi.howToUse',
-      order: 110,
+      order: 510,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.howToUse',
       placement: 'below',
       addedInVersion: 1,
@@ -248,8 +299,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'pulseAi.usage',
-      order: 120,
+      order: 520,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.usage',
       placement: 'above',
       condition: 'notPro',
@@ -267,8 +319,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'pulseAi.history',
-      order: 130,
+      order: 530,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.history',
       placement: 'below',
       addedInVersion: 1,
@@ -285,8 +338,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'pulseAi.favorites',
-      order: 140,
+      order: 540,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.favorites',
       placement: 'below',
       addedInVersion: 1,
@@ -303,8 +357,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'pulseAi.pantryTab',
-      order: 150,
+      order: 550,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.pantryTab',
       placement: 'below',
       condition: 'notPro',
@@ -322,8 +377,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'pulseAi.pantryTabPro',
-      order: 160,
+      order: 560,
       screen: 'PulseAIChat',
+      topic: 'pulseAi',
       anchor: 'pulseAi.pantryTab',
       placement: 'below',
       condition: 'isPro',
@@ -342,11 +398,32 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
 
     // ─── Blend ─────────────────────────────────────────────────────────────
     {
+      // CP-N3.5 (decisão 4) — o Blend deixou de ser o botão do meio: o tour parte do Registrar.
+      id: 'blend.fromRegister',
+      order: 420,
+      screen: 'Home',
+      topic: 'blend',
+      anchor: 'register.button',
+      placement: 'above',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Blend Is in Register',
+          body: 'To make a shake with the timer, tap Register and choose Blend. Quick Blend on Home opens it too.',
+        },
+        'pt-BR': {
+          title: 'O Blend fica no Registrar',
+          body: 'Para fazer um shake com o timer, toque em Registrar e escolha Blend. O Blend rápido no Início também abre o timer.',
+        },
+      },
+    },
+    {
       id: 'blend.modeToggle',
       // Depois do timer: só aparece com receita com etapas e completa o
       // texto do timer, sem repetir.
-      order: 215,
+      order: 435,
       screen: 'Blend',
+      topic: 'blend',
       anchor: 'blend.modeToggle',
       placement: 'below',
       addedInVersion: 1,
@@ -363,8 +440,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'blend.timer',
-      order: 210,
+      order: 430,
       screen: 'Blend',
+      topic: 'blend',
       anchor: 'blend.timer',
       addedInVersion: 1,
       text: {
@@ -380,8 +458,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'blend.log',
-      order: 220,
+      order: 440,
       screen: 'Blend',
+      topic: 'blend',
       anchor: 'blend.controls',
       placement: 'above',
       addedInVersion: 1,
@@ -406,26 +485,67 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     // (o motor não exige: o ETag vem do conteúdo; ver relatório do CP).
     {
       id: 'track.shoppingLists',
-      order: 305,
+      order: 220,
       screen: 'TrackMain',
+      topic: 'diary',
       anchor: 'track.shoppingLists',
       placement: 'below',
       addedInVersion: 1,
       text: {
         en: {
-          title: 'Shopping Lists',
-          body: 'Create lists for your ingredients, add items from recipes and favorites and check them off at the store.',
+          title: 'Lists',
+          body: 'Lists keeps your diet, your foods, your saved meals and your shopping lists. Add ingredients from recipes and favorites to a shopping list and check them off at the store.',
         },
         'pt-BR': {
-          title: 'Listas de compras',
-          body: 'Crie listas para os seus ingredientes, adicione itens de receitas e favoritos e marque no mercado.',
+          title: 'Listas',
+          body: 'Listas guarda a sua dieta, os seus alimentos, as refeições salvas e as listas de compras. Mande ingredientes de receitas e favoritos para uma lista de compras e marque no mercado.',
+        },
+      },
+    },
+    {
+      id: 'diary.mealAdd',
+      order: 230,
+      screen: 'TrackMain',
+      topic: 'diary',
+      anchor: 'diary.mealAdd',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Add to a Meal',
+          body: 'Each meal of the day has its own plus button. Tap it to log straight into that meal, from your diet, your foods, a saved meal or a quick log.',
+        },
+        'pt-BR': {
+          title: 'Adicione a uma refeição',
+          body: 'Cada refeição do dia tem o seu botão de mais. Toque nele para registrar direto naquela refeição, pela dieta, pelos seus alimentos, por uma refeição salva ou pelo registro rápido.',
+        },
+      },
+    },
+    {
+      id: 'diary.planned',
+      order: 240,
+      screen: 'TrackMain',
+      topic: 'diary',
+      anchor: 'diary.planned',
+      placement: 'below',
+      condition: 'hasDiet',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Planned from Your Diet',
+          body: 'With a diet in My Diet, each meal of the Day shows what is planned for it, so you can compare it with what you logged.',
+        },
+        'pt-BR': {
+          title: 'Planejado pela dieta',
+          body: 'Com uma dieta em Minha dieta, cada refeição do Dia mostra o que está planejado para ela, para você comparar com o que registrou.',
         },
       },
     },
     {
       id: 'track.hydration',
-      order: 310,
+      order: 250,
       screen: 'TrackMain',
+      topic: 'diary',
       anchor: 'track.hydration',
       addedInVersion: 1,
       text: {
@@ -441,8 +561,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'track.stack',
-      order: 320,
+      order: 260,
       screen: 'TrackMain',
+      topic: 'diary',
       anchor: 'track.stack',
       addedInVersion: 1,
       text: {
@@ -456,21 +577,296 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
         },
       },
     },
+    // ─── Minha dieta (CP-N3.5) ──────────────────────────────────────────────
+    // Sem dieta: os dois formatos. Com dieta: o card Hoje (tocar/segurar) e a
+    // tela Minha dieta. Para todos: a entrada em Listas e a prévia do editor
+    // de refeição (DietMealPreview: dados de exemplo, nada é salvo).
+    {
+      id: 'diet.todayCard',
+      order: 300,
+      screen: 'Home',
+      topic: 'diet',
+      anchor: 'diet.todayCard',
+      condition: 'hasDiet',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Mark a Meal in One Tap',
+          body: 'The Today card on Home shows the meals of your diet. Tap a meal to mark it as eaten. Hold it to choose ¼, ½ or ¾, switch the option, or tell that you ate something different or skipped it. Undo shows up right after.',
+        },
+        'pt-BR': {
+          title: 'Marque a refeição com um toque',
+          body: 'O card Hoje no Início mostra as refeições da sua dieta. Toque em uma refeição para marcar que comeu. Segure para escolher ¼, ½ ou ¾, trocar a opção, ou avisar que comeu diferente ou pulou. Logo depois aparece Desfazer.',
+        },
+      },
+    },
+    {
+      id: 'diet.listsEntries',
+      order: 310,
+      screen: 'TrackLists',
+      topic: 'diet',
+      anchor: 'diet.listsEntries',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'My Diet and Your Foods',
+          body: 'In Lists you find My Diet, My Foods with what you eat often and Saved Meals with the combinations you repeat. All of them can be logged from Register.',
+        },
+        'pt-BR': {
+          title: 'Minha dieta e seus alimentos',
+          body: 'Em Listas ficam Minha dieta, Meus alimentos com o que você come sempre e Refeições salvas com as combinações que você repete. Tudo isso pode ser registrado pelo Registrar.',
+        },
+      },
+    },
+    {
+      id: 'diet.empty',
+      order: 320,
+      screen: 'DietPlan',
+      topic: 'diet',
+      anchor: 'diet.planEmpty',
+      placement: 'below',
+      condition: 'noDiet',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Two Ways to Set Up',
+          body: 'Only daily targets: type the calories and macros for the day. Build meals: add each meal with its foods and options. Pick the one that matches your plan, from your nutritionist or made by you.',
+        },
+        'pt-BR': {
+          title: 'Dois jeitos de montar',
+          body: 'Só metas diárias: digite as calorias e os macros do dia. Montar refeições: cadastre cada refeição com os alimentos e as opções. Escolha o que combina com o seu plano, da nutricionista ou feito por você.',
+        },
+      },
+    },
+    {
+      id: 'diet.plan',
+      order: 330,
+      screen: 'DietPlan',
+      topic: 'diet',
+      anchor: 'diet.planOverview',
+      placement: 'below',
+      condition: 'hasDiet',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Your Diet',
+          body: 'Here you see who made the diet, since when it is valid and the day types, like training and rest days. Each day type can have its own meals.',
+        },
+        'pt-BR': {
+          title: 'A sua dieta',
+          body: 'Aqui você vê quem montou a dieta, desde quando ela vale e os tipos de dia, como treino e descanso. Cada tipo de dia pode ter as suas refeições.',
+        },
+      },
+    },
+    {
+      id: 'diet.planTotals',
+      order: 340,
+      screen: 'DietPlan',
+      topic: 'diet',
+      anchor: 'diet.planTotals',
+      condition: 'hasDiet',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Day Total and Targets',
+          body: 'The total of the meals for the selected day type, next to the targets of the diet, so you can check that they add up. Values are estimates.',
+        },
+        'pt-BR': {
+          title: 'Total do dia e metas',
+          body: 'O total das refeições do tipo de dia escolhido, ao lado das metas da dieta, para você conferir se fecham. Os valores são estimativas.',
+        },
+      },
+    },
+    {
+      id: 'diet.preview',
+      order: 350,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.banner',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Meal Editor Preview',
+          body: 'This is how a meal of your diet looks inside. The data here is only an example and nothing is saved. Let us go through each part.',
+        },
+        'pt-BR': {
+          title: 'Prévia do editor de refeição',
+          body: 'É assim que uma refeição da dieta fica por dentro. Os dados aqui são só um exemplo e nada é salvo. Vamos passar por cada parte.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewNameTime',
+      order: 360,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.nameTime',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Name and Time',
+          body: 'Give the meal a name and, if you want, a time. The time keeps the meals in order during the day.',
+        },
+        'pt-BR': {
+          title: 'Nome e horário',
+          body: 'Dê um nome à refeição e, se quiser, um horário. O horário deixa as refeições em ordem ao longo do dia.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewDayTypes',
+      order: 370,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.dayTypes',
+      placement: 'below',
+      condition: 'isPro',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Day Types',
+          body: 'Choose on which day types this meal happens, like training or rest days. Each day type can have its own meals.',
+        },
+        'pt-BR': {
+          title: 'Tipos de dia',
+          body: 'Escolha em quais tipos de dia esta refeição acontece, como treino ou descanso. Cada tipo de dia pode ter as suas refeições.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewDayTypesFree',
+      order: 375,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.dayTypes',
+      placement: 'below',
+      condition: 'notPro',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Day Types',
+          body: 'Day types, like training or rest days, let each day have its own meals. The lock shows they are part of Pulse Pro. On the free plan, every meal counts for every day.',
+        },
+        'pt-BR': {
+          title: 'Tipos de dia',
+          body: 'Tipos de dia, como treino ou descanso, deixam cada dia com as suas refeições. O cadeado mostra que eles fazem parte do Pulse Pro. No plano grátis, toda refeição vale para todos os dias.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewMode',
+      order: 380,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.mode',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Totals or Foods',
+          body: 'Fill an option by totals, typing the calories and macros, or by foods, choosing each food and its amount. With foods, the total is added up for you.',
+        },
+        'pt-BR': {
+          title: 'Por totais ou por alimentos',
+          body: 'Preencha uma opção por totais, digitando as calorias e os macros, ou por alimentos, escolhendo cada alimento e a quantidade. Com alimentos, o total é somado para você.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewOptions',
+      order: 390,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.options',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Meal Options',
+          body: 'A meal can have more than one option, like eggs or yogurt for breakfast. The star marks the option used for your targets. An option with a lock is part of Pulse Pro.',
+        },
+        'pt-BR': {
+          title: 'Opções A, B e C',
+          body: 'Uma refeição pode ter mais de uma opção, como ovos ou iogurte no café da manhã. A estrela marca a opção usada nas metas. Opção com cadeado faz parte do Pulse Pro.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewFoods',
+      order: 400,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.foods',
+      placement: 'above',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Foods and Amounts',
+          body: 'Each food shows its amount and unit, like grams, milliliters or units. Change the amount and the total follows.',
+        },
+        'pt-BR': {
+          title: 'Alimentos e quantidades',
+          body: 'Cada alimento mostra a quantidade e a unidade, como gramas, mililitros ou unidades. Mude a quantidade e o total acompanha.',
+        },
+      },
+    },
+    {
+      id: 'diet.previewTotal',
+      order: 410,
+      screen: 'DietMealPreview',
+      topic: 'diet',
+      anchor: 'dietPreview.total',
+      placement: 'above',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Meal Total',
+          body: 'The calories and macros of this option, added up from the foods you chose. Values are estimates.',
+        },
+        'pt-BR': {
+          title: 'Total da refeição',
+          body: 'As calorias e os macros desta opção, somados a partir dos alimentos escolhidos. Os valores são estimativas.',
+        },
+      },
+    },
+    {
+      id: 'diary.segments',
+      order: 200,
+      screen: 'TrackMain',
+      topic: 'diary',
+      anchor: 'diary.segments',
+      placement: 'below',
+      addedInVersion: 4,
+      text: {
+        en: {
+          title: 'Day, Progress and Lists',
+          body: 'Diary is split into Day, Progress and Lists. Day shows what you logged today, Progress shows your history in charts and Lists keeps your diet, your foods and your shopping lists.',
+        },
+        'pt-BR': {
+          title: 'Dia, Progresso e Listas',
+          body: 'O Diário se divide em Dia, Progresso e Listas. Dia mostra o que você registrou hoje, Progresso mostra o histórico em gráficos e Listas guarda a sua dieta, os seus alimentos e as listas de compras.',
+        },
+      },
+    },
     {
       id: 'track.history',
-      order: 300,
+      order: 210,
       screen: 'TrackMain',
+      topic: 'diary',
       anchor: 'track.history',
       placement: 'below',
       addedInVersion: 1,
       text: {
         en: {
-          title: 'History and Charts',
-          body: 'See your blends, macros, water and supplements over time in charts, so you can spot your habits.',
+          title: 'Progress and Charts',
+          body: 'Progress shows your meals, macros, water, blends and supplements over time in charts, so you can spot your habits.',
         },
         'pt-BR': {
-          title: 'Histórico e gráficos',
-          body: 'Veja seus blends, macros, água e suplementos ao longo do tempo em gráficos, para enxergar os seus hábitos.',
+          title: 'Progresso e gráficos',
+          body: 'Progresso mostra as suas refeições, macros, água, blends e suplementos ao longo do tempo em gráficos, para enxergar os seus hábitos.',
         },
       },
     },
@@ -478,8 +874,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     // ─── Me ────────────────────────────────────────────────────────────────
     {
       id: 'me.level',
-      order: 400,
+      order: 600,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.level',
       addedInVersion: 1,
       text: {
@@ -495,8 +892,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.weeklyReport',
-      order: 410,
+      order: 610,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.weeklyReport',
       placement: 'below',
       condition: 'isPro',
@@ -514,8 +912,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.weeklyReportFree',
-      order: 420,
+      order: 620,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.weeklyReport',
       placement: 'below',
       condition: 'notPro',
@@ -533,8 +932,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.badges',
-      order: 430,
+      order: 630,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.badges',
       addedInVersion: 1,
       text: {
@@ -550,8 +950,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.modelGoal',
-      order: 440,
+      order: 640,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.modelGoal',
       addedInVersion: 1,
       text: {
@@ -567,25 +968,27 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.goals',
-      order: 450,
+      order: 650,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.nutritionGoals',
       addedInVersion: 1,
       text: {
         en: {
           title: 'My Goals',
-          body: 'Set your daily protein, carbs, calories and diet here. The rings on Home follow these targets.',
+          body: 'Choose how your daily targets are set: BLENDi calculates them from your body and goal, they follow the diet in My Diet, or you type them yourself. The rings on Home follow these targets.',
         },
         'pt-BR': {
           title: 'Minhas metas',
-          body: 'Defina aqui a sua proteína, carboidratos, calorias e dieta do dia. Os anéis do Início seguem essas metas.',
+          body: 'Escolha como as metas do dia são definidas: o BLENDi calcula pelo seu corpo e objetivo, elas seguem a dieta de Minha dieta, ou você digita. Os anéis do Início seguem essas metas.',
         },
       },
     },
     {
       id: 'me.allergies',
-      order: 460,
+      order: 660,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.allergies',
       addedInVersion: 1,
       text: {
@@ -601,8 +1004,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.preferences',
-      order: 470,
+      order: 670,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.preferences',
       addedInVersion: 1,
       text: {
@@ -618,25 +1022,27 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.replay',
-      order: 480,
+      order: 680,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.replay',
       addedInVersion: 1,
       text: {
         en: {
-          title: 'Replay This Tour',
-          body: 'Want to see this tour again? Tap here at any time to start it from the beginning.',
+          title: 'Tutorials',
+          body: 'Open Tutorials to see the full tour again or just one part, like My Diet or Register. Each part lists how many steps it has for you.',
         },
         'pt-BR': {
-          title: 'Ver o tour de novo',
-          body: 'Quer ver este tour outra vez? Toque aqui quando quiser para começar do início.',
+          title: 'Tutoriais',
+          body: 'Abra Tutoriais para ver o tour completo de novo ou só uma parte, como Minha dieta ou Registrar. Cada parte mostra quantas etapas tem para você.',
         },
       },
     },
     {
       id: 'me.planPro',
-      order: 490,
+      order: 690,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.plan',
       condition: 'isPro',
       addedInVersion: 1,
@@ -653,8 +1059,9 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
     },
     {
       id: 'me.planFree',
-      order: 500,
+      order: 700,
       screen: 'Me',
+      topic: 'profile',
       anchor: 'me.plan',
       condition: 'notPro',
       addedInVersion: 1,
@@ -675,15 +1082,17 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       id: 'end.done',
       order: 1000,
       screen: 'Home',
+      fullTourOnly: true,
+      topic: 'home',
       addedInVersion: 1,
       text: {
         en: {
           title: 'You Are All Set',
-          body: 'That is the tour. Start with the recipe of the day or ask Pulse AI for something new. You can replay this tour at any time from Me.',
+          body: 'That is the tour. Start by logging your first meal or ask Pulse AI for a recipe. You can see any part of this tour again in Me, under Tutorials.',
         },
         'pt-BR': {
           title: 'Tudo pronto',
-          body: 'Esse foi o tour. Comece pela receita do dia ou peça algo novo ao Pulse AI. Você pode rever este tour quando quiser em Perfil.',
+          body: 'Esse foi o tour. Comece registrando a sua primeira refeição ou peça uma receita ao Pulse AI. Você pode rever qualquer parte deste tour em Perfil, em Tutoriais.',
         },
       },
     },

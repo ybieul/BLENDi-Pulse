@@ -26,6 +26,8 @@ import { showToast } from '../utils/toast.utils';
 import { DietDayTypesScreen } from '../features/diet/screens/DietDayTypesScreen';
 import { DietDeviationScreen } from '../features/diet/screens/DietDeviationScreen';
 import { DietMealEditorScreen } from '../features/diet/screens/DietMealEditorScreen';
+import { DietMealPreviewScreen } from '../features/diet/screens/DietMealPreviewScreen';
+import { isTutorialTourActive } from '../features/tutorial/tutorialRegistry';
 import { DietPlanScreen } from '../features/diet/screens/DietPlanScreen';
 import { DietTargetsScreen } from '../features/diet/screens/DietTargetsScreen';
 import { clearTodayInviteDismissal } from '../features/diet/today/todayInvite';
@@ -132,7 +134,12 @@ export function TrackNavigator() {
         name="DietPlan"
         component={DietPlanScreen}
         // CP-N3.3 — abrir Minha dieta traz de volta o convite do card "Hoje" (M16).
-        listeners={{ focus: () => clearTodayInviteDismissal(useAuthStore.getState().user?.id) }}
+        // CP-N3.5 — o tour passar por Minha dieta não conta (a pessoa não abriu).
+        listeners={{
+          focus: () => {
+            if (!isTutorialTourActive()) clearTodayInviteDismissal(useAuthStore.getState().user?.id);
+          },
+        }}
       />
       <Stack.Screen name="DietMealEditor" component={DietMealEditorScreen} />
       <Stack.Screen name="DietTargets" component={DietTargetsScreen} />
@@ -143,6 +150,8 @@ export function TrackNavigator() {
       <Stack.Screen name="SavedMealEditor" component={SavedMealEditorScreen} />
       <Stack.Screen name="FoodPicker" component={FoodPickerScreen} />
       <Stack.Screen name="DietDeviation" component={DietDeviationScreen} />
+      {/* CP-N3.5 — prévia do editor de refeição (só o tutorial abre). */}
+      <Stack.Screen name="DietMealPreview" component={DietMealPreviewScreen} options={{ gestureEnabled: false }} />
     </Stack.Navigator>
   );
 }

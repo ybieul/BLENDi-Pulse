@@ -15,9 +15,17 @@ import {
   getTutorialAnchor,
   getTutorialBlockerCount,
   getTutorialScrollable,
+  setTutorialTourActive,
   subscribeTutorialBlockers,
 } from './tutorialRegistry';
-import { navigateToTutorialScreen } from './tutorialScreens';
+import {
+  isTutorialScreen,
+  navigateToTutorialScreen,
+  restoreTutorialStacks,
+  snapshotTutorialStacks,
+  TUTORIAL_FOCUSED_ROUTE,
+  type TutorialStackSnapshot,
+} from './tutorialScreens';
 
 /** Quanto esperar uma âncora aparecer (tela carregando dados, lista montando). */
 export const TUTORIAL_ANCHOR_TIMEOUT_MS = 5_000;
@@ -49,6 +57,16 @@ export function getCurrentTutorialRouteName(): string | undefined {
   return navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
 }
 
+/**
+ * CP-N3.5 — Nas telas da pilha do Diário, a âncora só vale com a rota certa em
+ * foco (TrackMain continua montada embaixo de Minha dieta: mediria escondida).
+ */
+export function isTutorialScreenFocused(screen: string, currentRoute: string | undefined): boolean {
+  if (!isTutorialScreen(screen)) return true;
+  const expected = TUTORIAL_FOCUSED_ROUTE[screen];
+  return expected === undefined || expected === currentRoute;
+}
+
 function isOnScreen(rect: TutorialRect, windowHeight: number): boolean {
   return rect.y + rect.height > 0 && rect.y < windowHeight;
 }
@@ -57,6 +75,7 @@ export function createTutorialEnvironment(options: {
   isReducedMotion: () => boolean;
   getWindowHeight: () => number;
 }): TutorialEnvironment {
+  let stackSnapshot: TutorialStackSnapshot | null = null;
   return {
     navigateTo: (screen) => navigateToTutorialScreen(navigationRef, screen),
 
@@ -70,7 +89,7 @@ export function createTutorialEnvironment(options: {
         if (isCancelled()) return null;
         const ref = getTutorialAnchor(anchorId);
 
-        if (ref?.current) {
+        if (ref?.current && isTutorialScreenFocused(screen, getCurrentTutorialRouteName())) {
           if (!revealed) {
             await revealAnchorInScroll(ref, getTutorialScrollable(screen), {
               animated: !options.isReducedMotion(),
@@ -125,6 +144,19 @@ export function createTutorialEnvironment(options: {
 
     dismissKeyboard: () => {
       Keyboard.dismiss();
+    },
+
+    beginTour: () => {
+      setTutorialTourActive(true);
+      // Um tour novo por cima de outro (tema iniciado com o completo pausado):
+      // vale a foto do primeiro.
+      stackSnapshot ??= snapshotTutorialStacks(navigationRef);
+    },
+
+    endTour: () => {
+      setTutorialTourActive(false);
+      if (stackSnapshot) restoreTutorialStacks(navigationRef, stackSnapshot);
+      stackSnapshot = null;
     },
 
     wait,

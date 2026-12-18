@@ -115,10 +115,17 @@ describe('CP-C2 — TutorialOverlay', () => {
   });
 });
 
+const useNoDiet = () => false;
+
 function ReplayButton() {
-  const { replay } = useTutorial();
+  const { replay, startTopic, topics } = useTutorial();
   return (
-    <Pressable onPress={replay} testID="replay" />
+    <>
+      <Pressable onPress={replay} testID="replay" />
+      {topics.map(item => (
+        <Pressable key={item.topic} onPress={() => startTopic(item.topic)} testID={`topic-${item.topic}-${item.steps}`} />
+      ))}
+    </>
   );
 }
 
@@ -137,6 +144,7 @@ describe('CP-C2 — TutorialProvider', () => {
         autoStartDelayMs={0}
         getCurrentRouteName={() => env.currentScreen}
         support={testSupport}
+        useHasDiet={useNoDiet}
       >
         <ReplayButton />
       </TutorialProvider>
@@ -184,5 +192,21 @@ describe('CP-C2 — TutorialProvider', () => {
     fireEvent.press(screen.getByTestId('replay'));
     expect(await screen.findByText('Welcome Title')).toBeTruthy();
     expect(server.calls).toContain('resetProgress');
+  });
+
+  it('CP-N3.5: o contexto lista os temas do roteiro com a contagem e startTopic roda só o tema', async () => {
+    const { telemetry } = renderProvider();
+    await screen.findByText('Welcome Title');
+    fireEvent.press(screen.getByTestId('tutorial-skip'));
+    // Sem Pro: profile tem só test.me (test.proOnly fica fora).
+    expect(screen.getByTestId('topic-profile-1')).toBeTruthy();
+    expect(screen.getByTestId('topic-blend-1')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('topic-blend-1'));
+    expect(await screen.findByText('Blend Title')).toBeTruthy();
+    expect(screen.queryByText('Welcome Title')).toBeNull();
+    expect(telemetry.events).toEqual(
+      expect.arrayContaining([expect.objectContaining({ event: 'tutorial_topic_started', properties: { topic: 'blend', steps: 1 } })]),
+    );
   });
 });

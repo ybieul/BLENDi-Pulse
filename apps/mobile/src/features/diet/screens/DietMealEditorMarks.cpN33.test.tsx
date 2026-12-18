@@ -76,12 +76,26 @@ jest.mock('../../../components/ui/NumericKeyboardAccessory', () => ({
   NumericKeyboardAccessory: () => null,
 }));
 // Rodas de hora: confirma 07:30 direto.
-jest.mock('../../../components/me/DailyPulseTimeSheet', () => {
+// CP-N3.5: guarda a hora inicial de cada renderização da roda.
+const mockTimeSheetRenders: Array<{ visible: boolean; initialHour: number; initialMinute: number }> = [];
+jest.mock('../../../components/ui/TimeWheelSheet', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const RN = require('react-native') as typeof import('react-native');
   return {
-    DailyPulseTimeSheet: ({ visible, onConfirm }: { visible: boolean; onConfirm: (time: { hour: number; minute: number }) => void }) =>
-      visible ? <RN.Pressable testID="time-sheet-confirm" onPress={() => onConfirm({ hour: 7, minute: 30 })} /> : null,
+    TimeWheelSheet: ({
+      visible,
+      initialHour,
+      initialMinute,
+      onConfirm,
+    }: {
+      visible: boolean;
+      initialHour: number;
+      initialMinute: number;
+      onConfirm: (time: { hour: number; minute: number }) => void;
+    }) => {
+      mockTimeSheetRenders.push({ visible, initialHour, initialMinute });
+      return visible ? <RN.Pressable testID="time-sheet-confirm" onPress={() => onConfirm({ hour: 7, minute: 30 })} /> : null;
+    },
   };
 });
 jest.mock('../api/dietPlan.service', () => ({ getDietPlan: jest.fn(), putDietPlan: jest.fn(), deleteDietPlan: jest.fn() }));
@@ -372,5 +386,35 @@ describe('CP-N3.3 — motivo do 400 (reason) no item do editor (Tarefa 0)', () =
 
     fireEvent.changeText(screen.getByTestId(`diet-meal-items-item-${itemId}-quantity`), '150');
     await waitFor(() => expect(screen.queryByTestId(`diet-meal-items-item-${itemId}-error`)).toBeNull());
+  });
+});
+
+describe('CP-N3.5 — horário da refeição: a roda abre com a hora certa e não muda sozinha (Tarefa 1)', () => {
+  const visibleRenders = () => mockTimeSheetRenders.filter(item => item.visible);
+
+  it('refeição com horário: abre nele e fica igual a cada nova renderização do editor', async () => {
+    mockFetchDietDay.mockResolvedValue(dayFixture(null));
+    await openMealEditor();
+    mockTimeSheetRenders.length = 0;
+    fireEvent.press(screen.getByTestId('diet-meal-time'));
+    fireEvent.changeText(screen.getByTestId('diet-meal-name'), 'Almoço leve');
+    fireEvent.changeText(screen.getByTestId('diet-meal-name'), 'Almoço leve 2');
+    expect(visibleRenders().length).toBeGreaterThan(1);
+    for (const item of visibleRenders()) expect(item).toEqual({ visible: true, initialHour: 12, initialMinute: 0 });
+  });
+
+  it('refeição sem horário: abre na hora do toque e não "anda" enquanto aberta', async () => {
+    mockFetchDietDay.mockResolvedValue(dayFixture(null));
+    await openMealEditor();
+    fireEvent.press(screen.getByTestId('diet-meal-time-clear'));
+    mockTimeSheetRenders.length = 0;
+    const before = new Date();
+    fireEvent.press(screen.getByTestId('diet-meal-time'));
+    const after = new Date();
+    fireEvent.changeText(screen.getByTestId('diet-meal-name'), 'Almoço leve');
+    const renders = visibleRenders();
+    expect(renders.length).toBeGreaterThan(1);
+    expect([before.getHours(), after.getHours()]).toContain(renders[0]?.initialHour);
+    for (const item of renders) expect(item).toEqual(renders[0]);
   });
 });

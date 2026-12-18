@@ -83,6 +83,7 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       purchase_completed: ['planId', 'productIdentifier', 'priceString', 'currencyCode'],
       screen_viewed: ['screen_name', 'source'],
       tutorial_started: ['mode', 'steps'],
+      tutorial_topic_started: ['topic', 'steps'],
       tutorial_step_viewed: ['step_id', 'index', 'total'],
       tutorial_skipped: ['step_id', 'mode'],
       tutorial_completed: ['mode'],
@@ -177,6 +178,12 @@ describe('CP-N0.4 — sanitizeAnalyticsEvent', () => {
         ?.properties,
       { product_id: 'pulse_pro_monthly:p1m', store: 'APP_STORE' },
     );
+  });
+
+  it('CP-N3.5 — tutorial_topic_started: só tema da lista fechada', () => {
+    assert.deepEqual(sanitizeAnalyticsEvent('tutorial_topic_started', { topic: 'diet', steps: 4 })?.properties, { topic: 'diet', steps: 4 });
+    assert.deepEqual(sanitizeAnalyticsEvent('tutorial_topic_started', { topic: 'minha dieta da Ana', steps: 4 })?.properties, { steps: 4 });
+    assert.deepEqual(sanitizeAnalyticsEvent('tutorial_started', { mode: 'topic', steps: 4 })?.properties, { mode: 'topic', steps: 4 });
   });
 
   it('toda etapa do roteiro do tutorial passa no step_id (senão o evento sairia sem a etapa)', () => {
