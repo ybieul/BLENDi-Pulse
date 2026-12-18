@@ -10,6 +10,10 @@ import {
   isWeightGoalAllowedForGoal,
   WEIGHT_LOSS_GOAL,
   WEIGHT_LOSS_REQUIRED_WEIGHT_GOAL,
+  PLAN_FOLLOWING_ANSWERS,
+  TARGETS_ERROR_CODES,
+  isMinor,
+  isRealBirthDate,
 } from '@blendi/shared';
 import { UserModel } from '../models/User';
 import { UserPhotoModel } from '../models/UserPhoto';
@@ -65,6 +69,8 @@ import {
 } from '../utils/userProfile.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
+import { serializeTargetProfileFields } from '../utils/targetProfile.utils';
+import { todayLocalDateKey } from '../utils/timezone.utils';
 
 import { getEntitlement } from '../utils/entitlement.utils';
 const MAX_PROFILE_PHOTO_BASE64_LENGTH = 530_000;
@@ -115,6 +121,46 @@ const profilePhotoBodySchema = z.object({
 });
 
 type ProfilePhotoFileType = z.infer<typeof profilePhotoBodySchema>['fileType'];
+
+/**
+ * CP-N3.4 (decisão 10) — campos do PATCH /users/me que o updateUserSchema do
+ * shared não conhece (ele descarta chave desconhecida): lidos À PARTE do
+ * mesmo corpo, para o app novo e sem mexer no contrato dos builds antigos.
+ * • completingOnboarding: true → grava onboardingCompletedAt (idempotente);
+ * • planFollowing: "Você segue um plano alimentar?".
+ */
+const onboardingPatchSchema = z.object({
+  completingOnboarding: z.literal(true, { message: 'errors.validation.invalid_option' }).optional(),
+  planFollowing: z.enum(PLAN_FOLLOWING_ANSWERS, { message: 'errors.validation.invalid_option' }).nullable().optional(),
+});
+
+/**
+ * CP-N3.4 (decisão 8) — enquanto o consentimento de dados de saúde estiver
+ * RECUSADO, o PATCH ignora (não recusa: builds antigos precisam concluir o
+ * onboarding, C6) estes campos de corpo e de meta e não recalcula nada.
+ * dailyHydrationTarget fica editável: a recusa não mexe na água.
+ */
+const CONSENT_DECLINED_IGNORED_FIELDS = [
+  'weight',
+  'height',
+  'targetWeight',
+  'activityLevel',
+  'birthDate',
+  'biologicalSex',
+  'weightGoal',
+  'dailyCalorieTarget',
+  'dailyProteinTarget',
+  'dailyCarbTarget',
+  'dailyFatTarget',
+] as const;
+
+function sendMinorDeficitBlocked(res: Response): void {
+  sendErrorResponse(res, {
+    statusCode: 400,
+    code: TARGETS_ERROR_CODES.minorDeficitBlocked,
+    message: 'A weight-loss target is not available for users under 18.',
+  });
+}
 
 const JPEG_MAGIC_BYTES = [0xff, 0xd8, 0xff];
 const PNG_MAGIC_BYTES = [0x89, 0x50, 0x4e, 0x47];
@@ -218,6 +264,19 @@ export async function getMe(
         message: 'User not found.',
       });
       return;
+    }
+
+    // CP-N3.4 (decisão 10) — migração preguiçosa: conta antiga (campo
+    // AUSENTE) com corpo real já concluiu o onboarding de fato → grava a
+    // data (updatedAt, senão agora). Condicionada ao campo continuar ausente
+    // (nunca sobrescreve um null/data gravado no meio).
+    if (user.onboardingCompletedAt === undefined && user.hasRealBodyProfile === true) {
+      const completedAt = user.updatedAt ?? new Date();
+      await UserModel.updateOne(
+        { _id: user._id, onboardingCompletedAt: { $exists: false } },
+        { $set: { onboardingCompletedAt: completedAt } }
+      );
+      user.onboardingCompletedAt = completedAt;
     }
 
     res.status(200).json({
@@ -886,6 +945,23 @@ export async function updateMe(
       return;
     }
 
+    const onboardingParsed = onboardingPatchSchema.safeParse(req.body ?? {});
+    if (!onboardingParsed.success) {
+      sendValidationError(res, onboardingParsed.error);
+      return;
+    }
+    const { completingOnboarding, planFollowing } = onboardingParsed.data;
+
+    // CP-N3.4 — consentimento recusado: campos de corpo/meta são ignorados
+    // (ver CONSENT_DECLINED_IGNORED_FIELDS). Lido antes de montar o update.
+    const consentState = await UserModel.findById(userId)
+      .select({ healthDataConsent: 1, onboardingCompletedAt: 1, hasRealBodyProfile: 1, birthDateSetAt: 1, timezone: 1 })
+      .lean();
+    const consentDeclined = consentState?.healthDataConsent?.status === 'declined';
+    if (consentDeclined) {
+      for (const field of CONSENT_DECLINED_IGNORED_FIELDS) delete parsed.data[field];
+    }
+
     const {
       firstName,
       lastName,
@@ -937,7 +1013,24 @@ export async function updateMe(
       // resetada: a ausência do sinal (qualquer PATCH que não seja o fluxo
       // real de conclusão do onboarding de corpo) simplesmente não toca neste
       // campo, igual a todo outro campo acima.
-      ...(completingBodyOnboarding === true && { hasRealBodyProfile: true }),
+      // CP-N3.4: com o consentimento recusado, o corpo não vira "real".
+      ...(completingBodyOnboarding === true && !consentDeclined && { hasRealBodyProfile: true }),
+      // CP-N3.4 (C7): data de nascimento informada pela pessoa = data REAL.
+      ...(birthDate !== undefined && { birthDateSetAt: new Date() }),
+      ...(planFollowing !== undefined && { planFollowing }),
+      // CP-N3.4 (decisão 10, C4): conclusão do onboarding — o sinal novo e o
+      // dos builds antigos (completingBodyOnboarding). Idempotente: a data da
+      // primeira conclusão nunca é trocada.
+      // Conta NOVA (null explícito = pending) criada por build antigo que pulou
+      // o corpo: esse build não manda completingBodyOnboarding nem
+      // completingOnboarding, mas `goal` só vai no PATCH final do onboarding
+      // (OnboardingMacrosScreen; a tela de modelo manda só o nome e as telas
+      // de perfil/metas não mandam goal) — então goal com o campo null também
+      // conclui. Sem isso a conta ficaria "pending" para sempre.
+      ...((completingOnboarding === true ||
+        completingBodyOnboarding === true ||
+        (goal !== undefined && consentState?.onboardingCompletedAt === null)) &&
+        !consentState?.onboardingCompletedAt && { onboardingCompletedAt: new Date() }),
     };
 
     // Buscado incondicionalmente (não só quando um campo-gatilho vem no
@@ -1012,6 +1105,24 @@ export async function updateMe(
     const effectiveWeightGoal = weightLossCoherence.weightGoalToSet;
     if (effectiveWeightGoal !== undefined) {
       updates.weightGoal = effectiveWeightGoal;
+    }
+
+    // CP-N3.4 (decisão 1) — menor de 18 pela data REAL não recebe meta de
+    // déficit no modo "O BLENDi calcula": weightGoal 'lose' (ou goal
+    // WeightLoss, que impõe 'lose') → 400. Só quando o PATCH mexe em algo
+    // que decide isso (objetivo, data de nascimento ou conclusão do corpo);
+    // sem data real = adulto. Antes de qualquer escrita.
+    const touchesMinorRule =
+      weightGoal !== undefined || goal !== undefined || birthDate !== undefined || completingBodyOnboarding === true;
+    const finalWeightGoal = effectiveWeightGoal ?? currentUser.weightGoal;
+    if (touchesMinorRule && finalWeightGoal === 'lose') {
+      const birthDateIsReal =
+        birthDate !== undefined || completingBodyOnboarding === true || isRealBirthDate(consentState ?? {});
+      const today = todayLocalDateKey(consentState?.timezone ?? 'UTC', new Date());
+      if (isMinor(birthDate ?? currentUser.birthDate, today, birthDateIsReal)) {
+        sendMinorDeficitBlocked(res);
+        return;
+      }
     }
 
     // Filtro do update: com requireGoalNotWeightLoss, um 'maintain'/'gain'
@@ -1252,6 +1363,8 @@ export async function updateMe(
           hasRealBodyProfile: user.hasRealBodyProfile ?? false,
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
+          // CP-N3.4 (C8) — modo de meta, onboarding, consentimento e aviso único.
+          ...serializeTargetProfileFields(user),
           ...(recalculatedMacros && {
             imc: recalculatedMacros.imc,
             imcUnit: recalculatedMacros.imcUnit,

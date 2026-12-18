@@ -23,6 +23,7 @@ import {
   buildLargestDietPlanInput,
   buildUserFoodPatch,
   caloriesFromMacros,
+  completePartialTargets,
   computeDietPlanTotals,
   createSavedMealSchema,
   createUserFoodSchema,
@@ -46,6 +47,7 @@ import {
   userFoodListQuerySchema,
   userFoodResponseToInput,
   userFoodSchema,
+  type DietDeclaredTargetsInput,
   type DietFood,
   type DietFoodWithLabel,
   type DietItemLike,
@@ -335,9 +337,14 @@ const FOODS = new Map<string, DietFoodWithLabel>([
 /** Espelha buildDietPlanResponse da API (dietPlan.service.ts) sobre o corpo validado. */
 function toResponse(input: PutDietPlanInput, foods: ReadonlyMap<string, DietFoodWithLabel> = FOODS, revision = 7): DietPlanResponse {
   const data: PutDietPlanData = putDietPlanSchema.parse(input);
+  // CP-N3.4 — metas declaradas podem ser parciais; a resposta traz as 4 completadas.
+  const pick = (value: DietDeclaredTargetsInput | undefined | null): NutrientTotals | null => {
+    const completed = value ? completePartialTargets(value, 0) : null;
+    return completed ? { calories: completed.calories, protein: completed.protein, carbs: completed.carbs, fat: completed.fat } : null;
+  };
   const like = {
-    declaredTargets: data.declaredTargets ?? null,
-    dayTypes: data.dayTypes.map(type => ({ id: type.id, weekdays: type.weekdays, declaredTargets: type.declaredTargets ?? null })),
+    declaredTargets: pick(data.declaredTargets),
+    dayTypes: data.dayTypes.map(type => ({ id: type.id, weekdays: type.weekdays, declaredTargets: pick(type.declaredTargets) })),
     meals: data.meals.map(meal => ({
       id: meal.id,
       dayTypeIds: meal.dayTypeIds,
@@ -347,7 +354,6 @@ function toResponse(input: PutDietPlanInput, foods: ReadonlyMap<string, DietFood
   };
   const totals = computeDietPlanTotals(like, foods);
   const effective = resolveDayTypeWeekdays(like.dayTypes);
-  const pick = (value: NutrientTotals | undefined | null) => (value ? { ...value } : null);
   const response: DietPlanResponse = {
     id: 'd'.repeat(24),
     version: 1,

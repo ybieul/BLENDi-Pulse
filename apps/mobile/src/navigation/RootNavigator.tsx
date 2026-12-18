@@ -1,9 +1,17 @@
+import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { fontSizes, fonts, spacing } from '@blendi/shared';
 import { useColors } from '../hooks/useColors';
 import { useAuthStore } from '../store/auth.store';
+import { useNetworkStore } from '../store/network.store';
+import {
+  INITIAL_HEALTH_CONSENT_GATE_STATE,
+  nextHealthConsentGateState,
+} from '../features/consent/healthConsentGateDecision';
+import { HealthDataConsentGateScreen } from '../features/consent/HealthDataConsentGateScreen';
+import { HealthDataPrivacyScreen } from '../features/consent/HealthDataPrivacyScreen';
 import { AppNavigator } from './AppNavigator';
 import { AuthNavigator } from './AuthNavigator';
 import { OnboardingNavigator } from './OnboardingNavigator';
@@ -49,6 +57,30 @@ export function RootNavigator() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isNewUser = useAuthStore((state) => state.isNewUser);
   const isRestoringSession = useAuthStore((state) => state.isRestoringSession);
+  // CP-N3.4 (decisão 8; C3, C10): conta existente sem resposta ao
+  // consentimento → UMA tela antes da Home, como ramo próprio (fora do
+  // AppFlow: notificação aberta não pula). Só com rede CONFIRMADA e com a
+  // sessão de pé (token) — offline o app abre normalmente; nunca prende.
+  // Decidido uma vez por sessão (healthConsentGateDecision): a rede caindo
+  // ou voltando nunca troca o ramo com o AppFlow montado.
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const needsHealthConsent = useAuthStore(
+    (state) => state.user?.healthDataConsentRequired === true && state.accessToken !== null
+  );
+  const isOnline = useNetworkStore((state) => state.isConnected && state.isInternetReachable);
+  const isNetworkKnown = useNetworkStore((state) => state.isNetworkKnown);
+  const [gateState, setGateState] = useState(INITIAL_HEALTH_CONSENT_GATE_STATE);
+  const nextGateState = nextHealthConsentGateState(gateState, {
+    userId: isAuthenticated ? userId : null,
+    isAppBranchReady: isAuthenticated && !isNewUser && !isRestoringSession,
+    needsHealthConsent,
+    isNetworkKnown,
+    isOnline,
+  });
+  // Estado derivado guardado no próprio render (padrão do React para
+  // "lembrar" a decisão): só muda quando a regra manda mudar.
+  if (nextGateState !== gateState) setGateState(nextGateState);
+  const showHealthConsentGate = nextGateState.branch === 'gate';
 
   if (isRestoringSession) {
     return <NavigationSplashScreen />;
@@ -70,6 +102,8 @@ export function RootNavigator() {
     >
       {isAuthenticated ? isNewUser ? (
         <RootStack.Screen name="OnboardingFlow" component={OnboardingNavigator} />
+      ) : showHealthConsentGate ? (
+        <RootStack.Screen name="HealthDataConsentGate" component={HealthDataConsentGateScreen} />
       ) : (
         <>
           <RootStack.Screen name="AppFlow" component={AppNavigator} />
@@ -79,6 +113,7 @@ export function RootNavigator() {
           <RootStack.Screen name="NutritionGoals" component={NutritionGoalsScreen} />
           <RootStack.Screen name="Allergies" component={AllergiesScreen} />
           <RootStack.Screen name="ProfileName" component={ProfileNameScreen} />
+          <RootStack.Screen name="HealthDataPrivacy" component={HealthDataPrivacyScreen} />
         </>
       ) : (
         <RootStack.Screen name="AuthFlow" component={AuthNavigator} />

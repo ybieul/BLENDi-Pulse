@@ -81,6 +81,8 @@ function makeDay(localDate: string): NutritionDayResponse {
     logs: [{ id: 'f1', status: 'eaten', totals: food }],
     totals: { calories: 1300, protein: 90, carbs: 120, fat: 40 },
     targets: { localDate, calories: 2000, protein: 150, carbs: 200, fat: 60, hydrationMl: 3000 },
+    // CP-N3.4 (B6): o anel de calorias segue o hit do servidor.
+    calorieGoal: { hit: false, range: { min: 1800, max: 2000 } },
     hydration: { totalMl: 750, targetMl: 3000, remainingMl: 2250, goalHit: false, entries: [] },
   } as unknown as NutritionDayResponse;
 }

@@ -6,6 +6,12 @@ interface NetworkState {
   isInternetReachable: boolean;
   connectionType: NetInfoStateType | null;
   wasOffline: boolean;
+  /**
+   * CP-N3.4 — o NetInfo já respondeu nesta abertura. Até lá isConnected e
+   * isInternetReachable são só o palpite inicial ("online"): quem decide
+   * algo que não pode voltar atrás (o portão do consentimento) espera isto.
+   */
+  isNetworkKnown: boolean;
 }
 
 interface NetworkActions {
@@ -34,6 +40,7 @@ export const useNetworkStore = create<NetworkState & NetworkActions>((set) => ({
   isInternetReachable: true,
   connectionType: null,
   wasOffline: false,
+  isNetworkKnown: false,
 
   setConnectionState: (state) => {
     const isConnected = resolveIsConnected(state);
@@ -46,6 +53,7 @@ export const useNetworkStore = create<NetworkState & NetworkActions>((set) => ({
       isInternetReachable,
       connectionType,
       wasOffline: currentState.wasOffline || isOffline,
+      isNetworkKnown: true,
     }));
   },
 

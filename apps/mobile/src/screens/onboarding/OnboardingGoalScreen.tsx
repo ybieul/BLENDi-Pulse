@@ -3,7 +3,7 @@
 //
 // O usuário escolhe entre Muscle, Wellness, Energy, Recovery ou Weight Loss.
 // O CTA só fica habilitado após a seleção; ao confirmar, o valor é gravado no
-// onboarding store e o fluxo avança para as restrições alimentares. Weight
+// onboarding store e o fluxo avança para o plano alimentar (CP-N3.4). Weight
 // Loss já grava weightGoal 'lose' no store (setGoal, onboarding.store.ts).
 
 import { useEffect, useRef } from 'react';
@@ -18,6 +18,7 @@ import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
 import { SelectionCard } from '../../components/ui/SelectionCard';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { onboardingStepOf } from '../../navigation/onboardingSteps';
 import { useOnboardingStore } from '../../store/onboarding.store';
 
 const ICON_SIZE = 22;
@@ -26,7 +27,7 @@ type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
 type OnboardingGoalScreenProps = {
   navigation: {
-    navigate: (screen: 'OnboardingDiet') => void;
+    navigate: (screen: 'OnboardingPlanFollowing') => void;
   };
 };
 
@@ -122,7 +123,7 @@ export function OnboardingGoalScreen({ navigation }: OnboardingGoalScreenProps) 
   return (
     <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
       <OnboardingLayout
-        step={2}
+        step={onboardingStepOf('OnboardingGoal')}
         topContent={(
           <View style={styles.topContent}>
             <Text style={styles.title}>{t('onboarding.goal.title')}</Text>
@@ -144,7 +145,7 @@ export function OnboardingGoalScreen({ navigation }: OnboardingGoalScreenProps) 
         bottomContent={(
           <AuthButton
             disabled={selectedGoal === null}
-            onPress={() => { navigation.navigate('OnboardingDiet'); }}
+            onPress={() => { navigation.navigate('OnboardingPlanFollowing'); }}
           >
             {t('onboarding.continue')}
           </AuthButton>

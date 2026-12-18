@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { WeeklyReportResponse as WeeklyReportSummary } from '@blendi/shared';
 
-import { DEFAULT_DAILY_HYDRATION_TARGET_ML, colors, fonts, fontWeights } from '@blendi/shared';
+import { DEFAULT_DAILY_HYDRATION_TARGET_ML, colors, fonts, fontWeights, isLocalDate } from '@blendi/shared';
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { AuthButton } from '../components/ui/AuthButton';
 import { GoalRing } from '../components/ui/GoalRing';
@@ -29,6 +29,7 @@ import { getAllReportDates, getReportByWeek, WeeklyReportServiceError } from '..
 import { generateAndShare } from '../utils/shareCard.utils';
 import { showToast } from '../utils/toast.utils';
 import { useAuthStore } from '../store/auth.store';
+import { averageTargetOf, useHistoryTargets } from '../features/targets/hooks/useHistoryTargets';
 import type { RootStackParamList } from '../navigation/types';
 
 type WeeklyReportScreenProps = NativeStackScreenProps<RootStackParamList, 'WeeklyReport'>;
@@ -369,8 +370,16 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
     };
   }, [pendingShare]);
 
-  const dailyProteinTarget = authUser?.dailyProteinTarget ?? 0;
-  const dailyHydrationTarget = authUser?.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET_ML;
+  // CP-N3.4 (A10): as metas QUE VALERAM na semana do relatório (média das
+  // metas de cada dia, gravadas pelo servidor), não a meta de hoje do perfil.
+  // Sem o histórico (offline, semana sem meta gravada): a do perfil.
+  const weekStart = report && isLocalDate(report.weekStartDate) ? report.weekStartDate : null;
+  const weekEnd = report && isLocalDate(report.weekEndDate) ? report.weekEndDate : null;
+  const weekTargets = useHistoryTargets(weekStart, weekEnd);
+  const dailyProteinTarget =
+    averageTargetOf(weekTargets.byDate, 'protein') ?? authUser?.dailyProteinTarget ?? 0;
+  const dailyHydrationTarget =
+    averageTargetOf(weekTargets.byDate, 'hydrationMl') ?? authUser?.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET_ML;
   const proteinProgress = dailyProteinTarget > 0
     ? Math.min((report?.data.nutrition.avgProteinPerDay ?? 0) / dailyProteinTarget, 1)
     : 0;

@@ -317,6 +317,7 @@ describe('CP-N3.1 — dia por tipo de dia', () => {
         dayTypeId: 'all_days',
         mealIds: ['breakfast'],
         mealsTotals: { calories: 400, protein: 30, carbs: 40, fat: 10 },
+        mealsComplete: true,
         declaredTargets: TARGETS,
         totals: { calories: 400, protein: 30, carbs: 40, fat: 10 },
         source: 'meals',
@@ -325,6 +326,7 @@ describe('CP-N3.1 — dia por tipo de dia', () => {
         dayTypeId: 'training',
         mealIds: ['breakfast', 'lunch'],
         mealsTotals: { calories: 600, protein: 50, carbs: 80, fat: 20 },
+        mealsComplete: true,
         declaredTargets: TARGETS,
         totals: { calories: 600, protein: 50, carbs: 80, fat: 20 },
         source: 'meals',
@@ -333,6 +335,8 @@ describe('CP-N3.1 — dia por tipo de dia', () => {
         dayTypeId: 'rest',
         mealIds: ['breakfast', 'snack'],
         mealsTotals: { calories: 400, protein: 30, carbs: 40, fat: 10 },
+        // CP-N3.4 — o lanche do descanso está vazio: a soma não vale como meta.
+        mealsComplete: false,
         declaredTargets: REST_TARGETS,
         totals: { calories: 400, protein: 30, carbs: 40, fat: 10 },
         source: 'meals',
@@ -359,8 +363,79 @@ describe('CP-N3.1 — dia por tipo de dia', () => {
   it('sem metas e sem conteúdo: none; sem tipos de dia: o padrão', () => {
     const days = computeDayTotalsByDayType({ meals: [] }, FOODS);
     assert.deepEqual(days, [
-      { dayTypeId: 'all_days', mealIds: [], mealsTotals: null, declaredTargets: null, totals: null, source: 'none' },
+      {
+        dayTypeId: 'all_days',
+        mealIds: [],
+        mealsTotals: null,
+        mealsComplete: false,
+        declaredTargets: null,
+        totals: null,
+        source: 'none',
+      },
     ]);
+  });
+
+  // CP-N3.4 (decisão 6) — a soma calculada só vale como meta com TODAS as
+  // refeições do tipo de dia preenchidas e sem item fora da conta.
+  describe('CP-N3.4 — mealsComplete', () => {
+    const totalsOption = (calories: number) => ({ id: 'a', totals: { calories, protein: 10, carbs: 10, fat: 5 } });
+    const complete = (plan: DietPlanLike) =>
+      computeDayTotalsByDayType(plan, FOODS).map(day => [day.dayTypeId, day.mealsComplete] as const);
+
+    it('todas as refeições com conteúdo: true', () => {
+      const plan: DietPlanLike = {
+        meals: [
+          { id: 'm1', referenceOptionId: 'a', options: [totalsOption(300)] },
+          {
+            id: 'm2',
+            referenceOptionId: 'a',
+            options: [{ id: 'a', items: [{ kind: 'food', id: 'i', userFoodId: FOOD_A, quantity: 100, unit: 'g' }] }],
+          },
+        ],
+      };
+      assert.deepEqual(complete(plan), [['all_days', true]]);
+    });
+
+    it('uma refeição vazia: false (mas a soma das outras continua em mealsTotals)', () => {
+      const plan: DietPlanLike = {
+        meals: [
+          { id: 'm1', referenceOptionId: 'a', options: [totalsOption(300)] },
+          { id: 'm2', referenceOptionId: 'a', options: [{ id: 'a' }] },
+        ],
+      };
+      const [day] = computeDayTotalsByDayType(plan, FOODS);
+      assert.equal(day?.mealsComplete, false);
+      assert.deepEqual(day?.mealsTotals, { calories: 300, protein: 10, carbs: 10, fat: 5 });
+    });
+
+    it('item com problema na opção de referência: false; problema só em outra opção: true', () => {
+      const broken = { id: 'b', items: [{ kind: 'food' as const, id: 'x', userFoodId: FOOD_MISSING, quantity: 1, unit: 'g' as const }] };
+      const withProblemInReference: DietPlanLike = {
+        meals: [{ id: 'm1', referenceOptionId: 'b', options: [totalsOption(300), broken] }],
+      };
+      assert.deepEqual(complete(withProblemInReference), [['all_days', false]]);
+      const withProblemElsewhere: DietPlanLike = {
+        meals: [{ id: 'm1', referenceOptionId: 'a', options: [totalsOption(300), broken] }],
+      };
+      assert.deepEqual(complete(withProblemElsewhere), [['all_days', true]]);
+    });
+
+    it('opção de referência que não existe: false', () => {
+      const plan: DietPlanLike = { meals: [{ id: 'm1', referenceOptionId: 'zz', options: [totalsOption(300)] }] };
+      assert.deepEqual(complete(plan), [['all_days', false]]);
+    });
+
+    it('tipo de dia sem refeições: false (mesmo com metas declaradas)', () => {
+      const plan: DietPlanLike = {
+        declaredTargets: TARGETS,
+        dayTypes: [{ id: 'all_days' }, { id: 'rest', weekdays: [7] }],
+        meals: [{ id: 'm1', dayTypeIds: ['all_days'], referenceOptionId: 'a', options: [totalsOption(300)] }],
+      };
+      assert.deepEqual(complete(plan), [
+        ['all_days', true],
+        ['rest', false],
+      ]);
+    });
   });
 
   it('dia da semana ISO (1 = segunda … 7 = domingo) e tipo de dia da data', () => {

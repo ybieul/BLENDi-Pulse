@@ -1977,7 +1977,12 @@
     "dietplan_not_found": "Você ainda não tem dieta.",
     "dietplan_revision_conflict": "Sua dieta foi alterada em outro aparelho.",
     "dietplan_conflict": "Sua dieta estava sendo salva ao mesmo tempo em outro lugar. Tente de novo.",
-    "dietplan_date_out_of_window": "Esta data está fora do período que dá para mostrar."
+    "dietplan_date_out_of_window": "Esta data está fora do período que dá para mostrar.",
+    "targets_minor_deficit_blocked": "Para quem tem menos de 18 anos, o BLENDi não cria metas para perder peso. Escolha outro objetivo de peso.",
+    "targets_floor_confirmation_required": "Essa meta fica abaixo do mínimo seguro de calorias. Confira em Metas e confirme por lá.",
+    "targets_diet_unavailable": "Sua dieta não pode virar meta agora. Confira em Minha dieta.",
+    "consent_health_data_declined": "Sem a sua autorização para usar dados de saúde, não dá para salvar dados do corpo nem metas personalizadas. Dá para mudar em Perfil → Privacidade.",
+    "consent_version_mismatch": "Atualize o app para responder sobre o uso de dados de saúde."
   },
   "gamification": {
     "levelUpTitle": "Subiu de Nível! 🎉",
@@ -2205,9 +2210,86 @@
     "activityLevelLabel": "Nível de atividade",
     "success": "Perfil atualizado"
   },
+  "targets": {
+    "modeTitle": "De onde vem sua meta",
+    "modes": {
+      "app": {
+        "title": "O BLENDi calcula",
+        "description": "Pelo seu corpo e objetivo. Muda sozinha quando você atualiza peso ou objetivo."
+      },
+      "diet": {
+        "title": "Seguir a minha dieta",
+        "description": "Usa as metas da dieta cadastrada em Minha dieta."
+      },
+      "manual": {
+        "title": "Definir manualmente",
+        "description": "Você digita calorias e macros."
+      }
+    },
+    "modeA11y": "{{title}}. {{description}}",
+    "fromToday": "Vale a partir de hoje; os dias passados não mudam.",
+    "loading": "Carregando suas metas…",
+    "loadError": "Não deu para carregar os modos de meta.",
+    "offlineMode": "Sem internet: dá para ver suas metas, mas trocar o modo precisa de conexão.",
+    "consentDeclined": "Você não autorizou o uso dos seus dados de saúde, então o BLENDi usa metas padrão e só o modo \"O BLENDi calcula\". Dá para mudar isso em Perfil → Privacidade.",
+    "belowFloor": "Essa meta fica abaixo de {{floor}} kcal por dia. Metas muito baixas podem fazer mal — consulte um profissional de saúde.",
+    "weeklyLossApplied": "Para sua segurança, o BLENDi limita a perda de peso a {{percent}}% do seu peso por semana.",
+    "weeklyLossWarning": "Essa meta passa de {{percent}}% de perda de peso por semana. Consulte um profissional de saúde.",
+    "minorDeficit": "A meta da sua nutricionista tem menos calorias do que você gasta. Siga com o acompanhamento dela.",
+    "floorConfirm": {
+      "title": "Meta abaixo do mínimo recomendado",
+      "message": "Sua meta está abaixo de {{floor}} kcal, o mínimo recomendado para a maioria das pessoas. Metas muito baixas podem fazer mal — consulte um profissional de saúde. Quer manter?",
+      "keep": "Manter",
+      "review": "Revisar"
+    },
+    "saved": "Metas salvas",
+    "diet": {
+      "noDiet": "Você ainda não cadastrou uma dieta. Cadastre para usar as metas dela.",
+      "createDiet": "Cadastrar minha dieta",
+      "openDiet": "Abrir Minha dieta",
+      "basisTitle": "Qual total vale como meta",
+      "declaredNutritionist": "Totais da nutricionista",
+      "declaredSelf": "Totais que você declarou",
+      "calculated": "Soma calculada",
+      "calculatedHint": "Soma das refeições da dieta",
+      "kcalValue": "{{value}} kcal",
+      "noValue": "Sem meta",
+      "differenceAbove": "A soma fica {{value}}% acima dos totais declarados.",
+      "differenceBelow": "A soma fica {{value}}% abaixo dos totais declarados.",
+      "differenceEven": "A soma bate com os totais declarados.",
+      "incomplete": "Algumas refeições do dia estão sem itens. A soma calculada só vale como meta com todas preenchidas.",
+      "aboveCap": "Esse total passa do limite de metas do app e não pode virar meta. Confira a dieta.",
+      "dayTypesTitle": "Por tipo de dia",
+      "dayTypeRowA11y": "{{name}}: totais declarados {{declared}}, soma calculada {{calculated}}",
+      "lockedDayTypes": "Metas diferentes por tipo de dia (treino, descanso…) são do Pulse Pro."
+    },
+    "manual": {
+      "intro": "Digite suas metas. Sem calorias, calculamos pelos macros; macro vazio é calculado pelas calorias.",
+      "calculatedValue": "Calculado: {{value}}",
+      "mismatch": "As calorias não batem com os macros. Confira os valores — dá para salvar assim mesmo."
+    },
+    "errors": {
+      "minorBlocked": "Para quem tem menos de 18 anos, o BLENDi não cria metas para perder peso. Se você acompanha com nutricionista, cadastre a dieta dela e escolha \"Seguir a minha dieta\".",
+      "dietMissing": "Você ainda não tem uma dieta ativa. Cadastre em Minha dieta para usar as metas dela.",
+      "dietIncomplete": "Sua dieta ainda não tem metas completas: preencha todas as refeições ou informe os totais.",
+      "dietAboveCap": "Os totais da sua dieta passam do limite de metas do app. Confira a dieta.",
+      "dietUnavailable": "Sua dieta não pode virar meta agora. Confira em Minha dieta.",
+      "consentDeclined": "Sem a sua autorização para usar dados de saúde, só o modo \"O BLENDi calcula\" fica disponível. Dá para mudar em Perfil → Privacidade.",
+      "offline": "Sem internet: o modo da meta não foi trocado. Tente de novo com conexão.",
+      "timeout": "Não deu para confirmar a troca. Tente de novo."
+    },
+    "notice": {
+      "dietDeactivatedFallback": {
+        "title": "Dieta desativada",
+        "message": "Você desativou sua dieta, então voltamos para a meta calculada pelo BLENDi.",
+        "dismiss": "Entendi",
+        "dismissA11y": "Fechar aviso"
+      }
+    }
+  },
   "nutritionGoals": {
     "rowLabel": "Minhas metas",
-    "title": "Minhas metas",
+    "title": "Metas",
     "subtitle": "Ajuste suas metas diárias e suas preferências alimentares.",
     "hydrationLabel": "Hidratação diária (ml)",
     "hydrationLabelImperial": "Hidratação diária (fl oz)",
@@ -2807,8 +2889,9 @@
     },
     "targets": {
       "intro": "As metas que vieram na sua dieta (ou as suas).",
-      "allOrNone": "Preencha as 4 (calorias, proteína, carboidratos e gordura) ou deixe todas vazias.",
-      "partialError": "Preencha as 4 metas ou apague todas.",
+      "allOrNone": "Só as calorias são obrigatórias. Proteína, carboidratos e gordura que ficarem vazios são calculados a partir delas.",
+      "caloriesRequired": "Informe as calorias: elas são a única meta obrigatória.",
+      "derived": "Calculado: {{value}}",
       "invalidNumber": "Digite um número válido.",
       "mismatch": "As calorias não batem com os macros. Confira os valores — dá para aplicar assim mesmo.",
       "whereChoice": "A escolha de qual meta vale no seu dia fica em Metas.",
@@ -3084,5 +3167,68 @@
     },
     "mealGone": "Essa refeição não existe mais na dieta deste dia.",
     "needsInternet": "Precisa de internet para abrir a dieta deste dia."
+  },
+  "consent": {
+    "healthData": {
+      "title": "Seus dados de saúde",
+      "intro": "Para personalizar suas metas, o BLENDi Pulse usa os dados de saúde que você informar: peso, altura, data de nascimento, sexo biológico, nível de atividade e objetivo de peso, além das suas metas de calorias e macros.",
+      "usage": "Usamos esses dados só para calcular e acompanhar suas metas. Eles nunca vão para análise de uso nem para anúncios. Você pode mudar sua resposta quando quiser em Perfil → Privacidade.",
+      "declineTitle": "Se você não aceitar",
+      "declineNoBody": "Não pedimos nem guardamos peso, altura e outros dados do corpo.",
+      "declineNoTargets": "Suas metas ficam no padrão do app, sem personalização.",
+      "declineNoModes": "Os modos de meta pela dieta e manual ficam indisponíveis.",
+      "declineDiaryKeeps": "O Diário continua funcionando: você registra refeições, blends e água normalmente.",
+      "version": "Versão {{version}} do termo",
+      "accept": "Aceitar",
+      "decline": "Não aceitar",
+      "offlineSaved": "Você está sem internet. Enviamos sua resposta quando concluir o cadastro.",
+      "error": "Não foi possível salvar sua resposta. Tente de novo.",
+      "needsInternet": "Você precisa de internet para mudar sua resposta."
+    },
+    "gate": {
+      "subtitle": "Antes de continuar, precisamos da sua resposta sobre seus dados de saúde.",
+      "confirmDeclineTitle": "Não aceitar?",
+      "confirmDeclineBody": "Sem o aceite, vamos apagar seu peso, altura e histórico de peso, e suas metas voltam ao padrão do app. Os modos dieta e manual ficam indisponíveis. Seu Diário continua. Você pode aceitar depois em Perfil → Privacidade. Quer continuar?",
+      "confirmDeclineConfirm": "Não aceitar"
+    },
+    "privacy": {
+      "title": "Privacidade",
+      "rowLabel": "Privacidade",
+      "rowGranted": "Dados de saúde: aceito",
+      "rowDeclined": "Dados de saúde: não aceito",
+      "rowPending": "Dados de saúde: sem resposta",
+      "statusLabel": "Sua resposta",
+      "statusGranted": "Aceito",
+      "statusDeclined": "Não aceito",
+      "statusPending": "Ainda sem resposta",
+      "answeredAt": "Respondido em {{date}}",
+      "acceptAction": "Aceitar o uso dos dados de saúde",
+      "declineAction": "Deixar de aceitar",
+      "confirmDeclineTitle": "Deixar de aceitar?",
+      "confirmDeclineBody": "Vamos apagar seu peso, altura e outros dados do corpo, e suas metas voltam ao padrão do app. Os modos dieta e manual ficam indisponíveis. Seu Diário e o histórico continuam. Quer continuar?",
+      "confirmDeclineConfirm": "Deixar de aceitar",
+      "savedGranted": "Pronto. Para personalizar suas metas, preencha seus dados do corpo em Metas.",
+      "savedDeclined": "Pronto. Seus dados do corpo foram apagados e suas metas voltaram ao padrão."
+    }
+  },
+  "onboardingPlan": {
+    "title": "Você segue um plano alimentar?",
+    "subtitle": "Assim já deixamos o app pronto para ele.",
+    "nutritionist": "Da nutricionista",
+    "nutritionistDesc": "Tenho uma dieta passada pela minha nutricionista",
+    "self": "O meu próprio",
+    "selfDesc": "Montei meu próprio plano",
+    "none": "Não",
+    "noneDesc": "Não sigo nenhum plano agora",
+    "macrosDeclined": "Como você não aceitou o uso de dados de saúde, vamos usar as metas padrão do app. Você pode mudar isso em Perfil → Privacidade.",
+    "dietCard": {
+      "title": "Cadastrar minha dieta agora",
+      "body": "Monte seu plano no app e marque as refeições com um toque.",
+      "bodyNutritionist": "Cadastre a dieta da sua nutricionista e marque as refeições com um toque.",
+      "cta": "Cadastrar minha dieta agora",
+      "later": "Depois"
+    },
+    "minorBlocked": "Para quem tem menos de 18 anos, o BLENDi não cria metas para perder peso. Volte e escolha outro objetivo.",
+    "minorBlockedBack": "Voltar ao objetivo"
   }
 }

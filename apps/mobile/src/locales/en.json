@@ -1977,7 +1977,12 @@
     "dietplan_not_found": "You don't have a diet yet.",
     "dietplan_revision_conflict": "Your diet was changed on another device.",
     "dietplan_conflict": "Your diet was being saved at the same time somewhere else. Try again.",
-    "dietplan_date_out_of_window": "This date is outside the period we can show."
+    "dietplan_date_out_of_window": "This date is outside the period we can show.",
+    "targets_minor_deficit_blocked": "For people under 18, BLENDi doesn't create weight-loss targets. Choose another weight goal.",
+    "targets_floor_confirmation_required": "This target is below the minimum safe calories. Check it in Targets and confirm there.",
+    "targets_diet_unavailable": "Your diet can't become your target right now. Check My diet.",
+    "consent_health_data_declined": "Without your permission to use health data, body data and custom targets can't be saved. You can change this in Profile → Privacy.",
+    "consent_version_mismatch": "Update the app to answer about the use of health data."
   },
   "gamification": {
     "levelUpTitle": "Level Up! 🎉",
@@ -2205,9 +2210,86 @@
     "activityLevelLabel": "Activity level",
     "success": "Profile updated"
   },
+  "targets": {
+    "modeTitle": "Where your target comes from",
+    "modes": {
+      "app": {
+        "title": "BLENDi calculates",
+        "description": "From your body and goal. Updates on its own when you change your weight or goal."
+      },
+      "diet": {
+        "title": "Follow my diet",
+        "description": "Uses the targets of the diet saved in My diet."
+      },
+      "manual": {
+        "title": "Set manually",
+        "description": "You type calories and macros."
+      }
+    },
+    "modeA11y": "{{title}}. {{description}}",
+    "fromToday": "Applies from today; past days don't change.",
+    "loading": "Loading your targets…",
+    "loadError": "Couldn't load the target modes.",
+    "offlineMode": "No internet: you can see your targets, but changing the mode needs a connection.",
+    "consentDeclined": "You didn't allow the use of your health data, so BLENDi uses default targets and only the \"BLENDi calculates\" mode. You can change this in Profile → Privacy.",
+    "belowFloor": "This target is below {{floor}} kcal a day. Very low targets can be harmful — talk to a health professional.",
+    "weeklyLossApplied": "For your safety, BLENDi limits weight loss to {{percent}}% of your body weight per week.",
+    "weeklyLossWarning": "This target means losing more than {{percent}}% of your body weight per week. Talk to a health professional.",
+    "minorDeficit": "Your dietitian's target has fewer calories than you burn. Keep following their guidance.",
+    "floorConfirm": {
+      "title": "Target below the recommended minimum",
+      "message": "Your target is below {{floor}} kcal, the recommended minimum for most people. Very low targets can be harmful — talk to a health professional. Keep it?",
+      "keep": "Keep",
+      "review": "Review"
+    },
+    "saved": "Targets saved",
+    "diet": {
+      "noDiet": "You haven't added a diet yet. Add one to use its targets.",
+      "createDiet": "Add my diet",
+      "openDiet": "Open My diet",
+      "basisTitle": "Which total is your target",
+      "declaredNutritionist": "Dietitian's totals",
+      "declaredSelf": "Totals you entered",
+      "calculated": "Calculated sum",
+      "calculatedHint": "Sum of the diet's meals",
+      "kcalValue": "{{value}} kcal",
+      "noValue": "No target",
+      "differenceAbove": "The sum is {{value}}% above the declared totals.",
+      "differenceBelow": "The sum is {{value}}% below the declared totals.",
+      "differenceEven": "The sum matches the declared totals.",
+      "incomplete": "Some meals of the day have no items. The calculated sum only becomes a target when all of them are filled in.",
+      "aboveCap": "This total is above the app's target limits and can't become a target. Check your diet.",
+      "dayTypesTitle": "By day type",
+      "dayTypeRowA11y": "{{name}}: declared totals {{declared}}, calculated sum {{calculated}}",
+      "lockedDayTypes": "Different targets per day type (training, rest…) are part of Pulse Pro."
+    },
+    "manual": {
+      "intro": "Type your targets. Without calories, we calculate them from the macros; an empty macro is calculated from the calories.",
+      "calculatedValue": "Calculated: {{value}}",
+      "mismatch": "Calories don't match the macros. Check the values — you can still save."
+    },
+    "errors": {
+      "minorBlocked": "For people under 18, BLENDi doesn't create weight-loss targets. If you work with a dietitian, add their diet and choose \"Follow my diet\".",
+      "dietMissing": "You don't have an active diet yet. Add one in My diet to use its targets.",
+      "dietIncomplete": "Your diet doesn't have complete targets yet: fill in every meal or enter the totals.",
+      "dietAboveCap": "Your diet's totals are above the app's target limits. Check your diet.",
+      "dietUnavailable": "Your diet can't become your target right now. Check My diet.",
+      "consentDeclined": "Without your permission to use health data, only the \"BLENDi calculates\" mode is available. You can change this in Profile → Privacy.",
+      "offline": "No internet: the target mode wasn't changed. Try again when you're online.",
+      "timeout": "Couldn't confirm the change. Try again."
+    },
+    "notice": {
+      "dietDeactivatedFallback": {
+        "title": "Diet turned off",
+        "message": "You turned off your diet, so we switched back to the target calculated by BLENDi.",
+        "dismiss": "Got it",
+        "dismissA11y": "Close notice"
+      }
+    }
+  },
   "nutritionGoals": {
     "rowLabel": "My goals",
-    "title": "My goals",
+    "title": "Targets",
     "subtitle": "Set your daily targets and dietary preferences.",
     "hydrationLabel": "Daily hydration (ml)",
     "hydrationLabelImperial": "Daily hydration (fl oz)",
@@ -2807,8 +2889,9 @@
     },
     "targets": {
       "intro": "The targets that came with your diet (or your own).",
-      "allOrNone": "Fill in all 4 (calories, protein, carbs and fat) or leave them all empty.",
-      "partialError": "Fill in all 4 targets or clear them all.",
+      "allOrNone": "Only calories are required. Protein, carbs and fat left empty are calculated from them.",
+      "caloriesRequired": "Enter the calories: they are the only required target.",
+      "derived": "Calculated: {{value}}",
       "invalidNumber": "Enter a valid number.",
       "mismatch": "Calories don't match the macros. Check the values — you can still apply.",
       "whereChoice": "Which target counts for your day is chosen in Targets.",
@@ -3084,5 +3167,68 @@
     },
     "mealGone": "This meal no longer exists in this day's diet.",
     "needsInternet": "You need internet to open this day's diet."
+  },
+  "consent": {
+    "healthData": {
+      "title": "Your health data",
+      "intro": "To personalize your targets, BLENDi Pulse uses the health data you choose to share: weight, height, date of birth, biological sex, activity level and weight goal, plus your calorie and macro targets.",
+      "usage": "We use this data only to calculate and track your targets. It never goes to usage analytics or ads. You can change your answer anytime in Profile → Privacy.",
+      "declineTitle": "If you don't accept",
+      "declineNoBody": "We won't ask for or keep your weight, height or other body data.",
+      "declineNoTargets": "Your targets stay at the app's defaults, with no personalization.",
+      "declineNoModes": "The diet and manual target modes won't be available.",
+      "declineDiaryKeeps": "Your Diary keeps working: log meals, blends and water as usual.",
+      "version": "Consent version {{version}}",
+      "accept": "Accept",
+      "decline": "Don't accept",
+      "offlineSaved": "You're offline. We'll send your answer when you finish setup.",
+      "error": "We couldn't save your answer. Please try again.",
+      "needsInternet": "You need internet to change your answer."
+    },
+    "gate": {
+      "subtitle": "Before you continue, we need your answer about your health data.",
+      "confirmDeclineTitle": "Decline?",
+      "confirmDeclineBody": "Without your consent, we'll delete your weight, height and weight history, and your targets go back to the app's defaults. The diet and manual modes become unavailable. Your Diary stays. You can accept later in Profile → Privacy. Continue?",
+      "confirmDeclineConfirm": "Decline"
+    },
+    "privacy": {
+      "title": "Privacy",
+      "rowLabel": "Privacy",
+      "rowGranted": "Health data: accepted",
+      "rowDeclined": "Health data: not accepted",
+      "rowPending": "Health data: no answer",
+      "statusLabel": "Your answer",
+      "statusGranted": "Accepted",
+      "statusDeclined": "Not accepted",
+      "statusPending": "No answer yet",
+      "answeredAt": "Answered on {{date}}",
+      "acceptAction": "Accept the use of health data",
+      "declineAction": "Stop accepting",
+      "confirmDeclineTitle": "Stop accepting?",
+      "confirmDeclineBody": "We'll delete your weight, height and other body data, and your targets go back to the app's defaults. The diet and manual modes become unavailable. Your Diary and history stay. Continue?",
+      "confirmDeclineConfirm": "Stop accepting",
+      "savedGranted": "Done. To personalize your targets, fill in your body data in Targets.",
+      "savedDeclined": "Done. Your body data was deleted and your targets are back to the defaults."
+    }
+  },
+  "onboardingPlan": {
+    "title": "Do you follow a meal plan?",
+    "subtitle": "We'll get the app ready for it.",
+    "nutritionist": "From a nutritionist",
+    "nutritionistDesc": "I have a diet from my nutritionist",
+    "self": "My own",
+    "selfDesc": "I put together my own plan",
+    "none": "No",
+    "noneDesc": "I don't follow a plan right now",
+    "macrosDeclined": "Since you didn't accept the use of health data, we'll use the app's default targets. You can change this in Profile → Privacy.",
+    "dietCard": {
+      "title": "Add your diet now",
+      "body": "Set up your plan in the app and check off meals with one tap.",
+      "bodyNutritionist": "Add your nutritionist's diet and check off meals with one tap.",
+      "cta": "Add my diet now",
+      "later": "Later"
+    },
+    "minorBlocked": "For people under 18, BLENDi doesn't create weight-loss targets. Go back and choose another goal.",
+    "minorBlockedBack": "Back to goal"
   }
 }

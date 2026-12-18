@@ -1,5 +1,6 @@
 // apps/mobile/src/screens/onboarding/OnboardingBodyScreen.tsx
-// Passo 4 do fluxo de onboarding: coleta de dados corporais e cálculo de macros.
+// Passo do onboarding: coleta de dados corporais e cálculo de macros (só
+// depois do consentimento de dados de saúde aceito — CP-N3.4).
 //
 // Inputs numéricos de peso (kg ou lbs) e altura (cm, ou pés + polegadas no
 // imperial), sempre enviados em kg/cm, disparam POST /users/calculate-macros
@@ -8,7 +9,8 @@
 //
 // Caminho principal: preenche dados → CTA "Calcular macros" salva no store e
 // avança para OnboardingMacros.
-// Caminho alternativo: link "Pular por agora" avança sem salvar dados corporais.
+// Caminho alternativo: link "Pular por agora" avança sem salvar dados corporais
+// (skipOnboardingBody — o mesmo caminho da recusa do consentimento).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -20,7 +22,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { getLocales } from 'expo-localization';
 
 import type { CalculateMacrosResponse, UserGoal } from '@blendi/shared';
 import { calculateMacrosSchema, colors, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
@@ -35,7 +36,9 @@ import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useNumericFieldChain } from '../../hooks/useNumericFieldChain';
 import { useUnits } from '../../hooks/useUnits';
+import { onboardingStepOf } from '../../navigation/onboardingSteps';
 import { useOnboardingStore } from '../../store/onboarding.store';
+import { getDefaultOnboardingUnitSystem, skipOnboardingBody } from '../../features/onboarding/onboardingBodySkip';
 import {
   BIRTH_DATE_MASKED_LENGTH,
   birthDateInputToIso,
@@ -127,10 +130,6 @@ const IMC_CLASS_KEYS = {
   obese: 'onboarding.imcObese',
 } as const;
 
-function getDefaultUnitSystem(): 'metric' | 'imperial' {
-  return getLocales()[0]?.languageTag === 'en-US' ? 'imperial' : 'metric';
-}
-
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) {
@@ -145,7 +144,7 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
   const setUnitSystem = useOnboardingStore((state) => state.setUnitSystem);
   const setCalculatedMacros = useOnboardingStore((state) => state.setCalculatedMacros);
 
-  const defaultUnitSystem = useRef(getDefaultUnitSystem()).current;
+  const defaultUnitSystem = useRef(getDefaultOnboardingUnitSystem()).current;
   const effectiveUnitSystem = selectedUnitSystem ?? defaultUnitSystem;
   const { inputHeightFeetUnit, inputHeightUnit, weightUnit } = useUnits(effectiveUnitSystem);
   const isImperial = effectiveUnitSystem === 'imperial';
@@ -339,8 +338,7 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
   };
 
   const handleSkip = () => {
-    setUnitSystem(effectiveUnitSystem);
-    navigation.navigate('OnboardingMacros');
+    skipOnboardingBody(navigation, effectiveUnitSystem);
   };
 
   const handleUnitSystemChange = (nextUnitSystem: 'metric' | 'imperial') => {
@@ -509,7 +507,7 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
   return (
     <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
       <OnboardingLayout
-        step={4}
+        step={onboardingStepOf('OnboardingBody')}
         topContent={(
           <View style={styles.topContent}>
             <Text style={styles.title}>{t('onboarding.bodyTitle')}</Text>

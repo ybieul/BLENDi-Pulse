@@ -1,5 +1,5 @@
 // Tela de dieta (passo 3 de 5): múltipla escolha com toggle, seguir sem marcar
-// nada, alerta de alergia e navegação para a tela de corpo. A store é a real
+// nada, alerta de alergia e navegação para o consentimento (CP-N3.4). A store é a real
 // (e o SelectionCard também); só tema, i18n e o layout são mockados — mesmo
 // padrão de OnboardingMacrosScreen.test.tsx.
 import { act, fireEvent, render } from '@testing-library/react-native';
@@ -57,17 +57,17 @@ beforeEach(() => {
 });
 
 describe('OnboardingDietScreen', () => {
-  it('é o passo 3 e mostra título, subtítulo, os 4 cards e o alerta de alergia', () => {
+  it('é o passo 4 e mostra título, subtítulo, os 4 cards e o alerta de alergia', () => {
     const { getByText } = renderScreen();
 
-    expect(mockLayoutStep).toHaveBeenCalledWith(3);
+    expect(mockLayoutStep).toHaveBeenCalledWith(4); // CP-N3.4: depois do plano alimentar
     expect(getByText('onboarding.diet.title')).toBeTruthy();
     expect(getByText('onboarding.diet.subtitle')).toBeTruthy();
     for (const title of DIET_TITLES) expect(getByText(title)).toBeTruthy();
     expect(getByText('onboarding.diet.disclaimer')).toBeTruthy();
   });
 
-  it('nada marcado: botão habilitado com o texto de "Sem restrições" e segue para a tela de corpo', () => {
+  it('nada marcado: botão habilitado com o texto de "Sem restrições" e segue para o consentimento (CP-N3.4)', () => {
     const { getByRole, queryByRole } = renderScreen();
 
     const button = getByRole('button', { name: 'onboarding.diet.continueNoRestrictions' });
@@ -76,7 +76,7 @@ describe('OnboardingDietScreen', () => {
 
     fireEvent.press(button);
 
-    expect(navigate).toHaveBeenCalledWith('OnboardingBody');
+    expect(navigate).toHaveBeenCalledWith('OnboardingHealthConsent');
     expect(useOnboardingStore.getState().dietaryPreferences).toEqual([]);
   });
 
@@ -108,13 +108,13 @@ describe('OnboardingDietScreen', () => {
     expect(getAllByRole('button', { selected: true })).toHaveLength(4);
   });
 
-  it('continuar com seleção também navega para a tela de corpo e mantém a escolha na store', () => {
+  it('continuar com seleção também navega para o consentimento e mantém a escolha na store', () => {
     const { getByText, getByRole } = renderScreen();
 
     fireEvent.press(getByText('onboarding.diet.nutFree'));
     fireEvent.press(getByRole('button', { name: 'onboarding.continue' }));
 
-    expect(navigate).toHaveBeenCalledWith('OnboardingBody');
+    expect(navigate).toHaveBeenCalledWith('OnboardingHealthConsent');
     expect(useOnboardingStore.getState().dietaryPreferences).toEqual(['nut_free']);
   });
 });

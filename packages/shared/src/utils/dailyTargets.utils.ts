@@ -12,19 +12,28 @@
 // • água ausente = DEFAULT_DAILY_HYDRATION_TARGET_ML;
 // • valor salvo nunca é trocado.
 
+import { KCAL_PER_GRAM_CARBS, KCAL_PER_GRAM_FAT, KCAL_PER_GRAM_PROTEIN } from '../diet/dietConstants';
 import { DAILY_CARB_TARGET_MAX, DAILY_CARB_TARGET_MIN } from '../schemas/user';
 
 /** Meta de água padrão (ml). A ÚNICA fonte do número na API e no app. */
 export const DEFAULT_DAILY_HYDRATION_TARGET_ML = 2500;
 
+/**
+ * CP-N3.4 (decisão 11) — fração das kcal que vira gordura quando a meta de
+ * gordura não foi informada (30%). Fonte única; o teste-guarda fixa o valor.
+ */
+export const DEFAULT_FAT_CALORIE_SHARE = 0.3;
+
 /** Gordura (g) a partir das kcal: 30% das calorias ÷ 9 kcal/g. */
 export function deriveFatTarget(dailyCalorieTarget: number): number {
-  return Math.round((dailyCalorieTarget * 0.3) / 9);
+  return Math.round((dailyCalorieTarget * DEFAULT_FAT_CALORIE_SHARE) / KCAL_PER_GRAM_FAT);
 }
 
 /** Carboidrato (g) = o que sobra das kcal depois de proteína e gordura, nunca negativo. */
 export function deriveCarbTarget(dailyCalorieTarget: number, protein: number, fat: number): number {
-  const remainder = Math.round((dailyCalorieTarget - protein * 4 - fat * 9) / 4);
+  const remainder = Math.round(
+    (dailyCalorieTarget - protein * KCAL_PER_GRAM_PROTEIN - fat * KCAL_PER_GRAM_FAT) / KCAL_PER_GRAM_CARBS
+  );
   // Math.max também tira o -0 de um resto que arredonda para zero.
   return Math.min(Math.max(remainder, DAILY_CARB_TARGET_MIN, 0), DAILY_CARB_TARGET_MAX);
 }

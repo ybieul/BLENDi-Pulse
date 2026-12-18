@@ -21,7 +21,7 @@
 // masculina") — não é um viés novo introduzido aqui, é o mesmo placeholder
 // histórico, agora um dado explícito no documento em vez de uma constante
 // escondida dentro do cálculo.
-import { resolveDailyTargets } from '@blendi/shared';
+import { ACCOUNT_PLACEHOLDER_AGE_YEARS, resolveDailyTargets } from '@blendi/shared';
 import { subYears } from 'date-fns';
 
 import type { ActivityLevel, BiologicalSex, UserGoal, WeightGoal } from '../models/User';
@@ -56,6 +56,7 @@ export function getAccountCreationBodyProfileDefaults(goal?: UserGoal): AccountC
     weightGoal: goal ? resolveAccountCreationWeightGoal(goal, WEIGHT_GOAL_PLACEHOLDER) : WEIGHT_GOAL_PLACEHOLDER,
     biologicalSex: 'male',
     activityLevel: 'moderatelyActive',
-    birthDate: subYears(new Date(), 30),
+    // CP-N3.4 (C7): a idade do placeholder vem do shared (nunca vale como data real).
+    birthDate: subYears(new Date(), ACCOUNT_PLACEHOLDER_AGE_YEARS),
   };
 }

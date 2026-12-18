@@ -7,7 +7,25 @@
 
 import { create } from 'zustand';
 import { WEIGHT_LOSS_GOAL, WEIGHT_LOSS_REQUIRED_WEIGHT_GOAL } from '@blendi/shared';
-import type { BlendiOwnership, DietaryPreference, UserAllergies, UserGoal, WeightGoal } from '@blendi/shared';
+import type {
+  BlendiOwnership,
+  DietaryPreference,
+  HealthDataConsentStatus,
+  PlanFollowingAnswer,
+  UserAllergies,
+  UserGoal,
+  WeightGoal,
+} from '@blendi/shared';
+
+/**
+ * CP-N3.4 — Resposta ao consentimento de dados de saúde dada no onboarding.
+ * `sent`: o POST já foi aceito pelo servidor. Sem rede na hora, fica aqui
+ * (rascunho) e o OnboardingMacrosScreen envia antes do PATCH final.
+ */
+export interface OnboardingHealthConsentDraft {
+  status: HealthDataConsentStatus;
+  sent: boolean;
+}
 
 interface OnboardingState {
   selectedModel: string | null;
@@ -30,6 +48,10 @@ interface OnboardingState {
   calculatedCalories: number | null;
   calculatedCarbs: number | null;
   imc: number | null;
+  /** CP-N3.4 — "Você segue um plano alimentar?" (vai no PATCH final). */
+  planFollowing: PlanFollowingAnswer | null;
+  /** CP-N3.4 — consentimento de dados de saúde (null = ainda não respondeu). */
+  healthConsent: OnboardingHealthConsentDraft | null;
 }
 
 interface SetBodyDataInput {
@@ -57,6 +79,13 @@ interface OnboardingActions {
   setUnitSystem: (unitSystem: 'metric' | 'imperial') => void;
   setBodyData: (input: SetBodyDataInput) => void;
   setCalculatedMacros: (input: SetCalculatedMacrosInput) => void;
+  setPlanFollowing: (planFollowing: PlanFollowingAnswer) => void;
+  setHealthConsent: (draft: OnboardingHealthConsentDraft) => void;
+  /**
+   * Recusa do consentimento: os dados do corpo já digitados (se a pessoa
+   * voltou da tela de corpo) saem do rascunho — não vão no PATCH final.
+   */
+  clearBodyData: () => void;
   resetOnboarding: () => void;
 }
 
@@ -78,6 +107,8 @@ const initialState: OnboardingState = {
   calculatedCalories: null,
   calculatedCarbs: null,
   imc: null,
+  planFollowing: null,
+  healthConsent: null,
 };
 
 export const useOnboardingStore = create<OnboardingState & OnboardingActions>((set) => ({
@@ -132,6 +163,30 @@ export const useOnboardingStore = create<OnboardingState & OnboardingActions>((s
 
   setCalculatedMacros: ({ calculatedProtein, calculatedCalories, calculatedCarbs, imc }) => {
     set({ calculatedProtein, calculatedCalories, calculatedCarbs, imc });
+  },
+
+  setPlanFollowing: (planFollowing) => {
+    set({ planFollowing });
+  },
+
+  setHealthConsent: (healthConsent) => {
+    set({ healthConsent });
+  },
+
+  clearBodyData: () => {
+    set((state) => ({
+      weight: null,
+      height: null,
+      activityLevel: null,
+      birthDate: null,
+      biologicalSex: null,
+      // Weight Loss mantém o 'lose' do objetivo (setGoal); o resto volta a null.
+      weightGoal: state.selectedGoal === WEIGHT_LOSS_GOAL ? WEIGHT_LOSS_REQUIRED_WEIGHT_GOAL : null,
+      calculatedProtein: null,
+      calculatedCalories: null,
+      calculatedCarbs: null,
+      imc: null,
+    }));
   },
 
   resetOnboarding: () => {

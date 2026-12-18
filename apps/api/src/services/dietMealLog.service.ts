@@ -99,6 +99,7 @@ import {
 import {
   assertDietDateNotTooFar,
   buildDietPlanResponse,
+  declaredFallbackProtein,
   dietPlanNotFound,
   findDietPlanVersionFor,
   loadDietPlanFoods,
@@ -481,7 +482,7 @@ export async function getDietDay(user: TargetUser, date: LocalDate | undefined, 
     FoodLogModel.find({ userId, localDate, ...DIET_MARK, dietMealId: { $type: 'string' } }).lean<StoredFoodLog[]>(),
     loadDietPlanFoods(userId, plan),
   ]);
-  const response = buildDietPlanResponse(plan, foods);
+  const response = buildDietPlanResponse(plan, foods, declaredFallbackProtein(user));
   // Refeição sem horário e sem mealSlot ainda não marcada: a hora local de
   // agora se o dia é hoje (onde um toque agora cairia); outro dia → 'other'.
   const isToday = localDate === todayLocalDateKey(user.timezone, now);

@@ -228,7 +228,7 @@ describe('MeScreen — card de configurações', () => {
   // CP-B6: + "Alergias", logo depois de "Minhas metas" (antes eram 6 linhas).
   // Teste no build EAS (25-26/11): + "Nome" no topo (antes eram 7 linhas).
   // CP-C2: + "Ver tutorial de novo" no fim (antes eram 8 linhas).
-  it('o card tem exatamente 9 linhas: nome, modelo, goal, minhas metas, alergias, unidade, idioma, tema e ver tutorial de novo', () => {
+  it('o card tem exatamente 10 linhas: nome, modelo, goal, minhas metas, alergias, privacidade (CP-N3.4), unidade, idioma, tema e ver tutorial de novo', () => {
     const { UNSAFE_getAllByType, getByText } = renderMe();
     const labels = UNSAFE_getAllByType(SettingRow).map((row) => (row.props as { label: string }).label);
 
@@ -238,6 +238,7 @@ describe('MeScreen — card de configurações', () => {
       en.profile.fields.goal,
       en.nutritionGoals.rowLabel,
       en.allergies.profile.rowLabel,
+      en.consent.privacy.rowLabel,
       en.profile.unitSystem,
       en.profile.language.label,
       en.me.theme.label,

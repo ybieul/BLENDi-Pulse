@@ -13,6 +13,7 @@ import {
   updateNotificationPreferences,
   updatePushToken,
 } from '../controllers/user.controller';
+import { ackTargetNotice, getTargets, postHealthDataConsent, putTargets } from '../controllers/targets.controller';
 import { authenticate } from '../middlewares/authenticate';
 
 export const usersRouter: IRouter = Router();
@@ -42,6 +43,32 @@ usersRouter.get('/me/weight-history', authenticate, getWeightHistory);
  * Atualiza parcialmente o perfil e as metas do usuário autenticado.
  */
 usersRouter.patch('/me', authenticate, updateMe);
+
+/**
+ * CP-N3.4 — GET /users/me/targets  🔒 autenticado
+ * Modo da meta (app / dieta / manual), a meta de hoje com origem e avisos,
+ * prévias de cada modo e o aviso único pendente.
+ */
+usersRouter.get('/me/targets', authenticate, getTargets);
+
+/**
+ * CP-N3.4 — PUT /users/me/targets  🔒 autenticado
+ * Troca modo/base/metas manuais (vale a partir de hoje). 400 menor, 409 piso
+ * sem confirmação ou dieta indisponível, 403 consentimento recusado.
+ */
+usersRouter.put('/me/targets', authenticate, putTargets);
+
+/**
+ * CP-N3.4 — POST /users/me/targets/notice/ack  🔒 autenticado
+ * Confirma que o aviso único foi visto (204, idempotente).
+ */
+usersRouter.post('/me/targets/notice/ack', authenticate, ackTargetNotice);
+
+/**
+ * CP-N3.4 — POST /users/me/consents/health-data  🔒 autenticado
+ * Consentimento de dados de saúde; a recusa limpa corpo e metas pessoais.
+ */
+usersRouter.post('/me/consents/health-data', authenticate, postHealthDataConsent);
 
 /**
  * DELETE /users/me  🔒 autenticado

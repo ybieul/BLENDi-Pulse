@@ -125,6 +125,8 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
+import { TARGET_USER_FIELDS, type TargetUser } from '../services/dailyTarget.service';
+import { todayTargetsForPrompt } from '../services/promptTargets.service';
 import { ENTITLEMENT_PROJECTION, FREE_PLAN_QUERY_FILTER, PRO_PLAN_QUERY_FILTER, getEntitlement } from '../utils/entitlement.utils';
 // CP-1.1.4b: prévias bloqueadas por ciclo mensal, depois dos scans grátis.
 const LOCKED_PREVIEW_KIND = 'pantry_scanner';
@@ -779,6 +781,8 @@ async function findPantryScannerUserProfile(
 ): Promise<PantryScannerUserProfile | null> {
   const user = await UserModel.findById(userId)
     .select({
+      // CP-N3.4 (item 15): campos da meta de HOJE (modo da conta) para o prompt.
+      ...TARGET_USER_FIELDS,
       blendiModel: 1,
       blendiOwnership: 1,
       goal: 1,
@@ -809,6 +813,14 @@ async function findPantryScannerUserProfile(
     return null;
   }
 
+  // CP-N3.4 (item 15) — metas de HOJE (modo app, dieta ou manual), não as
+  // do perfil; falha → as do perfil, já resolvidas.
+  const promptTargets = await todayTargetsForPrompt(user as unknown as TargetUser, {
+    dailyProteinTarget: user.dailyProteinTarget,
+    dailyCarbTarget: resolveDailyTargets(user).carbs,
+    dailyCalorieTarget: user.dailyCalorieTarget,
+  });
+
   return {
     id: String(user._id),
     blendiModel: user.blendiModel as BlendiModel,
@@ -821,9 +833,7 @@ async function findPantryScannerUserProfile(
     locale: user.locale as UserLocale,
     unitSystem: user.unitSystem as UserUnitSystem,
     timezone: user.timezone,
-    dailyProteinTarget: user.dailyProteinTarget,
-    dailyCarbTarget: resolveDailyTargets(user).carbs,
-    dailyCalorieTarget: user.dailyCalorieTarget,
+    ...promptTargets,
     scanCount: user.scanCount ?? 0,
     scanResetDate: user.scanResetDate ?? new Date(),
     ...(user.scanResetDate ? {} : { scanResetDateMissing: true as const }),

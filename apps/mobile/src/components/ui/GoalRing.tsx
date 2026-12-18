@@ -59,6 +59,12 @@ export interface GoalRingProps {
    * (calorias): anel cheio em âmbar, sem a animação de meta batida.
    */
   isOver?: boolean;
+  /**
+   * CP-N3.4 (B6) — quem decide se a meta foi batida (ex.: calorieGoal.hit do
+   * servidor, que respeita o piso). undefined = progresso ≥ 100% e não
+   * passou (como antes). false: nem comemora nem fica verde.
+   */
+  celebrate?: boolean;
 }
 
 function clampProgress(current: number, target: number): number {
@@ -101,6 +107,7 @@ export function GoalRing({
   accessibilityLabel,
   centerValue,
   isOver = false,
+  celebrate,
 }: GoalRingProps) {
   const themeColors = useColors();
   const TRACK_STROKE = themeColors.overlay.plum[8];
@@ -108,10 +115,10 @@ export function GoalRing({
   const { formatDecimal } = useFormatNumbers();
   const progress = clampProgress(current, target);
   const isComplete = progress >= 1;
-  const celebrates = isComplete && !isOver;
+  const celebrates = !isOver && (celebrate ?? isComplete);
   const ringColor = isOver
     ? themeColors.feedback.warning
-    : isComplete
+    : celebrates
       ? themeColors.feedback.success
       : color;
 

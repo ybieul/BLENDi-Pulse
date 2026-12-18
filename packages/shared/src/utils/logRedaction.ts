@@ -103,6 +103,14 @@ const SENSITIVE_FIELD_NAMES = new Set([
   'foodlog', 'foodlogs', 'fooditem', 'fooditems', 'totals', 'quantity', 'quantities', 'resolvedgrams', 'resolvedml',
   'dailytarget', 'dailytargets', 'dailycalorietarget', 'dailyproteintarget', 'dailycarbtarget', 'dailyfattarget',
   'dailyhydrationtarget',
+  // CP-N3.4 (C12) — corpo, consentimento, onboarding e metas. Escritos já
+  // NORMALIZADOS (minúsculas, sem "_"/"-"): a comparação usa
+  // normalizeFieldName, então biologicalSex, biological_sex e
+  // biological-sex casam com 'biologicalsex'.
+  'biologicalsex', 'activitylevel', 'weightgoal', 'weighthistory', 'imc', 'hasrealbodyprofile',
+  'alcoholageconfirmed', 'healthdataconsent', 'planfollowing', 'onboardingcompletedat', 'manualtargets',
+  'floorconfirmedfor', 'floorconfirmedat', 'isminor', 'minor', 'birthdatesetat', 'caloriefloor',
+  'maintenancekcal',
 ]);
 const SENSITIVE_FIELD_SUFFIXES = ['token', 'password', 'secret', 'email', 'base64', 'apikey'];
 

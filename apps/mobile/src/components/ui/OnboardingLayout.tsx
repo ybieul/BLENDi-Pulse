@@ -14,10 +14,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { ONBOARDING_FIRST_STEP, ONBOARDING_TOTAL_STEPS } from '../../navigation/onboardingSteps';
 import { AuroraBackground } from './AuroraBackground';
 import { AuthProgressDots } from './AuthProgressDots';
 
-const TOTAL_STEPS = 5;
+// CP-N3.4: o total vem da ordem única dos passos (navigation/onboardingSteps.ts).
+const TOTAL_STEPS = ONBOARDING_TOTAL_STEPS;
 const FOOTER_HORIZONTAL_PADDING = spacing['3xl'];
 const FOOTER_VERTICAL_PADDING = spacing['5xl'];
 const TOP_HORIZONTAL_PADDING = spacing['3xl'];
@@ -45,7 +47,8 @@ type OnboardingLayoutNavigation = {
 };
 
 export interface OnboardingLayoutProps {
-  step: 1 | 2 | 3 | 4 | 5;
+  /** Número do passo: use onboardingStepOf('<rota>') (navigation/onboardingSteps.ts). */
+  step: number;
   topContent: ReactNode;
   bottomContent: ReactNode;
   onBack?: () => void;
@@ -68,7 +71,7 @@ export function OnboardingLayout({
       return;
     }
 
-    if (step === 1) {
+    if (step === ONBOARDING_FIRST_STEP) {
       const parentNavigation = navigation.getParent();
       if (parentNavigation) {
         parentNavigation.reset({

@@ -29,6 +29,7 @@ import {
   getAccountCreationMacroTargets,
 } from '../utils/accountDefaults.utils';
 import { recordTargetChangeSafely } from '../services/dailyTarget.service';
+import { onboardingStatusOf, serializeTargetProfileFields } from '../utils/targetProfile.utils';
 import { buildAccountNameFields, serializeUserName } from '../utils/userName.utils';
 import {
   sendErrorResponse,
@@ -154,6 +155,8 @@ export async function register(
         dailyCalorieTarget,
         ...getAccountCreationMacroTargets(dailyCalorieTarget, dailyProteinTarget),
         ...getAccountCreationBodyProfileDefaults(goal),
+        // CP-N3.4 (decisão 10): null EXPLÍCITO = onboarding pendente (ausente = conta antiga).
+        onboardingCompletedAt: null,
       });
     } catch (err) {
       // Corrida entre a pré-checagem (linha 89) e este create: outra requisição
@@ -210,6 +213,8 @@ export async function register(
           dailyFatTarget: resolveDailyTargets(user).fat,
           longestStreak: user.longestStreak ?? 0,
           createdAt: user.createdAt,
+          // CP-N3.4 (C2) — o app decide onboarding × Home já no login/registro.
+          ...serializeTargetProfileFields(user),
         },
         accessToken,
         refreshToken,
@@ -293,6 +298,8 @@ export async function login(
           dailyFatTarget: resolveDailyTargets(user).fat,
           longestStreak: user.longestStreak ?? 0,
           createdAt: user.createdAt,
+          // CP-N3.4 (C2) — o app decide onboarding × Home já no login/registro.
+          ...serializeTargetProfileFields(user),
         },
         accessToken,
         refreshToken,
@@ -374,6 +381,10 @@ export async function refresh(
       data: {
         accessToken: newAccessToken,
         refreshToken: newRefreshToken,
+        // CP-N3.4 (C2) — o refresh não devolve o usuário; só o status do
+        // onboarding (o app decide antes de sair do splash).
+        onboardingStatus: onboardingStatusOf(user),
+        onboardingCompletedAt: user.onboardingCompletedAt ? new Date(user.onboardingCompletedAt).toISOString() : null,
       },
     });
   } catch (err) {

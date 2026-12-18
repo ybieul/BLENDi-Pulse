@@ -39,6 +39,7 @@ import {
   type NutrientTotals,
 } from '@blendi/shared';
 
+import { useAuthStore } from '../../../store/auth.store';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
@@ -96,7 +97,9 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
   // Dona do rascunho: abre a sessão quando a dieta do cache chega e descarta ao sair.
   const { query, draft, serverPlan } = useDietDraftSession();
   const isDirty = useIsDietDraftDirty();
-  const { foods, totals } = useDietDraftLiveTotals(draft);
+  // CP-N3.4 — metas declaradas parciais: proteína ausente = a do perfil (como a API).
+  const fallbackProtein = useAuthStore(state => state.user?.dailyProteinTarget ?? 0);
+  const { foods, totals } = useDietDraftLiveTotals(draft, fallbackProtein);
   const { save, isSaving, loadServerVersion } = useSaveDietPlan({
     loadedFoods: foods.lookup,
     loadingFoodIds: foods.loadingIds,
@@ -396,7 +399,9 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
   const dayMeals = mealsForDayType(plan, dayTypeId);
   const dayTotals = totals.totals.dayTypes.find(day => day.dayTypeId === dayTypeId) ?? null;
   const mealsTotals = dayTotals?.mealsTotals ?? null;
-  const declaredTargets = targetsForDayType(plan, dayTypeId);
+  // CP-N3.4 — metas declaradas COMPLETADAS (P/C/G ausentes derivados com a
+  // proteína do perfil, como a API): saem dos totais ao vivo do tipo de dia.
+  const declaredTargets = targetsForDayType(plan, dayTypeId) ? (dayTotals?.declaredTargets ?? null) : null;
   const differences = targetDifferences(mealsTotals, declaredTargets);
   const atMealLimit = plan.meals.length >= DIET_MEALS_MAX;
   const issueMealIds = new Set(visibleIssues.map(issue => issue.mealId).filter((id): id is string => id !== undefined));

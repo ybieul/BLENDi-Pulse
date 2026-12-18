@@ -31,6 +31,8 @@ import type { Request, Response, NextFunction } from 'express';
 import { addMonths } from 'date-fns';
 import jwt from 'jsonwebtoken';
 import {
+  ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
+  ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET,
   googleAuthUrlQuerySchema,
   googleCallbackSchema,
   googleExchangeSchema,
@@ -343,12 +345,14 @@ export async function handleGoogleCallback(
             timezone: 'America/New_York', // sobrescrito pelo PATCH /auth/timezone no boot do app
             blendiModel: 'Lite',
             goal: 'Wellness',
-            dailyProteinTarget: 150,
-            dailyCalorieTarget: 2000,
-            ...getAccountCreationMacroTargets(2000, 150),
+            dailyProteinTarget: ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET,
+            dailyCalorieTarget: ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
+            ...getAccountCreationMacroTargets(ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET, ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET),
             scanCount: 0,
             scanResetDate: addMonths(new Date(), 1),
             ...getAccountCreationBodyProfileDefaults(),
+            // CP-N3.4 (decisão 10): null EXPLÍCITO = onboarding pendente.
+            onboardingCompletedAt: null,
           });
 
           isNewUser = true;

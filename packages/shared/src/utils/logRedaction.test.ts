@@ -137,3 +137,49 @@ describe('CP-N1.1 — campos do registro de refeição e da meta do dia', () => 
     assert.equal((output as { mealSlot: string }).mealSlot, 'lunch');
   });
 });
+
+describe('CP-N3.4 — corpo, consentimento, onboarding e metas (C12)', () => {
+  const KEYS = [
+    'biologicalSex', 'activityLevel', 'weightGoal', 'weightHistory', 'imc', 'hasRealBodyProfile',
+    'alcoholAgeConfirmed', 'healthDataConsent', 'planFollowing', 'onboardingCompletedAt', 'manualTargets',
+    'floorConfirmedFor', 'floorConfirmedAt', 'isMinor', 'minor', 'birthDateSetAt', 'calorieFloor', 'maintenanceKcal',
+  ];
+
+  it('os nomes novos são sensíveis (em qualquer caixa, com "_" ou "-")', () => {
+    for (const key of KEYS) {
+      assert.equal(isSensitiveFieldName(key), true, key);
+      assert.equal(isSensitiveFieldName(key.toUpperCase()), true, key.toUpperCase());
+      const snake = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+      assert.equal(isSensitiveFieldName(snake), true, snake);
+    }
+    assert.equal(isSensitiveFieldName('biological-sex'), true);
+  });
+
+  it('valores saem como [redacted]; códigos e contagens continuam visíveis', () => {
+    const output = redactSensitiveFields({
+      user: {
+        biologicalSex: 'female',
+        weightHistory: [{ weight: 71.3 }],
+        manualTargets: { calories: 1137 },
+        healthDataConsent: { status: 'declined' },
+        isMinor: true,
+        calorieFloor: 1200,
+        maintenanceKcal: 2311,
+      },
+      warningCodes: ['belowFloor'],
+      cleared: 3,
+    });
+    const text = JSON.stringify(output);
+    for (const secret of ['female', '71.3', '1137', 'declined', '1200', '2311']) {
+      assert.equal(text.includes(secret), false, `vazou: ${secret}`);
+    }
+    assert.deepEqual((output as { warningCodes: string[] }).warningCodes, ['belowFloor']);
+    assert.equal((output as { cleared: number }).cleared, 3);
+  });
+
+  it('não pega campos de diagnóstico parecidos', () => {
+    for (const key of ['status', 'errorCode', 'requestId', 'route', 'onboardingStatus', 'warningCodes', 'minorVersion']) {
+      assert.equal(isSensitiveFieldName(key), false, key);
+    }
+  });
+});

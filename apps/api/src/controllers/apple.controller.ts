@@ -28,7 +28,14 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { ZodError } from 'zod';
 import { addMonths } from 'date-fns';
-import { appleSignInSchema, resolveDailyTargets, splitFullName } from '@blendi/shared';
+import {
+  ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
+  ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET,
+  appleSignInSchema,
+  resolveDailyTargets,
+  splitFullName,
+} from '@blendi/shared';
+import { serializeTargetProfileFields } from '../utils/targetProfile.utils';
 import { UserModel, type UserDocument } from '../models/User';
 import {
   verifyAppleIdentityToken,
@@ -259,12 +266,14 @@ export async function handleAppleSignIn(
           timezone: 'America/New_York', // sobrescrito pelo PATCH /auth/timezone no boot do app
           blendiModel: 'Lite',
           goal: 'Wellness',
-          dailyProteinTarget: 150,
-          dailyCalorieTarget: 2000,
-          ...getAccountCreationMacroTargets(2000, 150),
+          dailyProteinTarget: ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET,
+          dailyCalorieTarget: ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
+          ...getAccountCreationMacroTargets(ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET, ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET),
           scanCount: 0,
           scanResetDate: addMonths(new Date(), 1),
           ...getAccountCreationBodyProfileDefaults(),
+            // CP-N3.4 (decisão 10): null EXPLÍCITO = onboarding pendente.
+            onboardingCompletedAt: null,
         });
 
         isNewUser = true;
@@ -324,6 +333,8 @@ export async function handleAppleSignIn(
           dailyFatTarget: resolveDailyTargets(user).fat,
           longestStreak: user.longestStreak ?? 0,
           createdAt: user.createdAt,
+          // CP-N3.4 (C2) — onboardingStatus e os campos novos já no login.
+          ...serializeTargetProfileFields(user),
         },
         accessToken,
         refreshToken,

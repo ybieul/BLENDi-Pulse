@@ -99,8 +99,15 @@ async function call(handler: Handler): Promise<{ status: number; body: { success
   return { status, body: body as { success: boolean; data: Doc } };
 }
 
+const updateOneCalls: Array<[Doc, Doc]> = [];
+
 before(async () => {
   mock.method(UserModel, 'findById', () => query(() => storedUser));
+  // CP-N3.4 — migração preguiçosa do onboarding (conta antiga com corpo real).
+  mock.method(UserModel, 'updateOne', async (filter: Doc, update: Doc) => {
+    updateOneCalls.push([filter, update]);
+    return { matchedCount: 1, modifiedCount: 1 };
+  });
   mock.method(DailyMissionModel, 'findOne', async () =>
     new DailyMissionModel({
       userId: new mongoose.Types.ObjectId(USER_ID),
@@ -126,6 +133,7 @@ after(() => mock.restoreAll());
 
 beforeEach(() => {
   storedUser = fullUser();
+  updateOneCalls.length = 0;
 });
 
 describe('CP-N2.2 — contrato de GET /users/me', () => {
@@ -160,6 +168,55 @@ describe('CP-N2.2 — contrato de GET /users/me', () => {
     const parsed = userProfileResponseSchema.safeParse(body.data);
     assert.deepEqual(parsed.error?.issues ?? [], []);
     assert.equal(parsed.data?.user.blendiModel, 'Burst');
+  });
+});
+
+describe('CP-N3.4 — campos novos de GET /users/me (onboarding, consentimento, modo de meta)', () => {
+  const userOf = async () => {
+    const { body } = await call(getMe);
+    const parsed = userProfileResponseSchema.safeParse(body.data);
+    assert.deepEqual(parsed.error?.issues ?? [], []);
+    return parsed.data?.user;
+  };
+
+  it('conta antiga SEM corpo real: unknown, sem migração; padrões app/declared; consentimento pedido', async () => {
+    storedUser = legacyUser();
+    const user = await userOf();
+    assert.equal(user?.onboardingStatus, 'unknown');
+    assert.equal(user?.onboardingCompletedAt, null);
+    assert.equal(user?.targetMode, 'app');
+    assert.equal(user?.dietTargetsBasis, 'declared');
+    assert.equal(user?.healthDataConsent, null);
+    assert.equal(user?.healthDataConsentRequired, true);
+    assert.equal(user?.birthDateIsReal, false);
+    assert.equal(updateOneCalls.length, 0);
+  });
+
+  it('conta antiga COM corpo real: migração preguiçosa grava a data (condicionada ao campo ausente) → completed', async () => {
+    storedUser = { ...fullUser(), updatedAt: new Date('2026-11-20T00:00:00Z') };
+    const user = await userOf();
+    assert.equal(user?.onboardingStatus, 'completed');
+    assert.equal(user?.onboardingCompletedAt, '2026-11-20T00:00:00.000Z');
+    assert.equal(updateOneCalls.length, 1);
+    assert.deepEqual(updateOneCalls[0]?.[0].onboardingCompletedAt, { $exists: false });
+  });
+
+  it('conta nova (null explícito) → pending, sem migração; consentimento respondido na versão atual', async () => {
+    storedUser = legacyUser({
+      onboardingCompletedAt: null,
+      healthDataConsent: { status: 'declined', version: 1, at: new Date('2026-12-01T00:00:00Z'), changedAt: null, previousStatus: null },
+      targetNotice: { code: 'dietDeactivatedFallback', at: new Date() },
+      targetMode: 'manual',
+      planFollowing: 'nutritionist',
+    });
+    const user = await userOf();
+    assert.equal(user?.onboardingStatus, 'pending');
+    assert.equal(user?.healthDataConsent?.status, 'declined');
+    assert.equal(user?.healthDataConsentRequired, false);
+    assert.equal(user?.targetNotice, 'dietDeactivatedFallback');
+    assert.equal(user?.targetMode, 'manual');
+    assert.equal(user?.planFollowing, 'nutritionist');
+    assert.equal(updateOneCalls.length, 0);
   });
 });
 

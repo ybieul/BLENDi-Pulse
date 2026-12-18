@@ -538,6 +538,13 @@ export interface DietDayTotals {
   mealIds: string[];
   /** Soma das refeições com conteúdo (opção de referência); null se nenhuma tem. */
   mealsTotals: NutrientTotals | null;
+  /**
+   * CP-N3.4 (decisão 6) — TODAS as refeições do tipo de dia têm conteúdo na
+   * opção de referência e nenhum item dela ficou fora da conta. Só assim a
+   * soma calculada vale como meta (um item que perdeu a conta somaria zero
+   * em silêncio). false sem refeições.
+   */
+  mealsComplete: boolean;
   /** Metas declaradas do tipo de dia, senão as da dieta; null se não há. */
   declaredTargets: NutrientTotals | null;
   /**
@@ -560,6 +567,14 @@ function computeDayTotalsFromMeals(plan: DietPlanLike, mealTotals: ReadonlyArray
       .map(meal => mealTotals.find(item => item.mealId === meal.id)?.totals ?? null)
       .filter((totals): totals is NutrientTotals => totals !== null);
     const mealsTotals = withContent.length > 0 ? sumNutrients(withContent) : null;
+    const mealsComplete =
+      applying.length > 0 &&
+      applying.every(meal => {
+        const totals = mealTotals.find(item => item.mealId === meal.id);
+        if (!totals || totals.totals === null) return false;
+        const reference = totals.options.find(option => option.optionId === totals.referenceOptionId);
+        return reference !== undefined && reference.problems.length === 0;
+      });
     const declaredSource = dayType.declaredTargets ?? plan.declaredTargets ?? null;
     const declaredTargets = declaredSource ? roundTotals(declaredSource) : null;
     const source: DietDayTotalSource = mealsTotals ? 'meals' : declaredTargets ? 'declared_targets' : 'none';
@@ -567,6 +582,7 @@ function computeDayTotalsFromMeals(plan: DietPlanLike, mealTotals: ReadonlyArray
       dayTypeId: dayType.id,
       mealIds: applying.map(meal => meal.id),
       mealsTotals,
+      mealsComplete,
       declaredTargets,
       totals: mealsTotals ?? declaredTargets,
       source,

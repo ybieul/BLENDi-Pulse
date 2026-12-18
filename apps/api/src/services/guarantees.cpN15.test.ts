@@ -724,10 +724,13 @@ describe('CP-N1.5 — meta de calorias 0 nunca conta como batida', () => {
     const { join } = await import('node:path');
     const nutrition = readFileSync(join(__dirname, 'nutrition.service.ts'), 'utf8');
     assert.equal(nutrition.match(/isWithinCalorieGoalXpRange\(/g)?.length, 1, 'a faixa só é conferida em calorieGoalFor');
+    // CP-N3.4 (B1): o piso entra no MESMO ponto — uma conferência só, e
+    // ninguém mais decide "meta batida" por conta própria.
+    assert.equal(nutrition.match(/isBelowFloorKcal\(/g)?.length, 1, 'o piso só é conferido em calorieGoalFor');
     const report = readFileSync(join(__dirname, 'weeklyReportGenerator.service.ts'), 'utf8');
-    assert.doesNotMatch(report, /isWithinCalorieGoalXpRange|getCalorieGoalXpRange/);
+    assert.doesNotMatch(report, /isWithinCalorieGoalXpRange|getCalorieGoalXpRange|isBelowFloorKcal/);
     const goals = readFileSync(join(__dirname, 'dayGoals.service.ts'), 'utf8');
-    assert.doesNotMatch(goals, /isWithinCalorieGoalXpRange|getCalorieGoalXpRange/);
+    assert.doesNotMatch(goals, /isWithinCalorieGoalXpRange|getCalorieGoalXpRange|isBelowFloorKcal/);
   });
 });
 

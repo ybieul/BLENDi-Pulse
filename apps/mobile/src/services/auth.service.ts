@@ -10,6 +10,9 @@
 import type {
   AppleSignInInput,
   BlendiOwnership,
+  HealthDataConsentState,
+  OnboardingStatus,
+  PlanFollowingAnswer,
   DietaryPreference,
   ForgotPasswordInput,
   BlendiModel,
@@ -107,6 +110,20 @@ export interface AuthUser {
     hour: number;
     minute: number;
   };
+  /**
+   * CP-N3.4 (decisão 10, C2) — onboarding decidido pelo servidor: completed,
+   * pending (conta nova que ainda não concluiu) ou unknown (conta antiga, sem
+   * o campo — vale a marca do aparelho). Ausente = API anterior ou resposta
+   * que não chegou: segue o cache do aparelho (auth.store).
+   */
+  onboardingStatus?: OnboardingStatus;
+  onboardingCompletedAt?: string | null;
+  /** CP-N3.4 — "Você segue um plano alimentar?" (nunca vai para analytics além do valor). */
+  planFollowing?: PlanFollowingAnswer | null;
+  /** CP-N3.4 (decisão 8) — resposta ao consentimento de dados de saúde. */
+  healthDataConsent?: HealthDataConsentState | null;
+  /** true = pedir o consentimento (nunca respondido ou versão antiga). */
+  healthDataConsentRequired?: boolean;
 }
 
 /**
@@ -164,6 +181,12 @@ export type CurrentUserProfile = {
     hour: number;
     minute: number;
   };
+  /** CP-N3.4 — campos opcionais (API anterior não os manda). */
+  onboardingStatus?: OnboardingStatus;
+  onboardingCompletedAt?: string | null;
+  planFollowing?: PlanFollowingAnswer | null;
+  healthDataConsent?: HealthDataConsentState | null;
+  healthDataConsentRequired?: boolean;
 };
 
 export interface CurrentUserProfileResponse {
@@ -215,6 +238,15 @@ export function mapCurrentUserProfile(user: CurrentUserProfile): AuthUser {
     updatedAt: user.updatedAt,
     notificationPreferences: user.notificationPreferences,
     dailyPulseTime: user.dailyPulseTime,
+    // CP-N3.4 (C8): antes a lista fixa descartava campo novo do servidor.
+    // Ausente continua ausente (não vira 'unknown' nem false por engano).
+    ...(user.onboardingStatus !== undefined && { onboardingStatus: user.onboardingStatus }),
+    ...(user.onboardingCompletedAt !== undefined && { onboardingCompletedAt: user.onboardingCompletedAt }),
+    ...(user.planFollowing !== undefined && { planFollowing: user.planFollowing }),
+    ...(user.healthDataConsent !== undefined && { healthDataConsent: user.healthDataConsent }),
+    ...(user.healthDataConsentRequired !== undefined && {
+      healthDataConsentRequired: user.healthDataConsentRequired,
+    }),
   };
 }
 

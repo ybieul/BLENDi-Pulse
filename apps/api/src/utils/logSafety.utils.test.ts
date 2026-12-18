@@ -192,7 +192,7 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
     assert.deepEqual(hits, []);
   });
 
-  it('CP-N1.1/N1.2/N1.4a/N1.4b/N1.4c/N3.1: logs do contador de calorias (blend, água, suplemento, streak e dieta) não levam alimento, marca, receita, refeição, quantidade, valor nutricional nem meta', () => {
+  it('CP-N1.1/N1.2/N1.4a/N1.4b/N1.4c/N3.1/N3.4: logs do contador de calorias (blend, água, suplemento, streak e dieta) não levam alimento, marca, receita, refeição, quantidade, valor nutricional nem meta', () => {
     const nutritionFiles = new Set([
       'controllers/foodLog.controller.ts',
       'controllers/nutrition.controller.ts',
@@ -244,13 +244,22 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       'services/dietMealLog.service.ts',
       'services/userFoodLog.service.ts',
       'services/foodLogCopy.service.ts',
+      // CP-N3.4 — metas por modo, consentimento de dados de saúde, onboarding
+      // no servidor e as metas de hoje no prompt da IA.
+      'services/targetResolution.service.ts',
+      'services/targets.service.ts',
+      'services/promptTargets.service.ts',
+      'controllers/targets.controller.ts',
+      'utils/targetProfile.utils.ts',
+      'utils/macroCalculation.utils.ts',
+      'models/User.ts',
     ]);
     // O guarda enxerga os arquivos (um arquivo renomeado não some em silêncio).
     const seen = new Set(sourceFiles(SRC).map(path => relative(SRC, path)));
     for (const file of nutritionFiles) assert.ok(seen.has(file), file);
 
     const forbidden =
-      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot|brand|servings?|label|density\w*|unitWeightGrams|declaredTargets|dayTypes|meals?|options?|search|normalizedName|userFood|savedMeal|dietPlan|food|dietMealId|dietOptionId|optionId|mealId|markRequestIds|clientMarkedAt|outcome|previous|mark|day)\b/;
+      /\b(?:items?|name|quantity|unit|resolvedGrams|resolvedMl|calories|protein|carbs|fat|totals|remaining|targets?|snapshot|hydrationMl|clientRequestId|localDate|input|body|log|foodLog|user|recipeName|blend|blendLog|blendLogId|portionFraction|mealSlot|brand|servings?|label|density\w*|unitWeightGrams|declaredTargets|dayTypes|meals?|options?|search|normalizedName|userFood|savedMeal|dietPlan|food|dietMealId|dietOptionId|optionId|mealId|markRequestIds|clientMarkedAt|outcome|previous|mark|day|biologicalSex|sex|activityLevel|weightGoal|weightHistory|imc|hasRealBodyProfile|healthDataConsent|consent|status|planFollowing|onboardingCompletedAt|manualTargets|manual|floorConfirmedFor|floorKcal|calorieFloor|targetMode|mode|basis|isMinor|minor|birthDateSetAt|birthDate|weight|resolved|warnings|dayTypeSchedule)\b/;
     const hits = calls
       .filter(({ path }) => nutritionFiles.has(path))
       .filter(({ args }) => forbidden.test(args.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, "''")))

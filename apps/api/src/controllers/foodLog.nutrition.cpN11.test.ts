@@ -527,13 +527,17 @@ describe('CP-N1.1 — GET /nutrition/history e /targets', () => {
   it('usa a meta de cada dia (mudar a meta hoje não muda o histórico)', async () => {
     const from = addDays(today(), -2);
     await call('/food-logs', { method: 'POST', body: newLog({ localDate: from }) });
-    const changed = { ...db.users[0], dailyCalorieTarget: 100 };
+    // CP-N3.4 (B7): a meta nova e o consumo ficam ACIMA do piso de calorias
+    // (1.500 sem sexo informado) — abaixo dele a meta nunca bate (decisão 3).
+    // Antes: meta 100 batida com 130 kcal.
+    const changed = { ...db.users[0], dailyCalorieTarget: 1560 };
     db.users[0] = changed;
     await recordTargetChange(changed as never, new Date());
-    await call('/food-logs', { method: 'POST', body: newLog({ localDate: today() }) });
+    const bigItem = { ...ITEM, quantity: 1200, calories: 1560, protein: 32.4, carbs: 336, fat: 3.6 };
+    await call('/food-logs', { method: 'POST', body: newLog({ localDate: today(), items: [bigItem] }) });
 
     const history = historyOf(await call(`/nutrition/history?from=${from}&to=${today()}`));
-    assert.deepEqual(history.days.map(day => day.targets.calories), [2000, 2000, 100]);
+    assert.deepEqual(history.days.map(day => day.targets.calories), [2000, 2000, 1560]);
     assert.deepEqual(history.days.map(day => day.calorieGoal.hit), [false, false, true]);
     assert.equal(history.summary.goalHitDays, 1);
   });

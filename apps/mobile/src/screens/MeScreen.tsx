@@ -2065,6 +2065,22 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
             </TutorialAnchor>
             <View style={styles.divider} />
 
+            {/* CP-N3.4 — Privacidade: consentimento de dados de saúde. */}
+            <SettingRow
+              label={t("consent.privacy.rowLabel")}
+              value={t(
+                authUser?.healthDataConsent?.status === "granted"
+                  ? "consent.privacy.statusGranted"
+                  : authUser?.healthDataConsent?.status === "declined"
+                    ? "consent.privacy.statusDeclined"
+                    : "consent.privacy.statusPending",
+              )}
+              onPress={() => {
+                navigation.getParent<RootNavigationProp<"HealthDataPrivacy">>()?.navigate("HealthDataPrivacy");
+              }}
+            />
+            <View style={styles.divider} />
+
             {/*
               Meta de gordura escondida até o consumo de gordura ser
               rastreado em algum lugar do app — hoje nenhum anel/card/gráfico

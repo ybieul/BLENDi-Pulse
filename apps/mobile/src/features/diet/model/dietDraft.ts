@@ -31,6 +31,8 @@ import {
   dietPlanResponseToInput,
   putDietPlanSchema,
   type DietAuthor,
+  type DietDeclaredTargetsDerived,
+  type DietDeclaredTargetsInput,
   type DietItemInput,
   type DietOptionLabel,
   type DietPlanResponse,
@@ -96,19 +98,27 @@ export interface DietDraftMeal {
   options: DietDraftOption[];
 }
 
+/**
+ * CP-N3.4 — Metas declaradas como a PESSOA informou: só as kcal obrigatórias;
+ * P/C/G ausentes são derivados pela API (e pela prévia do app). O rascunho
+ * nunca guarda um derivado como se fosse informado (senão o próximo PUT o
+ * gravaria "de verdade" — ver withoutDerived).
+ */
+export type DietDraftDeclaredTargets = DietDeclaredTargetsInput;
+
 export interface DietDraftDayType {
   id: string;
   name: string;
   /** ISO (1 = segunda … 7 = domingo). all_days: sempre []. */
   weekdays: number[];
-  declaredTargets: NutrientTotals | null;
+  declaredTargets: DietDraftDeclaredTargets | null;
 }
 
 export interface DietDraftPlan {
   /** null = dieta nova ainda sem autor (obrigatório no primeiro salvamento). */
   author: DietAuthor | null;
   source: DietSource;
-  declaredTargets: NutrientTotals | null;
+  declaredTargets: DietDraftDeclaredTargets | null;
   dayTypes: DietDraftDayType[];
   meals: DietDraftMeal[];
 }
@@ -130,13 +140,19 @@ export interface CreateDietDraftOptions {
   allDaysName: string;
   /** D11 — R+1 guardado depois do próprio DELETE (null = nenhum). */
   knownRevisionAfterDelete?: number | null;
+  /**
+   * CP-N3.4 — autor de uma dieta NOVA (sem dieta no servidor): quem respondeu
+   * "Da nutricionista" no onboarding já começa com 'nutritionist'. Faz parte
+   * do estado inicial (não conta como alteração). Ausente = sem autor.
+   */
+  initialAuthor?: DietAuthor | null;
 }
 
 // ─── Criação ────────────────────────────────────────────────────────────────
 
-function emptyPlan(allDaysName: string): DietDraftPlan {
+function emptyPlan(allDaysName: string, initialAuthor: DietAuthor | null = null): DietDraftPlan {
   return {
-    author: null,
+    author: initialAuthor,
     source: 'manual',
     declaredTargets: null,
     dayTypes: [{ id: DIET_DEFAULT_DAY_TYPE_ID, name: allDaysName, weekdays: [], declaredTargets: null }],
@@ -158,18 +174,37 @@ function itemFromInput(item: DietItemInput): DietDraftItem {
   };
 }
 
+/**
+ * CP-N3.4 — A resposta traz as metas declaradas COMPLETADAS (os 4 valores) e,
+ * em declaredTargetsDerived, quais foram derivadas. O rascunho fica só com o
+ * que a pessoa informou (resposta antiga, sem o campo: os 4 como vieram).
+ */
+export function withoutDerived(
+  targets: DietDeclaredTargetsInput | null | undefined,
+  derived: DietDeclaredTargetsDerived | null | undefined,
+): DietDraftDeclaredTargets | null {
+  if (!targets) return null;
+  return {
+    calories: targets.calories,
+    ...(targets.protein !== undefined && !derived?.protein && { protein: targets.protein }),
+    ...(targets.carbs !== undefined && !derived?.carbs && { carbs: targets.carbs }),
+    ...(targets.fat !== undefined && !derived?.fat && { fat: targets.fat }),
+  };
+}
+
 /** Resposta do servidor → rascunho (pelo mapeador do shared: nada se perde — B3). */
 export function draftPlanFromResponse(response: DietPlanResponse): DietDraftPlan {
   const input = dietPlanResponseToInput(response);
+  const derivedByDayType = new Map(response.dayTypes.map(type => [type.id, type.declaredTargetsDerived]));
   return {
     author: input.author,
     source: input.source,
-    declaredTargets: input.declaredTargets ?? null,
+    declaredTargets: withoutDerived(input.declaredTargets, response.declaredTargetsDerived),
     dayTypes: input.dayTypes.map(type => ({
       id: type.id,
       name: type.name,
       weekdays: [...(type.weekdays ?? [])],
-      declaredTargets: type.declaredTargets ?? null,
+      declaredTargets: withoutDerived(type.declaredTargets, derivedByDayType.get(type.id)),
     })),
     meals: (input.meals ?? []).map(meal => ({
       id: meal.id,
@@ -203,7 +238,7 @@ function collectIds(plan: DietDraftPlan): string[] {
 
 /** Rascunho novo: da dieta do servidor ou vazio (sem dieta). */
 export function createDietDraft(serverPlan: DietPlanResponse | null, options: CreateDietDraftOptions): DietDraftState {
-  const plan = serverPlan ? draftPlanFromResponse(serverPlan) : emptyPlan(options.allDaysName);
+  const plan = serverPlan ? draftPlanFromResponse(serverPlan) : emptyPlan(options.allDaysName, options.initialAuthor ?? null);
   return {
     plan,
     initial: plan,
@@ -274,7 +309,7 @@ export type DietDraftAction =
   | { type: 'addItem'; mealId: string; optionId: string; itemId: string; item: DietDraftItemInput }
   | { type: 'updateItem'; mealId: string; optionId: string; itemId: string; patch: DietItemPatch }
   | { type: 'removeItem'; mealId: string; optionId: string; itemId: string }
-  | { type: 'setDeclaredTargets'; targets: NutrientTotals | null }
+  | { type: 'setDeclaredTargets'; targets: DietDraftDeclaredTargets | null }
   | { type: 'addDayType'; dayTypeId: string; name: string; weekdays: number[] }
   | { type: 'updateDayType'; dayTypeId: string; patch: DietDayTypePatch }
   | { type: 'removeDayType'; dayTypeId: string; resolution: DietDayTypeRemoval }

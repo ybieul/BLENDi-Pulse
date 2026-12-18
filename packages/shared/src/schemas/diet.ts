@@ -588,13 +588,27 @@ export type SavedMealListResponse = z.infer<typeof savedMealListResponseSchema>;
 
 // ─── Dieta (/diet-plan) ───────────────────────────────────────────────────────
 
-/** Metas diárias declaradas (formato 1): as faixas das metas do perfil. */
+/**
+ * Metas diárias declaradas (formato 1): as faixas das metas do perfil.
+ * CP-N3.4 — parciais: só as kcal são obrigatórias (D12 do N3.2 exigia as 4).
+ * A resposta traz as 4 COMPLETADAS (completePartialTargets) e, em
+ * declaredTargetsDerived, quais foram derivadas.
+ */
 export const dietDeclaredTargetsSchema = z.object({
   calories: boundedNumber(DIET_TARGET_RANGES.calories.min, DIET_TARGET_RANGES.calories.max),
-  protein: boundedNumber(DIET_TARGET_RANGES.protein.min, DIET_TARGET_RANGES.protein.max),
-  carbs: boundedNumber(DIET_TARGET_RANGES.carbs.min, DIET_TARGET_RANGES.carbs.max),
-  fat: boundedNumber(DIET_TARGET_RANGES.fat.min, DIET_TARGET_RANGES.fat.max),
+  protein: boundedNumber(DIET_TARGET_RANGES.protein.min, DIET_TARGET_RANGES.protein.max).optional(),
+  carbs: boundedNumber(DIET_TARGET_RANGES.carbs.min, DIET_TARGET_RANGES.carbs.max).optional(),
+  fat: boundedNumber(DIET_TARGET_RANGES.fat.min, DIET_TARGET_RANGES.fat.max).optional(),
 });
+export type DietDeclaredTargetsInput = z.input<typeof dietDeclaredTargetsSchema>;
+
+/** CP-N3.4 — quais metas declaradas foram derivadas (não informadas). */
+export const dietDeclaredTargetsDerivedSchema = z.object({
+  protein: z.boolean(),
+  carbs: z.boolean(),
+  fat: z.boolean(),
+});
+export type DietDeclaredTargetsDerived = z.infer<typeof dietDeclaredTargetsDerivedSchema>;
 
 /** Totais INFORMADOS de uma opção (formato 2): cabem num item do FoodLog. */
 export const dietOptionTotalsSchema = z.object({
@@ -794,12 +808,16 @@ export const dietDayTypeResponseSchema = z.object({
   /** Dias que o tipo cobre de fato (resolveDayTypeWeekdays). */
   effectiveWeekdays: z.array(z.number().int()),
   declaredTargets: nutrientTotalsSchema.nullable(),
+  /** CP-N3.4 — opcional (respostas de antes não têm). */
+  declaredTargetsDerived: dietDeclaredTargetsDerivedSchema.nullable().optional(),
 });
 
 export const dietDayTotalsResponseSchema = z.object({
   dayTypeId: z.string(),
   mealIds: z.array(z.string()),
   mealsTotals: nutrientTotalsSchema.nullable(),
+  /** CP-N3.4 — todas as refeições do tipo de dia com conteúdo (decisão 6). Opcional no cache antigo. */
+  mealsComplete: z.boolean().optional(),
   declaredTargets: nutrientTotalsSchema.nullable(),
   totals: nutrientTotalsSchema.nullable(),
   source: z.enum(DIET_DAY_TOTAL_SOURCES),
@@ -828,6 +846,8 @@ export const dietPlanSchema = z.object({
   source: z.enum(DIET_SOURCES),
   format: z.enum(DIET_FORMATS),
   declaredTargets: nutrientTotalsSchema.nullable(),
+  /** CP-N3.4 — quais metas declaradas da dieta foram derivadas. Opcional. */
+  declaredTargetsDerived: dietDeclaredTargetsDerivedSchema.nullable().optional(),
   dayTypes: z.array(dietDayTypeResponseSchema),
   meals: z.array(dietMealResponseSchema),
   dayTotals: z.array(dietDayTotalsResponseSchema),

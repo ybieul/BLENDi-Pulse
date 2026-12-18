@@ -58,13 +58,20 @@ jest.mock('../../config/api', () => ({
 
 const mockUpdateUserProfile = jest.fn();
 const mockCompleteOnboarding = jest.fn();
+const mockMarkOnboardingSavedOnServer = jest.fn();
 jest.mock('../../store/auth.store', () => ({
   useAuthStore: {
     getState: () => ({
       updateUserProfile: mockUpdateUserProfile,
       completeOnboarding: mockCompleteOnboarding,
+      markOnboardingSavedOnServer: mockMarkOnboardingSavedOnServer,
     }),
   },
+}));
+// CP-N3.4 — o consentimento pendente do rascunho (testes próprios no cpN34).
+jest.mock('../../features/consent/healthDataConsent.service', () => ({
+  postHealthDataConsent: jest.fn(),
+  applyHealthDataConsentResult: jest.fn(),
 }));
 
 const mockResetOnboarding = jest.fn();
@@ -133,6 +140,8 @@ const BASE_MACROS_PAYLOAD = {
   dailyCalorieTarget: 2000,
   dailyCarbTarget: 200,
   unitSystem: 'metric',
+  // CP-N3.4 (C5): a conclusão vai no PATCH final.
+  completingOnboarding: true,
 };
 
 beforeEach(() => {
@@ -189,7 +198,10 @@ describe('OnboardingMacrosScreen — botão "Finalizar configuração"', () => {
       dailyCalorieTarget: 2000,
       dailyCarbTarget: 200,
       unitSystem: 'metric',
+      completingOnboarding: true,
     });
+    // CP-N3.4 (C5): a conclusão gravada no servidor vira cache no aparelho.
+    await waitFor(() => expect(mockMarkOnboardingSavedOnServer).toHaveBeenCalledTimes(1));
 
     // Salva o perfil local e vai para "Montando seu plano" com o que foi
     // salvo; quem conclui o onboarding é a tela nova, no fim do anel.
@@ -207,6 +219,7 @@ describe('OnboardingMacrosScreen — botão "Finalizar configuração"', () => {
           dailyCalorieTarget: 2000,
           dailyCarbTarget: 200,
           dietaryPreferences: [],
+          planFollowing: undefined,
         },
       }],
     });

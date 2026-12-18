@@ -40,6 +40,17 @@ import {
   WEIGHT_LOSS_GOAL,
   WEIGHT_LOSS_REQUIRED_WEIGHT_GOAL,
   type UserGoal as SharedUserGoal,
+  // CP-N3.4 — modos de meta, consentimento e onboarding (listas do shared).
+  DIET_TARGETS_BASIS,
+  HEALTH_DATA_CONSENT_STATUSES,
+  PLAN_FOLLOWING_ANSWERS,
+  TARGET_MODES,
+  TARGET_NOTICE_CODES,
+  type DietTargetsBasis,
+  type HealthDataConsentStatus,
+  type PlanFollowingAnswer,
+  type TargetMode,
+  type TargetNoticeCode,
 } from '@blendi/shared';
 
 // Reaproveitada pelo validador de idade plausível de `birthDate` (abaixo) —
@@ -101,6 +112,36 @@ export interface IUserLastLevelUp {
 export interface IUserWeightHistoryEntry {
   weight: number;
   recordedAt: Date;
+}
+
+/**
+ * CP-N3.4 — Metas do modo "Definir manualmente". Subdocumento SEPARADO dos
+ * daily*Target (que continuam sendo as metas do BLENDi / modo app,
+ * recalculadas pelo corpo): trocar app ↔ manual preserva as duas. kcal
+ * opcional quando P, C e G vêm (completePartialTargets).
+ */
+export interface IUserManualTargets {
+  calories?: number | null;
+  protein?: number | null;
+  carbs?: number | null;
+  fat?: number | null;
+}
+
+/** CP-N3.4 — Consentimento de dados de saúde (decisão 8). */
+export interface IUserHealthDataConsent {
+  status: HealthDataConsentStatus;
+  version: number;
+  /** Quando a resposta atual foi dada. */
+  at: Date;
+  /** Quando o status mudou pela última vez (null = nunca mudou). */
+  changedAt?: Date | null;
+  previousStatus?: HealthDataConsentStatus | null;
+}
+
+/** CP-N3.4 — Aviso que a pessoa vê UMA vez (ex.: dieta desativada → meta calculada). */
+export interface IUserTargetNotice {
+  code: TargetNoticeCode;
+  at: Date;
 }
 
 export interface IUser {
@@ -294,6 +335,34 @@ export interface IUser {
   alcoholAgeConfirmed?: boolean;
   /** CP-B5: quando a resposta acima foi gravada. */
   alcoholAgeConfirmedAt?: Date;
+  // ─── CP-N3.4 — metas, consentimento e onboarding (todos opcionais) ───────
+  /** De onde vem a meta do dia. Ausente = 'app' (o comportamento de antes). */
+  targetMode?: TargetMode;
+  /** No modo dieta: totais declarados ou soma calculada. Ausente = 'declared'. */
+  dietTargetsBasis?: DietTargetsBasis;
+  /** Metas do modo manual (ver IUserManualTargets). */
+  manualTargets?: IUserManualTargets | null;
+  /** Quando a pessoa confirmou manter a meta abaixo do piso (decisão 2). */
+  floorConfirmedAt?: Date | null;
+  /** O valor (kcal) confirmado: outra meta abaixo do piso pede confirmação de novo. */
+  floorConfirmedFor?: number | null;
+  /** "Você segue um plano alimentar?" (onboarding). */
+  planFollowing?: PlanFollowingAnswer | null;
+  /**
+   * Conclusão do onboarding no servidor (decisão 10). Date = concluído;
+   * null EXPLÍCITO = conta criada pelo servidor depois do CP-N3.4 e ainda
+   * não concluída (pending); campo AUSENTE = conta antiga (unknown — o app
+   * nunca manda para o onboarding por isso).
+   */
+  onboardingCompletedAt?: Date | null;
+  healthDataConsent?: IUserHealthDataConsent | null;
+  targetNotice?: IUserTargetNotice | null;
+  /**
+   * Marcador de data de nascimento REAL (C7): gravado sempre que birthDate
+   * vem num PATCH /users/me. O placeholder de 30 anos da criação de conta
+   * nunca o tem (isRealBirthDate).
+   */
+  birthDateSetAt?: Date | null;
   /**
    * Quantos scans do Pantry Scanner já foram consumidos no mês corrente.
    * Usado pelo rate limiting atômico do free tier e do Pro.
@@ -527,6 +596,37 @@ const userLastLevelUpSchema = new mongoose.Schema<IUserLastLevelUp>(
   {
     _id: false,
   }
+);
+
+// ─── CP-N3.4 — subdocumentos das metas ───────────────────────────────────────
+
+const userManualTargetsSchema = new mongoose.Schema<IUserManualTargets>(
+  {
+    calories: { type: Number, required: false, min: [DAILY_CALORIE_TARGET_MIN, 'errors.validation.number_range'], max: [DAILY_CALORIE_TARGET_MAX, 'errors.validation.number_range'] },
+    protein: { type: Number, required: false, min: [DAILY_PROTEIN_TARGET_VALIDATION_MIN, 'errors.validation.number_range'], max: [DAILY_PROTEIN_TARGET_VALIDATION_MAX, 'errors.validation.number_range'] },
+    carbs: { type: Number, required: false, min: [DAILY_CARB_TARGET_MIN, 'errors.validation.number_range'], max: [DAILY_CARB_TARGET_MAX, 'errors.validation.number_range'] },
+    fat: { type: Number, required: false, min: [DAILY_FAT_TARGET_MIN, 'errors.validation.number_range'], max: [DAILY_FAT_TARGET_MAX, 'errors.validation.number_range'] },
+  },
+  { _id: false }
+);
+
+const userHealthDataConsentSchema = new mongoose.Schema<IUserHealthDataConsent>(
+  {
+    status: { type: String, enum: HEALTH_DATA_CONSENT_STATUSES, required: true },
+    version: { type: Number, required: true, min: 1 },
+    at: { type: Date, required: true },
+    changedAt: { type: Date, required: false, default: null },
+    previousStatus: { type: String, enum: [...HEALTH_DATA_CONSENT_STATUSES, null], required: false, default: null },
+  },
+  { _id: false }
+);
+
+const userTargetNoticeSchema = new mongoose.Schema<IUserTargetNotice>(
+  {
+    code: { type: String, enum: TARGET_NOTICE_CODES, required: true },
+    at: { type: Date, required: true },
+  },
+  { _id: false }
 );
 
 const userWeightHistorySchema = new mongoose.Schema<IUserWeightHistoryEntry>(
@@ -904,6 +1004,19 @@ const userSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
       type: Date,
       required: false,
     },
+    // CP-N3.4 — todos opcionais e SEM default: conta antiga sem o campo segue
+    // como antes (modo app, base declarada, onboarding "unknown").
+    targetMode: { type: String, enum: TARGET_MODES, required: false },
+    dietTargetsBasis: { type: String, enum: DIET_TARGETS_BASIS, required: false },
+    manualTargets: { type: userManualTargetsSchema, required: false },
+    floorConfirmedAt: { type: Date, required: false },
+    floorConfirmedFor: { type: Number, required: false, min: [0, 'errors.validation.number_range'] },
+    planFollowing: { type: String, enum: [...PLAN_FOLLOWING_ANSWERS, null], required: false },
+    // null explícito = pending (criação de conta); ausente = unknown.
+    onboardingCompletedAt: { type: Date, required: false },
+    healthDataConsent: { type: userHealthDataConsentSchema, required: false },
+    targetNotice: { type: userTargetNoticeSchema, required: false },
+    birthDateSetAt: { type: Date, required: false },
     scanCount: {
       type: Number,
       default: 0,

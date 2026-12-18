@@ -16,6 +16,7 @@ import {
   unarchiveUserFood as unarchiveUserFoodById,
   updateUserFood as updateUserFoodById,
 } from '../services/userFood.service';
+import { afterDietTargetChange, beforeDietTargetChange } from '../services/targets.service';
 import { handleDietError, routeId, sendZodValidationError } from '../utils/dietHttp.utils';
 import { loadTargetUser } from './nutrition.controller';
 
@@ -77,7 +78,12 @@ export async function updateUserFood(req: Request, res: Response, next: NextFunc
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
+    // CP-N3.4 (A4) — no modo dieta, a soma calculada usa os macros do
+    // alimento: âncora antes, meta de hoje refeita depois (targets.service).
+    const now = new Date();
+    await beforeDietTargetChange(user, now);
     const userFood = await updateUserFoodById(user._id, routeId(req), parsed.data);
+    await afterDietTargetChange(user, now);
     res.status(200).json({ success: true, data: { userFood } });
   } catch (err) {
     handleDietError(err, res, next);

@@ -11,9 +11,12 @@
 
 import {
   AUTO_CALORIE_TARGET_MIN_SUGGESTION,
+  calorieFloorFor,
   deriveFatTarget,
   DAILY_PROTEIN_TARGET_MAX,
   DAILY_PROTEIN_TARGET_MIN,
+  KCAL_PER_KG_BODY_WEIGHT_CHANGE,
+  maxDailyDeficitKcal,
 } from '@blendi/shared';
 
 import type { ActivityLevel, BiologicalSex, UserGoal, WeightGoal } from '../models/User';
@@ -49,10 +52,8 @@ const PROTEIN_MULTIPLIERS: Record<UserGoal, number> = {
 };
 
 // Aproximação padrão de mercado pra variação de peso corporal (1kg de
-// gordura ≈ 7700kcal) — NÃO é um valor fisiológico exato (a composição real
-// da variação de peso varia por pessoa, água corporal, massa magra, etc.),
-// é a constante que praticamente todo app do segmento usa pra estimar prazo.
-const KCAL_PER_KG_BODY_WEIGHT_CHANGE = 7700;
+// gordura ≈ 7700kcal): CP-N3.4 — KCAL_PER_KG_BODY_WEIGHT_CHANGE vem do
+// shared (fonte única, a mesma do limite de 1%/semana).
 
 export type WeightTargetEtaUnavailableReason = 'weightGoal_is_maintain' | 'contradictory_direction';
 
@@ -83,6 +84,23 @@ export interface MacroCalculationResult {
   /** BMR arredondado — exposto pra ser reaproveitado por evaluateManualMacroEditWarnings, sem recalcular a fórmula em outro lugar. */
   bmr: number;
   tdee: number;
+  /**
+   * CP-N3.4 (decisão 4) — o déficit do 'lose' foi limitado a 1% do peso por
+   * semana (maxDailyDeficitKcal). false fora do 'lose' ou sem limite aplicado.
+   */
+  weeklyLossCapped: boolean;
+}
+
+/**
+ * CP-N3.4 — ajuste calórico do weightGoal com o limite de 1%/semana no
+ * 'lose' (o BLENDi nunca sugere perder mais que isso).
+ */
+function weightGoalAdjustment(weightGoal: WeightGoal, weight: number): { adjustment: number; capped: boolean } {
+  const adjustment = WEIGHT_GOAL_CALORIE_ADJUSTMENTS[weightGoal];
+  if (weightGoal !== 'lose') return { adjustment, capped: false };
+  const maxDeficit = maxDailyDeficitKcal(weight);
+  if (maxDeficit > 0 && Math.abs(adjustment) > maxDeficit) return { adjustment: -maxDeficit, capped: true };
+  return { adjustment, capped: false };
 }
 
 function roundToOneDecimal(value: number): number {
@@ -137,9 +155,10 @@ export function calculateWeightTargetEta(
     return { etaDays: null, etaUnavailableReason: 'contradictory_direction' };
   }
 
+  // CP-N3.4: o prazo usa o mesmo ajuste da meta (déficit limitado a 1%/semana).
   const etaDays = Math.round(
     (Math.abs(currentWeight - targetWeight) * KCAL_PER_KG_BODY_WEIGHT_CHANGE) /
-      Math.abs(WEIGHT_GOAL_CALORIE_ADJUSTMENTS[weightGoal])
+      Math.abs(weightGoalAdjustment(weightGoal, currentWeight).adjustment)
   );
 
   return { etaDays };
@@ -175,11 +194,19 @@ export function calculateMacroTargets(
   const sexConstant = biologicalSex === 'male' ? 5 : -161;
   const basalMetabolism = (10 * weight) + (6.25 * height) - (5 * age) + sexConstant;
   const tdee = Math.round(basalMetabolism * ACTIVITY_MULTIPLIERS[activityLevel]);
-  const rawDailyCalorieTarget = Math.round(tdee + WEIGHT_GOAL_CALORIE_ADJUSTMENTS[weightGoal]);
+  // CP-N3.4 (decisão 4): déficit do 'lose' limitado a 1% do peso por semana.
+  const goalAdjustment = weightGoalAdjustment(weightGoal, weight);
+  const rawDailyCalorieTarget = Math.round(tdee + goalAdjustment.adjustment);
   // Piso de sanidade só da sugestão automática (CP-A.2.3) — perfis pequenos
   // + sedentários + déficit podiam sugerir calorias negativas (ver
   // cp-a.2-macros-complementares.md, força bruta do CP-A.2.2).
-  const dailyCalorieTarget = Math.max(rawDailyCalorieTarget, AUTO_CALORIE_TARGET_MIN_SUGGESTION);
+  // CP-N3.4 (B3): e nunca abaixo do piso de calorias do sexo (1.200 F /
+  // 1.500 M): um homem com sugestão de 1.200 nunca bateria a meta.
+  const dailyCalorieTarget = Math.max(
+    rawDailyCalorieTarget,
+    AUTO_CALORIE_TARGET_MIN_SUGGESTION,
+    calorieFloorFor(biologicalSex)
+  );
 
   // Gordura calculada ANTES do clamp de proteína (CP-A.2.3) — o reclamp por
   // orçamento abaixo precisa desse valor.
@@ -227,6 +254,7 @@ export function calculateMacroTargets(
     dailyFatTarget,
     bmr: Math.round(basalMetabolism),
     tdee,
+    weeklyLossCapped: goalAdjustment.capped,
   };
 }
 

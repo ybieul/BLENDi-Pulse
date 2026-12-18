@@ -10,6 +10,7 @@ import { serializeUserName } from './userName.utils';
 import { getPantryScanStatus } from './pantryScanCycle.utils';
 import { getEntitlement } from './entitlement.utils';
 import { resolveEffectiveStreak } from './streak.utils';
+import { serializeTargetProfileFields } from './targetProfile.utils';
 
 type NotificationPreferencesState = {
   dailyPulse: boolean;
@@ -128,5 +129,7 @@ export function serializeUserProfile(user: SerializableUser, now: Date = new Dat
     levelProgress: levelInfo.progress,
     totalBlends: user.blendCount,
     lastCleanedAt: user.lastCleanedAt ?? null,
+    // CP-N3.4 — modo de meta, onboarding no servidor, consentimento e aviso único.
+    ...serializeTargetProfileFields(user),
   };
 }

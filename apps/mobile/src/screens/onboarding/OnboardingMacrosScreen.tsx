@@ -1,21 +1,34 @@
 // apps/mobile/src/screens/onboarding/OnboardingMacrosScreen.tsx
-// Passo 5 (final) do fluxo de onboarding: confirmação das metas de macros.
+// Último passo do onboarding: confirmação das metas de macros.
 //
 // Campos pré-preenchidos com os valores calculados na etapa anterior (se o
 // usuário não pulou o cálculo). O usuário pode ajustar antes de confirmar.
 //
 // Ao pressionar "Finish setup":
-//   1. PATCH /users/me → persiste modelo, goal, macros e dados corporais
+//   0. CP-N3.4: consentimento de dados de saúde que ficou no rascunho (sem
+//      rede na hora) é enviado antes (melhor esforço — não prende).
+//   1. PATCH /users/me → persiste modelo, goal, macros, dados corporais,
+//      planFollowing e completingOnboarding: true. CP-N3.4 (C5): a conclusão
+//      é gravada no SERVIDOR aqui, não no fim da animação; a marca do
+//      aparelho vira cache (markOnboardingSavedOnServer).
 //   2. Sucesso → abre "Montando seu plano" (OnboardingBuildingPlanScreen), que
-//      chama completeOnboarding() + resetOnboarding() quando o anel termina.
+//      chama completeOnboarding() + resetOnboarding() quando termina.
 //      O RootNavigator detecta isNewUser: false e navega para AppFlow.
-//   Falha → erro aqui mesmo (formError), sem sair da tela.
+//   Falha → erro aqui mesmo (formError), sem sair da tela. CP-N3.4: o 400
+//   targets/minor-deficit-blocked (menor de 18 com meta de perder peso) não é
+//   erro de "tentar de novo": a tela explica e oferece a saída (voltar ao
+//   objetivo); o fluxo segue de lá, passando de novo pelo corpo.
+//
+// CP-N3.4: consentimento RECUSADO → sem campos de meta (o servidor usa as
+// metas padrão e ignora corpo/metas no PATCH); a tela explica e só conclui.
 
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import axios from 'axios';
 
 import {
+  ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
+  ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET,
   AUTO_CALORIE_TARGET_MIN_SUGGESTION,
   DAILY_CALORIE_TARGET_MAX,
   DAILY_CALORIE_TARGET_MIN,
@@ -27,7 +40,9 @@ import {
   fonts,
   fontWeights,
   hasAllergies,
+  resolveDailyTargets,
   spacing,
+  TARGETS_ERROR_CODES,
 } from '@blendi/shared';
 import type { BlendiModel as SharedBlendiModel, UserGoal } from '@blendi/shared';
 import { api } from '../../config/api';
@@ -41,6 +56,8 @@ import { useNumericFieldChain } from '../../hooks/useNumericFieldChain';
 import type { OnboardingScreenProps } from '../../navigation/types';
 import { useAuthStore } from '../../store/auth.store';
 import { useOnboardingStore } from '../../store/onboarding.store';
+import { onboardingStepOf } from '../../navigation/onboardingSteps';
+import { applyHealthDataConsentResult, postHealthDataConsent } from '../../features/consent/healthDataConsent.service';
 import { getApiErrorTranslationKey } from '../../utils/error.utils';
 import { parseStrictInteger } from '../../utils/numericInput.utils';
 import type { TranslationKey } from '../../locales/i18n';
@@ -53,6 +70,13 @@ type ValidationIssue = { message: string; code?: string; minimum?: number | bigi
 
 interface ApiErrorResponse {
   code?: string;
+}
+
+/** Metas que o PATCH devolve (recusa do consentimento: as padrão do servidor). */
+interface PatchedUserTargets {
+  dailyProteinTarget?: number;
+  dailyCalorieTarget?: number;
+  dailyCarbTarget?: number;
 }
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -150,6 +174,10 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
   const calculatedProtein  = useOnboardingStore((state) => state.calculatedProtein);
   const calculatedCalories = useOnboardingStore((state) => state.calculatedCalories);
   const calculatedCarbs    = useOnboardingStore((state) => state.calculatedCarbs);
+  const planFollowing      = useOnboardingStore((state) => state.planFollowing);
+  const healthConsent      = useOnboardingStore((state) => state.healthConsent);
+  // CP-N3.4: recusa do consentimento → metas padrão, sem campos.
+  const consentDeclined = healthConsent?.status === 'declined';
 
   // Pre-fill from calculated values; empty string prompts the placeholder hint.
   const [proteinText, setProteinText]   = useState(() =>
@@ -163,6 +191,8 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError]       = useState<string | null>(null);
+  // CP-N3.4: o servidor barrou meta de perder peso para menor de 18.
+  const [minorBlocked, setMinorBlocked] = useState(false);
 
   const opacity    = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(20)).current;
@@ -198,7 +228,7 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
   const proteinValid  = !isNaN(proteinNum)  && proteinNum  >= PROTEIN_MIN  && proteinNum  <= PROTEIN_MAX;
   const caloriesValid = !isNaN(caloriesNum) && caloriesNum >= CALORIES_MIN && caloriesNum <= CALORIES_MAX;
   const carbsValid = !isNaN(carbsNum) && carbsNum >= CARBS_MIN && carbsNum <= CARBS_MAX;
-  const canSubmit = proteinValid && caloriesValid && carbsValid;
+  const canSubmit = consentDeclined || (proteinValid && caloriesValid && carbsValid);
 
   // Erro inline só depois que o usuário já digitou algo — sem isso o botão
   // "Finish setup" fica desabilitado sem nenhuma explicação visível quando o
@@ -224,9 +254,24 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
     if (!canSubmit) return;
 
     setFormError(null);
+    setMinorBlocked(false);
     setIsSubmitting(true);
 
     try {
+      // CP-N3.4: consentimento respondido sem rede (ou que falhou na hora) vai
+      // ANTES do PATCH — a recusa precisa valer antes de o perfil ser salvo.
+      // Melhor esforço: se falhar de novo, a tela única antes da Home pergunta
+      // quando houver rede (healthDataConsentRequired continua true).
+      if (healthConsent && !healthConsent.sent) {
+        try {
+          const result = await postHealthDataConsent(healthConsent.status);
+          await applyHealthDataConsentResult(result);
+          useOnboardingStore.getState().setHealthConsent({ status: healthConsent.status, sent: true });
+        } catch {
+          // Segue para o PATCH.
+        }
+      }
+
       // Texto de marca/modelo só vai quando a posse é 'other' e há algo
       // digitado — nunca vai para analytics nem log, só para o perfil.
       const trimmedOtherBlenderModel = otherBlenderModel.trim();
@@ -241,11 +286,17 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
         // CP-B6: pergunta opcional — só vai quando a pessoa marcou algo.
         ...(hasAllergies(allergies) && { allergies }),
         goal,
-        dailyProteinTarget: proteinNum,
-        dailyCalorieTarget: caloriesNum,
-        dailyCarbTarget: carbsNum,
         unitSystem: unitSystem ?? 'metric',
+        // CP-N3.4 (decisão 10, C5): a conclusão é gravada no servidor aqui.
+        completingOnboarding: true,
+        ...(planFollowing && { planFollowing }),
       };
+
+      if (!consentDeclined) {
+        payload['dailyProteinTarget'] = proteinNum;
+        payload['dailyCalorieTarget'] = caloriesNum;
+        payload['dailyCarbTarget'] = carbsNum;
+      }
 
       if (weight  !== null) payload['weight']  = weight;
       if (height  !== null) payload['height']  = height;
@@ -265,7 +316,33 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
         payload['completingBodyOnboarding'] = true;
       }
 
-      await api.patch('/users/me', payload);
+      if (consentDeclined) {
+        // Recusa: nenhum dado do corpo vai (o servidor também ignoraria).
+        for (const field of ['weight', 'height', 'birthDate', 'biologicalSex', 'activityLevel', 'completingBodyOnboarding']) {
+          delete payload[field];
+        }
+      }
+
+      const response = await api.patch<{ success: true; data?: { user?: PatchedUserTargets } }>('/users/me', payload);
+
+      // Metas que valem: as digitadas; na recusa, as padrão que o servidor gravou.
+      const savedUser = consentDeclined ? response.data?.data?.user : undefined;
+      const finalProtein = consentDeclined
+        ? savedUser?.dailyProteinTarget ?? ACCOUNT_DEFAULT_DAILY_PROTEIN_TARGET
+        : proteinNum;
+      const finalCalories = consentDeclined
+        ? savedUser?.dailyCalorieTarget ?? ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET
+        : caloriesNum;
+      const finalCarbs = consentDeclined
+        ? savedUser?.dailyCarbTarget ??
+          resolveDailyTargets({ dailyCalorieTarget: finalCalories, dailyProteinTarget: finalProtein }).carbs
+        : carbsNum;
+
+      // CP-N3.4: cache do aparelho + perfil em memória; o onboarding continua
+      // aberto até o fim da tela "Montando seu plano".
+      useAuthStore.getState().markOnboardingSavedOnServer({
+        ...(planFollowing && { planFollowing }),
+      });
 
       useAuthStore.getState().updateUserProfile({
         blendiModel,
@@ -277,9 +354,9 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
         dietaryPreferences,
         ...(hasAllergies(allergies) && { allergies }),
         goal,
-        dailyProteinTarget: proteinNum,
-        dailyCalorieTarget: caloriesNum,
-        dailyCarbTarget: carbsNum,
+        dailyProteinTarget: finalProtein,
+        dailyCalorieTarget: finalCalories,
+        dailyCarbTarget: finalCarbs,
         unitSystem: unitSystem ?? 'metric',
       });
 
@@ -295,16 +372,21 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
             blendiModel,
             blendiOwnership,
             goal,
-            dailyProteinTarget: proteinNum,
-            dailyCalorieTarget: caloriesNum,
-            dailyCarbTarget: carbsNum,
+            dailyProteinTarget: finalProtein,
+            dailyCalorieTarget: finalCalories,
+            dailyCarbTarget: finalCarbs,
             dietaryPreferences,
+            planFollowing,
           },
         }],
       });
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const responseData = error.response?.data as ApiErrorResponse | undefined;
+        if (responseData?.code === TARGETS_ERROR_CODES.minorDeficitBlocked) {
+          setMinorBlocked(true);
+          return;
+        }
         const translationKey = getApiErrorTranslationKey(responseData?.code);
         setFormError(translateKey(translationKey));
         return;
@@ -350,6 +432,16 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
     bottomContent: {
       gap: spacing.md,
     },
+    backLink: {
+      alignItems: 'center',
+      paddingVertical: spacing.sm,
+    },
+    backLinkText: {
+      color: colors.brand.pulse,
+      fontFamily: fonts.body,
+      fontSize: fontSizes.sm,
+      fontWeight: fontWeights.medium,
+    },
     errorText: {
       color: colors.feedback.error,
       fontFamily: fonts.body,
@@ -362,10 +454,16 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
   return (
     <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
       <OnboardingLayout
-        step={5}
+        step={onboardingStepOf('OnboardingMacros')}
         topContent={(
           <View style={styles.topContent}>
             <Text style={styles.title}>{t('onboarding.macrosTitle')}</Text>
+            {consentDeclined ? (
+              <Text style={styles.subtitle} testID="macros-consent-declined">
+                {t('onboardingPlan.macrosDeclined')}
+              </Text>
+            ) : (
+            <>
             <Text style={styles.subtitle}>{t('onboarding.macrosSubtitle')}</Text>
 
             <View style={styles.fields}>
@@ -420,12 +518,32 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
                 carbsMax: CARBS_RECOMMENDATION_MAX,
               })}
             </Text>
+            </>
+            )}
           </View>
         )}
         bottomContent={(
           <View style={styles.bottomContent}>
             {formError ? (
               <Text style={styles.errorText}>{formError}</Text>
+            ) : null}
+
+            {minorBlocked ? (
+              <>
+                <Text style={styles.errorText} testID="macros-minor-blocked">
+                  {t('onboardingPlan.minorBlocked')}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setMinorBlocked(false);
+                    navigation.navigate('OnboardingGoal');
+                  }}
+                  style={styles.backLink}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.backLinkText}>{t('onboardingPlan.minorBlockedBack')}</Text>
+                </Pressable>
+              </>
             ) : null}
 
             <AuthButton

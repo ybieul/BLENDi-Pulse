@@ -22,6 +22,7 @@ import {
   dailyPulseTimeSchema,
   notificationPreferencesSchema,
 } from './user';
+import { userProfileTargetsFieldsSchema } from './targets';
 
 export const userProfileSchema = z.object({
   id: z.string().min(1),
@@ -87,7 +88,9 @@ export const userProfileSchema = z.object({
   currentLevel: z.number(),
   levelProgress: z.number(),
   lastCleanedAt: z.string().nullish(),
-});
+})
+  // CP-N3.4 — modo de meta, onboarding no servidor e consentimento (opcionais).
+  .merge(userProfileTargetsFieldsSchema);
 export type UserProfile = z.infer<typeof userProfileSchema>;
 
 /** `data` de GET /users/me. */

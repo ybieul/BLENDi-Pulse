@@ -128,6 +128,11 @@ const userUpdateOneMock = mock.fn((filter: Filter, update: Record<string, Record
   })
 );
 
+// CP-N3.4 (item 15) — metas de HOJE no prompt: sem DailyTarget neste teste,
+// valem as metas do perfil que o controller já resolveu (o fallback).
+mock.module('../services/promptTargets.service', {
+  namedExports: { todayTargetsForPrompt: async (_user: unknown, fallback: unknown) => fallback },
+});
 mock.module('../models/User', {
   namedExports: {
     UserModel: {

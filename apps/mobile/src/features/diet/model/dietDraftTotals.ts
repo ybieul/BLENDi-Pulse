@@ -51,6 +51,11 @@ export interface DietDraftTotalsResult {
 export interface DietDraftTotalsOptions {
   /** Alimentos ainda em busca (useUserFoodsByIds → loadingIds). */
   loadingFoodIds?: ReadonlySet<string>;
+  /**
+   * CP-N3.4 — proteína que completa metas declaradas PARCIAIS (a do perfil,
+   * como a API). Sem ela, 0 (o carbo absorve o resto).
+   */
+  fallbackProtein?: number;
 }
 
 function realFoodId(id: string | null, synthetic: ReadonlyMap<string, string>): string | null {
@@ -65,7 +70,7 @@ export function computeDietDraftTotals(
   options: DietDraftTotalsOptions = {},
 ): DietDraftTotalsResult {
   const content = draftPlanToInput(state.plan);
-  const hybrid = buildHybridDietTotalsInput(content, state.serverPlan, loadedFoods);
+  const hybrid = buildHybridDietTotalsInput(content, state.serverPlan, loadedFoods, options.fallbackProtein ?? 0);
   const totals = computeDietPlanTotals(hybrid.plan, hybrid.foods);
 
   const serverReasons = new Map<string, DietItemProblemCode>();

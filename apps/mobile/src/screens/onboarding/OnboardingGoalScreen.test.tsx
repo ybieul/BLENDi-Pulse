@@ -1,5 +1,5 @@
-// Ordem final do onboarding: Model, Goal, Diet, Body, Macros. A tela de goal
-// agora leva para a de dieta (antes ia direto para a de corpo).
+// Ordem do onboarding (CP-N3.4): Model, Goal, Plano alimentar, Diet,
+// Consentimento, Body, Macros. A tela de goal leva para o plano alimentar.
 import { act, fireEvent, render } from '@testing-library/react-native';
 
 jest.mock('../../hooks/useColors', () => {
@@ -41,7 +41,7 @@ describe('OnboardingGoalScreen', () => {
     });
   });
 
-  it('é o passo 2 e continuar navega para OnboardingDiet (não mais para OnboardingBody)', () => {
+  it('é o passo 2 e continuar navega para OnboardingPlanFollowing (CP-N3.4)', () => {
     const navigate = jest.fn();
     const { getByText, getByRole } = render(<OnboardingGoalScreen navigation={{ navigate }} />);
 
@@ -52,7 +52,7 @@ describe('OnboardingGoalScreen', () => {
     fireEvent.press(getByRole('button', { name: 'onboarding.continue' }));
 
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('OnboardingDiet');
+    expect(navigate).toHaveBeenCalledWith('OnboardingPlanFollowing');
   });
 
   it('mostra as 5 opções, com Weight Loss por último', () => {
@@ -73,6 +73,6 @@ describe('OnboardingGoalScreen', () => {
 
     expect(useOnboardingStore.getState().selectedGoal).toBe('WeightLoss');
     expect(useOnboardingStore.getState().weightGoal).toBe('lose');
-    expect(navigate).toHaveBeenCalledWith('OnboardingDiet');
+    expect(navigate).toHaveBeenCalledWith('OnboardingPlanFollowing');
   });
 });

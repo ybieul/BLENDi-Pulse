@@ -18,6 +18,11 @@
 //   o limite do grátis vale no USO (N3.3/N3.4), não aqui.
 // • Totais NÃO são gravados: o servidor calcula na leitura com os alimentos
 //   atuais (decisão 3). Sem TTL: é o histórico da pessoa.
+// • CP-N3.4 (D3) — metas declaradas PARCIAIS: só as kcal são obrigatórias
+//   (proteína, carbo e gordura opcionais). Schema PRÓPRIO
+//   (declaredTargetsSchema): o totalsSchema das opções (formato 2) continua
+//   exigindo os 4 — afrouxar o dele deixaria uma opção sem macro passar. A
+//   API completa na leitura (completePartialTargets, com a proteína do perfil).
 
 import {
   DIET_AUTHORS,
@@ -52,11 +57,19 @@ const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TOO_LONG = 'errors.validation.too_long';
 const INVALID = 'errors.validation.invalid_option';
 
+/** CP-N3.4 — metas declaradas gravadas como vieram (só kcal obrigatória). */
+export interface IDietDeclaredTargets {
+  calories: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+}
+
 export interface IDietDayType {
   id: string;
   name: string;
   weekdays: number[];
-  declaredTargets?: NutrientTotals;
+  declaredTargets?: IDietDeclaredTargets;
 }
 
 export interface IDietOption {
@@ -88,7 +101,7 @@ export interface IDietPlan {
   author: DietAuthor;
   source: DietSource;
   format: DietFormat;
-  declaredTargets?: NutrientTotals;
+  declaredTargets?: IDietDeclaredTargets;
   dayTypes: IDietDayType[];
   meals: IDietMeal[];
   createdAt: Date;
@@ -112,6 +125,17 @@ const totalsSchema = new mongoose.Schema<NutrientTotals>(
   { _id: false }
 );
 
+// CP-N3.4 (D3) — metas declaradas parciais: schema próprio (ver o cabeçalho).
+const declaredTargetsSchema = new mongoose.Schema<IDietDeclaredTargets>(
+  {
+    calories: { type: Number, required: true, min: 0 },
+    protein: { type: Number, required: false, min: 0 },
+    carbs: { type: Number, required: false, min: 0 },
+    fat: { type: Number, required: false, min: 0 },
+  },
+  { _id: false }
+);
+
 const dayTypeSchema = new mongoose.Schema<IDietDayType>(
   {
     id: idField,
@@ -130,7 +154,7 @@ const dayTypeSchema = new mongoose.Schema<IDietDayType>(
         message: INVALID,
       },
     },
-    declaredTargets: { type: totalsSchema, required: false },
+    declaredTargets: { type: declaredTargetsSchema, required: false },
   },
   { _id: false, id: false }
 );
@@ -178,7 +202,7 @@ const dietPlanSchema = new mongoose.Schema<IDietPlan>(
     author: { type: String, enum: DIET_AUTHORS, required: true },
     source: { type: String, enum: DIET_SOURCES, required: true },
     format: { type: String, enum: DIET_FORMATS, required: true },
-    declaredTargets: { type: totalsSchema, required: false },
+    declaredTargets: { type: declaredTargetsSchema, required: false },
     dayTypes: {
       type: [dayTypeSchema],
       required: true,

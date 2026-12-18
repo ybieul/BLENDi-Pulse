@@ -54,11 +54,35 @@ export async function invalidateAfterDiaryChange(
  * CP-N2.2 — Mudou uma meta (ou o que recalcula as metas: objetivo, corpo).
  * A Home e o Diário mostram a meta DO DIA, gravada pelo servidor em
  * /nutrition/day: só invalidar o perfil deixaria os anéis com a meta antiga.
+ *
+ * CP-N3.4 (A12/D6) — o PONTO ÚNICO depois de qualquer coisa que muda a meta:
+ * PUT /users/me/targets, PATCH de meta/corpo/objetivo, PUT/DELETE da dieta e
+ * editar/arquivar alimento (modo dieta: a soma calculada muda). A meta do dia
+ * alimenta também as missões (bater calorias/proteína), o relatório semanal,
+ * a água (meta de hidratação), a dieta do dia (card "Hoje") e o estado da
+ * tela Metas.
  */
+export function goalChangeInvalidationKeys(): QueryKey[] {
+  return [
+    QUERY_KEYS.userProfile,
+    QUERY_KEYS.nutritionDay,
+    QUERY_KEYS.nutritionHistory,
+    QUERY_KEYS.dailyMissions,
+    QUERY_KEYS.weeklyReportLatest,
+    QUERY_KEYS.weeklyReport,
+    QUERY_KEYS.hydrationHistory,
+    QUERY_KEYS.targets,
+  ];
+}
+
+/** ['dietPlan', 'day', data] — a dieta do dia lê a meta do dia (card "Hoje", só metas). */
+function isDietDayKey(queryKey: QueryKey): boolean {
+  return queryKey[0] === QUERY_KEYS.dietPlan[0] && queryKey[1] === DIET_DAY_SUBKEY;
+}
+
 export async function invalidateAfterGoalChange(queryClient: QueryClient): Promise<void> {
-  await Promise.allSettled(
-    [QUERY_KEYS.userProfile, QUERY_KEYS.nutritionDay, QUERY_KEYS.nutritionHistory].map(queryKey =>
-      queryClient.invalidateQueries({ queryKey }),
-    ),
-  );
+  await Promise.allSettled([
+    ...goalChangeInvalidationKeys().map(queryKey => queryClient.invalidateQueries({ queryKey })),
+    queryClient.invalidateQueries({ predicate: query => isDietDayKey(query.queryKey) }),
+  ]);
 }

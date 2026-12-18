@@ -346,6 +346,16 @@ export const nutritionTargetsSchema = z.object({
   goal: z.enum(USER_GOAL_VALUES).nullable(),
   source: z.enum(DAILY_TARGET_SOURCES),
   resolution: z.enum(TARGET_RESOLUTIONS),
+  /**
+   * CP-N3.4 — opcionais (cache antigo e respostas de antes não têm): tipo de
+   * dia da dieta usado (modo dieta), piso de calorias que valia no dia
+   * (gravado no DailyTarget; dia antigo sem ele usa o piso atual) e os
+   * avisos do dia (códigos de TARGET_WARNING_CODES; texto livre para um
+   * código novo não derrubar o cache).
+   */
+  dayTypeId: z.string().nullish(),
+  calorieFloor: z.number().optional(),
+  warnings: z.array(z.string()).optional(),
 });
 export type NutritionTargets = z.infer<typeof nutritionTargetsSchema>;
 

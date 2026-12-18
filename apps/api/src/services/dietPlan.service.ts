@@ -58,15 +58,24 @@
 // código do motivo (reason) por item. findDietPlanVersionFor é a regra
 // ÚNICA da "versão do dia" (GET ?date=, GET /day e a marcação).
 // Nenhum log; no PostHog só format/source. Nada de nome, macro ou meta.
+//
+// CP-N3.4 (D3) — metas declaradas PARCIAIS (só kcal obrigatória): gravadas
+// como vieram (pickDeclared); toda conta e toda resposta usam as 4
+// COMPLETADAS (completePartialTargets, com a proteína do perfil — a meta do
+// BLENDi — como no modo manual) e `declaredTargetsDerived` diz quais foram
+// derivadas. `dayTotals[].mealsComplete` (decisão 6) vai na resposta. A meta
+// do dia (modo dieta) é gravada pelo controller (recordTargetChange), não aqui.
 
 import {
   DIET_PLAN_ERROR_CODES,
   FUTURE_DATE_SLACK_DAYS,
   addDays,
   buildDietItemResponse,
+  completePartialTargets,
   computeDietPlanTotals,
   evaluateDietItem,
   resolveDayTypeWeekdays,
+  type DietDeclaredTargetsDerived,
   type DietFoodWithLabel,
   type DietItemLike,
   type DietPlanResponse,
@@ -76,7 +85,7 @@ import {
 } from '@blendi/shared';
 import type mongoose from 'mongoose';
 
-import { DietPlanModel, type IDietMeal, type IDietPlan } from '../models/DietPlan';
+import { DietPlanModel, type IDietDeclaredTargets, type IDietMeal, type IDietPlan } from '../models/DietPlan';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 import { runInTransaction } from '../utils/transaction.utils';
 import { captureServerEvent } from './analytics.service';
@@ -99,6 +108,13 @@ export type StoredDietPlan = IDietPlan & { _id: mongoose.Types.ObjectId };
 interface DietPlanUser {
   _id: unknown;
   timezone: string;
+  /** CP-N3.4 — completa as metas declaradas parciais (ausente = 0). */
+  dailyProteinTarget?: number | null;
+}
+
+/** CP-N3.4 — proteína que completa metas declaradas parciais (a meta do BLENDi). */
+export function declaredFallbackProtein(user: Pick<DietPlanUser, 'dailyProteinTarget'>): number {
+  return typeof user.dailyProteinTarget === 'number' && Number.isFinite(user.dailyProteinTarget) ? user.dailyProteinTarget : 0;
 }
 
 /**
@@ -120,6 +136,30 @@ const iso = (value: Date | string) => new Date(value).toISOString();
 const pickTotals = (value: NutrientTotals | null | undefined): NutrientTotals | null =>
   value ? { calories: value.calories, protein: value.protein, carbs: value.carbs, fat: value.fat } : null;
 
+/** CP-N3.4 — metas declaradas como vieram (só os campos informados; kcal sempre). */
+function pickDeclared(value: { calories: number; protein?: number; carbs?: number; fat?: number }): IDietDeclaredTargets {
+  return {
+    calories: value.calories,
+    ...(value.protein !== undefined && { protein: value.protein }),
+    ...(value.carbs !== undefined && { carbs: value.carbs }),
+    ...(value.fat !== undefined && { fat: value.fat }),
+  };
+}
+
+/** CP-N3.4 — metas declaradas gravadas → as 4 completadas e o que foi derivado. */
+export function completeDeclared(
+  value: IDietDeclaredTargets | null | undefined,
+  fallbackProtein: number
+): { totals: NutrientTotals; derived: DietDeclaredTargetsDerived } | null {
+  if (!value) return null;
+  const completed = completePartialTargets(value, fallbackProtein);
+  if (!completed) return null;
+  return {
+    totals: { calories: completed.calories, protein: completed.protein, carbs: completed.carbs, fat: completed.fat },
+    derived: { protein: completed.derived.protein, carbs: completed.derived.carbs, fat: completed.derived.fat },
+  };
+}
+
 /** Conteúdo gravado de uma versão (sem número, datas nem status). */
 type DietPlanContent = Pick<IDietPlan, 'author' | 'source' | 'format' | 'declaredTargets' | 'dayTypes' | 'meals'>;
 
@@ -140,14 +180,14 @@ function toStoredMeals(meals: PutDietPlanData['meals']): IDietMeal[] {
   }));
 }
 
-/** Versão gravada → o formato das contas do shared. */
-function toPlanLike(plan: Pick<IDietPlan, 'declaredTargets' | 'dayTypes' | 'meals'>) {
+/** Versão gravada → o formato das contas do shared (metas declaradas completadas, CP-N3.4). */
+export function toPlanLike(plan: Pick<IDietPlan, 'declaredTargets' | 'dayTypes' | 'meals'>, fallbackProtein: number) {
   return {
-    declaredTargets: plan.declaredTargets ?? null,
+    declaredTargets: completeDeclared(plan.declaredTargets, fallbackProtein)?.totals ?? null,
     dayTypes: (plan.dayTypes ?? []).map(type => ({
       id: type.id,
       weekdays: type.weekdays ?? [],
-      declaredTargets: type.declaredTargets ?? null,
+      declaredTargets: completeDeclared(type.declaredTargets, fallbackProtein)?.totals ?? null,
     })),
     meals: (plan.meals ?? []).map(meal => ({
       id: meal.id,
@@ -171,8 +211,13 @@ async function loadPlanFoods(userId: unknown, plan: Pick<IDietPlan, 'meals'>): P
 }
 
 /** Resposta com a conta feita (dietPlanSchema do shared). */
-export function buildDietPlanResponse(plan: StoredDietPlan, foods: ReadonlyMap<string, DietFoodWithLabel>): DietPlanResponse {
-  const like = toPlanLike(plan);
+export function buildDietPlanResponse(
+  plan: StoredDietPlan,
+  foods: ReadonlyMap<string, DietFoodWithLabel>,
+  fallbackProtein: number
+): DietPlanResponse {
+  const like = toPlanLike(plan, fallbackProtein);
+  const planDeclared = completeDeclared(plan.declaredTargets, fallbackProtein);
   const totals = computeDietPlanTotals(like, foods);
   const effective = resolveDayTypeWeekdays(like.dayTypes);
   const foodOf = (item: DietItemLike) => (item.kind === 'food' ? foods.get(String(item.userFoodId)) : undefined);
@@ -187,14 +232,19 @@ export function buildDietPlanResponse(plan: StoredDietPlan, foods: ReadonlyMap<s
     author: plan.author,
     source: plan.source,
     format: plan.format,
-    declaredTargets: pickTotals(plan.declaredTargets),
-    dayTypes: (plan.dayTypes ?? []).map(type => ({
-      id: type.id,
-      name: type.name,
-      weekdays: [...(type.weekdays ?? [])],
-      effectiveWeekdays: effective[type.id] ?? [],
-      declaredTargets: pickTotals(type.declaredTargets),
-    })),
+    declaredTargets: planDeclared?.totals ?? null,
+    declaredTargetsDerived: planDeclared?.derived ?? null,
+    dayTypes: (plan.dayTypes ?? []).map(type => {
+      const declared = completeDeclared(type.declaredTargets, fallbackProtein);
+      return {
+        id: type.id,
+        name: type.name,
+        weekdays: [...(type.weekdays ?? [])],
+        effectiveWeekdays: effective[type.id] ?? [],
+        declaredTargets: declared?.totals ?? null,
+        declaredTargetsDerived: declared?.derived ?? null,
+      };
+    }),
     meals: (plan.meals ?? []).map((meal, mealIndex) => {
       const mealTotals = totals.meals[mealIndex];
       return {
@@ -228,6 +278,7 @@ export function buildDietPlanResponse(plan: StoredDietPlan, foods: ReadonlyMap<s
       dayTypeId: day.dayTypeId,
       mealIds: day.mealIds,
       mealsTotals: day.mealsTotals,
+      mealsComplete: day.mealsComplete,
       declaredTargets: day.declaredTargets,
       totals: day.totals,
       source: day.source,
@@ -250,7 +301,7 @@ export function buildDietPlanResponse(plan: StoredDietPlan, foods: ReadonlyMap<s
 export async function getActiveDietPlan(user: DietPlanUser): Promise<DietPlanResponse> {
   const plan = await DietPlanModel.findOne({ userId: user._id, status: 'active' }).lean<StoredDietPlan>();
   if (!plan) throw await dietPlanNotFound(user._id);
-  return buildDietPlanResponse(plan, await loadPlanFoods(user._id, plan));
+  return buildDietPlanResponse(plan, await loadPlanFoods(user._id, plan), declaredFallbackProtein(user));
 }
 
 /**
@@ -285,12 +336,14 @@ export async function getDietPlanForDate(user: DietPlanUser, date: LocalDate, no
   assertDietDateNotTooFar(date, user.timezone, now);
   const candidate = await findDietPlanVersionFor(user._id, date);
   if (!candidate) throw await dietPlanNotFound(user._id);
-  return buildDietPlanResponse(candidate, await loadPlanFoods(user._id, candidate));
+  return buildDietPlanResponse(candidate, await loadPlanFoods(user._id, candidate), declaredFallbackProtein(user));
 }
 
 /** 400 com o caminho de cada item que não dá conta (alimento alheio, sem densidade...). */
 function assertPlanItemsResolve(input: PutDietPlanData, foods: ReadonlyMap<string, DietFoodWithLabel>, meals: IDietMeal[]): void {
-  const totals = computeDietPlanTotals(toPlanLike({ meals, dayTypes: input.dayTypes, declaredTargets: input.declaredTargets }), foods);
+  // Só os itens importam aqui (as metas declaradas não entram nos problemas).
+  const dayTypes = input.dayTypes.map(type => ({ id: type.id, name: type.name, weekdays: [...type.weekdays] }));
+  const totals = computeDietPlanTotals(toPlanLike({ meals, dayTypes, declaredTargets: undefined }, 0), foods);
   if (totals.problems.length === 0) return;
   throw dietValidationError(
     totals.problems.map(problem => {
@@ -318,18 +371,21 @@ export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, no
   assertPlanItemsResolve(input, foods, meals);
 
   const today = todayLocalDateKey(user.timezone, now);
+  const fallbackProtein = declaredFallbackProtein(user);
+  const declaredTargets = input.declaredTargets !== undefined ? pickDeclared(input.declaredTargets) : undefined;
+  const dayTypes = input.dayTypes.map(type => ({
+    id: type.id,
+    name: type.name,
+    weekdays: [...type.weekdays],
+    ...(type.declaredTargets !== undefined && { declaredTargets: pickDeclared(type.declaredTargets) }),
+  }));
   const content: DietPlanContent = {
     author: input.author,
     source: input.source,
-    format: computeDietPlanTotals(toPlanLike({ meals, dayTypes: input.dayTypes, declaredTargets: input.declaredTargets }), foods)
+    format: computeDietPlanTotals(toPlanLike({ meals, dayTypes, declaredTargets }, fallbackProtein), foods)
       .format,
-    ...(input.declaredTargets !== undefined && { declaredTargets: pickTotals(input.declaredTargets) as NutrientTotals }),
-    dayTypes: input.dayTypes.map(type => ({
-      id: type.id,
-      name: type.name,
-      weekdays: [...type.weekdays],
-      ...(type.declaredTargets !== undefined && { declaredTargets: pickTotals(type.declaredTargets) as NutrientTotals }),
-    })),
+    ...(declaredTargets !== undefined && { declaredTargets }),
+    dayTypes,
     meals,
   };
 
@@ -389,7 +445,7 @@ export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, no
   if (result.firstVersion) {
     captureServerEvent(String(userId), 'diet_created', { format: content.format, source: content.source });
   }
-  return buildDietPlanResponse(result.plan, foods);
+  return buildDietPlanResponse(result.plan, foods, fallbackProtein);
 }
 
 /** DELETE /diet-plan — fica sem dieta; histórico preservado. Sem ativa: nada. */

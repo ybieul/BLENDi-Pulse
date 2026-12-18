@@ -132,7 +132,7 @@ describe('CP-N1.1 — ensureDailyTarget e recordTargetChange', () => {
     await ensureDailyTarget(user, tomorrow, NOW);
     await recordTargetChange({ ...user, dailyCalorieTarget: 1500 }, NOW);
     assert.equal((await getTargetsForDate(user, tomorrow)).calories, 1500);
-    assert.equal((await getTargetsForDate(user, YESTERDAY)).resolution, 'current');
+    assert.equal((await getTargetsForDate(user, YESTERDAY, NOW)).resolution, 'current');
   });
 
   it('corrida de dois primeiros registros do mesmo dia (chave duplicada) não falha', async () => {
@@ -178,6 +178,10 @@ describe('CP-N1.1 — getTargetsForDate / getTargetsForDates', () => {
       goal: 'Muscle',
       source: 'user_profile',
       resolution: 'current',
+      // CP-N3.4 — tipo de dia (só modo dieta), piso do dia (sem sexo informado: 1.500) e avisos.
+      dayTypeId: null,
+      calorieFloor: 1500,
+      warnings: [],
     });
     assert.equal(db.dailyTargets.length, 0);
 

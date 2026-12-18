@@ -1,5 +1,6 @@
-// O indicador de progresso do onboarding passou de 4 para 5 passos
-// (Model, Goal, Diet, Body, Macros).
+// O indicador de progresso do onboarding: CP-N3.4 passou de 5 para 7 passos
+// (Model, Goal, Plano alimentar, Diet, Consentimento, Body, Macros) — o total
+// vem de navigation/onboardingSteps.ts.
 import { render } from '@testing-library/react-native';
 import { View } from 'react-native';
 
@@ -30,13 +31,18 @@ jest.mock('./AuthProgressDots', () => {
 });
 
 import { OnboardingLayout } from './OnboardingLayout';
+import { ONBOARDING_TOTAL_STEPS } from '../../navigation/onboardingSteps';
 
-describe('OnboardingLayout — 5 passos', () => {
-  it.each([1, 2, 3, 4, 5] as const)('passo %i mostra o indicador "%i/5"', (step) => {
+describe('OnboardingLayout — 7 passos (CP-N3.4)', () => {
+  it('o total é o da ordem única dos passos', () => {
+    expect(ONBOARDING_TOTAL_STEPS).toBe(7);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7])('passo %i mostra o indicador "%i/7"', (step) => {
     const { getByText } = render(
       <OnboardingLayout step={step} topContent={<View />} bottomContent={<View />} />
     );
 
-    expect(getByText(`dots:${step}/5`)).toBeTruthy();
+    expect(getByText(`dots:${step}/7`)).toBeTruthy();
   });
 });

@@ -190,6 +190,8 @@ describe('CP-N3.1 — PUT /diet-plan: versões', () => {
         dayTypeId: DIET_DEFAULT_DAY_TYPE_ID,
         mealIds: ['breakfast'],
         mealsTotals: { calories: 250, protein: 8, carbs: 45, fat: 3.5 },
+        // CP-N3.4 — todas as refeições do tipo de dia com conteúdo (decisão 6).
+        mealsComplete: true,
         declaredTargets: null,
         totals: { calories: 250, protein: 8, carbs: 45, fat: 3.5 },
         source: 'meals',

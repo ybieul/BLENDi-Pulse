@@ -74,6 +74,8 @@ import { identifyAnalyticsUser, resetAnalyticsUser, trackEvent } from '../servic
 import { identifyPurchasesUser, logoutPurchasesUser } from '../services/purchase.service';
 import { runSessionEndHandlers } from '../utils/sessionEnd.utils';
 import { clearTutorialLocalState } from '../features/tutorial/tutorialStorage';
+import { decideOnboarding, type OnboardingDeviceMark } from '../features/onboarding/onboardingDecision';
+import { clearPostOnboardingIntent } from '../features/onboarding/postOnboardingIntent';
 import { reportAppError } from '../services/errorReporting';
 import { useNetworkStore } from './network.store';
 import type { RegisterInput, LoginInput } from '@blendi/shared';
@@ -165,10 +167,72 @@ function migrateLegacyOnboarding(userId: string): void {
  * existe num aparelho que ainda não abriu esta versão com a sessão dele.
  */
 function hasPendingOnboarding(userId?: string): boolean {
+  return readOnboardingMark(userId) === 'pending';
+}
+
+/** CP-N3.4 — a marca do aparelho como três estados (null = nenhuma marca). */
+function readOnboardingMark(userId?: string): OnboardingDeviceMark {
   const id = userId ?? readSessionUserId();
-  if (!id) return authStorage.getString(LEGACY_ONBOARDING_COMPLETED_KEY) === 'false';
-  migrateLegacyOnboarding(id);
-  return authStorage.getString(onboardingKey(id)) === 'false';
+  let raw: string | undefined;
+  if (!id) {
+    raw = authStorage.getString(LEGACY_ONBOARDING_COMPLETED_KEY);
+  } else {
+    migrateLegacyOnboarding(id);
+    raw = authStorage.getString(onboardingKey(id));
+  }
+  if (raw === 'true') return 'completed';
+  if (raw === 'false') return 'pending';
+  return null;
+}
+
+// ─── CP-N3.4 — Onboarding decidido pelo servidor (decisão 10, C1–C4) ────────
+
+// Uma migração preguiçosa por conta por abertura do app (o PATCH é idempotente).
+const onboardingMigrationsInFlight = new Set<string>();
+
+/**
+ * Conta antiga (status 'unknown') que concluiu o onboarding neste aparelho:
+ * avisa o servidor (PATCH completingOnboarding). Melhor esforço — sem rede,
+ * tenta na próxima abertura; nunca bloqueia nem muda a tela.
+ */
+function migrateOnboardingCompletion(userId: string): void {
+  if (onboardingMigrationsInFlight.has(userId)) return;
+  onboardingMigrationsInFlight.add(userId);
+  api
+    .patch('/users/me', { completingOnboarding: true })
+    .then(() => {
+      const current = useAuthStore.getState().user;
+      if (current?.id === userId) useAuthStore.getState().updateUserProfile({ onboardingStatus: 'completed' });
+    })
+    .catch(() => {
+      // Fica 'unknown' no servidor; a marca do aparelho continua valendo.
+      onboardingMigrationsInFlight.delete(userId);
+    });
+}
+
+/**
+ * Aplica a regra única (decideOnboarding) para `user` — o perfil que chegou
+ * (GET /users/me ou a resposta do login), ou null se nada chegou e só se
+ * conhece a conta da sessão. Grava a marca do aparelho como cache da
+ * resposta do servidor e dispara a migração preguiçosa. Devolve se o
+ * onboarding deve abrir.
+ */
+function resolveOnboardingFor(
+  user: AuthUser | null,
+  options: { userId?: string; isNewAccount?: boolean } = {}
+): boolean {
+  const userId = user?.id ?? options.userId ?? readSessionUserId();
+  const decision = decideOnboarding({
+    serverStatus: user?.onboardingStatus,
+    deviceMark: readOnboardingMark(userId),
+    isNewAccount: options.isNewAccount,
+  });
+  if (decision.markToStore !== null) {
+    const mark = decision.markToStore;
+    bestEffort(() => persistOnboardingCompletion(mark === 'completed', userId));
+  }
+  if (decision.migrateCompletion && userId) migrateOnboardingCompletion(userId);
+  return decision.showOnboarding;
 }
 
 function persistOnboardingCompletion(isCompleted: boolean, userId: string | undefined): void {
@@ -292,6 +356,7 @@ function clearAccountDeviceData(userId: string | undefined, options: { accountDe
     // CP-N0.3b: a marca de onboarding é por conta e fica para retomar; só a
     // exclusão apaga.
     if (options.accountDeleted) bestEffort(() => authStorage.delete(onboardingKey(userId)));
+    bestEffort(() => onboardingMigrationsInFlight.delete(userId));
   } else {
     // Sem saber de quem é a fila, ela não pode ir para a próxima conta.
     bestEffort(() => clearAllPendingBlends());
@@ -304,7 +369,10 @@ function clearAccountDeviceData(userId: string | undefined, options: { accountDe
   bestEffort(() => authStorage.delete(LEGACY_ONBOARDING_COMPLETED_KEY));
   bestEffort(() => useBlendStore.getState().resetForSignOut());
   bestEffort(() => usePulseAIStore.getState().clearPendingProtocol());
+  // CP-N3.4 (C13): o rascunho do onboarding (plano alimentar, consentimento
+  // ainda não enviado) e a intenção "Cadastrar minha dieta" são da conta.
   bestEffort(() => useOnboardingStore.getState().resetOnboarding());
+  bestEffort(() => clearPostOnboardingIntent());
   // CP-N3.2 (risco D4): rascunho da Minha dieta, revision guardada depois do
   // próprio DELETE (D11) e FoodPicker pendente — a conta seguinte começa sem nada.
   bestEffort(() => clearDietDeviceData());
@@ -404,6 +472,13 @@ interface AuthActions {
   updateUserProfile: (updates: Partial<AuthUser>) => void;
   /** Marca o onboarding como concluído e libera o acesso ao app principal. */
   completeOnboarding: () => Promise<void>;
+  /**
+   * CP-N3.4 (C5): o PATCH final do onboarding (completingOnboarding: true)
+   * deu certo — o servidor já sabe. Grava o cache do aparelho e o perfil em
+   * memória, mas o onboarding continua aberto (a tela "Montando seu plano"
+   * ainda roda; completeOnboarding() libera o app no fim dela).
+   */
+  markOnboardingSavedOnServer: (updates?: Partial<AuthUser>) => void;
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -461,7 +536,9 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       get().setUser(hydratedUser);
       trackEvent('sign_up', { method: 'email' });
 
-      persistOnboardingCompletion(false, hydratedUser.id);
+      // CP-N3.4: conta nova sempre abre o onboarding (o servidor diz
+      // 'pending'); a marca do aparelho fica como cache.
+      set({ isNewUser: resolveOnboardingFor(hydratedUser, { isNewAccount: true }) });
     } finally {
       set({ isLoading: false });
     }
@@ -477,15 +554,19 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
       await setRefreshToken(data.refreshToken);
       resetSessionRecovery();
 
-      set({
-        accessToken: data.accessToken,
-        isAuthenticated: true,
-        isSessionPending: false,
-        isNewUser: hasPendingOnboarding(data.user.id),
-      });
+      // CP-N3.4 (C2): o RootNavigator só troca de ramo depois da decisão do
+      // onboarding (perfil do GET /users/me ou, sem ele, o usuário do
+      // próprio login, que já traz onboardingStatus). O token entra antes:
+      // o GET /users/me precisa dele.
+      set({ accessToken: data.accessToken, isSessionPending: false });
 
-      const hydratedUser = await hydrateAuthenticatedUserAndPayments(data.user);
-      get().setUser(hydratedUser);
+      let hydratedUser = normalizeAuthUser(data.user);
+      try {
+        hydratedUser = await hydrateAuthenticatedUserAndPayments(data.user);
+      } finally {
+        get().setUser(hydratedUser);
+        set({ isAuthenticated: true, isNewUser: resolveOnboardingFor(hydratedUser) });
+      }
     } finally {
       set({ isLoading: false });
     }
@@ -622,7 +703,10 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
 
       get().setUser(null);
       set({ isNewUser: hasPendingOnboarding() });
-      await hydrateRestoredSession();
+      // CP-N3.4: decide o onboarding com o perfil do servidor ANTES de sair do
+      // splash (isRestoringSession continua true até o finally).
+      const restoredUser = await hydrateRestoredSession();
+      set({ isNewUser: resolveOnboardingFor(restoredUser) });
     } catch (error) {
       // Erro inesperado (não do refresh): mesmo critério — só desloga se for
       // recusa do servidor; senão a sessão fica pendente.
@@ -650,25 +734,27 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
   // ── _setSession ───────────────────────────────────────────────────────────
 
   _setSession: async (data, signUpMethod = 'google') => {
-    const shouldShowOnboarding = data.isNewUser === true || hasPendingOnboarding(data.user.id);
+    const isNewAccount = data.isNewUser === true;
 
     await setRefreshToken(data.refreshToken);
 
-    if (data.isNewUser === true) {
+    if (isNewAccount) {
       persistOnboardingCompletion(false, data.user.id);
       trackEvent('sign_up', { method: signUpMethod });
     }
 
     resetSessionRecovery();
-    set({
-      accessToken: data.accessToken,
-      isAuthenticated: true,
-      isSessionPending: false,
-      isNewUser: shouldShowOnboarding,
-    });
+    // CP-N3.4 (C2): como no login — decide o onboarding com o perfil que
+    // chegou (ou o da resposta do Google/Apple) antes de trocar de ramo.
+    set({ accessToken: data.accessToken, isSessionPending: false });
 
-    const hydratedUser = await hydrateAuthenticatedUserAndPayments(data.user);
-    get().setUser(hydratedUser);
+    let hydratedUser = normalizeAuthUser(data.user);
+    try {
+      hydratedUser = await hydrateAuthenticatedUserAndPayments(data.user);
+    } finally {
+      get().setUser(hydratedUser);
+      set({ isAuthenticated: true, isNewUser: resolveOnboardingFor(hydratedUser, { isNewAccount }) });
+    }
   },
 
   // ── updateTimezone ────────────────────────────────────────────────────────
@@ -698,6 +784,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set, get) => ({
     persistOnboardingCompletion(true, get().user?.id ?? readSessionUserId());
     set({ isNewUser: false });
     return Promise.resolve();
+  },
+
+  markOnboardingSavedOnServer: (updates = {}) => {
+    bestEffort(() => persistOnboardingCompletion(true, get().user?.id ?? readSessionUserId()));
+    get().updateUserProfile({ ...updates, onboardingStatus: 'completed' });
   },
 }));
 
@@ -847,17 +938,38 @@ function markSessionPending(error: unknown, source: RefreshSource): void {
   useAuthStore.setState({ isSessionPending: true, isAuthenticated: true });
 }
 
-/** Perfil, RevenueCat e PostHog da sessão restaurada (melhor esforço). */
-async function hydrateRestoredSession(): Promise<void> {
+/**
+ * Perfil, RevenueCat e PostHog da sessão restaurada (melhor esforço).
+ * Devolve o perfil que chegou (null se não chegou) para a decisão do onboarding.
+ */
+async function hydrateRestoredSession(): Promise<AuthUser | null> {
   needsRestoreHydration = false;
+  let normalizedUser: AuthUser | null = null;
   try {
-    const user = await fetchCurrentUserProfile();
-    const normalizedUser = normalizeAuthUser(user);
+    normalizedUser = normalizeAuthUser(await fetchCurrentUserProfile());
     useAuthStore.getState().setUser(normalizedUser);
     await identifyPurchasesUser(normalizedUser.id);
     identifyAnalyticsUser(normalizedUser.id);
   } catch {
     // Preserva a sessão restaurada mesmo se o perfil não puder ser hidratado agora.
+  }
+  return normalizedUser;
+}
+
+/**
+ * CP-N3.4 — Sessão restaurada SEM rede que volta depois (o app já abriu pelo
+ * cache): o perfil chega e só atualiza o cache da marca e a migração
+ * preguiçosa. A tela não muda — a decisão foi tomada na abertura —, exceto
+ * para SOLTAR quem o cache prendeu no onboarding e o servidor diz que já
+ * concluiu (nunca o contrário: ninguém é puxado do app para o onboarding).
+ */
+async function hydrateLateRestoredSession(): Promise<void> {
+  const user = await hydrateRestoredSession();
+  if (!user) return;
+  const showOnboarding = resolveOnboardingFor(user);
+  if (!showOnboarding && useAuthStore.getState().isNewUser && user.onboardingStatus === 'completed') {
+    useOnboardingStore.getState().resetOnboarding();
+    useAuthStore.setState({ isNewUser: false });
   }
 }
 
@@ -877,7 +989,7 @@ async function runRefresh(source: RefreshSource): Promise<RefreshOutcome> {
     const shouldHydrate = needsRestoreHydration;
     resetSessionRecovery();
     useAuthStore.getState()._setAccessToken(accessToken);
-    if (shouldHydrate) void hydrateRestoredSession();
+    if (shouldHydrate) void hydrateLateRestoredSession();
     return { status: 'ok', accessToken };
   } catch (error) {
     if (classifyRefreshFailure(error) === 'transient') {

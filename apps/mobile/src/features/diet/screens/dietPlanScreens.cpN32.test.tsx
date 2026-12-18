@@ -128,6 +128,18 @@ import { DietMealEditorScreen } from './DietMealEditorScreen';
 import { DietPlanScreen } from './DietPlanScreen';
 import { DietTargetsScreen } from './DietTargetsScreen';
 
+/**
+ * CP-N3.4 — o corpo do PUT pode ter metas declaradas PARCIAIS (só kcal); a
+ * conta das refeições não depende delas: entram sem metas.
+ */
+function mealTotalsOfDraft(foods: Map<string, UserFoodResponse>) {
+  const input = draftPlanToInput(draftPlan());
+  return computeDietPlanTotals(
+    { ...input, declaredTargets: null, dayTypes: input.dayTypes.map(type => ({ ...type, declaredTargets: null })) },
+    foods,
+  );
+}
+
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
 const STAMP = '2026-12-16T12:00:00.000Z';
@@ -371,27 +383,36 @@ describe('CP-N3.2 — Minha dieta sem dieta', () => {
     expect(screen.queryByTestId('diet-plan-save')).toBeNull();
   });
 
-  it('metas: os 4 ou nenhum (D12) com explicação; aviso de kcal × macros não bloqueia', async () => {
+  it('metas (CP-N3.4): só kcal obrigatória, P/C/G opcionais com o derivado "calculado"; aviso de kcal × macros não bloqueia', async () => {
     jest.mocked(getDietPlan).mockResolvedValue(null);
     await renderDiet();
     fireEvent.press(await screen.findByTestId('diet-plan-empty-targets'));
     await onTop('diet-targets-screen');
     expect(screen.getByTestId('diet-targets-all-or-none')).toBeTruthy();
 
-    fireEvent.changeText(screen.getByTestId('diet-targets-calories'), '2000');
+    // Macro sem kcal: aponta as kcal.
     fireEvent.changeText(screen.getByTestId('diet-targets-protein'), '150');
     fireEvent.press(screen.getByTestId('diet-targets-apply'));
-    // (translateValidationMessage passa {} ao t mockado.)
-    expect(screen.getByTestId('diet-targets-carbs-error').props.children).toMatch(/^diet\.targets\.partialError/);
-    expect(screen.getByTestId('diet-targets-fat-error')).toBeTruthy();
+    expect(screen.getByTestId('diet-targets-calories-error').props.children).toMatch(/^diet\.targets\.caloriesRequired/);
     expect(draftPlan().declaredTargets).toBeNull();
 
+    // kcal + proteína: carbo e gordura aparecem como "calculado" e o parcial é aceito.
+    fireEvent.changeText(screen.getByTestId('diet-targets-calories'), '2000');
+    expect(screen.getByTestId('diet-targets-carbs-derived')).toBeTruthy();
+    expect(screen.getByTestId('diet-targets-fat-derived')).toBeTruthy();
+    expect(screen.queryByTestId('diet-targets-protein-derived')).toBeNull();
+    expect(screen.queryByTestId('diet-targets-mismatch')).toBeNull();
+
+    // Os 4 informados e sem bater: só aviso.
     fireEvent.changeText(screen.getByTestId('diet-targets-carbs'), '200');
     fireEvent.changeText(screen.getByTestId('diet-targets-fat'), '200');
     expect(screen.getByTestId('diet-targets-mismatch')).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('diet-targets-carbs'), '');
+    fireEvent.changeText(screen.getByTestId('diet-targets-fat'), '');
     fireEvent.press(screen.getByTestId('diet-targets-apply'));
     await waitFor(() => expect(screen.queryByTestId('diet-targets-screen')).toBeNull());
-    expect(draftPlan().declaredTargets).toEqual({ calories: 2000, protein: 150, carbs: 200, fat: 200 });
+    // Só o que foi informado vai para o rascunho (o derivado não vira "informado").
+    expect(draftPlan().declaredTargets).toEqual({ calories: 2000, protein: 150 });
   });
 });
 
@@ -439,7 +460,7 @@ describe('CP-N3.2 — Editor de refeição', () => {
     fireEvent.changeText(screen.getByTestId('diet-meal-items-total-carbs'), '50');
     fireEvent.changeText(screen.getByTestId('diet-meal-items-total-fat'), '10');
     expect(screen.getByTestId('diet-meal-items-kcal-calculated')).toBeTruthy();
-    const expected = computeDietPlanTotals(draftPlanToInput(draftPlan()), new Map()).meals.find(m => m.mealId === mealId);
+    const expected = mealTotalsOfDraft(new Map()).meals.find(m => m.mealId === mealId);
     expect(expected?.totals?.calories).toBe(410);
     expect(screen.getByTestId('diet-meal-total-kcal').props.children).toBe(kcalText(410));
   });
@@ -455,7 +476,7 @@ describe('CP-N3.2 — Editor de refeição', () => {
 
     const live = computeItemNutrients(RICE, 150, 'g');
     if (!live.ok) throw new Error('o arroz em g dá conta');
-    const plan = computeDietPlanTotals(draftPlanToInput(draftPlan()), new Map([[RICE.id, RICE]]));
+    const plan = mealTotalsOfDraft(new Map([[RICE.id, RICE]]));
     expect(plan.meals.find(m => m.mealId === mealId)?.totals?.calories).toBe(live.calories);
     await waitFor(() => expect(screen.getByTestId('diet-meal-total-kcal').props.children).toBe(kcalText(live.calories)));
 

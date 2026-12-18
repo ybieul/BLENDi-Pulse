@@ -5,6 +5,10 @@
 //   • três menores: proteína, carboidrato e gordura com número/meta;
 //   • barra de água, como antes.
 // Meta 0 (conta sem meta) mostra o consumido e nunca conta como batida.
+// CP-N3.4 (B6) — "meta batida" de calorias é do SERVIDOR (day.calorieGoal.hit:
+// faixa do objetivo E nunca abaixo do piso). O anel só comemora (e só diz
+// "meta atingida") com hit true; abaixo do piso não há comemoração, mesmo
+// com o consumido igual à meta. Sem o hit (quem não passa), a conta local.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -58,6 +62,12 @@ export interface GoalRingsSectionProps {
   hydrationCurrent: number;
   hydrationTarget: number;
   dataUpdatedAt: number;
+  /**
+   * CP-N3.4 (B6) — day.calorieGoal.hit do servidor. undefined = conta local
+   * (comportamento de antes). Com registros escondidos pelo Desfazer, quem
+   * usa passa false (o hit do servidor é do dia sem esconder nada).
+   */
+  calorieGoalHit?: boolean;
 }
 
 function clampProgress(current: number, target: number): number {
@@ -82,13 +92,23 @@ export type CalorieRingStatus = 'remaining' | 'reached' | 'over' | 'noTarget';
 /**
  * O que o anel grande mostra. A conta é arredondada UMA vez, no fim: 0,4 kcal
  * a mais não é "acima", e nunca aparece "-0".
+ * CP-N3.4 (B6) — `serverHit` (day.calorieGoal.hit) decide o "reached":
+ * true → 'reached' (dentro da faixa do objetivo, mesmo sem chegar a 100%;
+ * o número continua sendo o que falta); false → nunca 'reached' (ex.: meta
+ * abaixo do piso). undefined → a conta local de antes.
  */
-export function getCalorieRingState(consumed: number, target: number): { status: CalorieRingStatus; value: number } {
+export function getCalorieRingState(
+  consumed: number,
+  target: number,
+  serverHit?: boolean,
+): { status: CalorieRingStatus; value: number } {
   if (!(target > 0)) return { status: 'noTarget', value: Math.round(consumed) };
   const difference = Math.round(target - consumed);
   if (difference < 0) return { status: 'over', value: -difference };
-  if (consumed >= target) return { status: 'reached', value: 0 };
-  return { status: 'remaining', value: Math.abs(difference) };
+  const remaining = Math.max(0, difference);
+  if (serverHit === true) return { status: 'reached', value: remaining };
+  if (serverHit === undefined && consumed >= target) return { status: 'reached', value: 0 };
+  return { status: 'remaining', value: remaining };
 }
 
 export function GoalRingsSection({
@@ -97,6 +117,7 @@ export function GoalRingsSection({
   hydrationCurrent,
   hydrationTarget,
   dataUpdatedAt,
+  calorieGoalHit,
 }: GoalRingsSectionProps) {
   const colors = useColors();
   const HYDRATION_TRACK_COLOR = colors.overlay.plum[8];
@@ -118,7 +139,7 @@ export function GoalRingsSection({
       : t('home.ringA11y', values);
   };
 
-  const calorieState = getCalorieRingState(totals.calories, targets.calories);
+  const calorieState = getCalorieRingState(totals.calories, targets.calories, calorieGoalHit);
   const isCaloriesOver = calorieState.status === 'over';
   const caloriesCaption =
     calorieState.status === 'noTarget'
@@ -286,6 +307,7 @@ export function GoalRingsSection({
           centerValue={formatCount(calorieState.value)}
           label={caloriesCaption}
           isOver={isCaloriesOver}
+          celebrate={calorieGoalHit === undefined ? undefined : calorieState.status === 'reached'}
           accessibilityLabel={caloriesAccessibilityLabel()}
           size={ringSizes.calories}
           strokeWidth={CALORIE_RING_STROKE}

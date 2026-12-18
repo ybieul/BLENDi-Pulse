@@ -1041,6 +1041,125 @@ Permanently deletes the authenticated user's account and **all** their data, in 
 | `500` | Unexpected server error (transaction rolled back, nothing deleted; the app keeps the session) |
 
 
+## Targets, consent and onboarding (CP-N3.4)
+
+One resolution service on the server (`targetResolution.service`, using `resolveTargetsForDay` from the shared) decides the targets of a day. Every write of the day's targets (`DailyTarget`) goes through it: profile edits, mode change, diet `PUT`/`DELETE`, user-food `PATCH`, consent and the daily `ensure`. Targets are stored **from today on**; past days keep what they had.
+
+**Modes** (`targetMode` on the user; absent = `app`):
+
+| Mode | Source of the day (`source`) | Notes |
+|---|---|---|
+| `app` | `user_profile` | The targets calculated by BLENDi (`daily*Target`). They are kept while another mode is active, so returning to `app` restores them |
+| `manual` | `manual` | `manualTargets` typed by the user; missing macros are completed by the shared rule |
+| `diet` | `diet_plan` | The active diet. `basis` (`dietTargetsBasis`): `declared` (the diet's declared targets, completed) or `calculated` (sum of the reference options) |
+
+**Rules applied on every resolution**
+
+- **Calorie floor** (1,200 kcal female / 1,500 kcal male / 1,500 kcal not informed or no real body profile). Saving targets below it (manual, a diet written by the user, or the BLENDi targets in `app` mode) needs `confirmFloor: true`; `floorConfirmedFor` stores the **lowest** confirmed value and any value at or above it (still below the floor) counts as confirmed, so the diet's other day types do not ask again; a nutritionist's diet below it only shows a warning. The floor in force is stored on the day (`calorieFloor`), so changing the sex later does not change past days.
+- **Under 18** (real birth date only, `birthDateIsReal`): any deficit (below maintenance) is blocked in `app`, `manual` and in a diet written by the user (`author: self`). A nutritionist's diet is allowed with the `minorDeficit` warning. The AI does not change because of age.
+- **Day types** (Pro only, plan with more than one type): today's targets use the type of today's weekday; the day stores the week's schedule (`dayTypeSchedule`) so a past day without a row of its own uses the type of **its** weekday. Free accounts always use `all_days`.
+- **Anchor**: before the first write that changes the targets, if the account has no stored row before today, yesterday gets the targets that applied until then (`$setOnInsert`, never overwrites). A past day with no row before it uses the **oldest** row before today (normally the anchor), so every older day keeps the previous targets; a retroactive log freezes that same row. Only an account with no row before today at all falls back to the current targets, with the day type of **that** day's weekday.
+- The automatic suggestion (`POST /users/calculate-macros` and body onboarding) never goes below the floor of the sex and the `lose` deficit is limited to 1% of the body weight per week (`weeklyLossCapped`).
+
+### GET /users/me/targets
+
+Returns the target state for the targets screen.
+
+**JWT required:** Yes
+
+**Success response** `200 OK` — `{ "targets": TargetsState }` (`targetsStateResponseSchema` in the shared):
+
+| Field | Notes |
+|---|---|
+| `mode`, `basis` | Current mode and diet basis |
+| `manual` | Stored manual targets (`calories`, `protein`, `carbs`, `fat`, each nullable) or `null` |
+| `floorConfirmedFor` | Calories the user confirmed below the floor, or `null` |
+| `minor`, `isPro`, `personalizationAllowed` | `personalizationAllowed` is `false` when the health-data consent was declined |
+| `today` | `{ localDate, targets: { calories, protein, carbs, fat, hydrationMl }, source, effectiveMode, dayTypeId, floorKcal, warnings[], blocked }` — what is stored for today |
+| `previews.app` / `previews.manual` / `previews.diet` | What each mode would give today (`manual` is `null` without manual targets or when declined; `diet` is `null` without an active diet). `diet` has `author`, `declared`, `calculated`, `todayDayTypeId` and `dayTypes[]` (`declared`, `calculated`, `differencePercent`, `mealsComplete`, `aboveCap`) |
+| `notice` | One-time notice (`dietDeactivatedFallback`) or `null` |
+
+`warnings[]` items: `{ code: "belowFloor", floorKcal, requiresConfirmation }`, `{ code: "weeklyLossAboveLimit", maxWeeklyLossPercent, applied }`, or `{ code }` for `minorDeficitBlocked`, `minorDeficit`, `dietIncomplete`, `dietAboveCap`, `dietMissing`, ...
+
+**Status codes:** `200`; `401`; `404` (user record); `500`.
+
+### PUT /users/me/targets
+
+Changes the mode (and the manual targets / diet basis). Applies from today; past days are kept (see anchor above).
+
+**JWT required:** Yes
+
+**Request body** (strict, `putTargetsSchema`)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `mode` | string | Yes | `app`, `manual` or `diet` |
+| `basis` | string | No | `declared` or `calculated` (diet mode); keeps the stored one when absent |
+| `manual` | object | With `mode: manual` | `{ calories, protein?, carbs?, fat? }` integers in the profile ranges; `calories` required |
+| `confirmFloor` | `true` | No | Confirms calories below the floor (also `{ mode: 'app', confirmFloor: true }` after a `PATCH /users/me` that left the BLENDi targets below it) |
+
+**Success response** `200 OK` — the new state, same shape as `GET /users/me/targets`.
+
+**Status codes**
+
+| Status | Meaning |
+|---|---|
+| `200` | Saved; today's (and already stored future) targets rewritten |
+| `400` | `validation/invalid-input`; `targets/minor-deficit-blocked` (under 18 with a deficit on **any** day type of the diet, not only today's) |
+| `401` | Missing, invalid, or expired Bearer token |
+| `403` | `consent/health-data-declined`: personalization is off |
+| `404` | Authenticated user record not found |
+| `409` | `targets/floor-confirmation-required`: below the floor on any day type (Pro diet: the 7 weekdays) without `confirmFloor`; `data: { floorKcal, calories }` with the **lowest** value. Nothing is written |
+| `409` | `targets/diet-unavailable`: `data: { reason }` with `dietMissing` (no active diet), `dietIncomplete` (the chosen basis gives no targets: incomplete meals for `calculated`, no declared targets for `declared`) or `dietAboveCap` |
+| `500` | Unexpected server error |
+
+### POST /users/me/targets/notice/ack
+
+Clears the one-time notice. Body `{ "code": "dietDeactivatedFallback" }` (strict). Only clears when the stored notice has that code.
+
+**Status codes:** `204` (no body; idempotent); `400` (`validation/invalid-input`); `401`; `500`.
+
+### POST /users/me/consents/health-data
+
+Records the health-data consent (LGPD). Body (strict): `{ "status": "granted" | "declined", "version": 1 }` — `version` must be `HEALTH_DATA_CONSENT_VERSION`.
+
+- `granted`: stores the state. Granting again after declining only re-enables personalization (nothing cleared comes back).
+- `declined`: removes `weight`, `height`, `targetWeight`, `weightHistory`, `manualTargets`, the floor confirmation and the real birth date marker; puts placeholders back (birth date, sex `male`, `moderatelyActive`, `weightGoal` from the goal), `hasRealBodyProfile: false`, default targets (2000 kcal / 150 g protein) and mode `app`. Today's targets are rewritten; past days are kept. While declined, `PATCH /users/me` ignores body fields and calorie/macro targets (hydration stays editable) and `PUT /users/me/targets` returns `403`.
+- `changedAt` / `previousStatus` are filled when the status changes.
+
+**Success response** `200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "healthDataConsent": { "status": "declined", "version": 1, "at": "2026-12-17T12:00:00.000Z", "changedAt": null, "previousStatus": null },
+    "cleared": ["weight", "height", "targetWeight", "weightHistory", "..."]
+  }
+}
+```
+
+**Status codes:** `200`; `400` (`validation/invalid-input`; `consent/version-mismatch` with `data: { currentVersion }`); `401`; `404`; `500`.
+
+### Onboarding on the server
+
+`onboardingCompletedAt` on the user: `null` = pending (accounts created from CP-N3.4 on, by e-mail, Google or Apple), a date = completed, absent = unknown (old accounts). `GET /users/me` migrates lazily: absent + real body profile → completed (conditional write, never replaces a `null`). `scripts/backfill-onboarding-completed.ts` (dry-run by default, `--apply` to write) marks accounts without a date (absent, or an explicit `null`) that have activity (blends, real body profile or food logs); a `null` without activity stays pending.
+
+`PATCH /users/me` accepts:
+
+| Field | Notes |
+|---|---|
+| `completingOnboarding: true` | Stores the date once (idempotent) |
+| `completingBodyOnboarding: true` | Old builds: also completes the onboarding |
+| `goal` | With `onboardingCompletedAt: null` (pending) it also completes: old builds that skip the body step send `goal` only in the final onboarding `PATCH` |
+| `planFollowing` | `nutritionist`, `self`, `none` or `null` |
+
+`birthDate` in `PATCH` marks the date as real (`birthDateSetAt`). `PATCH` with `weightGoal`/`goal`/`birthDate`/`completingBodyOnboarding` that leaves an under-18 account with `weightGoal: lose` → `400 targets/minor-deficit-blocked` (nothing written).
+
+**New user fields** in every user response (`GET /users/me`, `PATCH /users/me`, register, login, Google, Apple, purchase): `targetMode`, `dietTargetsBasis`, `planFollowing`, `onboardingStatus` (`completed` / `pending` / `unknown`), `onboardingCompletedAt` (ISO or `null`), `healthDataConsent` (state or `null`), `healthDataConsentRequired` (no consent or an older version), `targetNotice` (code or `null`), `birthDateIsReal`. `POST /auth/refresh` also returns `onboardingStatus` and `onboardingCompletedAt` in `data`.
+
+---
+
 ## Push Notifications Configuration
 
 ### PATCH /users/push-token
@@ -2086,10 +2205,15 @@ Returns the targets that apply to one day.
     "hydrationMl": 2500,
     "goal": "Muscle",
     "source": "user_profile",
-    "resolution": "day"
+    "resolution": "day",
+    "dayTypeId": null,
+    "calorieFloor": 1500,
+    "warnings": []
   }
 }
 ```
+
+CP-N3.4: `source` is `user_profile`, `manual` or `diet_plan`. `dayTypeId` is the diet day type of the day (or `null`), `calorieFloor` the floor in force on the day (stored with the day; without it, the floor of the current sex), `warnings` the codes of the day (`belowFloor`, `minorDeficit`, `dietDeactivatedFallback` until acknowledged, ...). A past day without a row of its own that inherits a row with `dayTypeSchedule` uses the day type of its own weekday. The calorie goal ("hit") is never counted below the floor (day, history, XP, missions and weekly report): e.g. 90-100% of a 1,300 kcal target is not a hit for a man.
 
 `resolution` tells where the values came from:
 
@@ -2379,7 +2503,7 @@ Saves the **whole** diet plan. The new content applies **from today** (the accou
 |---|---|---|---|
 | `author` | string | Yes | `nutritionist` or `self` |
 | `source` | string | Yes | `manual` or `import` |
-| `declaredTargets` | object | No | Daily targets `{ calories, protein, carbs, fat }`, same ranges as the profile targets |
+| `declaredTargets` | object | No | Daily targets `{ calories, protein?, carbs?, fat? }`, same ranges as the profile targets. CP-N3.4: only `calories` is required; they are stored as sent and returned completed, with `declaredTargetsDerived: { protein, carbs, fat }` telling which ones were filled in by the server (protein from the profile, the rest by the shared rule). Same for `dayTypes[].declaredTargets`. `dayTotals[].mealsComplete` tells whether every meal of the type has a reference option with values |
 | `dayTypes` | array | Yes | 1 to 4. Must include `{ "id": "all_days", "weekdays": [] }` (covers the weekdays no other type lists). Other types list at least one weekday; a weekday belongs to at most one type. `name` 1 to 30 characters, unique. Optional `declaredTargets` per type |
 | `meals` | array | No | Up to 12 meals |
 | `meals[].id` | string | Yes | Stable id chosen by the app (up to 64 characters `A-Z a-z 0-9 _ -`), kept across versions |
@@ -2508,6 +2632,8 @@ Returns the active version with everything computed. With `?date=YYYY-MM-DD`, re
 Leaves the user without a diet: the active version becomes `deactivated` with `activeTo` = today (or its `activeFrom`, if that is later). The history is kept. If the version started today, today is also left without a diet. `PUT` on the same day re-activates that same version. Without an active diet, nothing happens. Runs in a transaction and adds 1 to `revision`.
 
 **Status codes:** `204` (no body; idempotent); `401`; `404` (user record); `409` (`dietPlan/conflict`: a concurrent `PUT` changed the diet first); `500`.
+
+**CP-N3.4 (targets in diet mode):** with `targetMode: diet`, `PUT /diet-plan` and `PATCH /user-foods/:id` (basis `calculated`) rewrite today's targets; `DELETE /diet-plan` switches the account to `app`, rewrites today's targets and stores the one-time notice `dietDeactivatedFallback` (in `GET /users/me`, `GET /users/me/targets` and `warnings` of `/nutrition/targets` until `POST /users/me/targets/notice/ack`). In `app`/`manual` mode the diet does not touch the targets.
 
 ### POST /diet-plan/meals/:mealId/log
 

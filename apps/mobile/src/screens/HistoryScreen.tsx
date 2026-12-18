@@ -13,7 +13,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import {
+  ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
   DEFAULT_DAILY_HYDRATION_TARGET_ML,
+  addDays,
   colors,
   fonts,
   fontWeights,
@@ -31,6 +33,8 @@ import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { useFormatNumbers } from '../hooks/useFormatNumbers';
 import { useHistoryData, type HistoryPeriod } from '../hooks/useHistoryData';
+import { useToday } from '../hooks/useToday';
+import { useHistoryTargets } from '../features/targets/hooks/useHistoryTargets';
 import { useUnits } from '../hooks/useUnits';
 import { useAuthStore } from '../store/auth.store';
 
@@ -117,10 +121,17 @@ export function HistoryScreen({ header }: { header?: ReactNode } = {}) {
 
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
-  const calorieTarget = useAuthStore((state) => state.user?.dailyCalorieTarget ?? 2000);
+  // CP-N3.4 (A10): cada barra compara com a meta QUE VALEU no dia (histórico de
+  // metas do servidor). Dia sem meta conhecida: a de hoje; sem nada, a meta
+  // padrão de conta do shared (nada de número solto).
+  const profileCalorieTarget = useAuthStore((state) => state.user?.dailyCalorieTarget);
   const { displayVolume } = useUnits();
 
   const [period, setPeriod] = useState<HistoryPeriod>(7);
+  const today = useToday();
+  const historyTargets = useHistoryTargets(addDays(today, -(period - 1)), today);
+  const calorieTarget =
+    historyTargets.byDate.get(today)?.calories ?? profileCalorieTarget ?? ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET;
   const [nutritionVisible, setNutritionVisible] = useState(false);
   const [hydrationVisible, setHydrationVisible] = useState(false);
   const [supplementsVisible, setSupplementsVisible] = useState(false);
@@ -193,8 +204,9 @@ export function HistoryScreen({ header }: { header?: ReactNode } = {}) {
       carbs: d.carbs,
       fat: 0,
       calories: d.calories,
+      calorieTarget: historyTargets.byDate.get(d.date.slice(0, 10))?.calories,
     }));
-  }, [blendSummaryData]);
+  }, [blendSummaryData, historyTargets.byDate]);
 
   const blendLogs = useMemo(
     () => blendInfiniteData?.pages.flatMap((page) => page.logs) ?? [],

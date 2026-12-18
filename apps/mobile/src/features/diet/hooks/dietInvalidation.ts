@@ -7,6 +7,12 @@
 //   refeições salvas → invalida dietPlan, savedMeals/savedMeal e as listas
 //   de alimentos (contagem "N de 50" inclusa).
 // • Criar alimento/refeição salva: muda a contagem → invalida a raiz da lista.
+// • CP-N3.4 (D6/A12): no modo "Seguir a minha dieta" a meta do dia vem da
+//   dieta (declarada ou a soma das refeições, que depende dos alimentos).
+//   Salvar/desativar a dieta e editar/arquivar alimento chamam a invalidação
+//   única de meta (invalidateAfterGoalChange): dia, histórico, perfil,
+//   missões, relatório, água, dieta do dia e o estado da tela Metas. Barato
+//   também fora do modo dieta (só relê o que estiver na tela).
 
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import type {
@@ -17,7 +23,7 @@ import type {
   UserFoodResponse,
 } from '@blendi/shared';
 
-import { DIET_DAY_SUBKEY } from '../../../utils/diaryInvalidation.utils';
+import { DIET_DAY_SUBKEY, invalidateAfterGoalChange } from '../../../utils/diaryInvalidation.utils';
 import { dietQueryKeys } from './dietQueryKeys';
 
 /** Dieta por data (?date=) e, CP-N3.3 (M8), a dieta do dia (/day) — a versão de hoje mudou. */
@@ -28,13 +34,21 @@ function isDatedDietPlanKey(queryKey: QueryKey): boolean {
 /** Depois do PUT: a resposta vira a dieta ativa; as por data são relidas. */
 export async function applySavedDietPlan(queryClient: QueryClient, plan: DietPlanResponse): Promise<void> {
   queryClient.setQueryData(dietQueryKeys.dietPlanActive, plan);
-  await queryClient.invalidateQueries({ predicate: query => isDatedDietPlanKey(query.queryKey) }).catch(() => undefined);
+  await Promise.all([
+    queryClient.invalidateQueries({ predicate: query => isDatedDietPlanKey(query.queryKey) }).catch(() => undefined),
+    invalidateAfterGoalChange(queryClient),
+  ]);
 }
 
 /** Depois do DELETE: sem dieta. */
 export async function applyDeletedDietPlan(queryClient: QueryClient): Promise<void> {
   queryClient.setQueryData(dietQueryKeys.dietPlanActive, null);
-  await queryClient.invalidateQueries({ predicate: query => isDatedDietPlanKey(query.queryKey) }).catch(() => undefined);
+  // CP-N3.4 — no modo dieta, o servidor volta para a meta calculada e deixa o
+  // aviso único (targetNotice) no perfil: a Home relê e mostra uma vez.
+  await Promise.all([
+    queryClient.invalidateQueries({ predicate: query => isDatedDietPlanKey(query.queryKey) }).catch(() => undefined),
+    invalidateAfterGoalChange(queryClient),
+  ]);
 }
 
 /** Alimento criado: entra no cache por id; a lista e a contagem mudam. */
@@ -59,6 +73,7 @@ export async function afterUserFoodChanged(
     queryClient.invalidateQueries({ queryKey: dietQueryKeys.dietPlanRoot }),
     queryClient.invalidateQueries({ queryKey: dietQueryKeys.savedMealsRoot }),
     queryClient.invalidateQueries({ queryKey: dietQueryKeys.savedMealRoot }),
+    invalidateAfterGoalChange(queryClient),
   ]).catch(() => undefined);
 }
 

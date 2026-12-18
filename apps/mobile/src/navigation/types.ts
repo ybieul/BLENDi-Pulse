@@ -9,7 +9,15 @@ import type {
   BottomTabScreenProps,
 } from '@react-navigation/bottom-tabs';
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { BlendiModel, BlendiOwnership, DietaryPreference, LocalDate, PulseAiRecipe, UserGoal } from '@blendi/shared';
+import type {
+  BlendiModel,
+  BlendiOwnership,
+  DietaryPreference,
+  LocalDate,
+  PlanFollowingAnswer,
+  PulseAiRecipe,
+  UserGoal,
+} from '@blendi/shared';
 import type { FoodPickerTarget } from '../features/diet/model/foodPickerResult';
 import type { ConversationDetail } from '../services/conversation.service';
 import type { PulseAITabsNavigationProp } from './PulseAITabNavigator';
@@ -35,6 +43,14 @@ export type RootStackParamList = {
   /** CP-B6: alergias do perfil (linha do Me e convite único). */
   Allergies: undefined;
   ProfileName: undefined;
+  /**
+   * CP-N3.4 — consentimento de dados de saúde para conta existente que ainda
+   * não respondeu (ou versão antiga). Ramo próprio do RootNavigator, ANTES da
+   * Home e fora do AppFlow: notificação aberta não pula a tela (C10).
+   */
+  HealthDataConsentGate: undefined;
+  /** CP-N3.4 — Perfil → Privacidade: ver e mudar o consentimento. */
+  HealthDataPrivacy: undefined;
 };
 
 /**
@@ -130,7 +146,11 @@ export type AppTabParamList = {
 export type OnboardingStackParamList = {
   OnboardingModel: undefined;
   OnboardingGoal: undefined;
+  /** CP-N3.4 — "Você segue um plano alimentar?". */
+  OnboardingPlanFollowing: undefined;
   OnboardingDiet: undefined;
+  /** CP-N3.4 — consentimento de dados de saúde (antes de pedir o corpo). */
+  OnboardingHealthConsent: undefined;
   OnboardingBody: undefined;
   OnboardingMacros: undefined;
   OnboardingBuildingPlan: OnboardingBuildingPlanParams;
@@ -149,6 +169,8 @@ export type OnboardingBuildingPlanParams = {
   dailyCalorieTarget: number;
   dailyCarbTarget: number;
   dietaryPreferences: DietaryPreference[];
+  /** CP-N3.4 — resposta do plano alimentar (decide o card "Cadastrar minha dieta"). */
+  planFollowing?: PlanFollowingAnswer | null;
 };
 
 export type AuthNavigationProp<RouteName extends keyof AuthStackParamList> =

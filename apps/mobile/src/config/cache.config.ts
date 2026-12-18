@@ -110,6 +110,14 @@ export const CACHE_CONFIG = {
   DIET_PERSIST_MAX_AGE: 30 * 24 * 60 * 60 * 1000,
 
   /**
+   * CP-N3.4 — 60 segundos. Estado das metas (GET /users/me/targets): a prévia
+   * de cada modo depende da dieta, do corpo e do dia. Quem grava (PUT das
+   * metas, dieta, alimento, perfil) invalida; o prazo curto cobre a mudança
+   * feita em outro aparelho ao reabrir a tela Metas.
+   */
+  TARGETS_TTL: 60 * 1000,
+
+  /**
    * Limite de receitas persistidas localmente para modo offline.
    * Aumentar melhora cobertura offline, mas consome mais armazenamento no dispositivo.
    */
@@ -155,6 +163,12 @@ export const QUERY_KEYS = {
   savedMeal: ['savedMeal'],
   /** CP-N3.2 — ['savedMeals', 'count'] (persistida) e ['savedMeals', 'infinite']. */
   savedMeals: ['savedMeals'],
+  /**
+   * CP-N3.4 — ['targets'] = GET /users/me/targets (modo da meta, prévias e o
+   * aviso único). Só memória (não vai para o disco): trocar o modo precisa de
+   * internet, e a tela Metas sem rede mostra só o que já sabe.
+   */
+  targets: ['targets'],
 } as const;
 
 // `pantryScans` e `conversations` ficam fora da persistência em MMKV: quota

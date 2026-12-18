@@ -76,8 +76,12 @@ export type FoodLogStatus = (typeof FOOD_LOG_STATUSES)[number];
 export const FOOD_UNITS = ['g', 'ml', 'oz', 'fl_oz', 'cup', 'tbsp', 'tsp', 'unit', 'slice', 'serving'] as const;
 export type FoodUnit = (typeof FOOD_UNITS)[number];
 
-/** De onde veio a meta gravada de um dia (DailyTarget). Por ora só o perfil. */
-export const DAILY_TARGET_SOURCES = ['user_profile'] as const;
+/**
+ * De onde veio a meta gravada de um dia (DailyTarget). 'user_profile' = modo
+ * "O BLENDi calcula"; CP-N3.4: 'diet_plan' (seguir a minha dieta) e 'manual'
+ * (definir manualmente). Lista só cresce (aditivo).
+ */
+export const DAILY_TARGET_SOURCES = ['user_profile', 'diet_plan', 'manual'] as const;
 export type DailyTargetSource = (typeof DAILY_TARGET_SOURCES)[number];
 
 // ─── CP-N1.2 — blend no diário ───────────────────────────────────────────────

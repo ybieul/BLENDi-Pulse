@@ -22,6 +22,7 @@
 //   20                  →  PantryFridgeCard (px 24, CP-D2)
 //   8
 
+import { usePostOnboardingIntent } from '../features/onboarding/usePostOnboardingIntent';
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -85,6 +86,7 @@ import { HomeGreetingHeader, LEVEL_PROGRESS_BAR_WIDTH } from '../components/home
 import { MissionCard } from '../components/missions/MissionCard';
 import { getDailyMissions } from '../services/dailyMission.service';
 import { TodayCard } from '../features/diet/today/TodayCard';
+import { TargetNoticeBanner } from '../features/targets/components/TargetNoticeBanner';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { useTutorialScrollRef } from '../features/tutorial/useTutorialScrollRef';
 
@@ -142,6 +144,8 @@ function getGreetingKey(): 'home.greeting_morning' | 'home.greeting_afternoon' |
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
+  // CP-N3.4 — "Cadastrar minha dieta agora" do fim do onboarding.
+  usePostOnboardingIntent(navigation);
   const colors = useColors();
 
   const insets = useSafeAreaInsets();
@@ -472,11 +476,17 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
                   hydrationCurrent={visibleWaterTotal(day, hiddenDiaryKeys)}
                   hydrationTarget={day.hydration.targetMl}
                   dataUpdatedAt={dayUpdatedAt}
+                  // CP-N3.4 (B6): meta batida é a do servidor (piso). Com algo
+                  // escondido pelo Desfazer, o hit é de outro total: sem festa.
+                  calorieGoalHit={visibleTotals(day, hiddenDiaryKeys).calories === day.totals.calories ? day.calorieGoal.hit : false}
                 />
               ) : (
                 <GoalRingsPlaceholder isError={isDayError} onRetry={() => void refetchDay()} />
               )}
             </TutorialAnchor>
+
+            {/* ── CP-N3.4: aviso único "dieta desativada → meta calculada" ── */}
+            <TargetNoticeBanner notice={profile?.targetNotice} style={[styles.rowPad, styles.todayCard]} />
 
             {/* ── CP-N3.3: card "Hoje" (dieta, só metas ou convite) — fora das
                 âncoras; reserva a altura enquanto carrega (M16) ─────────── */}

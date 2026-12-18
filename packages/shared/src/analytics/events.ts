@@ -35,6 +35,7 @@ import {
   SHARE_CARD_TYPES,
 } from '../calorieCounter';
 import { TUTORIAL_STEP_ID_PATTERN } from '../schemas/tutorial';
+import { HEALTH_DATA_CONSENT_STATUSES, PLAN_FOLLOWING_ANSWERS } from '../targets/targetConstants';
 
 // ─── Tipos de propriedade ────────────────────────────────────────────────────
 
@@ -86,6 +87,9 @@ const PAYWALL_PREVIEW_SOURCES = ['pulse_ai', 'pantry_scanner'] as const;
 export const ANALYTICS_SCREEN_NAMES = [
   'OnboardingModel',
   'OnboardingGoal',
+  // CP-N3.4 — "Você segue um plano alimentar?" e consentimento de dados de saúde.
+  'OnboardingPlanFollowing',
+  'OnboardingHealthConsent',
   'OnboardingDiet',
   'OnboardingBody',
   'OnboardingMacros',
@@ -185,7 +189,10 @@ export const ANALYTICS_EVENTS = {
   },
 
   // ── Contador de calorias (plano mestre, seção 12): só definição ──
-  onboarding_diet_answer: { source: 'app', planned: true, properties: {} },
+  // CP-N3.4 — enviados pelo APP, uma vez por resposta da pessoa. Só a
+  // resposta (lista fechada): nenhum valor de corpo, meta, idade ou sexo.
+  onboarding_diet_answer: { source: 'app', properties: { answer: enumOf(PLAN_FOLLOWING_ANSWERS) } },
+  health_data_consent_answered: { source: 'app', properties: { status: enumOf(HEALTH_DATA_CONSENT_STATUSES) } },
   // CP-N3.1 — enviado pelo servidor quando a PRIMEIRA versão de uma dieta é criada.
   diet_created: {
     source: 'server',

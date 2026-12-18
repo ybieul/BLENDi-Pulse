@@ -1,7 +1,9 @@
 // apps/mobile/src/features/diet/screens/DietTargetsScreen.tsx
-// CP-N3.2 (Tarefa 7, D12) — Metas declaradas da dieta: kcal, P, C, G — os 4
-// ou nenhum (com explicação). Aviso de kcal × macros sem bloquear. Texto curto:
-// a escolha de qual meta vale fica em Metas (N3.4).
+// CP-N3.2 (Tarefa 7, D12) — Metas declaradas da dieta: kcal, P, C, G.
+// CP-N3.4 — só as kcal são obrigatórias; P/C/G vazios mostram o valor
+// derivado como "Calculado: X" (a mesma conta da API, com a proteína do
+// perfil — completePartialTargets). Aviso de kcal × macros sem bloquear (só
+// com os 4 informados). Texto curto: a escolha de qual meta vale fica em Metas.
 // Formulário local (meta parcial não cabe no rascunho); "Aplicar" grava no
 // rascunho (setDeclaredTargets) e volta — o Salvar da Minha dieta faz o PUT.
 // Sair sem aplicar, com algo digitado → "Descartar alterações?".
@@ -12,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sizes, spacing } from '@blendi/shared';
 
 import { NumericKeyboardAccessory } from '../../../components/ui/NumericKeyboardAccessory';
+import { useAuthStore } from '../../../store/auth.store';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
@@ -47,6 +50,8 @@ export function DietTargetsScreen({ navigation }: TrackStackScreenProps<'DietTar
   const { scrollRef, registerField, onFieldFocus, onFieldBlur } = useScrollToFocusedField();
 
   const draft = useDietDraft();
+  // A API completa a proteína ausente com a do perfil (prévia igual à do servidor).
+  const fallbackProtein = useAuthStore(state => state.user?.dailyProteinTarget ?? 0);
   const current = draft?.plan.declaredTargets ?? null;
   const [initialTexts] = useState<DietTargetsTexts>(() =>
     targetsToTexts(current, value => formatInputNumber(value, DIET_MACRO_DECIMALS)),
@@ -54,7 +59,8 @@ export function DietTargetsScreen({ navigation }: TrackStackScreenProps<'DietTar
   const [texts, setTexts] = useState<DietTargetsTexts>(initialTexts);
   const [showErrors, setShowErrors] = useState(false);
 
-  const result = readTargetsForm(texts, DIET_MACRO_DECIMALS);
+  const result = readTargetsForm(texts, DIET_MACRO_DECIMALS, fallbackProtein);
+  const completed = result.kind === 'ok' ? result.completed : null;
   const errors = result.kind === 'invalid' ? result.errors : {};
   const mismatch = result.kind === 'ok' && result.mismatch;
   const changed = NUTRIENT_KEYS.some(key => texts[key] !== initialTexts[key]);
@@ -151,6 +157,13 @@ export function DietTargetsScreen({ navigation }: TrackStackScreenProps<'DietTar
                   }}
                   onChangeText={text => setTexts(previous => ({ ...previous, [key]: text }))}
                 />
+                {completed && completed.derived[key] && texts[key].trim().length === 0 ? (
+                  <Text style={styles.note} testID={`diet-targets-${key}-derived`}>
+                    {t('diet.targets.derived', {
+                      value: `${formatInputNumber(completed[key], DIET_MACRO_DECIMALS)} ${unit}`,
+                    })}
+                  </Text>
+                ) : null}
                 {error ? (
                   <Text style={styles.fieldError} testID={`diet-targets-${key}-error`}>
                     {translateValidationMessage(error, t, value => formatDecimal(value, DIET_MACRO_DECIMALS))}

@@ -34,6 +34,7 @@ import { SelectionCard } from '../../components/ui/SelectionCard';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useAuthStore } from '../../store/auth.store';
+import { onboardingStepOf } from '../../navigation/onboardingSteps';
 import { useOnboardingStore } from '../../store/onboarding.store';
 import { getAxiosErrorTranslationKey } from '../../utils/error.utils';
 import { validatePersonName } from '../../utils/personName.utils';
@@ -193,7 +194,7 @@ export function OnboardingModelScreen({ navigation }: OnboardingModelScreenProps
   return (
     <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
       <OnboardingLayout
-        step={1}
+        step={onboardingStepOf('OnboardingModel')}
         topContent={(
           <View style={styles.topContent}>
             {isNameStepVisible ? (

@@ -19,7 +19,7 @@ import {
   type NutrientTotals,
 } from '@blendi/shared';
 
-import type { DietDraftDayType, DietDraftMeal, DietDraftOption, DietDraftPlan } from './dietDraft';
+import type { DietDraftDayType, DietDraftDeclaredTargets, DietDraftMeal, DietDraftOption, DietDraftPlan } from './dietDraft';
 
 /** Refeições que valem no tipo de dia, por horário ('HH:MM' ordena como texto); sem horário vão por último, na ordem do rascunho. */
 export function mealsForDayType(plan: Pick<DietDraftPlan, 'meals'>, dayTypeId: string): DietDraftMeal[] {
@@ -55,8 +55,15 @@ export function targetDifferences(
   };
 }
 
-/** Metas que valem no tipo de dia: as do tipo, senão as da dieta (mesma regra do shared). */
-export function targetsForDayType(plan: Pick<DietDraftPlan, 'dayTypes' | 'declaredTargets'>, dayTypeId: string): NutrientTotals | null {
+/**
+ * Metas que valem no tipo de dia: as do tipo, senão as da dieta (mesma regra
+ * do shared). CP-N3.4: como a pessoa informou (P/C/G podem faltar); os
+ * valores completados vêm dos totais ao vivo (dayTotals.declaredTargets).
+ */
+export function targetsForDayType(
+  plan: Pick<DietDraftPlan, 'dayTypes' | 'declaredTargets'>,
+  dayTypeId: string,
+): DietDraftDeclaredTargets | null {
   const type = plan.dayTypes.find(dayType => dayType.id === dayTypeId);
   return type?.declaredTargets ?? plan.declaredTargets ?? null;
 }

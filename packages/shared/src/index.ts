@@ -49,6 +49,11 @@ export * from './diet/dietMappers';
 // Meus alimentos e de refeição salva.
 export * from './diet/dietMarking';
 export * from './schemas/dietMarking';
+// CP-N3.4 — metas (modos, piso, menor, consentimento, onboarding) e aderência.
+export * from './targets/targetConstants';
+export * from './targets/targetRules';
+export * from './schemas/targets';
+export * from './diet/dietAdherence';
 // CP-N2.2 — respostas de GET /users/me e GET /daily-missions.
 export * from './schemas/userProfile';
 export * from './schemas/dailyMission';

@@ -20,13 +20,20 @@ export interface DietDraftLiveTotals {
   totals: DietDraftTotalsResult | null;
 }
 
-export function useDietDraftLiveTotals(draft: DietDraftState | null): DietDraftLiveTotals {
+/**
+ * `fallbackProtein` (CP-N3.4): proteína do perfil que completa metas
+ * declaradas parciais, como a API (quem mostra as metas passa; o resto, 0).
+ */
+export function useDietDraftLiveTotals(draft: DietDraftState | null, fallbackProtein = 0): DietDraftLiveTotals {
   const plan = draft?.plan ?? null;
   const ids = useMemo(() => (plan ? draftUserFoodIds(plan) : []), [plan]);
   const foods = useUserFoodsByIds(ids);
   const totals = useMemo(
-    () => (draft ? computeDietDraftTotals(draft, foods.lookup, { loadingFoodIds: foods.loadingIds }) : null),
-    [draft, foods],
+    () =>
+      draft
+        ? computeDietDraftTotals(draft, foods.lookup, { loadingFoodIds: foods.loadingIds, fallbackProtein })
+        : null,
+    [draft, foods, fallbackProtein],
   );
   return { foods, totals };
 }

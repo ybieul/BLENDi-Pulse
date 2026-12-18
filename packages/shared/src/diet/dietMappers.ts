@@ -30,8 +30,10 @@ import type {
   UpdateUserFoodInput,
   UserFoodResponse,
   UserFoodServingInput,
+  DietDeclaredTargetsInput,
 } from '../schemas/diet';
 import type { DietFood, DietFoodLookup, DietItemLike, DietPlanLike } from './dietMath';
+import { completePartialTargets } from '../targets/targetRules';
 
 type DietOptionInput = NonNullable<PutDietPlanInput['meals']>[number]['options'][number];
 type DietMealInput = NonNullable<PutDietPlanInput['meals']>[number];
@@ -240,8 +242,19 @@ type DietFoodItemResponse = Extract<DietItemResponse, { kind: 'food' }>;
 export function buildHybridDietTotalsInput(
   draft: PutDietPlanInput,
   response: DietPlanResponse | null,
-  loadedFoods: DietFoodLookup
+  loadedFoods: DietFoodLookup,
+  /**
+   * CP-N3.4 — proteína usada para completar metas declaradas PARCIAIS (a meta
+   * do BLENDi, como faz a API). Sem ela, a proteína ausente fica 0 e o carbo
+   * absorve o resto (só a prévia do rascunho; o salvo vem do servidor).
+   */
+  fallbackProtein = 0
 ): HybridDietTotalsInput {
+  const completeDeclared = (value: DietDeclaredTargetsInput | null | undefined): NutrientTotals | null => {
+    if (!value) return null;
+    const completed = completePartialTargets(value, fallbackProtein);
+    return completed ? { calories: completed.calories, protein: completed.protein, carbs: completed.carbs, fat: completed.fat } : null;
+  };
   const serverItems = new Map<string, DietFoodItemResponse>();
   for (const meal of response?.meals ?? []) {
     for (const option of meal.options) {
@@ -279,11 +292,11 @@ export function buildHybridDietTotalsInput(
   };
 
   const plan: DietPlanLike = {
-    declaredTargets: draft.declaredTargets ?? null,
+    declaredTargets: completeDeclared(draft.declaredTargets),
     dayTypes: draft.dayTypes.map(type => ({
       id: type.id,
       weekdays: type.weekdays ?? [],
-      declaredTargets: type.declaredTargets ?? null,
+      declaredTargets: completeDeclared(type.declaredTargets),
     })),
     meals: (draft.meals ?? []).map(meal => ({
       id: meal.id,

@@ -48,11 +48,17 @@ export interface MacroBarChartDatum {
   carbs: number;
   fat: number;
   calories: number;
+  /**
+   * CP-N3.4 (A10) — a meta de calorias QUE VALEU no dia (GET
+   * /nutrition/history). Sem ela, vale `calorieTarget` do gráfico.
+   */
+  calorieTarget?: number;
 }
 
 interface MacroBarChartProps {
   data: MacroBarChartDatum[];
   period: PeriodValue;
+  /** Meta para o dia/semana sem meta própria (ex.: a de hoje). */
   calorieTarget: number;
   height?: number;
   animate?: boolean;
@@ -95,6 +101,10 @@ function chunkIntoWeeks(data: MacroBarChartDatum[]): ChartDatum[] {
       carbs: weekSlice.reduce((sum, item) => sum + item.carbs, 0),
       fat: weekSlice.reduce((sum, item) => sum + item.fat, 0),
       calories: weekSlice.reduce((sum, item) => sum + item.calories, 0),
+      // Soma das metas dos dias da semana; sem a de algum dia, a semana usa a padrão.
+      calorieTarget: weekSlice.every((item) => item.calorieTarget !== undefined)
+        ? weekSlice.reduce((sum, item) => sum + (item.calorieTarget ?? 0), 0)
+        : undefined,
       dayCount: weekSlice.length,
     });
   }
@@ -190,8 +200,11 @@ export function MacroBarChart({
   const barGap = slotWidth * 0.22;
   const barWidth = Math.max(slotWidth - barGap, 4);
   const normalizedTarget = period === 90 ? calorieTarget * 7 : calorieTarget;
+  // CP-N3.4 (A10): a meta de cada barra (a do dia/semana; senão a padrão).
+  const slotTargets = chartData.map((item) => item.calorieTarget ?? normalizedTarget);
+  const hasPerSlotTargets = slotTargets.some((value) => value !== normalizedTarget);
   const maxCalories = Math.max(...chartData.map((item) => item.calories), 0);
-  const yAxisMax = Math.max(maxCalories, normalizedTarget, 1) * 1.2;
+  const yAxisMax = Math.max(maxCalories, normalizedTarget, ...slotTargets, 1) * 1.2;
 
   useEffect(() => {
     if (!animate) {
@@ -265,7 +278,8 @@ export function MacroBarChart({
     };
   }, [height, tooltipDatum, selectedIndex, slotWidth, svgWidth, yAxisMax]);
 
-  const targetLineY = height - ((Math.min(normalizedTarget, yAxisMax) / yAxisMax) * height);
+  const targetYOf = (target: number) => height - ((Math.min(target, yAxisMax) / yAxisMax) * height);
+  const targetLineY = targetYOf(normalizedTarget);
 
   const styles = StyleSheet.create({
     container: {
@@ -339,15 +353,31 @@ export function MacroBarChart({
     <View style={[styles.container, { width: svgWidth }]}>
       <View style={[styles.chartStage, { width: svgWidth, paddingTop: TOOLTIP_TOP_REGION }]}> 
         <Svg height={height} width={svgWidth}>
-          <Line
-            x1={0}
-            x2={svgWidth}
-            y1={targetLineY}
-            y2={targetLineY}
-            stroke={TARGET_LINE_COLOR}
-            strokeDasharray="4,3"
-            strokeWidth={1}
-          />
+          {hasPerSlotTargets ? (
+            // Uma linha por barra, na meta daquele dia/semana (degraus).
+            slotTargets.map((target, index) => (
+              <Line
+                key={`target-${chartData[index].key}`}
+                x1={slotWidth * index}
+                x2={slotWidth * (index + 1)}
+                y1={targetYOf(target)}
+                y2={targetYOf(target)}
+                stroke={TARGET_LINE_COLOR}
+                strokeDasharray="4,3"
+                strokeWidth={1}
+              />
+            ))
+          ) : (
+            <Line
+              x1={0}
+              x2={svgWidth}
+              y1={targetLineY}
+              y2={targetLineY}
+              stroke={TARGET_LINE_COLOR}
+              strokeDasharray="4,3"
+              strokeWidth={1}
+            />
+          )}
 
           {chartData.map((item, index) => {
             const x = (slotWidth * index) + (barGap / 2);

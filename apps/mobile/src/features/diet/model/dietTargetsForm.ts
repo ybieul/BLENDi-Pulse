@@ -1,17 +1,26 @@
 // apps/mobile/src/features/diet/model/dietTargetsForm.ts
-// CP-N3.2 (Tarefa 7, D12) — Formulário das metas declaradas da dieta:
-// kcal, P, C, G — os 4 ou nenhum (o schema da API exige os 4; metas parciais
-// ficam para o N3.4). Faixas = dietDeclaredTargetsSchema (as das metas do
-// perfil). Aviso de kcal × macros (hasMacroCalorieMismatch) NÃO bloqueia.
+// CP-N3.2 (Tarefa 7, D12) — Formulário das metas declaradas da dieta.
+// CP-N3.4 — metas PARCIAIS: só as kcal são obrigatórias; P, C e G são
+// opcionais. O que ficar vazio é derivado (completePartialTargets do shared —
+// a MESMA conta da API: gordura 30% das kcal, carbo o resto, proteína a do
+// perfil) e a tela mostra o derivado como "calculado". Faixas =
+// dietDeclaredTargetsSchema (as das metas do perfil). Aviso de kcal × macros
+// (hasMacroCalorieMismatch) só com os 4 informados e NÃO bloqueia.
 // Puro: a tela só liga os campos.
 
-import { dietDeclaredTargetsSchema, hasMacroCalorieMismatch, type NutrientTotals } from '@blendi/shared';
+import {
+  completePartialTargets,
+  dietDeclaredTargetsSchema,
+  hasMacroCalorieMismatch,
+  type CompletedTargets,
+  type DietDeclaredTargetsInput,
+} from '@blendi/shared';
 
 import { parseStrictDecimal } from '../../../utils/numericInput.utils';
 import { NUTRIENT_KEYS, type NutrientKey } from './dietPlanView';
 
-/** Mensagem do "falta preencher" (D12) — chave i18n. */
-export const DIET_TARGETS_PARTIAL_MESSAGE = 'diet.targets.partialError';
+/** Macros sem kcal: as kcal são a única meta obrigatória — chave i18n. */
+export const DIET_TARGETS_CALORIES_REQUIRED_MESSAGE = 'diet.targets.caloriesRequired';
 /** Texto que não é número. */
 export const DIET_TARGETS_INVALID_MESSAGE = 'diet.targets.invalidNumber';
 
@@ -20,33 +29,39 @@ export type DietTargetsTexts = Record<NutrientKey, string>;
 export type DietTargetsFormResult =
   /** Tudo vazio: a dieta fica sem metas. */
   | { kind: 'none' }
-  /** Os 4 válidos. `mismatch` = kcal não bate com os macros (só aviso). */
-  | { kind: 'ok'; targets: NutrientTotals; mismatch: boolean }
+  /**
+   * Válido. `targets` = só o que foi informado (vai no PUT); `completed` = os
+   * 4 valores com os derivados marcados (prévia); `mismatch` = kcal não bate
+   * com os macros (só aviso, só com os 4 informados).
+   */
+  | { kind: 'ok'; targets: DietDeclaredTargetsInput; completed: CompletedTargets | null; mismatch: boolean }
   /** Erros por campo (chave i18n ou JSON de faixa). */
   | { kind: 'invalid'; errors: Partial<Record<NutrientKey, string>> };
 
-/** Valor da meta → texto do campo (vazio sem meta). */
+/** Valor da meta → texto do campo (vazio sem meta ou sem o nutriente). */
 export function targetsToTexts(
-  targets: NutrientTotals | null,
+  targets: DietDeclaredTargetsInput | null,
   format: (value: number) => string,
 ): DietTargetsTexts {
+  const text = (value: number | undefined) => (value === undefined ? '' : format(value));
   return {
     calories: targets ? format(targets.calories) : '',
-    protein: targets ? format(targets.protein) : '',
-    carbs: targets ? format(targets.carbs) : '',
-    fat: targets ? format(targets.fat) : '',
+    protein: text(targets?.protein),
+    carbs: text(targets?.carbs),
+    fat: text(targets?.fat),
   };
 }
 
-/** Lê os 4 campos (vírgula ou ponto; `decimals` casas). */
-export function readTargetsForm(texts: DietTargetsTexts, decimals: number): DietTargetsFormResult {
+/**
+ * Lê os campos (vírgula ou ponto; `decimals` casas). `fallbackProtein` = a
+ * proteína do perfil (completa a proteína ausente na prévia, como a API).
+ */
+export function readTargetsForm(texts: DietTargetsTexts, decimals: number, fallbackProtein = 0): DietTargetsFormResult {
   const filled = NUTRIENT_KEYS.filter(key => texts[key].trim().length > 0);
   if (filled.length === 0) return { kind: 'none' };
 
   const errors: Partial<Record<NutrientKey, string>> = {};
-  if (filled.length < NUTRIENT_KEYS.length) {
-    for (const key of NUTRIENT_KEYS) if (!filled.includes(key)) errors[key] = DIET_TARGETS_PARTIAL_MESSAGE;
-  }
+  if (!filled.includes('calories')) errors.calories = DIET_TARGETS_CALORIES_REQUIRED_MESSAGE;
 
   const values: Partial<Record<NutrientKey, number>> = {};
   for (const key of filled) {
@@ -64,5 +79,9 @@ export function readTargetsForm(texts: DietTargetsTexts, decimals: number): Diet
     }
     return { kind: 'invalid', errors };
   }
-  return { kind: 'ok', targets: parsed.data, mismatch: hasMacroCalorieMismatch(parsed.data) };
+
+  const targets = parsed.data;
+  const completed = completePartialTargets(targets, fallbackProtein);
+  const allInformed = filled.length === NUTRIENT_KEYS.length;
+  return { kind: 'ok', targets, completed, mismatch: allInformed && completed !== null && hasMacroCalorieMismatch(completed) };
 }

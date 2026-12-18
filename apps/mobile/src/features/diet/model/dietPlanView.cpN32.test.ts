@@ -24,7 +24,7 @@ import {
   toggleWeekday,
   weekdayOwners,
 } from './dietPlanView';
-import { DIET_TARGETS_INVALID_MESSAGE, DIET_TARGETS_PARTIAL_MESSAGE, readTargetsForm, targetsToTexts } from './dietTargetsForm';
+import { DIET_TARGETS_CALORIES_REQUIRED_MESSAGE, DIET_TARGETS_INVALID_MESSAGE, readTargetsForm, targetsToTexts } from './dietTargetsForm';
 
 function meal(id: string, time: string | null, dayTypeIds: string[] = []): DietDraftMeal {
   return {
@@ -97,21 +97,30 @@ describe('CP-N3.2 — dietPlanView', () => {
   });
 });
 
-describe('CP-N3.2 — metas declaradas: os 4 ou nenhum (D12)', () => {
+describe('CP-N3.4 — metas declaradas parciais (só kcal obrigatória)', () => {
   const empty = { calories: '', protein: '', carbs: '', fat: '' };
 
   it('tudo vazio = sem metas', () => {
     expect(readTargetsForm(empty, 1)).toEqual({ kind: 'none' });
   });
 
-  it('parcial: os que faltam são apontados', () => {
-    const result = readTargetsForm({ ...empty, calories: '2000', protein: '150' }, 1);
-    expect(result).toEqual({ kind: 'invalid', errors: { carbs: DIET_TARGETS_PARTIAL_MESSAGE, fat: DIET_TARGETS_PARTIAL_MESSAGE } });
+  it('macro sem kcal: aponta as kcal', () => {
+    const result = readTargetsForm({ ...empty, protein: '150' }, 1);
+    expect(result).toEqual({ kind: 'invalid', errors: { calories: DIET_TARGETS_CALORIES_REQUIRED_MESSAGE } });
+  });
+
+  it('parcial válido: só o informado vai; os derivados saem marcados (proteína do perfil)', () => {
+    const result = readTargetsForm({ ...empty, calories: '2000' }, 1, 120);
+    if (result.kind !== 'ok') throw new Error('kcal sozinha é válida');
+    expect(result.targets).toEqual({ calories: 2000 });
+    expect(result.completed?.derived).toEqual({ calories: false, protein: true, carbs: true, fat: true });
+    expect(result.completed?.protein).toBe(120);
+    expect(result.mismatch).toBe(false);
   });
 
   it('os 4 válidos (vírgula aceita); aviso de kcal × macros não bloqueia', () => {
     const ok = readTargetsForm({ calories: '2000', protein: '150', carbs: '200', fat: '66,7' }, 1);
-    expect(ok).toEqual({ kind: 'ok', targets: { calories: 2000, protein: 150, carbs: 200, fat: 66.7 }, mismatch: false });
+    expect(ok).toEqual(expect.objectContaining({ kind: 'ok', targets: { calories: 2000, protein: 150, carbs: 200, fat: 66.7 }, mismatch: false }));
     const mismatch = readTargetsForm({ calories: '3000', protein: '150', carbs: '200', fat: '60' }, 1);
     expect(mismatch.kind).toBe('ok');
     expect(mismatch.kind === 'ok' && mismatch.mismatch).toBe(true);
@@ -126,13 +135,14 @@ describe('CP-N3.2 — metas declaradas: os 4 ou nenhum (D12)', () => {
     expect(outOfRange.kind === 'invalid' && Object.keys(outOfRange.errors)).toEqual(['calories']);
   });
 
-  it('meta gravada vira texto do campo', () => {
+  it('meta gravada vira texto do campo (parcial: só o informado)', () => {
     expect(targetsToTexts({ calories: 2000, protein: 150, carbs: 200, fat: 66.7 }, String)).toEqual({
       calories: '2000',
       protein: '150',
       carbs: '200',
       fat: '66.7',
     });
+    expect(targetsToTexts({ calories: 1800, protein: 130 }, String)).toEqual({ ...empty, calories: '1800', protein: '130' });
     expect(targetsToTexts(null, String)).toEqual(empty);
   });
 });

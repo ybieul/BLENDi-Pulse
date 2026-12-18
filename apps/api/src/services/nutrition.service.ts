@@ -15,8 +15,11 @@
 // • CP-N2.1: /day leva também os registros de água do dia (hydration.entries).
 
 import {
+  calorieFloorFor,
   getCalorieGoalXpRange,
+  isBelowFloorKcal,
   isWithinCalorieGoalXpRange,
+  sexForFloor,
   localDateRange,
   roundNutrient,
   sumNutrients,
@@ -50,10 +53,24 @@ function toObjectId(id: TargetUser['_id']): mongoose.Types.ObjectId {
  * CP-N1.5 — A regra ÚNICA de "meta de calorias batida" (dia, histórico, XP e
  * relatório): faixa do goal DO DIA (gravado na meta; meta antiga sem goal
  * usa o atual — WeightLoss: 90–100%) e meta 0 (conta sem meta) NUNCA conta.
+ *
+ * CP-N3.4 (Tarefa 3, decisão 3) — consumo do dia ABAIXO DO PISO de calorias
+ * nunca conta (sem XP, missão ou comemoração), mesmo dentro da faixa (ex.:
+ * WeightLoss 90–100% de uma meta abaixo do piso). O piso é o GRAVADO no dia
+ * (calorieFloor, B4: trocar o sexo depois não muda o dia); dia antigo sem
+ * ele usa o piso atual pelo sexo informado (sexForFloor).
  */
-export function calorieGoalFor(targets: NutritionTargets, user: Pick<TargetUser, 'goal'>, totalCalories: number) {
+export function calorieGoalFor(
+  targets: NutritionTargets,
+  user: Pick<TargetUser, 'goal' | 'biologicalSex' | 'hasRealBodyProfile'>,
+  totalCalories: number
+) {
   const range = getCalorieGoalXpRange(targets.goal ?? user.goal, targets.calories);
-  return { hit: targets.calories > 0 && isWithinCalorieGoalXpRange(totalCalories, range), range };
+  const floor = targets.calorieFloor ?? calorieFloorFor(sexForFloor(user));
+  return {
+    hit: targets.calories > 0 && isWithinCalorieGoalXpRange(totalCalories, range) && !isBelowFloorKcal(totalCalories, floor),
+    range,
+  };
 }
 
 export async function getTargets(user: TargetUser, localDate: LocalDate): Promise<NutritionTargets> {

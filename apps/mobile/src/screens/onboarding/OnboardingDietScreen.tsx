@@ -1,5 +1,6 @@
 // apps/mobile/src/screens/onboarding/OnboardingDietScreen.tsx
-// Passo 3 do fluxo de onboarding: restrições alimentares.
+// Passo do onboarding: restrições alimentares (depois do plano alimentar;
+// em seguida, o consentimento de dados de saúde — CP-N3.4).
 //
 // Múltipla escolha (tocar marca e desmarca) entre dairy_free, vegan, nut_free
 // e no_added_sugar. Pode continuar sem marcar nada — o botão deixa isso claro.
@@ -20,11 +21,12 @@ import { DietaryPreferencesPicker } from '../../components/ui/DietaryPreferences
 import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { onboardingStepOf } from '../../navigation/onboardingSteps';
 import { useOnboardingStore } from '../../store/onboarding.store';
 
 type OnboardingDietScreenProps = {
   navigation: {
-    navigate: (screen: 'OnboardingBody') => void;
+    navigate: (screen: 'OnboardingHealthConsent') => void;
   };
 };
 
@@ -91,7 +93,7 @@ export function OnboardingDietScreen({ navigation }: OnboardingDietScreenProps) 
   return (
     <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
       <OnboardingLayout
-        step={3}
+        step={onboardingStepOf('OnboardingDiet')}
         topContent={(
           <View style={styles.topContent}>
             <Text style={styles.title}>{t('onboarding.diet.title')}</Text>
@@ -108,7 +110,7 @@ export function OnboardingDietScreen({ navigation }: OnboardingDietScreenProps) 
           </View>
         )}
         bottomContent={(
-          <AuthButton onPress={() => { navigation.navigate('OnboardingBody'); }}>
+          <AuthButton onPress={() => { navigation.navigate('OnboardingHealthConsent'); }}>
             {hasSelection ? t('onboarding.continue') : t('onboarding.diet.continueNoRestrictions')}
           </AuthButton>
         )}

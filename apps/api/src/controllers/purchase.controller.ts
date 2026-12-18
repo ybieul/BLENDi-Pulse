@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { resolveDailyTargets } from '@blendi/shared';
+import { serializeTargetProfileFields } from '../utils/targetProfile.utils';
 import { ZodError, z } from 'zod';
 
 import { UserModel, type IUser } from '../models/User';
@@ -92,6 +93,8 @@ function buildPurchaseProfileResponse(user: PurchaseProfileUser) {
     height: user.height,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+    // CP-N3.4 (C8) — o app troca o usuário local por esta resposta.
+    ...serializeTargetProfileFields(user),
   };
 }
 

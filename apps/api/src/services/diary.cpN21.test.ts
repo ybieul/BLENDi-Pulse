@@ -487,8 +487,10 @@ describe('CP-N2.1 — PATCH /food-logs/:id de blend (refeição e porção)', ()
   });
 
   it('ponto único: meia porção abaixo da meta de calorias tira o XP da meta (o XP do blend fica)', async () => {
-    const account = addAccount({ dailyCalorieTarget: 300 });
-    const { foodLogId } = await postBlend(account);
+    // CP-N3.4 (B7): meta e blend ACIMA do piso (1.500 sem sexo informado);
+    // antes meta 300 com blend de 351 kcal, que agora nunca bate (decisão 3).
+    const account = addAccount({ dailyCalorieTarget: 1600 });
+    const { foodLogId } = await postBlend(account, { calories: 1600, carbs: 351 });
     assert.equal(xpOf(account, 'calorieGoal', today()).length, 1);
     const blendXp = db.xpLogs.filter(doc => doc.xpType === 'blend').length;
 

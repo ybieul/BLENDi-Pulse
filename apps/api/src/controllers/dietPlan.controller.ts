@@ -4,6 +4,12 @@
 // (DIET_PLAN_BODY_MAX_BYTES, middlewares/dietPlanBody.ts). Nenhum log: nome
 // de refeição/alimento, macros e metas nunca vão para log; no PostHog só
 // diet_created { format, source }.
+//
+// CP-N3.4 (D7, A4, decisão 5) — com o modo de meta 'diet': âncora do passado
+// ANTES (A3), meta de hoje/futuros refeita DEPOIS (recordTargetChange) e
+// metas do dia reconferidas (onTodayChangedSafely). DELETE no modo dieta:
+// volta ao modo app com o aviso único 'dietDeactivatedFallback' (o DELETE
+// continua 204). Ver services/targets.service.ts.
 
 import { dietPlanQuerySchema, putDietPlanSchema } from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
@@ -14,6 +20,7 @@ import {
   getDietPlanForDate,
   putDietPlan as putDietPlanForUser,
 } from '../services/dietPlan.service';
+import { afterDietTargetChange, beforeDietTargetChange } from '../services/targets.service';
 import { handleDietError, sendZodValidationError } from '../utils/dietHttp.utils';
 import { loadTargetUser } from './nutrition.controller';
 
@@ -48,7 +55,10 @@ export async function putDietPlan(req: Request, res: Response, next: NextFunctio
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const dietPlan = await putDietPlanForUser(user, parsed.data, new Date());
+    const now = new Date();
+    await beforeDietTargetChange(user, now);
+    const dietPlan = await putDietPlanForUser(user, parsed.data, now);
+    await afterDietTargetChange(user, now);
     res.status(200).json({ success: true, data: { dietPlan } });
   } catch (err) {
     handleDietError(err, res, next);
@@ -61,7 +71,10 @@ export async function deleteDietPlan(req: Request, res: Response, next: NextFunc
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    await deactivateDietPlan(user, new Date());
+    const now = new Date();
+    await beforeDietTargetChange(user, now);
+    await deactivateDietPlan(user, now);
+    await afterDietTargetChange(user, now, { deactivated: true });
     res.status(204).end();
   } catch (err) {
     handleDietError(err, res, next);

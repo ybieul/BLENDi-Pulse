@@ -2,21 +2,46 @@
 // CP-1.1.1b — tela "Minhas metas": proteína, carboidratos, calorias, hidratação
 // e dieta. Aberta pela linha "Minhas metas" do Me (root stack, por cima das
 // abas, com botão de voltar — mesmo esquema do CompleteProfile).
+// CP-N3.4 — vira "Metas" (mesma rota 'NutritionGoals', a navegação não muda):
+// em cima, DE ONDE vem a meta (3 modos — features/targets/), embaixo o que
+// cada modo edita. Componentes e contas em apps/mobile/src/features/targets/.
 //
 // ── O que a tela faz ──────────────────────────────────────────────────────────
+// • Modo (GET /users/me/targets; salvar = PUT /users/me/targets):
+//   – "O BLENDi calcula" (app): os campos de sempre (proteína, carbo,
+//     calorias — PATCH /users/me) + aviso do limite de 1%/semana quando o
+//     servidor já limitou a perda (weeklyLossAboveLimit applied);
+//   – "Seguir a minha dieta" (diet): sem dieta → atalho para Minha dieta; com
+//     dieta → "Totais da nutricionista" × "Soma calculada" (os dois valores e
+//     a diferença %), avisos de incompleta/teto, lista por tipo de dia no Pro
+//     e cadeado no grátis (paywall 'pro_feature');
+//   – "Definir manualmente" (manual): kcal, P, C, G (kcal calculado se vazio,
+//     aviso de mismatch).
+//   Piso (decisão 2): aviso âmbar com "consulte um profissional"; ao salvar
+//   abaixo do piso, confirmação com o valor do piso (modo app: aqui mesmo,
+//   antes do PATCH, e depois dele um PUT { mode: 'app', confirmFloor: true }
+//   para o servidor guardar a confirmação; diet/manual: 409 do PUT) e
+//   reenvio com confirmFloor. Fuso sincronizado antes do PATCH e do PUT (A9).
+//   400 menor de idade, 409 dieta indisponível e 403 consentimento recusado
+//   viram explicação simples. Consentimento recusado (personalizationAllowed
+//   false) → só o modo app, com explicação. Sem internet → não troca o modo.
+//   Texto fixo: "vale a partir de hoje; os dias passados não mudam".
 // • Quatro campos numéricos validados com os limites de @blendi/shared (nada de
 //   número fixo aqui — ver GOAL_LIMITS em nutritionGoals.utils.ts), com erro
-//   inline por campo só depois que a pessoa digitou algo.
+//   inline por campo só depois que a pessoa digitou algo. Fora do modo app só a
+//   hidratação aparece (as outras metas vêm da dieta ou do modo manual).
 // • Hidratação na unidade do usuário (useUnits, como a Home): ml inteiro no
 //   métrico; fl oz com uma casa decimal no imperial, com faixa derivada da
 //   faixa em ml do shared. O PATCH sempre leva ml inteiro, e "mudou?" é
 //   decidido na unidade exibida (abrir e salvar não troca 2500 ml por 2499).
 // • Dieta em múltipla escolha, com os mesmos cards/textos/alerta de alergia do
 //   onboarding (DietaryPreferencesPicker).
-// • "Salvar" envia no PATCH /users/me SÓ o que mudou. Em sucesso invalida o
-//   perfil e as metas do dia (Home e Diário), mostra o toast e volta ao
-//   Me — a menos que o backend devolva avisos de meta (data.user.warnings):
-//   nesse caso a pessoa fica na tela e cada aviso aparece junto do campo.
+// • "Salvar" envia no PATCH /users/me SÓ o que mudou e, se o modo/base/metas
+//   manuais mudaram, o PUT /users/me/targets (depois do PATCH). Em sucesso
+//   invalida tudo que lê a meta (invalidateAfterGoalChange), mostra o toast e
+//   volta ao Me — a menos que o backend devolva avisos de meta
+//   (data.user.warnings): nesse caso a pessoa fica na tela e cada aviso
+//   aparece junto do campo.
 // • Sair com alteração não salva pede confirmação (beforeRemove).
 // • Proteções contra corrida (achados do pentest, ver
 //   docs/fixes/cp-1.1.1b-testes-pentest.md): duplo toque em "Salvar" envia um só
@@ -60,11 +85,18 @@ import axios from 'axios';
 
 import {
   DEFAULT_DAILY_HYDRATION_TARGET_ML,
+  DEFAULT_DIET_TARGETS_BASIS,
+  borderRadius,
   fontSizes,
   fonts,
   fontWeights,
+  lineHeights,
+  sizes,
   spacing,
   type DietaryPreference,
+  type DietTargetsBasis,
+  type PutTargetsInput,
+  type TargetMode,
 } from '@blendi/shared';
 
 import { api } from '../config/api';
@@ -74,14 +106,41 @@ import { AuthButton } from '../components/ui/AuthButton';
 import { AuthInput } from '../components/ui/AuthInput';
 import { DietaryPreferencesPicker } from '../components/ui/DietaryPreferencesPicker';
 import { NumericKeyboardAccessory, keyboardAccessoryId } from '../components/ui/NumericKeyboardAccessory';
+import { useIsOnline } from '../features/diet/hooks/useRequireOnline';
+import { DietTargetsPanel } from '../features/targets/components/DietTargetsPanel';
+import { ManualTargetsPanel } from '../features/targets/components/ManualTargetsPanel';
+import { TargetModeSelector } from '../features/targets/components/TargetModeSelector';
+import { TargetWarningBox } from '../features/targets/components/TargetWarningBox';
+import { useSaveTargets } from '../features/targets/hooks/useSaveTargets';
+import { useTargetsState } from '../features/targets/hooks/useTargetsState';
+import {
+  EMPTY_MANUAL_TARGETS_TEXTS,
+  MANUAL_TARGET_KEYS,
+  manualTargetsChanged,
+  manualTargetsToTexts,
+  readManualTargetsForm,
+  type ManualTargetKey,
+  type ManualTargetsTexts,
+} from '../features/targets/model/manualTargetsForm';
+import { targetsSaveErrorKey } from '../features/targets/model/targetsSaveError';
+import {
+  availableTargetModes,
+  belowFloorKcal,
+  dietPreviewFor,
+  hasMinorDeficitWarning,
+  isTypedBelowFloor,
+  weeklyLossWarning,
+} from '../features/targets/model/targetsView';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import { useFormatNumbers } from '../hooks/useFormatNumbers';
 import { useUnits } from '../hooks/useUnits';
 import type { TranslationKey } from '../locales/i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/auth.store';
 import { invalidateAfterGoalChange } from '../utils/diaryInvalidation.utils';
 import { getAxiosErrorTranslationKey } from '../utils/error.utils';
+import { syncTimezoneIfNeeded } from '../services/timezone.service';
 import {
   GOAL_FIELDS,
   areGoalDraftsValid,
@@ -92,10 +151,12 @@ import {
   hasUnsavedGoalChanges,
   isGoalFieldInFlOz,
   isGoalTextValid,
+  parseGoalDraftText,
   parsePatchResponseWarnings,
   toggleDietPreference,
   type GoalField,
   type GoalWarnings,
+  type GoalsPatch,
   type GoalsTextDraft,
   type GoalsValues,
 } from '../utils/nutritionGoals.utils';
@@ -134,16 +195,27 @@ const HYDRATION_LABEL_IMPERIAL: TranslationKey = 'nutritionGoals.hydrationLabelI
 // perfil nem o usuário local trouxerem a meta de hidratação (campo opcional).
 const FALLBACK_HYDRATION_TARGET_ML = DEFAULT_DAILY_HYDRATION_TARGET_ML;
 
+/** CP-N3.4 — fora do modo app só a água é editada aqui (as outras metas vêm do modo). */
+const NON_APP_GOAL_FIELDS: readonly GoalField[] = ['dailyHydrationTarget'];
+
 const KEYBOARD_ACCESSORY_ID = 'nutritionGoalsKeyboardAccessory';
+const MANUAL_KEYBOARD_ACCESSORY_ID = 'targetsManualKeyboardAccessory';
 const FOCUS_SCROLL_MARGIN = spacing['3xl'];
 const SCREEN_HORIZONTAL_PADDING = spacing.xl;
 const BACK_BUTTON_SIZE = 36;
-const ICON_SIZE = 16;
-const WARNING_ICON_SIZE = 18;
 
 async function fetchGoalsProfile(): Promise<GoalsProfileResponse> {
   const response = await api.get<GoalsProfileResponse>('/users/me');
   return response.data;
+}
+
+/** Só os campos que o modo mostra (o resto do rascunho não vai no PATCH). */
+function pickDraft(draft: GoalsTextDraft, fields: readonly GoalField[]): GoalsTextDraft {
+  const picked: GoalsTextDraft = {};
+  for (const field of fields) {
+    if (draft[field] !== undefined) picked[field] = draft[field];
+  }
+  return picked;
 }
 
 // ─── Tela ─────────────────────────────────────────────────────────────────────
@@ -152,11 +224,14 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t, locale } = useAppTranslation();
+  const { formatCount } = useFormatNumbers();
   // Mesma fonte da unidade que a Home usa; sem unidade conhecida, métrico (ml).
   const { unitSystem } = useUnits();
   const queryClient = useQueryClient();
   const authUser = useAuthStore((state) => state.user);
   const updateUserProfile = useAuthStore((state) => state.updateUserProfile);
+  const isOnline = useIsOnline();
+  const saveTargets = useSaveTargets();
 
   // ── Valores salvos (baseline) ──────────────────────────────────────────────
 
@@ -166,6 +241,10 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     staleTime: CACHE_CONFIG.USER_PROFILE_TTL,
   });
   const profile = profileResponse?.data.user;
+
+  // CP-N3.4 — o modo da meta e as prévias (só com rede; sem ele, fica o app).
+  const targetsQuery = useTargetsState();
+  const targetsState = targetsQuery.data ?? null;
 
   // O que acabou de ser salvo nesta tela. Vale até o perfil refeito chegar,
   // para a tela não voltar ao valor antigo nem tratar o salvo como alteração.
@@ -206,6 +285,12 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
   const isSavingRef = useRef(false);
   const isMountedRef = useRef(true);
 
+  // CP-N3.4 — rascunho do modo (null = o que está salvo).
+  const [modeDraft, setModeDraft] = useState<TargetMode | null>(null);
+  const [basisDraft, setBasisDraft] = useState<DietTargetsBasis | null>(null);
+  const [manualTexts, setManualTexts] = useState<ManualTargetsTexts | null>(null);
+  const [manualTouched, setManualTouched] = useState<ReadonlySet<ManualTargetKey>>(new Set());
+
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -213,27 +298,71 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     };
   }, []);
 
-  const patch = useMemo(
-    () => (baseline ? buildGoalsPatch(baseline, textDraft, dietDraft, unitSystem) : {}),
-    [baseline, textDraft, dietDraft, unitSystem],
+  // ── Modo da meta (CP-N3.4) ─────────────────────────────────────────────────
+
+  const availableModes = availableTargetModes(targetsState);
+  const savedMode: TargetMode = targetsState?.mode ?? 'app';
+  const selectedModeCandidate = modeDraft ?? savedMode;
+  const selectedMode: TargetMode = availableModes.includes(selectedModeCandidate) ? selectedModeCandidate : 'app';
+  const savedBasis = targetsState?.basis ?? DEFAULT_DIET_TARGETS_BASIS;
+  const selectedBasis = basisDraft ?? savedBasis;
+  const savedManualTexts = useMemo(
+    () => (targetsState ? manualTargetsToTexts(targetsState.manual, String) : EMPTY_MANUAL_TARGETS_TEXTS),
+    [targetsState],
   );
-  const hasUnsavedChanges = baseline
-    ? hasUnsavedGoalChanges(baseline, textDraft, dietDraft, unitSystem)
-    : false;
+  const currentManualTexts = manualTexts ?? savedManualTexts;
+  // A API completa a proteína ausente com a do BLENDi (prévia dos derivados).
+  const fallbackProtein = targetsState?.previews.app.targets.protein ?? baseline?.dailyProteinTarget ?? 0;
+  const manualResult = readManualTargetsForm(currentManualTexts, fallbackProtein);
+  const floorKcal = targetsState?.today.floorKcal ?? null;
+
+  const targetsInput = useMemo((): PutTargetsInput | null => {
+    if (!targetsState) return null;
+    const modeChanged = selectedMode !== targetsState.mode;
+    if (selectedMode === 'app') return modeChanged ? { mode: 'app' } : null;
+    if (selectedMode === 'diet') {
+      return modeChanged || selectedBasis !== targetsState.basis ? { mode: 'diet', basis: selectedBasis } : null;
+    }
+    const manualChanged = manualTexts !== null && manualTargetsChanged(manualTexts, savedManualTexts);
+    if (!modeChanged && !manualChanged) return null;
+    return manualResult.kind === 'ok' ? { mode: 'manual', manual: manualResult.input } : null;
+  }, [targetsState, selectedMode, selectedBasis, manualTexts, savedManualTexts, manualResult]);
+  // Mudou o modo/base/manual mas o manual está inválido: não salva.
+  const targetsDirty =
+    targetsState !== null &&
+    (selectedMode !== targetsState.mode ||
+      (selectedMode === 'diet' && selectedBasis !== targetsState.basis) ||
+      (selectedMode === 'manual' && manualTexts !== null && manualTargetsChanged(manualTexts, savedManualTexts)));
+  const targetsBlocked = targetsDirty && targetsInput === null;
+
+  const visibleGoalFields = selectedMode === 'app' ? GOAL_FIELDS : NON_APP_GOAL_FIELDS;
+  const effectiveTextDraft = useMemo(() => pickDraft(textDraft, visibleGoalFields), [textDraft, visibleGoalFields]);
+
+  const patch = useMemo(
+    () => (baseline ? buildGoalsPatch(baseline, effectiveTextDraft, dietDraft, unitSystem) : {}),
+    [baseline, effectiveTextDraft, dietDraft, unitSystem],
+  );
+  const hasUnsavedChanges =
+    (baseline ? hasUnsavedGoalChanges(baseline, effectiveTextDraft, dietDraft, unitSystem) : false) || targetsDirty;
   const canSave =
     !isSaving &&
-    Object.keys(patch).length > 0 &&
     baseline !== null &&
-    areGoalDraftsValid(textDraft, unitSystem, baseline);
+    (Object.keys(patch).length > 0 || targetsInput !== null) &&
+    !targetsBlocked &&
+    areGoalDraftsValid(effectiveTextDraft, unitSystem, baseline);
+  const canChangeMode = isOnline && targetsState !== null && !isSaving;
 
   // ── Teclado e rolagem ──────────────────────────────────────────────────────
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRefs = useRef<Partial<Record<GoalField, TextInput | null>>>({});
+  const manualInputRefs = useRef<Partial<Record<ManualTargetKey, TextInput | null>>>({});
   const fieldsTopRef = useRef(0);
+  const manualTopRef = useRef(0);
   const fieldOffsetsRef = useRef<Partial<Record<GoalField, number>>>({});
   const focusedFieldRef = useRef<GoalField | null>(null);
   const [focusedField, setFocusedField] = useState<GoalField | null>(null);
+  const [focusedManual, setFocusedManual] = useState<ManualTargetKey | null>(null);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const scrollToField = useCallback((field: GoalField) => {
@@ -268,6 +397,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
   const handleFieldFocus = (field: GoalField) => {
     focusedFieldRef.current = field;
     setFocusedField(field);
+    setFocusedManual(null);
     scrollToField(field);
   };
 
@@ -280,7 +410,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
 
   // "Próximo" leva ao campo seguinte; no último, "Concluir" fecha o teclado.
   const advanceFromField = (field: GoalField) => {
-    const nextField = GOAL_FIELDS[GOAL_FIELDS.indexOf(field) + 1];
+    const nextField = visibleGoalFields[visibleGoalFields.indexOf(field) + 1];
     if (nextField) {
       inputRefs.current[nextField]?.focus();
       return;
@@ -288,7 +418,16 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     Keyboard.dismiss();
   };
 
-  const isLastFieldFocused = focusedField === GOAL_FIELDS[GOAL_FIELDS.length - 1];
+  const isLastFieldFocused = focusedField === visibleGoalFields[visibleGoalFields.length - 1];
+
+  const advanceFromManual = (key: ManualTargetKey) => {
+    const next = MANUAL_TARGET_KEYS[MANUAL_TARGET_KEYS.indexOf(key) + 1];
+    if (next) {
+      manualInputRefs.current[next]?.focus();
+      return;
+    }
+    Keyboard.dismiss();
+  };
 
   // ── Sair com alteração não salva ───────────────────────────────────────────
 
@@ -344,8 +483,91 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     setFormError(null);
   };
 
-  const handleSave = async () => {
-    if (!canSave || isSavingRef.current) {
+  const handleSelectMode = (mode: TargetMode) => {
+    if (!canChangeMode) return;
+    setModeDraft(mode);
+    setFormError(null);
+  };
+
+  const handleSelectBasis = (basis: DietTargetsBasis) => {
+    if (!canChangeMode) return;
+    setBasisDraft(basis);
+    setFormError(null);
+  };
+
+  const handleManualChange = (key: ManualTargetKey, text: string) => {
+    setManualTexts((previous) => ({ ...(previous ?? savedManualTexts), [key]: text }));
+    setManualTouched((previous) => (previous.has(key) ? previous : new Set([...previous, key])));
+    setFormError(null);
+  };
+
+  // Atalho "Cadastrar minha dieta" / "Abrir Minha dieta": a pilha do Diário.
+  const openDietPlan = () => {
+    navigation.navigate('AppFlow', { screen: 'Track', params: { screen: 'DietPlan', initial: false } });
+  };
+
+  // Cadeado dos tipos de dia (grátis). A tela é da pilha raiz: navega direto.
+  const openProPaywall = () => {
+    navigation.navigate('Upgrade', { trigger: 'pro_feature' });
+  };
+
+  /** Campos do PATCH que deram certo: o salvo vira o novo baseline. */
+  const applyPatchSuccess = (sentPatch: GoalsPatch, incomingWarnings: GoalWarnings) => {
+    setSavedValues((previous) => ({ ...previous, ...sentPatch }));
+    setTextDraft({});
+    setDietDraft(null);
+    // Campos enviados agora têm o aviso (ou a ausência dele) desta resposta;
+    // os demais não foram reavaliados e seguem como estavam.
+    setWarnings((previous) => {
+      const next = { ...previous };
+      for (const field of GOAL_FIELDS) {
+        if (sentPatch[field] !== undefined) {
+          delete next[field];
+        }
+      }
+      return { ...next, ...incomingWarnings };
+    });
+  };
+
+  // O Alert chama a versão MAIS NOVA do salvar (depois do PATCH, o rascunho
+  // já foi limpo: o reenvio só repete o PUT, com confirmFloor).
+  const runSaveRef = useRef<(options: { confirmFloor: boolean }) => Promise<void>>(() => Promise.resolve());
+
+  const askFloorConfirmation = (floor: number | null) => {
+    Alert.alert(
+      t('targets.floorConfirm.title'),
+      t('targets.floorConfirm.message', { floor: formatCount(floor ?? floorKcal ?? 0) }),
+      [
+        { text: t('targets.floorConfirm.review'), style: 'cancel' },
+        {
+          text: t('targets.floorConfirm.keep'),
+          onPress: () => {
+            void runSaveRef.current({ confirmFloor: true });
+          },
+        },
+      ],
+    );
+  };
+
+  const runSave = async ({ confirmFloor }: { confirmFloor: boolean }) => {
+    if (isSavingRef.current) {
+      return;
+    }
+    const sentPatch = patch;
+    const hasPatch = Object.keys(sentPatch).length > 0;
+    // CP-N3.4 (decisão 2): no modo app a meta abaixo do piso vai pelo PATCH e
+    // a confirmação é pedida aqui no aparelho (handleSave). Para o servidor
+    // também saber que a pessoa confirmou (floorConfirmedAt/For — sem isso o
+    // aviso e a confirmação voltariam), depois do PATCH vai um PUT
+    // { mode: 'app', confirmFloor: true }. Melhor esforço: o PATCH já salvou.
+    const floorConfirmOnly =
+      targetsInput === null && confirmFloor && selectedMode === 'app' && sentPatch.dailyCalorieTarget !== undefined;
+    const sentTargets: PutTargetsInput | null = targetsInput
+      ? (confirmFloor ? { ...targetsInput, confirmFloor: true } : targetsInput)
+      : floorConfirmOnly
+        ? { mode: 'app', confirmFloor: true }
+        : null;
+    if (!hasPatch && !sentTargets) {
       return;
     }
 
@@ -354,57 +576,110 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     setFormError(null);
     setIsSaving(true);
 
+    let incomingWarnings: GoalWarnings = {};
     try {
-      const response = await api.patch<unknown>('/users/me', patch);
-      const incomingWarnings = parsePatchResponseWarnings(response.data);
+      if (hasPatch) {
+        // A9: "hoje" no servidor é o dia do fuso da conta — quem viajou sem
+        // abrir o app gravaria a meta no dia errado. Falha não impede salvar
+        // (o servidor usa o fuso que já tem); o PUT abaixo faz o mesmo.
+        try {
+          await syncTimezoneIfNeeded();
+        } catch {
+          // Segue com o fuso que o servidor já tem.
+        }
+        try {
+          const response = await api.patch<unknown>('/users/me', sentPatch);
+          incomingWarnings = parsePatchResponseWarnings(response.data);
+        } catch (error) {
+          if (isMountedRef.current) {
+            const translationKey = axios.isAxiosError(error)
+              ? getAxiosErrorTranslationKey(error)
+              : 'errors.network_internal_server_error';
+            setFormError(t(translationKey));
+          }
+          return;
+        }
 
-      // WeeklyReport e History leem as metas direto do usuário local (Zustand),
-      // sem passar pela query — o Me fazia o mesmo ao salvar uma meta.
-      updateUserProfile(patch);
+        // WeeklyReport e History leem as metas direto do usuário local (Zustand),
+        // sem passar pela query — o Me fazia o mesmo ao salvar uma meta.
+        updateUserProfile(sentPatch);
 
-      // A meta que a Home e o Diário mostram vem de /nutrition/day.
-      await invalidateAfterGoalChange(queryClient);
+        // A meta que a Home e o Diário mostram vem de /nutrition/day. Com PUT
+        // em seguida, quem invalida é ele (uma vez só, depois de tudo). Sem
+        // esperar as releituras: as chaves já ficam velhas na hora da chamada
+        // (inclusive ['targets'], que esta tela observa e relê).
+        if (!sentTargets) {
+          void invalidateAfterGoalChange(queryClient);
+        }
+
+        if (isMountedRef.current) {
+          applyPatchSuccess(sentPatch, incomingWarnings);
+        }
+      }
+
+      if (sentTargets && floorConfirmOnly) {
+        // Só a confirmação do piso: falhou (sem rede, toque duplo…) → a meta
+        // já está salva; só falta a invalidação que o PUT faria.
+        const outcome = await saveTargets(sentTargets);
+        if (outcome.status !== 'saved') {
+          void invalidateAfterGoalChange(queryClient);
+        }
+      } else if (sentTargets) {
+        const outcome = await saveTargets(sentTargets);
+        if (outcome.status === 'busy') {
+          return;
+        }
+        if (outcome.status === 'error') {
+          if (!isMountedRef.current) {
+            return;
+          }
+          if (outcome.error.kind === 'floorConfirmation') {
+            askFloorConfirmation(outcome.error.floorKcal);
+          } else {
+            setFormError(t(targetsSaveErrorKey(outcome.error)));
+          }
+          return;
+        }
+        if (isMountedRef.current) {
+          setModeDraft(null);
+          setBasisDraft(null);
+          setManualTexts(null);
+          setManualTouched(new Set());
+        }
+      }
+
+      showToast(t('nutritionGoals.saved'));
 
       // A pessoa pode ter saído da tela (descartando) com o envio em voo: o
       // servidor salvou e o resto do app já foi avisado acima, mas não há mais
       // tela para atualizar nem para fechar (um goBack aqui desempilharia outra).
       if (!isMountedRef.current) {
-        showToast(t('nutritionGoals.saved'));
         return;
       }
-
-      setSavedValues((previous) => ({ ...previous, ...patch }));
-      setTextDraft({});
-      setDietDraft(null);
-      // Campos enviados agora têm o aviso (ou a ausência dele) desta resposta;
-      // os demais não foram reavaliados e seguem como estavam.
-      setWarnings((previous) => {
-        const next = { ...previous };
-        for (const field of GOAL_FIELDS) {
-          if (patch[field] !== undefined) {
-            delete next[field];
-          }
-        }
-        return { ...next, ...incomingWarnings };
-      });
-
-      showToast(t('nutritionGoals.saved'));
 
       if (Object.keys(incomingWarnings).length === 0) {
         allowLeaveRef.current = true;
         navigation.goBack();
       }
-    } catch (error) {
-      if (isMountedRef.current) {
-        const translationKey = axios.isAxiosError(error)
-          ? getAxiosErrorTranslationKey(error)
-          : 'errors.network_internal_server_error';
-        setFormError(t(translationKey));
-      }
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
     }
+  };
+  runSaveRef.current = runSave;
+
+  const handleSave = () => {
+    if (!canSave || isSavingRef.current) {
+      return;
+    }
+    // Modo app: a meta digitada vai pelo PATCH (sem 409 do servidor) — a
+    // confirmação do piso é feita aqui, com o piso que o servidor informou.
+    const typedCalories = patch.dailyCalorieTarget;
+    if (selectedMode === 'app' && isTypedBelowFloor(typedCalories, floorKcal)) {
+      askFloorConfirmation(floorKcal);
+      return;
+    }
+    void runSave({ confirmFloor: false });
   };
 
   // ── Estilos ────────────────────────────────────────────────────────────────
@@ -430,9 +705,9 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     backButton: {
       width: BACK_BUTTON_SIZE,
       height: BACK_BUTTON_SIZE,
-      borderRadius: 10,
+      borderRadius: borderRadius.md,
       backgroundColor: colors.overlay.plum[6],
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[12],
       alignItems: 'center',
       justifyContent: 'center',
@@ -448,7 +723,10 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       color: colors.text.secondary,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
-      lineHeight: 22,
+      lineHeight: fontSizes.md * lineHeights.normal,
+    },
+    modeSection: {
+      gap: spacing.md,
     },
     fields: {
       gap: spacing.md,
@@ -461,8 +739,8 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       alignItems: 'flex-start',
       gap: spacing.md,
       padding: spacing.lg,
-      borderRadius: 12,
-      borderWidth: 1,
+      borderRadius: borderRadius.md,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.warning[34],
       backgroundColor: colors.overlay.warning[12],
     },
@@ -471,7 +749,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       color: colors.text.secondary,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
-      lineHeight: 20,
+      lineHeight: fontSizes.sm * lineHeights.normal,
     },
     notice: {
       flexDirection: 'row',
@@ -484,7 +762,18 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       color: colors.text.tertiary,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
-      lineHeight: 18,
+      lineHeight: fontSizes.xs * lineHeights.normal,
+    },
+    retry: {
+      minHeight: sizes.touchTarget,
+      justifyContent: 'center',
+      alignSelf: 'flex-start',
+    },
+    retryText: {
+      color: colors.brand.pulse,
+      fontFamily: fonts.body,
+      fontSize: fontSizes.md,
+      fontWeight: fontWeights.bold,
     },
     dietSection: {
       gap: spacing.md,
@@ -500,7 +789,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       paddingHorizontal: SCREEN_HORIZONTAL_PADDING,
       paddingTop: spacing.lg,
       gap: spacing.md,
-      borderTopWidth: 1,
+      borderTopWidth: sizes.hairline,
       borderTopColor: colors.overlay.plum[10],
     },
     errorText: {
@@ -519,6 +808,93 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
 
   const currentDiet = dietDraft ?? baseline.dietaryPreferences;
 
+  // ── Avisos do modo escolhido ───────────────────────────────────────────────
+
+  const modeWarnings: Array<{ key: string; message: string }> = [];
+  if (targetsState) {
+    if (selectedMode === 'app') {
+      const typedText = effectiveTextDraft.dailyCalorieTarget;
+      const typed = typedText !== undefined ? parseGoalDraftText('dailyCalorieTarget', typedText, unitSystem) : null;
+      const calories = typed ?? baseline.dailyCalorieTarget;
+      if (isTypedBelowFloor(calories, floorKcal)) {
+        modeWarnings.push({ key: 'floor', message: t('targets.belowFloor', { floor: formatCount(floorKcal ?? 0) }) });
+      }
+      const weekly = weeklyLossWarning(targetsState.previews.app.warnings);
+      if (weekly?.applied) {
+        modeWarnings.push({ key: 'weekly', message: t('targets.weeklyLossApplied', { percent: formatCount(weekly.maxWeeklyLossPercent) }) });
+      }
+    } else if (selectedMode === 'manual') {
+      const calories = manualResult.kind === 'ok' ? manualResult.completed?.calories : null;
+      if (isTypedBelowFloor(calories, floorKcal)) {
+        modeWarnings.push({ key: 'floor', message: t('targets.belowFloor', { floor: formatCount(floorKcal ?? 0) }) });
+      }
+      const weekly = manualTexts === null && targetsState.previews.manual ? weeklyLossWarning(targetsState.previews.manual.warnings) : null;
+      if (weekly) {
+        modeWarnings.push({ key: 'weekly', message: t('targets.weeklyLossWarning', { percent: formatCount(weekly.maxWeeklyLossPercent) }) });
+      }
+    } else if (targetsState.previews.diet) {
+      const preview = dietPreviewFor(targetsState.previews.diet, selectedBasis);
+      const previewWarnings = preview?.warnings ?? [];
+      const floor = belowFloorKcal(previewWarnings);
+      if (floor !== null) {
+        modeWarnings.push({ key: 'floor', message: t('targets.belowFloor', { floor: formatCount(floor) }) });
+      }
+      const weekly = weeklyLossWarning(previewWarnings);
+      if (weekly) {
+        modeWarnings.push({ key: 'weekly', message: t('targets.weeklyLossWarning', { percent: formatCount(weekly.maxWeeklyLossPercent) }) });
+      }
+      if (hasMinorDeficitWarning(previewWarnings)) {
+        modeWarnings.push({ key: 'minor', message: t('targets.minorDeficit') });
+      }
+    }
+  }
+
+  const renderModeSection = () => {
+    if (!targetsState) {
+      if (targetsQuery.isError) {
+        return (
+          <View style={styles.modeSection} testID="targets-mode-error">
+            <TargetWarningBox tone="info" message={t(isOnline ? 'targets.loadError' : 'targets.offlineMode')} />
+            {isOnline ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => { void targetsQuery.refetch(); }}
+                style={styles.retry}
+                testID="targets-mode-retry"
+              >
+                <Text style={styles.retryText}>{t('common.actions.retry')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      }
+      return (
+        <Text style={styles.noticeText} testID="targets-mode-loading">
+          {t('targets.loading')}
+        </Text>
+      );
+    }
+
+    return (
+      <View style={styles.modeSection} testID="targets-mode-section">
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {t('targets.modeTitle')}
+        </Text>
+        {!targetsState.personalizationAllowed ? (
+          <TargetWarningBox message={t('targets.consentDeclined')} testID="targets-consent-declined" />
+        ) : null}
+        <TargetModeSelector
+          disabled={!canChangeMode}
+          modes={availableModes}
+          onSelect={handleSelectMode}
+          selected={selectedMode}
+        />
+        {!isOnline ? <TargetWarningBox tone="info" message={t('targets.offlineMode')} testID="targets-offline" /> : null}
+        <TargetWarningBox tone="info" message={t('targets.fromToday')} testID="targets-from-today" />
+      </View>
+    );
+  };
+
   const renderField = (field: GoalField) => {
     const draftText = textDraft[field];
     const { min, max } = getGoalDisplayLimits(field, unitSystem);
@@ -536,7 +912,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
           })
         : undefined;
     const fieldWarnings = warnings[field] ?? [];
-    const isLast = field === GOAL_FIELDS[GOAL_FIELDS.length - 1];
+    const isLast = field === visibleGoalFields[visibleGoalFields.length - 1];
 
     return (
       <View
@@ -572,7 +948,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
                 <Ionicons
                   color={colors.feedback.warning}
                   name="alert-circle-outline"
-                  size={WARNING_ICON_SIZE}
+                  size={sizes.iconMd}
                 />
                 <Text style={styles.warningText}>{t(warningKey)}</Text>
               </View>
@@ -602,11 +978,11 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
             <Pressable
               accessibilityLabel={t('common.actions.back')}
               accessibilityRole="button"
-              hitSlop={8}
+              hitSlop={spacing.md}
               onPress={() => { navigation.goBack(); }}
               style={styles.backButton}
             >
-              <Ionicons color={colors.text.primary} name="arrow-back" size={18} />
+              <Ionicons color={colors.text.primary} name="arrow-back" size={sizes.iconMd} />
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>
               {t('nutritionGoals.title')}
@@ -615,6 +991,51 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
 
           <Text style={styles.subtitle}>{t('nutritionGoals.subtitle')}</Text>
 
+          {renderModeSection()}
+
+          {selectedMode === 'diet' && targetsState ? (
+            <DietTargetsPanel
+              basis={selectedBasis}
+              diet={targetsState.previews.diet}
+              disabled={!canChangeMode}
+              isPro={targetsState.isPro}
+              onLockedPress={openProPaywall}
+              onOpenDiet={openDietPlan}
+              onSelectBasis={handleSelectBasis}
+            />
+          ) : null}
+
+          {selectedMode === 'manual' && targetsState ? (
+            <View
+              onLayout={(event: LayoutChangeEvent) => {
+                manualTopRef.current = event.nativeEvent.layout.y;
+              }}
+            >
+              <ManualTargetsPanel
+                accessoryId={MANUAL_KEYBOARD_ACCESSORY_ID}
+                disabled={isSaving || !isOnline}
+                onChangeText={handleManualChange}
+                onFocusField={(key) => {
+                  focusedFieldRef.current = null;
+                  setFocusedField(null);
+                  setFocusedManual(key);
+                  scrollRef.current?.scrollTo({ y: Math.max(0, manualTopRef.current - FOCUS_SCROLL_MARGIN), animated: true });
+                }}
+                onSubmitField={advanceFromManual}
+                registerInput={(key, node) => {
+                  manualInputRefs.current[key] = node;
+                }}
+                result={manualResult}
+                texts={currentManualTexts}
+                touched={manualTouched}
+              />
+            </View>
+          ) : null}
+
+          {modeWarnings.map(({ key, message }) => (
+            <TargetWarningBox key={key} message={message} testID={`targets-warning-${key}`} />
+          ))}
+
           <View
             onLayout={(event: LayoutChangeEvent) => {
               fieldsTopRef.current = event.nativeEvent.layout.y;
@@ -622,13 +1043,15 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
             style={styles.fields}
             testID="goal-fields"
           >
-            {GOAL_FIELDS.map(renderField)}
+            {visibleGoalFields.map(renderField)}
           </View>
 
-          <View style={styles.notice}>
-            <Ionicons color={colors.text.tertiary} name="information-circle-outline" size={ICON_SIZE} />
-            <Text style={styles.noticeText}>{t('nutritionGoals.recalcNotice')}</Text>
-          </View>
+          {selectedMode === 'app' ? (
+            <View style={styles.notice}>
+              <Ionicons color={colors.text.tertiary} name="information-circle-outline" size={sizes.iconSm} />
+              <Text style={styles.noticeText}>{t('nutritionGoals.recalcNotice')}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.dietSection}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>
@@ -653,7 +1076,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
             </Text>
           ) : null}
 
-          <AuthButton disabled={!canSave} loading={isSaving} onPress={() => { void handleSave(); }}>
+          <AuthButton disabled={!canSave} loading={isSaving} onPress={handleSave}>
             {t('common.actions.save')}
           </AuthButton>
         </View>
@@ -670,6 +1093,19 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
           }
         }}
       />
+      {selectedMode === 'manual' && targetsState ? (
+        <NumericKeyboardAccessory
+          isLastField={focusedManual === MANUAL_TARGET_KEYS[MANUAL_TARGET_KEYS.length - 1]}
+          nativeID={MANUAL_KEYBOARD_ACCESSORY_ID}
+          onNext={() => {
+            if (focusedManual) {
+              advanceFromManual(focusedManual);
+            } else {
+              Keyboard.dismiss();
+            }
+          }}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

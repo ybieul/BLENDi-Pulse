@@ -12,12 +12,14 @@ import {
   PAYWALL_TRIGGERS,
   SHARE_CARD_TYPES,
 } from '../calorieCounter';
+import { HEALTH_DATA_CONSENT_STATUSES, PLAN_FOLLOWING_ANSWERS } from '../targets/targetConstants';
 import { TUTORIAL_CONTENT } from '../tutorial/tutorial.content';
 import { isSensitiveFieldName } from '../utils/logRedaction';
 import {
   ANALYTICS_EVENTS,
   type AnalyticsPropertySpec,
   isAnalyticsEventName,
+  isAnalyticsScreenName,
   sanitizeAnalyticsEvent,
 } from './events';
 
@@ -99,6 +101,9 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       // CP-N3.3 — marcar refeição da dieta (app): opção e se foi no horário.
       meal_marked: ['option', 'on_time'],
       meal_skipped: [],
+      // CP-N3.4 — resposta do plano alimentar e do consentimento (só a resposta).
+      onboarding_diet_answer: ['answer'],
+      health_data_consent_answered: ['status'],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);
@@ -112,6 +117,20 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
     for (const event of ['subscription_renewed', 'subscription_cancel_requested', 'subscription_expired', 'diet_created'] as const) {
       assert.equal(ANALYTICS_EVENTS[event].source, 'server');
     }
+  });
+
+  it('CP-N3.4: respostas do onboarding usam as listas fechadas do shared', () => {
+    assert.deepEqual([...ANALYTICS_EVENTS.onboarding_diet_answer.properties.answer.values], [...PLAN_FOLLOWING_ANSWERS]);
+    assert.deepEqual([...ANALYTICS_EVENTS.health_data_consent_answered.properties.status.values], [...HEALTH_DATA_CONSENT_STATUSES]);
+    assert.equal(ANALYTICS_EVENTS.onboarding_diet_answer.source, 'app');
+    assert.equal(ANALYTICS_EVENTS.health_data_consent_answered.source, 'app');
+    for (const screen of ['OnboardingPlanFollowing', 'OnboardingHealthConsent']) {
+      assert.ok(isAnalyticsScreenName(screen), screen);
+    }
+    // Valor de saúde junto é descartado pelo filtro; resposta fora da lista some.
+    const result = sanitizeAnalyticsEvent('health_data_consent_answered', { status: 'granted', weightKg: 80, age: 30, sex: 'female' });
+    assert.deepEqual(result?.properties, { status: 'granted' });
+    assert.deepEqual(sanitizeAnalyticsEvent('onboarding_diet_answer', { answer: 'outra' })?.properties, {});
   });
 
   it('ai_quota_* usa a lista fechada de features de IA', () => {

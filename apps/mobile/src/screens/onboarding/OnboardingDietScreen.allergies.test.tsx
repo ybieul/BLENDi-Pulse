@@ -59,7 +59,7 @@ describe('OnboardingDietScreen — alergias (CP-B6)', () => {
 
     fireEvent.press(utils.getByTestId('allergy-option-sesame'));
     fireEvent.press(utils.getByText('onboarding.diet.continueNoRestrictions'));
-    expect(navigate).toHaveBeenCalledWith('OnboardingBody');
+    expect(navigate).toHaveBeenCalledWith('OnboardingHealthConsent');
     expect(useOnboardingStore.getState().allergies).toEqual({ common: [], custom: [] });
   });
 

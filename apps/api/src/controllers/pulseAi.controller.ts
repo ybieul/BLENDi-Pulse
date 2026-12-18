@@ -116,6 +116,8 @@ import {
 import { describeErrorForLog } from '../utils/logSafety.utils';
 import { logger } from '../utils/logger';
 
+import { TARGET_USER_FIELDS, type TargetUser } from '../services/dailyTarget.service';
+import { todayTargetsForPrompt } from '../services/promptTargets.service';
 import { ENTITLEMENT_PROJECTION, FREE_PLAN_QUERY_FILTER, getEntitlement } from '../utils/entitlement.utils';
 // CP-B7: a resolução da idade foi para alcoholAge.utils.ts (também usada
 // pelo Pantry Scanner); reexportada aqui para quem já importava daqui.
@@ -408,6 +410,8 @@ async function rollbackPulseAiAccessReservation(
 async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfile | null> {
   const user = await UserModel.findById(userId)
     .select({
+      // CP-N3.4 (item 15): campos da meta de HOJE (modo da conta) para o prompt.
+      ...TARGET_USER_FIELDS,
       birthDate: 1,
       hasRealBodyProfile: 1,
       alcoholAgeConfirmed: 1,
@@ -436,6 +440,14 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
     return null;
   }
 
+  // CP-N3.4 (item 15) — metas de HOJE (modo app, dieta ou manual), não as
+  // do perfil; falha → as do perfil, já resolvidas.
+  const promptTargets = await todayTargetsForPrompt(user as unknown as TargetUser, {
+    dailyProteinTarget: user.dailyProteinTarget,
+    dailyCarbTarget: resolveDailyTargets(user).carbs,
+    dailyCalorieTarget: user.dailyCalorieTarget,
+  });
+
   return {
     id: String(user._id),
     blendiModel: user.blendiModel as BlendiModel,
@@ -448,9 +460,7 @@ async function findPulseAiUserProfile(userId: string): Promise<PulseAiUserProfil
     locale: user.locale as UserLocale,
     unitSystem: user.unitSystem as UserUnitSystem,
     timezone: user.timezone,
-    dailyProteinTarget: user.dailyProteinTarget,
-    dailyCarbTarget: resolveDailyTargets(user).carbs,
-    dailyCalorieTarget: user.dailyCalorieTarget,
+    ...promptTargets,
     dailyAiUsage: user.dailyAiUsage ?? 0,
     // CP-N0.3a: antes virava `new Date()` — parecia "hoje" para sempre, o
     // reset nunca rodava e a cota diária nunca zerava.

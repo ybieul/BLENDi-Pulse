@@ -11,10 +11,14 @@
 // Os dados exibidos vêm dos parâmetros da rota (o que foi salvo), não do
 // onboarding store, que o resetOnboarding() limpa.
 //
-// Se o app for fechado durante a animação, o PATCH já foi salvo mas o
-// onboarding_completed continua 'false' no MMKV: na próxima abertura a pessoa
-// refaz o onboarding (store em memória, recomeça do zero) e o novo PATCH
-// sobrescreve o anterior.
+// CP-N3.4 (C5): a conclusão já foi gravada no servidor pelo PATCH final
+// (completingOnboarding: true) e a marca do aparelho já diz "concluído": se o
+// app for fechado durante a animação, a próxima abertura vai direto ao app.
+//
+// CP-N3.4: quem respondeu que segue um plano alimentar (da nutricionista ou
+// o próprio) vê, no fim, o card "Cadastrar minha dieta agora" / "Depois" —
+// a tela espera a escolha em vez de sair sozinha. "Cadastrar" deixa a
+// intenção para a Home abrir a Minha dieta (postOnboardingIntent.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -22,6 +26,7 @@ import {
   Animated,
   BackHandler,
   Easing,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -32,7 +37,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, lineHeights, sizes, spacing } from '@blendi/shared';
 import { AuroraBackground } from '../../components/ui/AuroraBackground';
 import { AUTH_INPUT_MAX_FONT_SIZE_MULTIPLIER } from '../../components/ui/AuthInput';
 import { DIET_OPTIONS } from '../../components/ui/DietaryPreferencesPicker';
@@ -45,6 +50,8 @@ import type { OnboardingScreenProps } from '../../navigation/types';
 import { useAuthStore } from '../../store/auth.store';
 import { useOnboardingStore } from '../../store/onboarding.store';
 import { BLENDER_OPTIONS } from '../../utils/blenderOwnership.utils';
+import { AuthButton } from '../../components/ui/AuthButton';
+import { setPostOnboardingIntent } from '../../features/onboarding/postOnboardingIntent';
 
 // ─── Constantes ────────────────────────────────────────────────────────────────
 
@@ -96,7 +103,10 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
     dailyCalorieTarget,
     dailyCarbTarget,
     dietaryPreferences,
+    planFollowing,
   } = route.params;
+  // CP-N3.4: o card da dieta só para quem segue um plano.
+  const offersDietSetup = planFollowing === 'nutritionist' || planFollowing === 'self';
 
   const colors = useColors();
   const { t, locale } = useAppTranslation();
@@ -169,9 +179,13 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
 
   // ── Saída única da tela ──────────────────────────────────────────────────────
 
-  const concluirOnboarding = useCallback(async () => {
+  const concluirOnboarding = useCallback(async (options: { openDietPlan?: boolean } = {}) => {
     if (hasFinished.current) return;
     hasFinished.current = true;
+
+    if (options.openDietPlan) {
+      setPostOnboardingIntent(useAuthStore.getState().user?.id ?? null, 'dietPlan');
+    }
 
     // CP-1.1.3 (Free Trial): o paywall do fim do onboarding entra AQUI, antes
     // de concluir. Hoje a tela vai direto para a Home.
@@ -208,7 +222,10 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
       if (next >= FILL_DURATION_MS) clearInterval(tickId);
     }, TICK_MS);
 
-    const finishId = setTimeout(() => { void concluirOnboarding(); }, BUILDING_PLAN_DURATION_MS);
+    // Com o card da dieta, a saída é pelos botões dele.
+    const finishId = offersDietSetup
+      ? null
+      : setTimeout(() => { void concluirOnboarding(); }, BUILDING_PLAN_DURATION_MS);
 
     let ringAnimation: Animated.CompositeAnimation | null = null;
     if (!reduceMotion) {
@@ -223,11 +240,11 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
 
     return () => {
       clearInterval(tickId);
-      clearTimeout(finishId);
+      if (finishId !== null) clearTimeout(finishId);
       ringAnimation?.stop();
       ringProgress.stopAnimation();
     };
-  }, [concluirOnboarding, reduceMotion, ringProgress]);
+  }, [concluirOnboarding, offersDietSetup, reduceMotion, ringProgress]);
 
   // Com "reduzir movimento", o anel só pula para o valor do passo atual.
   useEffect(() => {
@@ -376,6 +393,36 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
       fontSize: fontSizes.md,
       lineHeight: 22,
     },
+    dietCard: {
+      gap: spacing.lg,
+      padding: spacing.xl,
+      borderRadius: borderRadius.lg,
+      borderWidth: sizes.hairline,
+      borderColor: colors.brand.pulse,
+      backgroundColor: colors.overlay.plum[7],
+    },
+    dietCardTitle: {
+      color: colors.text.primary,
+      fontFamily: fonts.display,
+      fontSize: fontSizes.xl,
+    },
+    dietCardBody: {
+      color: colors.text.secondary,
+      fontFamily: fonts.body,
+      fontSize: fontSizes.md,
+      lineHeight: fontSizes.md * lineHeights.normal,
+    },
+    laterButton: {
+      minHeight: sizes.touchTarget,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    laterText: {
+      color: colors.text.secondary,
+      fontFamily: fonts.body,
+      fontSize: fontSizes.md,
+      fontWeight: fontWeights.medium,
+    },
   });
 
   return (
@@ -454,6 +501,33 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
             );
           })}
         </View>
+
+        {offersDietSetup && isComplete ? (
+          <View testID="building-plan-diet-card" style={styles.dietCard}>
+            <Text style={styles.dietCardTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {t('onboardingPlan.dietCard.title')}
+            </Text>
+            <Text style={styles.dietCardBody} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {t(planFollowing === 'nutritionist' ? 'onboardingPlan.dietCard.bodyNutritionist' : 'onboardingPlan.dietCard.body')}
+            </Text>
+            <AuthButton
+              testID="building-plan-diet-now"
+              onPress={() => { void concluirOnboarding({ openDietPlan: true }); }}
+            >
+              {t('onboardingPlan.dietCard.cta')}
+            </AuthButton>
+            <Pressable
+              testID="building-plan-diet-later"
+              onPress={() => { void concluirOnboarding(); }}
+              style={styles.laterButton}
+              accessibilityRole="button"
+            >
+              <Text style={styles.laterText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                {t('onboardingPlan.dietCard.later')}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <View
           testID="building-plan-fact"

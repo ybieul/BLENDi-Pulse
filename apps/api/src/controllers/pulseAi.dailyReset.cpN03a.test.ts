@@ -42,6 +42,11 @@ function resetDateMatches(stored: Date | null | undefined, wanted: unknown): boo
   return stored instanceof Date && wanted instanceof Date && stored.getTime() === wanted.getTime();
 }
 
+// CP-N3.4 (item 15) — metas de HOJE no prompt: sem DailyTarget neste teste,
+// valem as metas do perfil que o controller já resolveu (o fallback).
+mock.module('../services/promptTargets.service', {
+  namedExports: { todayTargetsForPrompt: async (_user: unknown, fallback: unknown) => fallback },
+});
 mock.module('../models/User', {
   namedExports: {
     UserModel: {
