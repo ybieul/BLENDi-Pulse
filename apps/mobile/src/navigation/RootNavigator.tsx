@@ -11,6 +11,7 @@ import {
   nextHealthConsentGateState,
 } from '../features/consent/healthConsentGateDecision';
 import { HealthDataConsentGateScreen } from '../features/consent/HealthDataConsentGateScreen';
+import { TutorialProvider } from '../features/tutorial/TutorialProvider';
 import { TutorialsScreen } from '../features/tutorial/TutorialsScreen';
 import { HealthDataPrivacyScreen } from '../features/consent/HealthDataPrivacyScreen';
 import { AppNavigator } from './AppNavigator';
@@ -82,6 +83,8 @@ export function RootNavigator() {
   // "lembrar" a decisão): só muda quando a regra manda mudar.
   if (nextGateState !== gateState) setGateState(nextGateState);
   const showHealthConsentGate = nextGateState.branch === 'gate';
+  // CP-N3.5: o tutorial liga só no ramo do app (AppFlow + rotas da raiz).
+  const isAppBranch = isAuthenticated && !isNewUser && !showHealthConsentGate;
 
   if (isRestoringSession) {
     return <NavigationSplashScreen />;
@@ -93,7 +96,11 @@ export function RootNavigator() {
     },
   });
 
+  // CP-N3.5: o TutorialProvider envolve o stack raiz inteiro (sempre o mesmo
+  // nó, para trocar de ramo não remontar a navegação); `active` liga o motor
+  // só no ramo do app. Assim a página Tutoriais (rota da raiz) lê o motor.
   return (
+    <TutorialProvider active={isAppBranch}>
     <RootStack.Navigator
       screenOptions={{
         headerShown: false,
@@ -121,5 +128,6 @@ export function RootNavigator() {
         <RootStack.Screen name="AuthFlow" component={AuthNavigator} />
       )}
     </RootStack.Navigator>
+    </TutorialProvider>
   );
 }

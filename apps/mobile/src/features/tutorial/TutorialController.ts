@@ -40,8 +40,11 @@ export interface TutorialEnvironment {
   navigateTo: (screen: string) => boolean;
   /** Espera a âncora aparecer, rola até ela e mede. null = não apareceu a tempo. */
   resolveAnchor: (anchorId: string, screen: string, isCancelled: () => boolean) => Promise<TutorialRect | null>;
-  /** Mede de novo a âncora já resolvida (layout, teclado, rotação). */
-  measureAnchor: (anchorId: string) => Promise<TutorialRect | null>;
+  /**
+   * Mede de novo a âncora já resolvida (layout, teclado, rotação). `screen`
+   * (CP-N3.5): a tela da etapa, para recortar pela área visível da rolagem.
+   */
+  measureAnchor: (anchorId: string, screen?: string) => Promise<TutorialRect | null>;
   /** Sem folha, paywall, celebração ou alerta por cima. */
   isSurfaceFree: () => boolean;
   subscribeSurface: (listener: () => void) => () => void;
@@ -495,7 +498,7 @@ export class TutorialController {
     const { step, phase, isRunning } = this.state;
     if (!isRunning || phase !== 'showing' || !step?.anchor) return;
     const generation = this.generation;
-    const rect = await this.options.env.measureAnchor(step.anchor).catch(() => null);
+    const rect = await this.options.env.measureAnchor(step.anchor, step.screen).catch(() => null);
     if (generation !== this.generation || this.state.step?.id !== step.id || this.state.phase !== 'showing') return;
     if (!rect) {
       // Âncora sumiu (tela re-renderizou): resolve a mesma etapa de novo.

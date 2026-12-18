@@ -73,9 +73,14 @@ jest.mock('../../store/network.store', () => {
 jest.mock('../tutorial/TutorialProvider', () => ({
   TutorialProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('../tutorial/TutorialAnchor', () => ({
-  TutorialAnchor: ({ children }: { children: React.ReactNode }) => children,
-}));
+// CP-N3.5: a âncora vira uma View com testID, para conferir o que ela embrulha.
+jest.mock('../tutorial/TutorialAnchor', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
+  const { View } = require('react-native') as typeof import('react-native');
+  return {
+    TutorialAnchor: ({ id, children }: { id: string; children: React.ReactNode }) => <View testID={`anchor-${id}`}>{children}</View>,
+  };
+});
 jest.mock('../../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../../screens/HomeScreen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
@@ -309,6 +314,14 @@ describe('CP-N2.2 — botão "+ Registrar" na barra', () => {
     expect(plus.props.accessibilityRole).toBe('button');
     expect(within(plus).getByText('Registrar')).toBeTruthy();
     for (const label of ['Início', 'Pulse AI', 'Diário', 'Perfil']) expect(screen.getByText(label)).toBeTruthy();
+  });
+
+  it('CP-N3.5: a âncora do tutorial embrulha só o círculo do "+" (que sobe para fora do item), não o item inteiro', () => {
+    renderApp();
+    const anchor = screen.getByTestId('anchor-register.button');
+    expect(within(anchor).getByTestId('tab-register-shell')).toBeTruthy();
+    expect(within(anchor).queryByText('Registrar')).toBeNull();
+    expect(within(screen.getByTestId('tab-register')).getByTestId('anchor-register.button')).toBeTruthy();
   });
 
   it('tocar abre o Painel sem sair da aba; segurar é o mesmo que tocar', () => {

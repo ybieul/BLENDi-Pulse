@@ -274,3 +274,41 @@ Testes novos ou alterados neste CP:
 17. **ⓘ com leitor de tela:** lê "Saiba mais sobre <tema>, botão".
 18. **Convite do card Hoje:** dispensar o convite → rodar o tema Dieta → o convite continua dispensado.
 19. **App antigo (build do N3.4) com a API nova:** o tour abre normal, sem as etapas de dieta, e o progresso sincroniza sem erro.
+
+## 10. Correções depois do teste no aparelho (18/12/2026)
+
+O teste no aparelho mostrou 4 problemas. Os 4 prints eram do modo novidades: 17 etapas para uma conta com dieta e sem Pro.
+
+| # | Sintoma | Causa | Correção |
+|---|---|---|---|
+| 1 | Página Tutoriais em "Carregando os tutoriais." para sempre; "Tutorial completo" sem efeito | A rota `Tutorials` é da raiz (ao lado de `AppFlow`), e o `TutorialProvider` ficava só dentro do `AppNavigator`. A página lia o valor padrão do contexto: `topics: []`, `replay`/`startTopic` vazios. O teste da página simulava o `useTutorial` e não pegou. | O `TutorialProvider` envolve o stack raiz no `RootNavigator`, sempre o mesmo nó, para trocar de ramo não remontar a navegação. A prop nova `active` só liga o motor no ramo do app; fora dele não há motor, balão nem busca da dieta (`useDietPlan({ enabled })`). O `AppNavigator` não monta mais o Provider. |
+| 2 | Registrar (etapas `register.button` e `blend.fromRegister`): destaque deslocado para baixo, com o topo do círculo fora do recorte | A âncora embrulhava o item inteiro da barra, e o círculo do "+" sobe para fora dele (margem negativa de cerca de −28 pt, `tabBarMetrics.ts`). `measureInWindow` não inclui o que transborda. | A âncora vai no círculo (`tab-register-shell`, no `tabBarIcon` do `AppNavigator`), só na cópia `focused: false`, porque a barra desenha o ícone duas vezes. O `RegisterTabButton` voltou a ser só o botão. |
+| 3 | Prévia, etapa dos alimentos: destaque até o fim da tela, cobrindo a barra de abas, e a tela não rolava | Duas causas. (a) Âncora mais alta que a área visível contava como visível com o topo em qualquer ponto, mesmo no fim, então não rolava. (b) O recorte só era limitado pela janela, não pela área da rolagem. | (a) Âncora alta só conta como visível com o topo na parte de cima (a 20%). (b) A âncora dentro da rolagem é recortada pela área visível (`clipRectToViewport`), tanto na primeira medida quanto nas re-medidas (`measureAnchor` recebe a tela). (c) `dietPreview.foods` passou a ser só a primeira linha de alimento: a lista inteira passa da tela e o balão não teria lugar. |
+| 4 | Home rolada nas etapas do Registrar ("Hoj" embaixo do relógio) | A âncora da barra está fora da rolagem da Home. `measureLayout` falhava e o plano B voltava ao topo e rolava até a altura da barra, cerca de 80% de uma tela, sem trazer nada à vista. | Sem `measureLayout` (âncora fora do conteúdo), não rola. O plano B saiu. |
+
+Testes novos ou alterados:
+- **Página Tutoriais com o Provider real** (`TutorialsScreen.provider.cpN35.test.tsx`, 3): sai do "Carregando", lista os temas, o tema roda; com o Provider desligado, fica no aviso.
+- **RootNavigator** (`healthDataConsent.cpN34.test.tsx`, +4): tutorial ligado no ramo do app com `Tutorials` dentro; desligado no consentimento, no onboarding e sem login.
+- **Geometria** (`tutorialMeasure.cpN35.test.ts`, 12): âncora alta, recorte, rolagem até 20%, âncora fora da rolagem não rola nem recorta.
+- **Registrar** (`register.cpN22.test.tsx`, +1): a âncora embrulha só o círculo, não o rótulo.
+
+Ficou como estava:
+- O destaque continua um quadrado arredondado em volta do círculo do "+". Torná-lo redondo exigiria um campo de forma da âncora passando pelo motor; o problema era a posição.
+- Na prévia, o tipo de dia selecionado no exemplo é "Treino", que aparece com cadeado para quem não é Pro.
+
+Teste no aparelho destas correções:
+20. **Tutoriais:** Perfil → Tutoriais: a lista aparece na hora com "Tutorial completo" e os temas; um tema roda; "Tutorial completo" recomeça o tour.
+21. **Registrar:** na etapa do Registrar, o destaque fica centrado no círculo do "+" e a Home não rola.
+22. **Alimentos na prévia:** a tela rola, o destaque fica na primeira linha de alimento, não cobre a barra de abas, e o balão não fica por cima.
+23. **Outras etapas em listas** (Diário, Minha dieta): o destaque nunca passa por trás da barra de abas.
+
+**Verificação destas correções:**
+
+| Verificação | Resultado |
+|---|---|
+| Build do shared | ok |
+| Typecheck (shared, API, mobile) | limpo |
+| Testes do shared | **500/500** |
+| Testes da API | **2289/2289** |
+| Testes do mobile | **2245/2245** em 179 suítes |
+| Lint | limpo, depois de trocar `'on'`/`'off'` por `String(active)` no simulado do teste de consentimento (regra de texto literal do i18n). O lint completo do mobile e esse teste (20/20) rodaram de novo depois disso. |

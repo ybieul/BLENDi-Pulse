@@ -2,14 +2,21 @@
 // folhas abertas, celebração de nível, AppState (alertas do sistema deixam o
 // app 'inactive' no iOS) e teclado.
 import type { AnalyticsEventProperties } from '@blendi/shared';
-import { AppState, Keyboard } from 'react-native';
+import type { RefObject } from 'react';
+import { AppState, Keyboard, type View } from 'react-native';
 
 import { navigationRef } from '../../navigation/navigationRef';
 import { trackEvent } from '../../services/analytics.service';
 import { useGamificationStore } from '../../store/gamification.store';
 import type { TutorialEnvironment, TutorialTelemetry } from './TutorialController';
 import type { TutorialRect, TutorialUnavailableReason } from './tutorial.types';
-import { measureAnchorRef, rectsAreClose, revealAnchorInScroll } from './tutorialMeasure';
+import {
+  clipRectToViewport,
+  measureAnchorRef,
+  measureScrollViewportOf,
+  rectsAreClose,
+  revealAnchorInScroll,
+} from './tutorialMeasure';
 import {
   getAllTutorialScrollables,
   getTutorialAnchor,
@@ -71,6 +78,18 @@ function isOnScreen(rect: TutorialRect, windowHeight: number): boolean {
   return rect.y + rect.height > 0 && rect.y < windowHeight;
 }
 
+/**
+ * CP-N3.5 — Mede a âncora e, se ela está dentro da rolagem da tela, devolve só
+ * a parte visível: o destaque nunca passa da rolagem (nem cobre a barra de
+ * abas). Âncora fora da rolagem (barra de abas) volta inteira.
+ */
+async function measureVisibleAnchor(ref: RefObject<View | null> | undefined, screen: string | undefined): Promise<TutorialRect | null> {
+  const rect = await measureAnchorRef(ref);
+  if (!rect || !screen) return rect;
+  const viewport = await measureScrollViewportOf(ref, getTutorialScrollable(screen));
+  return viewport ? clipRectToViewport(rect, viewport) : rect;
+}
+
 export function createTutorialEnvironment(options: {
   isReducedMotion: () => boolean;
   getWindowHeight: () => number;
@@ -96,7 +115,7 @@ export function createTutorialEnvironment(options: {
             });
             revealed = true;
           }
-          const rect = await measureAnchorRef(ref);
+          const rect = await measureVisibleAnchor(ref, screen);
           // Só aceita depois de duas medições iguais: a transição de tela e
           // a rolagem terminaram.
           if (rect && isOnScreen(rect, options.getWindowHeight())) {
@@ -113,7 +132,7 @@ export function createTutorialEnvironment(options: {
       return null;
     },
 
-    measureAnchor: (anchorId) => measureAnchorRef(getTutorialAnchor(anchorId)),
+    measureAnchor: (anchorId, screen) => measureVisibleAnchor(getTutorialAnchor(anchorId), screen),
 
     isSurfaceFree: isTutorialSurfaceFree,
 

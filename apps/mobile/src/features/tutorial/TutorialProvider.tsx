@@ -1,4 +1,8 @@
-// CP-C2 — Liga o motor ao app. Fica na raiz do AppFlow (AppNavigator):
+// CP-C2 — Liga o motor ao app. CP-N3.5: fica na raiz da navegação
+// (RootNavigator), em volta do stack raiz, para que as rotas da raiz (a
+// página Tutoriais) leiam o mesmo motor. Só liga (`active`) na parte logada
+// do app; fora dela (login, onboarding, consentimento) não cria motor nem
+// busca a dieta. O que ele faz:
 //   - cria um motor por conta (troca de conta = motor novo);
 //   - carrega roteiro (servidor → cache → cópia embutida) e progresso
 //     (servidor + cópia local com fila offline);
@@ -74,12 +78,17 @@ export interface TutorialProviderProps {
    * CP-N3.5 — dieta ativa (condições hasDiet/noDiet). Padrão: a dieta do
    * cache/servidor (useDietPlan); sem resposta = sem dieta. Testes injetam.
    */
-  useHasDiet?: () => boolean;
+  useHasDiet?: (enabled: boolean) => boolean;
+  /**
+   * CP-N3.5 — parte logada do app (AppFlow e rotas da raiz por cima dele).
+   * false = sem motor, sem balão e sem busca da dieta. Padrão true (testes).
+   */
+  active?: boolean;
 }
 
 /** Dieta ativa no cache/servidor. Carregando, erro ou offline sem cache = false. */
-export function useTutorialHasDiet(): boolean {
-  const dietPlan = useDietPlan();
+export function useTutorialHasDiet(enabled: boolean): boolean {
+  const dietPlan = useDietPlan({ enabled });
   return dietPlan.data !== undefined && dietPlan.data !== null;
 }
 
@@ -104,9 +113,12 @@ export function TutorialProvider({
   getCurrentRouteName = getCurrentTutorialRouteName,
   support = DEFAULT_SUPPORT,
   useHasDiet = useTutorialHasDiet,
+  active = true,
 }: TutorialProviderProps) {
-  const hasDiet = useHasDiet();
-  const userId = useAuthStore((state) => state.user?.id);
+  const hasDiet = useHasDiet(active);
+  const accountId = useAuthStore((state) => state.user?.id);
+  // Fora da parte logada do app não há motor (nem balão, nem rede).
+  const userId = active ? accountId : undefined;
   const isPro = useAuthStore((state) => state.user?.isPro ?? false);
   const blendiOwnership = useAuthStore((state) => state.user?.blendiOwnership);
   const { locale } = useAppTranslation();

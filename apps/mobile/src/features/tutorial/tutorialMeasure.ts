@@ -66,8 +66,30 @@ export function isRectInsideViewport(rect: TutorialRect, viewport: TutorialRect)
   if (rect.y >= top && rect.y + rect.height <= bottom) {
     return true;
   }
-  // Maior que a área visível: basta o topo estar dentro.
-  return rect.height > viewport.height - 2 * VISIBLE_MARGIN && rect.y >= top && rect.y < bottom;
+  // Maior que a área visível: o topo tem que estar na parte de cima (até onde
+  // a rolagem o poria). CP-N3.5: antes bastava o topo estar em qualquer ponto,
+  // e uma lista alta com o topo no fim da tela "contava como visível" e o
+  // tour não rolava (prévia do editor, etapa dos alimentos).
+  return (
+    rect.height > viewport.height - 2 * VISIBLE_MARGIN &&
+    rect.y >= top &&
+    rect.y <= viewport.y + viewport.height * SCROLL_TARGET_RATIO + VISIBLE_MARGIN
+  );
+}
+
+/**
+ * CP-N3.5 — Parte da âncora que aparece dentro da área visível da rolagem.
+ * O measureInWindow devolve a âncora inteira, inclusive o que a rolagem corta
+ * (e o que fica atrás da barra de abas): o destaque não pode passar disso.
+ * null = nada da âncora aparece.
+ */
+export function clipRectToViewport(rect: TutorialRect, viewport: TutorialRect): TutorialRect | null {
+  const x = Math.max(rect.x, viewport.x);
+  const y = Math.max(rect.y, viewport.y);
+  const right = Math.min(rect.x + rect.width, viewport.x + viewport.width);
+  const bottom = Math.min(rect.y + rect.height, viewport.y + viewport.height);
+  if (right <= x || bottom <= y) return null;
+  return { x, y, width: right - x, height: bottom - y };
 }
 
 /** Offset de rolagem que põe a âncora a 20% do topo, sem passar do fim do conteúdo. */
@@ -116,10 +138,32 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function scrollHostOf(scroll: ScrollView): Measurable | null {
+  return asMeasurable(scroll.getNativeScrollRef?.()) ?? asMeasurable(scroll);
+}
+
+/**
+ * CP-N3.5 — Área visível (na janela) da rolagem da tela, só se a âncora está
+ * DENTRO dela. Âncora fora da rolagem (ex.: o "+" da barra de abas, que não
+ * rola com a Home) dá null: nem rolar, nem recortar por ela.
+ */
+export async function measureScrollViewportOf(
+  anchorRef: RefObject<View | null> | undefined,
+  scrollRef: RefObject<ScrollView | null> | undefined
+): Promise<TutorialRect | null> {
+  const anchor = anchorRef?.current;
+  const scroll = scrollRef?.current;
+  if (!anchor || !scroll) return null;
+  const inner = (scroll as unknown as ScrollViewInternals).getInnerViewRef?.();
+  const contentY = await measureLayoutY(anchor, inner);
+  if (contentY === null) return null;
+  return measureInWindow(scrollHostOf(scroll));
+}
+
 /**
  * Se a âncora está fora da área visível da rolagem da tela, rola até ela.
- * Sem rolagem registrada, ou se a medição falhar, não faz nada (a etapa
- * segue com o que estiver na tela).
+ * Sem rolagem registrada, âncora fora da rolagem, ou medição que falhe: não
+ * faz nada (a etapa segue com o que estiver na tela).
  */
 export async function revealAnchorInScroll(
   anchorRef: RefObject<View | null> | undefined,
@@ -132,21 +176,19 @@ export async function revealAnchorInScroll(
     return;
   }
 
-  const scrollHost = asMeasurable(scroll.getNativeScrollRef?.()) ?? asMeasurable(scroll);
-  const [viewport, rect] = await Promise.all([measureInWindow(scrollHost), measureInWindow(anchor)]);
+  const [viewport, rect] = await Promise.all([measureInWindow(scrollHostOf(scroll)), measureInWindow(anchor)]);
   if (!viewport || !rect || isRectInsideViewport(rect, viewport)) {
     return;
   }
 
+  // CP-N3.5: measureLayout só funciona com a âncora dentro do conteúdo da
+  // rolagem. Falhou = âncora fora dela (o "+" da barra de abas na Home): não
+  // rola. Antes, o plano B voltava ao topo e rolava até a altura da barra,
+  // empurrando a Home para baixo sem trazer nada à vista.
   const inner = (scroll as unknown as ScrollViewInternals).getInnerViewRef?.();
-  let contentY = await measureLayoutY(anchor, inner);
+  const contentY = await measureLayoutY(anchor, inner);
   if (contentY === null) {
-    // Sem measureLayout: volta ao topo (offset conhecido = 0) e mede de novo.
-    scroll.scrollTo({ y: 0, animated: false });
-    await wait(60);
-    const fromTop = await measureInWindow(anchor);
-    if (!fromTop) return;
-    contentY = fromTop.y - viewport.y;
+    return;
   }
 
   const contentHeight = await measureHeight(inner);

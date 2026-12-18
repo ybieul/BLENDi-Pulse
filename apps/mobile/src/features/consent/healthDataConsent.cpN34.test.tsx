@@ -74,6 +74,21 @@ jest.mock('@react-navigation/native-stack', () => {
     }),
   };
 });
+// CP-N3.5: o TutorialProvider envolve o stack raiz. Aqui ele só mostra se
+// está ligado (o motor de verdade tem os próprios testes).
+jest.mock('../tutorial/TutorialProvider', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
+  const { Text } = require('react-native');
+  return {
+    TutorialProvider: ({ active, children }: { active: boolean; children: unknown }) => (
+      <>
+        <Text>{`tutorial:${String(active)}`}</Text>
+        {children}
+      </>
+    ),
+  };
+});
+jest.mock('../tutorial/TutorialsScreen', () => ({ TutorialsScreen: () => null }));
 jest.mock('../../navigation/AppNavigator', () => ({ AppNavigator: () => null }));
 jest.mock('../../navigation/AuthNavigator', () => ({ AuthNavigator: () => null }));
 jest.mock('../../navigation/OnboardingNavigator', () => ({ OnboardingNavigator: () => null }));
@@ -217,6 +232,42 @@ describe('RootNavigator — tela única de consentimento (ramo próprio, C10)', 
     const { getByText, queryByText } = render(<RootNavigator />);
     expect(getByText('screen:OnboardingFlow')).toBeTruthy();
     expect(queryByText('screen:HealthDataConsentGate')).toBeNull();
+  });
+});
+
+// CP-N3.5 — a página Tutoriais é rota da raiz: o TutorialProvider envolve o
+// stack raiz inteiro (antes ficava só no AppFlow e a página lia o contexto
+// vazio: "Carregando" para sempre). O motor só liga no ramo do app.
+describe('RootNavigator — tutorial em volta do stack raiz (CP-N3.5)', () => {
+  it('ramo do app: tutorial ligado e a rota Tutorials dentro dele', () => {
+    signIn({ healthDataConsentRequired: false });
+    const { getByText } = render(<RootNavigator />);
+    expect(getByText('tutorial:true')).toBeTruthy();
+    expect(getByText('screen:AppFlow')).toBeTruthy();
+    expect(getByText('screen:Tutorials')).toBeTruthy();
+  });
+
+  it('tela de consentimento: tutorial desligado', () => {
+    signIn({ healthDataConsentRequired: true });
+    const { getByText } = render(<RootNavigator />);
+    expect(getByText('screen:HealthDataConsentGate')).toBeTruthy();
+    expect(getByText('tutorial:false')).toBeTruthy();
+  });
+
+  it('onboarding: tutorial desligado', () => {
+    signIn({});
+    act(() => { useAuthStore.setState({ isNewUser: true }); });
+    const { getByText } = render(<RootNavigator />);
+    expect(getByText('tutorial:false')).toBeTruthy();
+  });
+
+  it('sem login: tutorial desligado', () => {
+    act(() => {
+      useAuthStore.setState({ user: null, accessToken: null, isAuthenticated: false, isNewUser: false, isRestoringSession: false });
+    });
+    const { getByText } = render(<RootNavigator />);
+    expect(getByText('screen:AuthFlow')).toBeTruthy();
+    expect(getByText('tutorial:false')).toBeTruthy();
   });
 });
 

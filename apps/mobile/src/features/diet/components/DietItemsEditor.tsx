@@ -201,10 +201,13 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
       {mode === 'total' ? (
         <TotalsFields {...props} />
       ) : (
-        <AnchorIf when={previewAnchors} kind="foods">
         <View style={styles.section}>
-          {items.map(item => (
-            <ItemRow key={item.id} item={item} editor={props} />
+          {/* CP-N3.5: a âncora da prévia é só a 1ª linha (a lista inteira passa
+              da altura da tela e o balão ficaria por cima do destaque). */}
+          {items.map((item, index) => (
+            <AnchorIf key={item.id} when={previewAnchors && index === 0} kind="foods">
+              <ItemRow item={item} editor={props} />
+            </AnchorIf>
           ))}
           {canAdd ? (
             <Pressable
@@ -222,7 +225,6 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
             </Text>
           )}
         </View>
-        </AnchorIf>
       )}
 
       {sumTotals !== undefined ? <NutrientTotalsRow totals={sumTotals} testID={`${testID}-sum`} /> : null}

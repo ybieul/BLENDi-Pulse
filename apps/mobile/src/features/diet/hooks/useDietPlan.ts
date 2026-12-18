@@ -16,7 +16,11 @@ import type { DietServiceError } from '../api/dietServiceError';
 import { rememberServerDietRevision } from '../model/dietRevision';
 import { dietQueryKeys } from './dietQueryKeys';
 
-export function useDietPlan() {
+/**
+ * `enabled: false` (CP-N3.5): quem lê a dieta fora da parte logada do app
+ * (o tutorial, montado na raiz da navegação) não dispara a busca.
+ */
+export function useDietPlan(options: { enabled?: boolean } = {}) {
   return useQuery<DietPlanResponse | null, DietServiceError>({
     queryKey: dietQueryKeys.dietPlanActive,
     queryFn: () =>
@@ -25,6 +29,7 @@ export function useDietPlan() {
         onNotFoundRevision: revision => rememberServerDietRevision(useAuthStore.getState().user?.id, revision),
       }),
     staleTime: CACHE_CONFIG.DIET_TTL,
+    enabled: options.enabled ?? true,
   });
 }
 

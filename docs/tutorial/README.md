@@ -7,7 +7,7 @@ O tour que passa por Home, + Registrar, Diário (Dia, Listas, Minha dieta), Blen
 | Schema (formato, limites, condições) | `packages/shared/src/schemas/tutorial.ts` |
 | Roteiro (fonte única, en e pt-BR) | `packages/shared/src/tutorial/tutorial.content.ts` |
 | API | `apps/api/src/routes/tutorial.ts`, `controllers/tutorial.controller.ts`, `services/tutorial.service.ts`, `models/TutorialProgress.ts` |
-| Motor | `apps/mobile/src/features/tutorial/` |
+| Motor | `apps/mobile/src/features/tutorial/`. O `TutorialProvider` envolve o stack raiz no `RootNavigator` (não só o AppFlow), com `active` ligado só no ramo do app: assim rotas da raiz, como a página Tutoriais, leem o motor. |
 | Catálogo de âncoras desta versão do app | `apps/mobile/src/features/tutorial/tutorialAnchors.ts` |
 | Telas por onde o tour passa | `apps/mobile/src/features/tutorial/tutorialScreens.ts` |
 | Página Tutoriais (Perfil) | `apps/mobile/src/features/tutorial/TutorialsScreen.tsx` |
@@ -30,6 +30,10 @@ O tour que passa por Home, + Registrar, Diário (Dia, Listas, Minha dieta), Blen
    - O id segue `area.nome` (camelCase, separado por ponto).
    - Se o elemento dependia do pai para o layout (`flex: 1` numa linha, padding de seção), passe o mesmo estilo para a âncora (`style={styles.rowPad}`) e tire do filho. O layout tem que ficar igual.
    - Elemento dentro de uma tela com rolagem: a tela já registra o `ScrollView` (`useTutorialScrollRef`). Tela nova com rolagem precisa registrar também.
+   - **Ancore o que a pessoa vê, não o contêiner.** `measureInWindow` mede a caixa da View, e o que transborda dela (margem negativa, `overflow` visível) fica fora do destaque. Ex.: o "+" da barra sobe para fora do item, então `register.button` fica no círculo, não no item inteiro (CP-N3.5).
+   - **Elemento mais alto que a tela** (lista longa): ancore um pedaço representativo, como a primeira linha (`dietPreview.foods`). Com a âncora inteira, o destaque corta no fim da área visível e o balão não tem onde ficar sem cobrir o destaque.
+   - **Elemento fora da rolagem** (barra de abas, cabeçalho fixo): funciona. O motor detecta que a âncora não está no conteúdo da rolagem e não rola a tela por causa dela.
+   - **Ícone de aba:** a barra desenha o ícone duas vezes no mesmo lugar (`focused` true/false). Ponha a âncora em uma cópia só.
    - Folha ou modal novo (`<Modal>`): chame `useTutorialBlockingSurface(visível)` no componente. Sem isso, o tour pode tentar abrir com a folha aberta.
 
 2. **Ponha o id no catálogo** (`tutorialAnchors.ts`). O teste `tutorialAnchors.test.ts` quebra se a âncora do roteiro não estiver no catálogo ou se o catálogo tiver id que nenhuma tela usa.
@@ -116,6 +120,14 @@ A schemaVersion 1 nunca foi publicada sem marcadores (CP-C2 e CP-C2a saem juntos
 - **Publique a API antes (ou junto) do app** quando o roteiro ganhar etapas para telas novas: com a API antiga, o app novo recebe o roteiro antigo do servidor (o servidor vence a cópia embutida) e as etapas novas só aparecem depois do deploy.
 - **Perfil → Tutoriais** abre a página dos tutoriais. "Tutorial completo" apaga o progresso e começa da primeira etapa (como o antigo "Ver tutorial de novo"). Cada tema roda só as etapas daquele tema que se aplicam à pessoa (sem abertura nem fechamento) e, ao concluir ou pular, marca o tema todo como visto **sem** `status` e **sem** `lastStepId`: não dispensa nem conclui o tour completo, não mexe no ponto de retomada e não é retomado depois de fechar o app. A lista sai do plano (roteiro + condições): tema sem etapa aplicável não aparece; sem rede, sai da cópia embutida.
 - Ao fim de qualquer tour, a pilha do Diário volta como estava: a prévia sai sempre, e o que o tour abriu (Minha dieta) sai se a pilha estava na raiz quando o tour começou.
+
+## Geometria do destaque (CP-N3.5)
+
+- **Rolagem:** se a âncora não está inteira na área visível, a tela rola até o topo dela ficar a 20% da área. Âncora mais alta que a área só conta como visível com o topo nessa parte de cima. Antes bastava o topo estar em qualquer ponto, e uma lista com o topo no fim da tela não rolava.
+- **Recorte:** a âncora dentro da rolagem é recortada pela área visível dela. O destaque nunca cobre a barra de abas nem o que a rolagem esconde.
+- **Âncora fora da rolagem:** se `measureLayout` falha, a âncora não está no conteúdo. Então não rola e não recorta. Antes, um plano B rolava a Home até a altura da barra de abas.
+
+Testes: `tutorialMeasure.cpN35.test.ts`.
 
 ## Como testar
 

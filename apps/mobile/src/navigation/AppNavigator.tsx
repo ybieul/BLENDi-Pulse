@@ -9,7 +9,6 @@ import { HomeScreen } from '../screens/HomeScreen';
 import { MeScreen } from '../screens/MeScreen';
 import { RegisterProvider } from '../features/register/RegisterProvider';
 import { BlendReturnTabContext, type ReturnTab } from '../features/register/registerContext';
-import { TutorialProvider } from '../features/tutorial/TutorialProvider';
 import { PulseAINavigator } from './PulseAINavigator';
 import { TrackNavigator } from './TrackNavigator';
 
@@ -21,6 +20,7 @@ import {
 } from '@blendi/shared';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { RegisterTabButton } from './RegisterTabButton';
 import type { AppTabParamList } from './types';
 import { cancelPendingMissionRefetch } from '../utils/xp.utils';
@@ -96,9 +96,10 @@ export function AppNavigator() {
   const lastTabRef = useRef<ReturnTab>('Home');
   const getReturnTab = useCallback(() => lastTabRef.current, []);
 
-  // CP-C2: o tutorial guiado fica na raiz do AppFlow, por cima das abas.
+  // CP-C2: o tutorial guiado fica por cima das abas. CP-N3.5: o
+  // TutorialProvider subiu para o RootNavigator (envolve o stack raiz), para a
+  // página Tutoriais (rota da raiz) enxergar o motor.
   return (
-    <TutorialProvider>
       <RegisterProvider>
         <BlendReturnTabContext.Provider value={getReturnTab}>
           <Tab.Navigator
@@ -133,7 +134,7 @@ export function AppNavigator() {
                   const iconName = focused ? iconNames.active : iconNames.inactive;
 
                   if (isRegisterButton) {
-                    return (
+                    const shell = (
                       <View
                         style={[styles.blendIconShell, { borderColor: colors.brand.pulse }]}
                         testID="tab-register-shell"
@@ -141,6 +142,13 @@ export function AppNavigator() {
                         <Ionicons name={iconName} size={BLEND_ICON_SIZE} color={colors.brand.pulse} />
                       </View>
                     );
+                    // CP-N3.5 — âncora do tutorial no círculo do "+": ele sobe
+                    // para fora do item da barra (margem negativa), então a
+                    // âncora no item inteiro deixava o destaque deslocado.
+                    // A barra desenha o ícone duas vezes no mesmo lugar
+                    // (focused true/false, troca por opacidade): a âncora vai
+                    // só na cópia focused=false, que sempre existe.
+                    return focused ? shell : <TutorialAnchor id="register.button">{shell}</TutorialAnchor>;
                   }
 
                   return <Ionicons name={iconName} size={size} color={color} />;
@@ -156,6 +164,5 @@ export function AppNavigator() {
           </Tab.Navigator>
         </BlendReturnTabContext.Provider>
       </RegisterProvider>
-    </TutorialProvider>
   );
 }
