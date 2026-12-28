@@ -1,8 +1,10 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { historyQuerySchema } from '@blendi/shared';
+import { historyQuerySchema, type LocalDate } from '@blendi/shared';
 import { SupplementLogModel } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
+import { ENTITLEMENT_PROJECTION } from '../utils/entitlement.utils';
+import { planHistoryWindow } from '../utils/planHistory.utils';
 import {
   getSupplementConsumedCount,
   getSupplementDailyTargetCount,
@@ -121,7 +123,7 @@ export async function getSupplementHistory(
     }
 
     const user = await UserModel.findById(userId)
-      .select({ timezone: 1, supplementStack: 1 })
+      .select({ timezone: 1, supplementStack: 1, ...ENTITLEMENT_PROJECTION })
       .lean();
 
     if (!user) {
@@ -133,7 +135,11 @@ export async function getSupplementHistory(
       return;
     }
 
-    const { from, to } = parsed.data;
+    const { from: requestedFrom, to } = parsed.data;
+    // CP-N4.1 — o grátis só recebe os dias do plano (o mesmo corte do
+    // /nutrition/history); pedido inteiro fora do limite → nenhum dia.
+    const window = planHistoryWindow(user, getIsoDateKey(requestedFrom) as LocalDate, new Date());
+    const from = `${window.from}T00:00:00.000Z`;
     const activeStack = (user.supplementStack ?? [])
       .filter(item => item.isActive)
       .sort((left, right) => left.order - right.order);
@@ -259,6 +265,7 @@ export async function getSupplementHistory(
         summary: {
           averageAdherence,
         },
+        ...(window.lockedBefore && { lockedBefore: window.lockedBefore }),
       },
     });
   } catch (err) {

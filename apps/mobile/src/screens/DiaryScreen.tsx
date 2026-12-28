@@ -4,8 +4,8 @@
 // • Sempre abre em Dia. `route.params.segment` (deep link do histórico,
 //   "criar lista" da folha de favoritos, tutorial) abre outro segmento uma
 //   vez e é limpo em seguida.
-// • Progresso: o Histórico de antes (sem redesenho, N4.1) + atalho para o
-//   Relatório semanal (Pro; quem é free vê o paywall da própria tela).
+// • Progresso: CP-N4.1 (HistoryScreen); tocar num dia volta para o Dia nessa
+//   data. No topo, o atalho para o Relatório semanal (Pro; quem é free vê o paywall da própria tela).
 // • Listas: CP-N3.2 — índice (features/diet/components/ListsIndex.tsx):
 //   Minha dieta, Meus alimentos, Refeições salvas e, logo abaixo, as listas
 //   de compras de antes (lista + detalhe). Cada entrada abre uma rota da
@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing, type LocalDate } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, oldestWritableDate, sizes, spacing, type LocalDate } from '@blendi/shared';
 
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { DiaryDayView } from '../components/diary/DiaryDayView';
@@ -34,6 +34,7 @@ import { useColors } from '../hooks/useColors';
 import { useToday } from '../hooks/useToday';
 import type { DiarySegment, RootStackParamList, TrackStackScreenProps } from '../navigation/types';
 import { useLeaveAppTab } from '../navigation/useLeaveAppTab';
+import { trackEvent } from '../services/analytics.service';
 import { openPaywall } from '../utils/paywall.utils';
 import { HistoryScreen } from './HistoryScreen';
 
@@ -68,6 +69,21 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
     navigation.setParams({ date: undefined });
   }, [navigation, requestedDate]);
 
+  // CP-N4.1 — o pedido vale UMA vez: sem limpar, escolher outro segmento e
+  // voltar ao Dia remontava a tela na data antiga em vez de hoje.
+  const handleSegment = useCallback((next: DiarySegment) => {
+    setDateRequest(null);
+    setSegment(next);
+  }, []);
+  const handleOpenDay = useCallback(
+    (date: LocalDate) => {
+      trackEvent('progress_day_opened', { read_only: date < oldestWritableDate(today) });
+      setDateRequest({ date });
+      setSegment('day');
+    },
+    [today],
+  );
+
   // Saindo da ABA (para Home, Pulse AI, Blend, Eu): confirma o apagar
   // pendente e volta ao segmento Dia. CP-N2.3a: só a troca de aba conta (ver
   // useLeaveAppTab) — telas da pilha do Diário e telas por cima, não.
@@ -79,7 +95,7 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
   useLeaveAppTab(navigation, 'Track', () => {
     void flushDiaryDeletions();
     const stack = navigation.getState();
-    if (stack.routes[stack.index]?.name === 'TrackMain') setSegment('day');
+    if (stack.routes[stack.index]?.name === 'TrackMain') handleSegment('day');
   });
 
   useEffect(() => {
@@ -101,6 +117,10 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
     () => openPaywall(navigation as unknown as NavigationProp<ParamListBase>, 'pro_feature'),
     [navigation],
   );
+  const handleUnlockHistory = useCallback(
+    () => openPaywall(navigation as unknown as NavigationProp<ParamListBase>, 'history_locked'),
+    [navigation],
+  );
   const handleWeeklyReport = useCallback(() => {
     navigation.getParent()?.getParent<NavigationProp<RootStackParamList>>()?.navigate('WeeklyReport');
   }, [navigation]);
@@ -108,13 +128,12 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
   const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background.primary },
     header: { paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing.lg },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: 24, fontWeight: fontWeights.bold },
+    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes['2xl'], fontWeight: fontWeights.bold },
     body: { flex: 1 },
     reportButton: {
-      marginHorizontal: spacing.xl,
-      minHeight: 52,
+      minHeight: sizes.control,
       borderRadius: borderRadius.lg,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[12],
       backgroundColor: colors.overlay.plum[5],
       flexDirection: 'row',
@@ -134,13 +153,23 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
         <Text style={styles.title} accessibilityRole="header">
           {t('track.title')}
         </Text>
-        <DiarySegmentedControl value={segment} onChange={setSegment} />
+        <DiarySegmentedControl value={segment} onChange={handleSegment} />
       </View>
 
       <View style={styles.body}>
-        {segment === 'day' ? <DiaryDayView today={today} dateRequest={dateRequest} onManageStack={handleManageStack} onOpenPaywall={handleOpenPaywall} /> : null}
+        {segment === 'day' ? (
+          <DiaryDayView
+            today={today}
+            dateRequest={dateRequest}
+            onManageStack={handleManageStack}
+            onOpenPaywall={handleOpenPaywall}
+            onUnlockHistory={handleUnlockHistory}
+          />
+        ) : null}
         {segment === 'progress' ? (
           <HistoryScreen
+            onOpenDay={handleOpenDay}
+            onUnlockHistory={handleUnlockHistory}
             header={
               <Pressable
                 testID="diary-weekly-report"
@@ -150,12 +179,12 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
                 onPress={handleWeeklyReport}
                 style={styles.reportButton}
               >
-                <Ionicons name="document-text-outline" size={20} color={colors.brand.pulse} />
+                <Ionicons name="document-text-outline" size={sizes.iconMd} color={colors.brand.pulse} />
                 <View style={styles.reportTexts}>
                   <Text style={styles.reportTitle}>{t('diary.progress.weeklyReport')}</Text>
                   <Text style={styles.reportHint}>{t('diary.progress.weeklyReportHint')}</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.text.secondary} />
+                <Ionicons name="chevron-forward" size={sizes.iconMd} color={colors.text.secondary} />
               </Pressable>
             }
           />

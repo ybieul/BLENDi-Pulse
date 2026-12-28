@@ -6,6 +6,7 @@ import {
   createBlendLogSchema,
   historyQuerySchema,
   isLocalDate,
+  type LocalDate,
   isStreakEligible,
   resolveBlendEligibilityInstant,
 } from '@blendi/shared';
@@ -25,6 +26,8 @@ import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from '..
 import { assertDailyCapacity, assertWithinWindow } from '../services/foodLog.service';
 import { onDayChangedSafely, type StreakState } from '../services/dayEffects.service';
 import { resolveEffectiveStreak, STREAK_READ_FIELDS } from '../utils/streak.utils';
+import { ENTITLEMENT_PROJECTION } from '../utils/entitlement.utils';
+import { planHistoryWindow } from '../utils/planHistory.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 import {
   sendErrorResponse,
@@ -474,7 +477,8 @@ export async function deleteBlendLog(
     }
 
     const id = typeof req.params.id === 'string' ? req.params.id : '';
-    const deleted = await deleteBlendLogForUser(userId, id);
+    const now = new Date();
+    const deleted = await deleteBlendLogForUser(userId, id, { timezone: owner.timezone, now });
     if (!deleted) {
       sendErrorResponse(res, {
         statusCode: 404,
@@ -486,7 +490,7 @@ export async function deleteBlendLog(
 
     await revokeBlendXPSafely(userId, deleted.blendLocalDate, id);
     if (deleted.localDates.length > 0) {
-      await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: deleted.localDates, now: new Date() });
+      await onDayChangedSafely({ userId, timeZone: owner.timezone, localDates: deleted.localDates, now });
     }
     res.status(204).end();
   } catch (err) {
@@ -581,7 +585,9 @@ export async function getBlendHistory(
       return;
     }
 
-    const user = await UserModel.findById(userId).select({ timezone: 1 }).lean();
+    const user = await UserModel.findById(userId)
+      .select({ timezone: 1, ...ENTITLEMENT_PROJECTION })
+      .lean<{ timezone: string; isPro?: boolean }>();
     if (!user) {
       sendErrorResponse(res, {
         statusCode: 404,
@@ -595,7 +601,11 @@ export async function getBlendHistory(
     // app manda from/to como o dia local em UTC ('YYYY-MM-DDT00:00:00.000Z' e
     // '…T23:59:59.999Z'), como nos históricos de água e de suplementos. Blend
     // sem localDate (dado de teste antigo) fica de fora. Mesmo formato.
-    const { from, to, page, limit } = parsed.data;
+    const { from: requestedFrom, to, page, limit } = parsed.data;
+    // CP-N4.1 — o grátis só recebe os dias do plano (o mesmo corte do
+    // /nutrition/history); pedido inteiro fora do limite → nenhum dia.
+    const window = planHistoryWindow(user, getIsoDateKey(requestedFrom) as LocalDate, new Date());
+    const from = `${window.from}T00:00:00.000Z`;
     const localDateRange = { $gte: getIsoDateKey(from), $lte: getIsoDateKey(to) };
     const matchQuery = { userId, localDate: localDateRange };
 
@@ -727,6 +737,7 @@ export async function getBlendHistory(
         })),
         summary,
         dailyBreakdown,
+        ...(window.lockedBefore && { lockedBefore: window.lockedBefore }),
         total,
         page,
         totalPages: Math.ceil(total / limit),

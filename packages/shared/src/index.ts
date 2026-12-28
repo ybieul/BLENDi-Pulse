@@ -72,6 +72,10 @@ export * from './utils/dailyTargets.utils';
 export * from './utils/percent.utils';
 // CP-N0.3 — datas e "hoje" (dia local, janela de retroativo, semana).
 export * from './dates';
+// CP-N4.1 — Progresso: constantes, regras puras e tokens de visualização.
+export * from './progress/progressConstants';
+export * from './progress/progressRules';
+export * from './datavizTokens';
 export type { HistoryQuery, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';
 export type {
   CalculateMacrosInput,

@@ -1527,18 +1527,9 @@
     }
   },
   "history": {
-    "title": "Histórico",
-    "days7": "7 dias",
-    "days30": "30 dias",
-    "days90": "90 dias",
     "week": "Sem {{number}}",
-    "nutrition": "Nutrição",
     "hydration": "Hidratação",
     "supplements": "Suplementos",
-    "totalBlends": "Total de blends",
-    "avgProtein": "Prot. média/dia",
-    "totalCalories": "Total de calorias",
-    "bestDay": "Melhor dia",
     "totalConsumed": "Total consumido",
     "daysGoalReached": "Meta atingida",
     "avgDaily": "Média diária",
@@ -2487,7 +2478,9 @@
       "entries": "Registros de água",
       "entry": "{{amount}} às {{time}}",
       "entryA11y": "{{amount}} de água às {{time}}",
-      "empty": "Nenhuma água registrada neste dia."
+      "empty": "Nenhuma água registrada neste dia.",
+      "pastTotal": "{{total}} de {{target}}",
+      "pastTotalNoTarget": "{{total}}"
     },
     "supplements": {
       "title": "Suplementos",
@@ -2534,7 +2527,14 @@
       "weeklyReport": "Relatório semanal",
       "weeklyReportHint": "Sua semana em uma página"
     },
-    "needsInternet": "Precisa de internet. O registro voltou para a lista."
+    "needsInternet": "Precisa de internet. O registro voltou para a lista.",
+    "readOnly": {
+      "title": "Só para consulta",
+      "message": "Dias com mais de {{days}} dias não podem ser alterados."
+    },
+    "locked": {
+      "message": "Este dia é mais antigo que o histórico do plano grátis."
+    }
   },
   "register": {
     "button": "Registrar",
@@ -3351,6 +3351,150 @@
       "topic": "qual total vale como meta",
       "title": "Qual total vale",
       "body": "Os totais declarados são os números escritos na sua dieta, pela nutricionista ou por você. A soma calculada junta as refeições que você cadastrou, então só funciona com todas completas. Escolha a que você confia mais. Os valores são estimativas."
+    },
+    "whatItShows": "O que mostra",
+    "howCalculated": "Como é calculado",
+    "gotIt": "Entendi",
+    "progressSummary": {
+      "topic": "o resumo do período",
+      "title": "Resumo do período",
+      "what": "A sua média de calorias nos dias já terminados em que você registrou comida, comparada com a meta média desses mesmos dias.",
+      "step1": "Somamos as calorias de cada dia com comida registrada e dividimos pelo número desses dias. Dia sem registro não entra na média, e hoje só entra quando terminar.",
+      "step2": "A meta média usa a meta que valia em cada dia. Verde é de {{min}}% a {{max}}% da meta.",
+      "step3": "Meta batida segue o seu objetivo: para perder peso, de {{lossMin}}% a {{lossMax}}% da meta. Para os outros, a partir de {{full}}%. Por isso um dia pode estar na faixa e não contar como meta batida.",
+      "step4": "Dia completo é o dia com a meta de calorias batida, pelo menos {{protein}}% da proteína e a meta de água.",
+      "note": "Hoje aparece nos gráficos, mas fica fora da média e do percentual da meta até terminar. As calorias são estimativas."
+    },
+    "progressCalories": {
+      "topic": "calorias por dia",
+      "title": "Calorias por dia",
+      "what": "Quanto você consumiu em cada dia e a faixa em volta da meta daquele dia.",
+      "step1": "Cada barra soma o que você registrou no dia. O que você marcou como Pulei não soma.",
+      "step2": "A faixa vai de {{min}}% a {{max}}% da meta que valia no dia. Se a meta mudou, a faixa muda junto.",
+      "step3": "O traço pontilhado é um dia sem registro.",
+      "note": "As calorias são estimativas, feitas a partir do que você registrou."
+    },
+    "progressMacros": {
+      "topic": "os macros do período",
+      "title": "Macros",
+      "what": "O quanto você chegou perto da meta de proteína, carboidratos e gordura em cada dia.",
+      "step1": "Dividimos o consumo do dia pela meta do dia. Esse resultado escolhe a cor do traço.",
+      "step2": "Quem passou da meta fica na cor mais forte da escala, igual a quem chegou nela.",
+      "step3": "A porcentagem grande é a sua média dividida pela meta média, só nos dias registrados.",
+      "note": "Os gramas são estimativas."
+    },
+    "progressConstancy": {
+      "topic": "a constância",
+      "title": "Constância",
+      "what": "Como foi cada dia das últimas {{weeks}} semanas, de segunda a domingo.",
+      "step1": "Anel vazio: nada registrado. Ponto pequeno: só água ou suplemento.",
+      "step2": "Ponto médio: comida registrada. Ponto grande: meta de calorias batida.",
+      "step3": "Ponto com brilho: dia completo, com a meta de calorias, pelo menos {{protein}}% da proteína e a meta de água.",
+      "note": "Se um dia não tem meta de água ou de proteína, ele não chega ao nível completo. As calorias são estimativas."
+    },
+    "progressRhythm": {
+      "topic": "o ritmo das refeições",
+      "title": "Ritmo das refeições",
+      "what": "Os horários em que você costuma registrar comida, por dia da semana.",
+      "step1": "Usamos a hora em que você registrou ou marcou a refeição, no fuso da sua conta.",
+      "step2": "Só entram registros feitos no próprio dia. O que você anotou depois, em outro dia, fica de fora, assim como o que você marcou como Pulei.",
+      "step3": "Café da manhã é a média do primeiro registro do dia. Última refeição é a média do último, sem contar hoje.",
+      "step4": "O horário de pico é a hora com mais registros. Precisamos de pelo menos {{count}}.",
+      "note": "É uma estimativa: a hora do registro pode ser diferente da hora em que você comeu."
+    }
+  },
+  "progress": {
+    "periodLabel": "Período",
+    "days": "{{count}} dias",
+    "months": "{{count}} meses",
+    "lockedOption": "Só no Pulse Pro",
+    "range": "{{from}} – {{to}}",
+    "rangeA11y": "De {{from}} até {{to}}",
+    "savedOn": "Sem conexão. Mostrando o que estava guardado de {{date}}.",
+    "loadError": "Não conseguimos carregar o seu progresso.",
+    "locked": {
+      "cta": "Desbloqueie seu histórico",
+      "hint": "Abre o Pulse Pro. O plano grátis mostra os últimos {{days}} dias."
+    },
+    "empty": {
+      "title": "Seu progresso começa aqui",
+      "message": "Registre a primeira refeição do período e os gráficos aparecem.",
+      "action": "Registrar agora"
+    },
+    "summary": {
+      "title": "Resumo do período",
+      "unit": "kcal por dia registrado",
+      "target": "Meta média {{target}} kcal",
+      "ratio": "{{ratio}}% da meta",
+      "separator": " · ",
+      "loggedValue": "{{logged}}/{{total}}",
+      "logged": "dias registrados",
+      "loggedA11y": "{{logged}} de {{total}} dias registrados",
+      "goalHit_one": "meta batida",
+      "goalHit_other": "metas batidas",
+      "completeDays_one": "dia completo",
+      "completeDays_other": "dias completos",
+      "dietFollowed": "da dieta seguida",
+      "noValue": "—",
+      "onlyToday": "A média aparece quando o dia de hoje terminar.",
+      "dietFollowedA11y": "Dieta seguida: ainda sem este número"
+    },
+    "calories": {
+      "title": "Calorias por dia",
+      "subtitle": "A faixa mostra a meta de cada dia. Toque num dia para abrir o Diário.",
+      "tooltip": "{{day}} · {{value}} / {{target}}",
+      "tooltipNoTarget": "{{day}} · {{value}} kcal",
+      "tooltipEmpty": "{{day}} · sem registro",
+      "open": "Abrir no Diário",
+      "a11y": "Gráfico de calorias por dia",
+      "a11yHint": "Deslize para cima ou para baixo para mudar o dia. Toque duas vezes para abrir o Diário.",
+      "dayA11y": "{{day}}: {{value}} de {{target}} quilocalorias, {{status}}",
+      "dayNoTargetA11y": "{{day}}: {{value}} quilocalorias",
+      "dayEmptyA11y": "{{day}}: sem registro",
+      "status": {
+        "inBand": "Na faixa",
+        "above": "Acima",
+        "below": "Abaixo",
+        "empty": "Sem registro"
+      }
+    },
+    "macros": {
+      "title": "Macros",
+      "subtitle": {
+        "dark": "Cada traço é um dia. Quanto mais claro, mais perto da meta.",
+        "light": "Cada traço é um dia. Quanto mais escuro, mais perto da meta."
+      },
+      "ratio": "{{ratio}}%",
+      "detail": "{{average}} de {{target}} g",
+      "noData": "Sem meta ou sem registro",
+      "a11y": "{{macro}}: em média {{ratio}}% da meta, {{average}} de {{target}} gramas"
+    },
+    "constancy": {
+      "title": "Constância",
+      "subtitle": {
+        "dark": "Últimas {{weeks}} semanas. O tamanho e o brilho do ponto mostram como foi o dia.",
+        "light": "Últimas {{weeks}} semanas. O tamanho e a cor do ponto mostram como foi o dia."
+      },
+      "a11y": "Calendário de constância",
+      "levels": {
+        "0": "Sem registro",
+        "1": "Só água ou suplemento",
+        "2": "Comida registrada",
+        "3": "Meta de calorias batida",
+        "4": "Dia completo"
+      },
+      "tooltip": "{{day}} · {{level}}",
+      "dayA11y": "{{day}}: {{level}}"
+    },
+    "rhythm": {
+      "title": "Ritmo das refeições",
+      "subtitle": "O relógio de 24 horas mostra quando você come. Cada anel é um dia da semana, de segunda (dentro) a domingo (fora).",
+      "peak": "horário de pico",
+      "firstMeal": "Café da manhã",
+      "lastMeal": "Última refeição",
+      "noValue": "—",
+      "empty": "Registre pelo menos {{count}} refeições no próprio dia para ver o seu ritmo.",
+      "a11y": "Relógio das refeições. Horário de pico: {{peak}}. Baseado em {{sample}} registros."
     }
   }
 }

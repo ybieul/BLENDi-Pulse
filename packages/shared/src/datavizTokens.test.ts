@@ -1,0 +1,103 @@
+// CP-N4.1 — Contraste e claridade dos tokens de visualização, claro e escuro.
+// Rodar com: pnpm --filter @blendi/shared test
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { SEQUENTIAL_STEPS, dataviz } from './datavizTokens';
+import { COMPLETENESS_LEVELS } from './progress/progressConstants';
+import { darkColors, lightColors } from './tokens';
+
+type Rgb = [number, number, number];
+
+function rgb(hex: string): Rgb {
+  return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+}
+
+/** Cor (hex ou rgba) composta sobre um fundo sólido. */
+function over(color: string, background: string): string {
+  const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(color);
+  if (!match) return color;
+  const alpha = Number(match[4]);
+  const base = rgb(background);
+  return `#${[1, 2, 3]
+    .map((i, c) => Math.round(Number(match[i]) * alpha + (base[c] ?? 0) * (1 - alpha)).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = rgb(hex).map(c => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as Rgb;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const TEXT_MIN = 4.5;
+const MARK_MIN = 3;
+/** Diferença mínima de claridade entre duas marcas (sem depender do tom). */
+const LIGHTNESS_STEP_MIN = 1.25;
+
+for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] as const) {
+  const palette = colors.dataviz;
+  const surfaces = [colors.background.primary, palette.card];
+  const glow = `rgba(${rgb(palette.heroGlow.color).join(',')},${palette.heroGlow.opacity})`;
+  const hero = palette.heroGradient.flatMap(color => [color, over(glow, color), over(palette.tile, color)]);
+
+  describe(`CP-N4.1 — tema ${theme}`, () => {
+    it('texto passa 4,5:1 no fundo, no card, no bloco e no card de destaque', () => {
+      const tile = over(palette.tile, palette.card);
+      for (const tone of ['primary', 'secondary'] as const) {
+        for (const surface of [...surfaces, tile, ...hero]) {
+          const ratio = contrast(colors.text[tone], surface);
+          assert.ok(ratio >= TEXT_MIN, `text.${tone} em ${surface}: ${ratio.toFixed(2)}`);
+        }
+      }
+      for (const key of ['protein', 'carbs', 'fat', 'water'] as const) {
+        assert.ok(contrast(palette[key], palette.card) >= TEXT_MIN, key);
+      }
+      for (const key of ['textInBand', 'textAbove'] as const) {
+        for (const surface of hero) assert.ok(contrast(palette[key], surface) >= TEXT_MIN, `${key} em ${surface}`);
+      }
+      for (const key of ['tooltipText', 'tooltipHint'] as const) assert.ok(contrast(palette[key], palette.tooltip) >= TEXT_MIN, key);
+      assert.ok(contrast(palette.pillSelectedText, palette.pillSelected) >= TEXT_MIN);
+    });
+
+    it('marcas: 3:1 sobre o card e claridades diferentes entre si', () => {
+      const marks = [palette.inBand, palette.above, palette.below];
+      for (const mark of marks) assert.ok(contrast(mark, palette.card) >= MARK_MIN, mark);
+      marks.forEach((a, i) => marks.slice(i + 1).forEach(b => assert.ok(contrast(a, b) >= LIGHTNESS_STEP_MIN, `${a} × ${b}`)));
+    });
+
+    it('escala sequencial: um sentido só, com degraus visíveis', () => {
+      assert.equal(palette.sequential.length, SEQUENTIAL_STEPS);
+      const direction = theme === 'escuro' ? 1 : -1;
+      palette.sequential.slice(1).forEach((color, i) => {
+        const previous = palette.sequential[i] as string;
+        assert.ok((luminance(color) - luminance(previous)) * direction > 0, `${previous} → ${color}`);
+        assert.ok(contrast(color, previous) >= LIGHTNESS_STEP_MIN, `${previous} → ${color}`);
+      });
+    });
+  });
+}
+
+describe('CP-N4.1 — medidas dos gráficos', () => {
+  it('Constância: um tamanho e um passo por nível, sempre crescentes', () => {
+    for (const list of [dataviz.dots.diameters, dataviz.dots.steps, dataviz.legend.sizes]) {
+      assert.equal(list.length, COMPLETENESS_LEVELS.length);
+      list.slice(1).forEach((value, i) => assert.ok(value > (list[i] as number)));
+    }
+    assert.equal(dataviz.dots.steps.at(-1), SEQUENTIAL_STEPS - 1);
+  });
+
+  it('escuro vai do #46213f ao #fff0fc passando pelo roxo da marca', () => {
+    const scale = darkColors.dataviz.sequential;
+    assert.equal(scale[0], '#46213f');
+    assert.equal(scale.at(-1), '#fff0fc');
+    assert.ok(scale.includes(darkColors.brand.pulse));
+  });
+});

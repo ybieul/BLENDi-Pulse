@@ -62,6 +62,7 @@ import { runInTransaction } from '../utils/transaction.utils';
 import { TARGET_USER_FIELDS, ensureDailyTargetSafely, type TargetUser } from './dailyTarget.service';
 import { onDayChangedSafely } from './dayEffects.service';
 import {
+  assertWithinWindow,
   buildItemsAndTotals,
   clientRequestIdConflict,
   foodLogNotFound,
@@ -263,7 +264,11 @@ export interface DeletedBlend {
  * o BlendLog e devolve `localDates` vazio — nenhum dia muda, então quem chama
  * não roda o ponto único.
  */
-export async function deleteBlendLogForUser(userId: string, blendLogId: string): Promise<DeletedBlend | null> {
+export async function deleteBlendLogForUser(
+  userId: string,
+  blendLogId: string,
+  window: { timezone: string; now: Date }
+): Promise<DeletedBlend | null> {
   if (!mongoose.isValidObjectId(blendLogId)) return null;
   const _id = toObjectId(blendLogId);
   return runInTransaction(async session => {
@@ -272,6 +277,9 @@ export async function deleteBlendLogForUser(userId: string, blendLogId: string):
       .session(session)
       .lean<{ localDate?: string }>();
     if (!blend) return null;
+    // CP-N4.1 — fora da janela de escrita, a mesma recusa do POST (nada é
+    // apagado). Blend sem localDate (dado de teste antigo) pode sair.
+    if (isLocalDate(blend.localDate)) assertWithinWindow(blend.localDate, window.timezone, window.now);
     const linked = await FoodLogModel.find({ userId, blendLogId: _id })
       .select({ localDate: 1 })
       .session(session)

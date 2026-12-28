@@ -21,7 +21,9 @@ import {
   MEAL_SLOTS,
   isBlendPortionFraction,
 } from '../calorieCounter';
-import { localDateSchema } from '../dates';
+import { HOURS_PER_DAY, localDateSchema } from '../dates';
+import { COMPLETENESS_LEVELS, type CompletenessLevel } from '../progress/progressConstants';
+import { DAYS_PER_WEEK } from '../targets/targetConstants';
 import { sanitizeSingleLineText } from '../utils/textMatching';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
 import { USER_GOAL_VALUES } from './user';
@@ -437,6 +439,25 @@ export const nutritionHistoryDaySchema = z.object({
   hydrationTotalMl: z.number().int(),
   /** CP-N1.3 — doses de suplemento marcadas no dia. */
   supplementsTaken: z.number().int(),
+  /**
+   * CP-N4.1 — nível do dia na Constância (completenessLevel, calculado SÓ no
+   * servidor, que tem o piso e o objetivo do dia). Opcional: ausente na API
+   * anterior e em cache antigo.
+   */
+  completenessLevel: z
+    .number()
+    .int()
+    .refine((value): value is CompletenessLevel => (COMPLETENESS_LEVELS as readonly number[]).includes(value))
+    .optional(),
+});
+
+/** CP-N4.1 — Ritmo das refeições (buildMealRhythm). Segunda = linha 0. */
+export const mealRhythmSchema = z.object({
+  cells: z.array(z.array(z.number().int().min(0)).length(HOURS_PER_DAY)).length(DAYS_PER_WEEK),
+  peakHour: z.number().int().nullable(),
+  firstMealAvgMinutes: z.number().int().nullable(),
+  lastMealAvgMinutes: z.number().int().nullable(),
+  sampleSize: z.number().int(),
 });
 
 export const nutritionHistorySchema = z.object({
@@ -457,6 +478,15 @@ export const nutritionHistorySchema = z.object({
       totalMl: z.number().int(),
       averageDailyMl: z.number().nullable(),
     }),
+    /** CP-N4.1 — opcional: a API anterior não manda. */
+    mealRhythm: mealRhythmSchema.optional(),
   }),
+  /**
+   * CP-N4.1 — limite do grátis: os dias ANTES desta data foram pedidos e não
+   * vieram (`from` passa a ser o primeiro dia entregue; pedido inteiro fora do
+   * limite → `days` vazio). Ausente = nada foi cortado.
+   */
+  lockedBefore: localDateSchema.optional(),
 });
+export type NutritionHistoryDay = z.infer<typeof nutritionHistoryDaySchema>;
 export type NutritionHistoryResponse = z.infer<typeof nutritionHistorySchema>;

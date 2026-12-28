@@ -3,8 +3,13 @@
 import {
   DATE_RULES,
   MEAL_SLOTS,
+  PROGRESS_PERIODS,
   addDays,
+  constancySpan,
   diffDays,
+  oldestFreeReadableDay,
+  oldestWritableDate,
+  progressPeriodSpan,
   roundNutrient,
   type FoodLogResponse,
   type HydrationLogEntry,
@@ -27,15 +32,32 @@ import { diaryItemKey } from './diaryUndo';
 
 // ─── Datas ───────────────────────────────────────────────────────────────────
 
-/** O dia mais antigo navegável: hoje − janela de registro retroativo (DATE_RULES). */
+/** O dia mais antigo em que se ESCREVE (copiar para, editar): hoje − janela de registro retroativo (DATE_RULES). */
 export function oldestNavigableDate(today: LocalDate): LocalDate {
   return addDays(today, -DATE_RULES.backdateMaxDays);
 }
 
-/** Prende `date` entre hoje − janela e hoje (futuro não se navega). */
-export function clampDiaryDate(date: LocalDate, today: LocalDate): LocalDate {
+/**
+ * CP-N4.1 — O dia mais antigo que o Diário ABRE. Grátis: o limite do plano.
+ * Pro: até onde o Progresso mostra um dia tocável (os mais antigos que a
+ * janela de escrita abrem só para consulta).
+ */
+export function oldestReadableDate(today: LocalDate, isPro: boolean): LocalDate {
+  if (!isPro) return oldestFreeReadableDay(today);
+  return PROGRESS_PERIODS.map(period => progressPeriodSpan(period, today).from).reduce(
+    (oldest, from) => (from < oldest ? from : oldest),
+    constancySpan(today).from,
+  );
+}
+
+/** CP-N4.1 — Fora da janela de escrita: o dia abre só para consulta. */
+export function isReadOnlyDate(date: LocalDate, today: LocalDate): boolean {
+  return date < oldestWritableDate(today);
+}
+
+/** Prende `date` entre `oldest` (padrão: a janela de escrita) e hoje (futuro não se navega). */
+export function clampDiaryDate(date: LocalDate, today: LocalDate, oldest = oldestNavigableDate(today)): LocalDate {
   if (date > today) return today;
-  const oldest = oldestNavigableDate(today);
   return date < oldest ? oldest : date;
 }
 
@@ -48,8 +70,8 @@ export function diaryDateTitle(date: LocalDate, today: LocalDate): DiaryDateTitl
   return 'date';
 }
 
-export function canGoToPreviousDay(date: LocalDate, today: LocalDate): boolean {
-  return diffDays(oldestNavigableDate(today), date) > 0;
+export function canGoToPreviousDay(date: LocalDate, today: LocalDate, oldest = oldestNavigableDate(today)): boolean {
+  return diffDays(oldest, date) > 0;
 }
 
 export function canGoToNextDay(date: LocalDate, today: LocalDate): boolean {

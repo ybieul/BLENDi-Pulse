@@ -11,18 +11,24 @@
 // "Aguardando envio" (e apagam só da fila, sem servidor).
 // CP-N3.3: a dieta do dia ("Planejado" + "Marcar", marcações com selos e a
 // folha) vem de features/diet/marking/useDiaryDietPlan — fora dos anéis e do
-// resumo (M14). `dateRequest`: dia pedido de fora ("Ver todas" do card "Hoje").
+// resumo (M14). `dateRequest`: dia pedido de fora ("Ver todas" do card "Hoje",
+// dia tocado no Progresso).
+// CP-N4.1: dia fora da janela de escrita abre só para consulta (o servidor
+// recusaria a gravação); dia fora do plano (403) mostra o convite do Pro.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  BACKDATE_MAX_DAYS,
+  DAYS_PER_WEEK,
   QUICK_WATER_GLASS_ML,
   addDays,
   fontSizes,
   fonts,
   fontWeights,
+  sizes,
   spacing,
   borderRadius,
   type FoodLogResponse,
@@ -37,6 +43,8 @@ import {
   clampDiaryDate,
   copyableLogs,
   dayHasFood,
+  isReadOnlyDate,
+  oldestReadableDate,
   pendingWaterEntries,
   visibleTotals,
   visibleWaterEntries,
@@ -58,10 +66,13 @@ import { useTutorialScrollRef } from '../../features/tutorial/useTutorialScrollR
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
+import { useIsPro } from '../../hooks/useIsPro';
 import { useNutritionDay } from '../../hooks/useNutritionDay';
+import { useUnits } from '../../hooks/useUnits';
 import { HydrationServiceError, getHydrationHistory, type HydrationHistoryData } from '../../services/hydration.service';
 import { useAuthStore } from '../../store/auth.store';
 import { isOfflineNow, logWaterOrQueue } from '../../utils/offlineSubmit.utils';
+import { isProRequiredError } from '../../utils/paywall.utils';
 import type { PendingLogType } from '../../utils/pendingBlends.utils';
 import { showToast } from '../../utils/toast.events';
 import type { TranslationKey } from '../../locales/i18n';
@@ -77,6 +88,7 @@ import {
 import { supplementStackKey, useSupplementStack } from '../../hooks/useSupplementStack';
 import { invalidateAfterDiaryChange } from '../../utils/diaryInvalidation.utils';
 import { createHydrationSubmissionIds } from '../../utils/hydrationSubmission.utils';
+import { LockedOverlay } from '../dataviz';
 import { RecipeCardSkeleton } from '../ui';
 import { HydrationSection } from '../track/HydrationSection';
 import { MyStackSection } from '../track/MyStackSection';
@@ -91,6 +103,8 @@ export interface DiaryDayViewProps {
   onManageStack: () => void;
   /** CP-N2.3 — paywall do recurso Pro (cadeado de copiar). */
   onOpenPaywall?: () => void;
+  /** CP-N4.1 — paywall do histórico (dia fora do plano). */
+  onUnlockHistory?: () => void;
   /** CP-N3.3 — abre o Dia nesta data (uma vez por pedido). */
   dateRequest?: { date: LocalDate } | null;
 }
@@ -99,10 +113,11 @@ const noop = () => undefined;
 
 type HydrationWeekKey = readonly [...typeof QUERY_KEYS.hydrationHistory, LocalDate, '7days'];
 
-export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateRequest = null }: DiaryDayViewProps) {
+export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnlockHistory = noop, dateRequest = null }: DiaryDayViewProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
+  const { displayVolume } = useUnits();
   const queryClient = useQueryClient();
   const { openQuickLog } = useRegister();
   const tutorialScrollRef = useTutorialScrollRef('TrackMain');
@@ -112,21 +127,25 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
   const { copy, isCopying, isPro } = useCopyLogs(onOpenPaywall);
 
   // ── Dia navegado (segue o "hoje" na virada da meia-noite) ─────────────────
-  const [date, setDate] = useState<LocalDate>(today);
+  const planIsPro = useIsPro();
+  const oldest = oldestReadableDate(today, planIsPro);
+  // Já nasce no dia pedido: abrir hoje antes buscaria um dia que ninguém vê.
+  const [date, setDate] = useState<LocalDate>(() => (dateRequest ? clampDiaryDate(dateRequest.date, today, oldest) : today));
   const previousToday = useRef(today);
   useEffect(() => {
     if (previousToday.current === today) return;
     const wasOnToday = date === previousToday.current;
     previousToday.current = today;
-    setDate(current => (wasOnToday ? today : clampDiaryDate(current, today)));
-  }, [date, today]);
+    setDate(current => (wasOnToday ? today : clampDiaryDate(current, today, oldest)));
+  }, [date, oldest, today]);
   const isToday = date === today;
+  const readOnly = isReadOnlyDate(date, today);
   useEffect(() => {
-    if (dateRequest) setDate(clampDiaryDate(dateRequest.date, today));
+    if (dateRequest) setDate(clampDiaryDate(dateRequest.date, today, oldest));
     // Só um pedido novo muda o dia (não a virada do "hoje").
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRequest]);
-  const dietPlan = useDiaryDietPlan(date, today);
+  const dietPlan = useDiaryDietPlan(date, today, { readOnly });
 
   const [editing, setEditing] = useState<FoodLogResponse | null>(null);
 
@@ -136,12 +155,14 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
   // CP-N2.3a: o stack (com o check) é do dia — ['supplementStack', hoje].
   const stackQuery = useSupplementStack(today, { enabled: isToday, retry: 1 });
 
-  const weekFrom = addDays(today, -6);
+  const weekFrom = addDays(today, 1 - DAYS_PER_WEEK);
   const weekQuery = useQuery<HydrationHistoryData, Error, HydrationHistoryData, HydrationWeekKey>({
     queryKey: [...QUERY_KEYS.hydrationHistory, today, '7days'] as const,
-    queryFn: () => getHydrationHistory(weekFrom, today, 1, 7),
+    queryFn: () => getHydrationHistory(weekFrom, today, 1, DAYS_PER_WEEK),
     staleTime: CACHE_CONFIG.HYDRATION_HISTORY_TTL,
     retry: 1,
+    // Só o card de água editável usa a semana.
+    enabled: !readOnly,
   });
 
   const day = dayQuery.data;
@@ -342,7 +363,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
     () => pendingWaterEntries(pendingLogs, day?.hydration.entries, date, hidden),
     [date, day, hidden, pendingLogs],
   );
-  const canCopyDay = !!day && copyableLogs(day.logs).length > 0;
+  const canCopyDay = !readOnly && !!day && copyableLogs(day.logs).length > 0;
   const totals = useMemo(() => (day ? visibleTotals(day, hidden) : null), [day, hidden]);
   const waterEntries = useMemo(
     () => (day?.hydration.entries ? visibleWaterEntries(day.hydration.entries, date, hidden) : null),
@@ -355,8 +376,8 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
   const handleRefresh = useCallback(() => {
     void dayQuery.refetch();
     if (isToday) void stackQuery.refetch();
-    void weekQuery.refetch();
-  }, [dayQuery, isToday, stackQuery, weekQuery]);
+    if (!readOnly) void weekQuery.refetch();
+  }, [dayQuery, isToday, readOnly, stackQuery, weekQuery]);
 
   const styles = StyleSheet.create({
     content: { paddingHorizontal: spacing.xl, paddingBottom: spacing['4xl'], gap: spacing['2xl'] },
@@ -367,7 +388,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
       paddingHorizontal: spacing['2xl'],
       paddingVertical: spacing.md,
       borderRadius: borderRadius.full,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[15],
     },
     retryText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
@@ -381,12 +402,32 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
     pastHint: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     manageLink: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start', paddingVertical: spacing.sm },
     manageText: { color: colors.brand.pulse, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
-    dayMenu: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-end', minHeight: 44, paddingHorizontal: spacing.sm },
+    dayMenu: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-end', minHeight: sizes.touchTarget, paddingHorizontal: spacing.sm },
+    readOnly: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.lg,
+      padding: spacing.lg,
+      borderRadius: borderRadius.md,
+      backgroundColor: colors.overlay.plum[6],
+    },
+    readOnlyTexts: { flex: 1, gap: spacing.xs },
+    readOnlyTitle: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
     dayMenuText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
   });
 
   const renderBody = () => {
     if (!day) {
+      if (dayQuery.isError && isProRequiredError(dayQuery.error)) {
+        return (
+          <View style={styles.stateBox} testID="diary-day-locked">
+            <LockedOverlay label={t('progress.locked.cta')} onPress={onUnlockHistory}>
+              <RecipeCardSkeleton />
+            </LockedOverlay>
+            <Text style={styles.stateText}>{t('diary.locked.message')}</Text>
+          </View>
+        );
+      }
       if (dayQuery.isError) {
         return (
           <View style={styles.stateBox} testID="diary-day-error">
@@ -406,6 +447,15 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
 
     return (
       <>
+        {readOnly ? (
+          <View style={styles.readOnly} testID="diary-read-only" accessible>
+            <Ionicons name="eye-outline" size={sizes.iconMd} color={colors.text.secondary} />
+            <View style={styles.readOnlyTexts}>
+              <Text style={styles.readOnlyTitle}>{t('diary.readOnly.title')}</Text>
+              <Text style={styles.pastHint}>{t('diary.readOnly.message', { days: BACKDATE_MAX_DAYS })}</Text>
+            </View>
+          </View>
+        ) : null}
         {yesterdaySummary ? (
           <SameAsYesterdayCard
             summary={yesterdaySummary}
@@ -426,13 +476,14 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
             onPress={handleCopyDay}
             style={styles.dayMenu}
           >
-            <Ionicons name={isPro ? 'copy-outline' : 'lock-closed-outline'} size={14} color={colors.text.secondary} />
+            <Ionicons name={isPro ? 'copy-outline' : 'lock-closed-outline'} size={sizes.iconXs} color={colors.text.secondary} />
             <Text style={styles.dayMenuText}>{t('copy.dayTo')}</Text>
           </Pressable>
         ) : null}
 
         <DiaryMealsSection
           groups={groups}
+          readOnly={readOnly}
           onAdd={mealSlot => openQuickLog({ mealSlot, localDate: date })}
           onEdit={setEditing}
           onDeleteFood={handleDeleteFood}
@@ -446,18 +497,34 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
 
         <TutorialAnchor id="track.hydration">
           <View style={{ gap: spacing.lg }}>
-            <HydrationSection
-              todayTotal={waterTotal}
-              dailyTarget={day.hydration.targetMl}
-              onLogWater={() => mutateLogWater(date)}
-              history7Days={weekQuery.data?.dailyBreakdown ?? []}
-              dataUpdatedAt={dayQuery.dataUpdatedAt}
-              isLogWaterPending={isLogWaterPending}
-            />
+            {readOnly ? (
+              <View style={styles.pastCard} testID="diary-past-water">
+                <Text style={styles.sectionTitle} accessibilityRole="header">
+                  {t('track.hydration')}
+                </Text>
+                <Text style={styles.pastValue}>
+                  {day.hydration.targetMl > 0
+                    ? t('diary.water.pastTotal', {
+                        total: displayVolume(waterTotal),
+                        target: displayVolume(day.hydration.targetMl),
+                      })
+                    : t('diary.water.pastTotalNoTarget', { total: displayVolume(waterTotal) })}
+                </Text>
+              </View>
+            ) : (
+              <HydrationSection
+                todayTotal={waterTotal}
+                dailyTarget={day.hydration.targetMl}
+                onLogWater={() => mutateLogWater(date)}
+                history7Days={weekQuery.data?.dailyBreakdown ?? []}
+                dataUpdatedAt={dayQuery.dataUpdatedAt}
+                isLogWaterPending={isLogWaterPending}
+              />
+            )}
             {waterEntries ? (
               <DiaryWaterEntries
                 entries={waterEntries}
-                onDelete={handleDeleteWater}
+                onDelete={readOnly ? undefined : handleDeleteWater}
                 pending={pendingWater}
                 onDeletePending={handleDeletePendingWater}
               />
@@ -487,10 +554,12 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
                 })}
               </Text>
               <Text style={styles.pastHint}>{t('diary.supplements.pastHint')}</Text>
-              <Pressable accessibilityRole="button" onPress={onManageStack} style={styles.manageLink}>
-                <Ionicons name="settings-outline" size={14} color={colors.brand.pulse} />
-                <Text style={styles.manageText}>{t('diary.supplements.manage')}</Text>
-              </Pressable>
+              {readOnly ? null : (
+                <Pressable accessibilityRole="button" onPress={onManageStack} style={styles.manageLink}>
+                  <Ionicons name="settings-outline" size={sizes.iconXs} color={colors.brand.pulse} />
+                  <Text style={styles.manageText}>{t('diary.supplements.manage')}</Text>
+                </Pressable>
+              )}
             </View>
           )}
         </TutorialAnchor>
@@ -509,7 +578,12 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, dateR
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.brand.pulse} />
         }
       >
-        <DiaryDateNavigator date={date} today={today} onChange={next => setDate(clampDiaryDate(next, today))} />
+        <DiaryDateNavigator
+          date={date}
+          today={today}
+          oldest={oldest}
+          onChange={next => setDate(clampDiaryDate(next, today, oldest))}
+        />
         <PendingQueueNotice testID="diary-queue-notice" />
         {renderBody()}
       </ScrollView>

@@ -6,9 +6,14 @@
 // /day e /targets = hoje no fuso da conta. Erros: 400 'nutrition/invalid-date'
 // (data mal formada) e 'nutrition/invalid-range' (from > to ou mais de
 // LOCAL_DATE_RANGE_MAX_DAYS dias). Nenhum log com valor nutricional.
+//
+// CP-N4.1 — limite do grátis: /history corta (getPlanHistory, `lockedBefore`);
+// /day de um dia fora do limite responde 403 'plan/pro-required' (não há o que
+// cortar num dia só). /targets não tem limite: não leva registro nenhum.
 
 import {
   LOCAL_DATE_RANGE_MAX_DAYS,
+  canReadDay,
   diffDays,
   localDateSchema,
   type LocalDate,
@@ -18,7 +23,8 @@ import mongoose from 'mongoose';
 
 import { UserModel } from '../models/User';
 import { TARGET_USER_FIELDS, type TargetUser } from '../services/dailyTarget.service';
-import { getDay, getHistory, getTargets } from '../services/nutrition.service';
+import { getDay, getPlanHistory, getTargets } from '../services/nutrition.service';
+import { PRO_REQUIRED_CODE, getEntitlement } from '../utils/entitlement.utils';
 import { sendErrorResponse } from '../utils/error.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 
@@ -75,7 +81,8 @@ async function handleSingleDay(
   req: Request,
   res: Response,
   next: NextFunction,
-  read: (user: TargetUser, localDate: LocalDate) => Promise<unknown>
+  read: (user: TargetUser, localDate: LocalDate) => Promise<unknown>,
+  { planLimited }: { planLimited: boolean }
 ): Promise<void> {
   try {
     const date = readDateParam(req.query.date);
@@ -87,7 +94,16 @@ async function handleSingleDay(
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const localDate = date.value ?? todayLocalDateKey(user.timezone, new Date());
+    const today = todayLocalDateKey(user.timezone, new Date());
+    const localDate = date.value ?? today;
+    if (planLimited && !canReadDay(localDate, today, getEntitlement(user).isPro)) {
+      sendErrorResponse(res, {
+        statusCode: 403,
+        code: PRO_REQUIRED_CODE,
+        message: 'This day is older than the free plan history.',
+      });
+      return;
+    }
     res.status(200).json({ success: true, data: await read(user, localDate) });
   } catch (err) {
     next(err);
@@ -96,12 +112,12 @@ async function handleSingleDay(
 
 /** GET /nutrition/day?date=YYYY-MM-DD */
 export function getNutritionDay(req: Request, res: Response, next: NextFunction): Promise<void> {
-  return handleSingleDay(req, res, next, getDay);
+  return handleSingleDay(req, res, next, getDay, { planLimited: true });
 }
 
 /** GET /nutrition/targets?date=YYYY-MM-DD */
 export function getNutritionTargets(req: Request, res: Response, next: NextFunction): Promise<void> {
-  return handleSingleDay(req, res, next, getTargets);
+  return handleSingleDay(req, res, next, getTargets, { planLimited: false });
 }
 
 /** GET /nutrition/history?from=YYYY-MM-DD&to=YYYY-MM-DD (os dois obrigatórios). */
@@ -123,7 +139,7 @@ export async function getNutritionHistory(req: Request, res: Response, next: Nex
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    res.status(200).json({ success: true, data: await getHistory(user, from.value, to.value) });
+    res.status(200).json({ success: true, data: await getPlanHistory(user, from.value, to.value, new Date()) });
   } catch (err) {
     next(err);
   }

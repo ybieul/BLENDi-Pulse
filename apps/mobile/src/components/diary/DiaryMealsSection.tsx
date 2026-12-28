@@ -67,16 +67,18 @@ function pendingName(pending: PendingMealLog, blendFallback: string): string {
 export interface DiaryDietRowInfo {
   badges: string[];
   a11y: string;
-  /** Abre a folha da marcação ("Mais opções"). */
-  onPress: () => void;
+  /** Abre a folha da marcação ("Mais opções"). Ausente = dia só para consulta (CP-N4.1). */
+  onPress?: () => void;
   /** Desmarca a refeição no dia (Tarefa 9: ação do leitor de tela). */
-  onUnmark: () => void;
+  onUnmark?: () => void;
   /** A marcação está sendo enviada agora. */
   busy: boolean;
 }
 
 export interface DiaryMealsSectionProps {
   groups: DiaryMealGroup[];
+  /** CP-N4.1 — dia só para consulta: sem "+", sem editar e sem apagar o que está no servidor. */
+  readOnly?: boolean;
   onAdd: (mealSlot: MealSlot) => void;
   onEdit: (log: FoodLogResponse) => void;
   onDeleteFood: (log: FoodLogResponse) => void;
@@ -95,6 +97,7 @@ export interface DiaryMealsSectionProps {
 
 export function DiaryMealsSection({
   groups,
+  readOnly = false,
   onAdd,
   onEdit,
   onDeleteFood,
@@ -177,15 +180,15 @@ export function DiaryMealsSection({
       .filter(Boolean)
       .join('. ');
 
-    const editable = !isPending && isEditableSource(row.log.source);
-    const deletable = !isPending && isDeletableSource(row.log.source);
+    const editable = !readOnly && !isPending && isEditableSource(row.log.source);
+    const deletable = !readOnly && !isPending && isDeletableSource(row.log.source);
     // Marcação da dieta (Tarefa 9, como no card "Hoje"), sem ação repetida:
     // tocar = "Mais opções"; "Desmarcar" — na fila, o próprio "Apagar" desmarca
     // (onDeletePending), então ele ganha esse rótulo em vez de uma 2ª ação.
     const dietActions = diet
       ? [
-          { name: 'activate', label: t('dietMark.actions.more'), onAction: diet.onPress },
-          ...(isPending ? [] : [{ name: 'unmark', label: t('dietMark.actions.unmark'), onAction: diet.onUnmark }]),
+          ...(diet.onPress ? [{ name: 'activate', label: t('dietMark.actions.more'), onAction: diet.onPress }] : []),
+          ...(isPending || !diet.onUnmark ? [] : [{ name: 'unmark', label: t('dietMark.actions.unmark'), onAction: diet.onUnmark }]),
         ]
       : undefined;
     return (
@@ -207,9 +210,9 @@ export function DiaryMealsSection({
       >
         <Pressable
           style={[styles.row, superseded && styles.superseded]}
-          disabled={!diet}
+          disabled={!diet?.onPress}
           onPress={diet?.onPress}
-          accessibilityRole={diet ? 'button' : undefined}
+          accessibilityRole={diet?.onPress ? 'button' : undefined}
           testID={diet ? `diary-diet-row-${row.key}` : undefined}
         >
           <Ionicons name={sourceIcon(source)} size={sizes.iconMd} color={colors.brand.pulse} />
@@ -274,7 +277,7 @@ export function DiaryMealsSection({
             <Text style={styles.mealTitle} accessibilityRole="header">
               {t(`diary.meals.${group.mealSlot}`)}
             </Text>
-            {onMealOptions && group.rows.some(row => row.kind === 'food' && row.log.status !== 'skipped') ? (
+            {!readOnly && onMealOptions && group.rows.some(row => row.kind === 'food' && row.log.status !== 'skipped') ? (
               <Pressable
                 testID={`diary-meal-options-${group.mealSlot}`}
                 accessibilityRole="button"
@@ -294,15 +297,17 @@ export function DiaryMealsSection({
                 />
               </Pressable>
             ) : null}
-            <Pressable
-              testID={`diary-add-${group.mealSlot}`}
-              accessibilityRole="button"
-              accessibilityLabel={t(`diary.addToMeal.${group.mealSlot}`)}
-              onPress={() => onAdd(group.mealSlot)}
-              style={styles.addButton}
-            >
-              <Ionicons name="add" size={sizes.iconMd} color={colors.text.secondary} />
-            </Pressable>
+            {readOnly ? null : (
+              <Pressable
+                testID={`diary-add-${group.mealSlot}`}
+                accessibilityRole="button"
+                accessibilityLabel={t(`diary.addToMeal.${group.mealSlot}`)}
+                onPress={() => onAdd(group.mealSlot)}
+                style={styles.addButton}
+              >
+                <Ionicons name="add" size={sizes.iconMd} color={colors.text.secondary} />
+              </Pressable>
+            )}
           </View>
         );
         const plannedNode = planned[groupIndex] ?? null;

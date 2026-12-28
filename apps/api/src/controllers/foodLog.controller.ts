@@ -16,11 +16,13 @@ import {
   isUserFoodLogBody,
   updateFoodLogSchema,
   userFoodLogSchema,
+  type LocalDate,
 } from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { ZodError } from 'zod';
 
 import {
+  assertWithinWindow,
   createManualFoodLog,
   deleteFoodLog as deleteFoodLogById,
   findOwnFoodLogForUpdate,
@@ -112,6 +114,9 @@ export async function updateFoodLog(req: Request, res: Response, next: NextFunct
     // CP-N2.1 — blend: só refeição e porção (macros pelo BlendLog × fração);
     // manual: como antes.
     const current = await findOwnFoodLogForUpdate(user, routeId(req));
+    // CP-N4.1 — o dia ATUAL do registro precisa estar na janela de escrita,
+    // mesmo quando a edição não muda a data (o dia novo é conferido adiante).
+    assertWithinWindow(current.localDate as LocalDate, user.timezone, now);
     const { foodLog, previousLocalDate, streakEligible } =
       current.source === 'blend'
         ? await updateBlendFoodLog(user._id, current, parsed.data)
@@ -144,11 +149,12 @@ export async function deleteFoodLog(req: Request, res: Response, next: NextFunct
     const user = await loadTargetUser(req, res);
     if (!user) return;
 
-    const { localDate, blendLogId } = await deleteFoodLogById(user, routeId(req));
+    const now = new Date();
+    const { localDate, blendLogId } = await deleteFoodLogById(user, routeId(req), now);
     // CP-N1.4b: registro de blend → o XP do blend sai (o FoodLog do blend tem
     // o mesmo dia do BlendLog; blend antigo não tem a chave e mantém o XP).
     if (blendLogId) await revokeBlendXPSafely(String(user._id), localDate, blendLogId);
-    await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now: new Date() });
+    await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now });
     res.status(204).end();
   } catch (err) {
     next(err);

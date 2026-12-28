@@ -451,9 +451,11 @@ export interface DeletedFoodLog {
  * Devolve o dia do registro apagado (CP-N1.4a: para o ponto único de efeitos)
  * e, no blend, o id do BlendLog ligado (CP-N1.4b: para tirar o XP dele).
  */
-export async function deleteFoodLog(user: TargetUser, id: string): Promise<DeletedFoodLog> {
+export async function deleteFoodLog(user: TargetUser, id: string, now: Date): Promise<DeletedFoodLog> {
   const current = await findOwn(user, id, DELETABLE_SOURCES);
   const localDate = current.localDate as LocalDate;
+  // CP-N4.1 — apagar também é escrever: fora da janela, a mesma recusa do POST.
+  assertWithinWindow(localDate, user.timezone, now);
 
   if (current.source !== 'blend') {
     const result = await FoodLogModel.deleteOne({ _id: current._id, userId: user._id, source: current.source });

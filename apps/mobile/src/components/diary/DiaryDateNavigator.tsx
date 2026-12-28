@@ -1,9 +1,9 @@
-// CP-N2.1 — ‹ data › com "Hoje". Limites: hoje (sem futuro) e hoje − janela
-// de registro retroativo (DATE_RULES.backdateMaxDays).
+// CP-N2.1 — ‹ data › com "Hoje". Limites: hoje (sem futuro) e `oldest`, o dia
+// mais antigo que o plano abre (CP-N4.1; padrão: a janela de escrita).
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { addDays, borderRadius, fontSizes, fonts, fontWeights, spacing, type LocalDate } from '@blendi/shared';
+import { addDays, borderRadius, fontSizes, fonts, fontWeights, opacities, sizes, spacing, textLines, type LocalDate } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -17,10 +17,11 @@ import {
 export interface DiaryDateNavigatorProps {
   date: LocalDate;
   today: LocalDate;
+  oldest?: LocalDate;
   onChange: (date: LocalDate) => void;
 }
 
-export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigatorProps) {
+export function DiaryDateNavigator({ date, today, oldest, onChange }: DiaryDateNavigatorProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatDate } = useDateFormat();
@@ -28,19 +29,19 @@ export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigator
   const kind = diaryDateTitle(date, today);
   const title =
     kind === 'today' ? t('diary.dateNav.today') : kind === 'yesterday' ? t('diary.dateNav.yesterday') : formatDate(date);
-  const canPrevious = canGoToPreviousDay(date, today);
+  const canPrevious = canGoToPreviousDay(date, today, oldest);
   const canNext = canGoToNextDay(date, today);
 
   const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     arrow: {
-      width: 44,
-      height: 44,
+      width: sizes.touchTarget,
+      height: sizes.touchTarget,
       borderRadius: borderRadius.full,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    arrowDisabled: { opacity: 0.3 },
+    arrowDisabled: { opacity: opacities.disabled },
     title: {
       flex: 1,
       textAlign: 'center',
@@ -51,10 +52,10 @@ export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigator
     },
     todayButton: {
       paddingHorizontal: spacing.lg,
-      minHeight: 32,
+      minHeight: spacing['4xl'],
       justifyContent: 'center',
       borderRadius: borderRadius.full,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.brand.pulse,
     },
     todayLabel: {
@@ -63,7 +64,7 @@ export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigator
       fontSize: fontSizes.sm,
       fontWeight: fontWeights.medium,
     },
-    todaySlot: { minWidth: 64, alignItems: 'flex-end' },
+    todaySlot: { minWidth: spacing['7xl'], alignItems: 'flex-end' },
   });
 
   return (
@@ -76,9 +77,9 @@ export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigator
         disabled={!canPrevious}
         onPress={() => onChange(addDays(date, -1))}
         style={[styles.arrow, !canPrevious && styles.arrowDisabled]}
-        hitSlop={4}
+        hitSlop={spacing.sm}
       >
-        <Ionicons name="chevron-back" size={22} color={colors.text.primary} />
+        <Ionicons name="chevron-back" size={sizes.iconLg} color={colors.text.primary} />
       </Pressable>
 
       <Text
@@ -86,7 +87,7 @@ export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigator
         style={styles.title}
         accessibilityRole="header"
         accessibilityLabel={t('diary.dateNav.currentDay', { date: kind === 'date' ? title : `${title}, ${formatDate(date)}` })}
-        numberOfLines={1}
+        numberOfLines={textLines.single}
       >
         {title}
       </Text>
@@ -99,9 +100,9 @@ export function DiaryDateNavigator({ date, today, onChange }: DiaryDateNavigator
         disabled={!canNext}
         onPress={() => onChange(addDays(date, 1))}
         style={[styles.arrow, !canNext && styles.arrowDisabled]}
-        hitSlop={4}
+        hitSlop={spacing.sm}
       >
-        <Ionicons name="chevron-forward" size={22} color={colors.text.primary} />
+        <Ionicons name="chevron-forward" size={sizes.iconLg} color={colors.text.primary} />
       </Pressable>
 
       <View style={styles.todaySlot}>

@@ -21,6 +21,7 @@ import {
   userFoodSchema,
   hydrationHistorySchema,
   nutritionDaySchema,
+  nutritionHistorySchema,
   supplementHistorySchema,
   userProfileResponseSchema,
 } from '@blendi/shared';
@@ -121,6 +122,8 @@ export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck
   userFood: matches(userFoodSchema),
   userFoods: pageOrInfinite(userFoodListResponseSchema),
   savedMeals: pageOrInfinite(savedMealListResponseSchema),
+  // CP-N4.1 — o Progresso de hoje e de ontem.
+  nutritionHistory: matches(nutritionHistorySchema),
   // Sem schema de resposta no shared (ainda): só a versão protege.
   user: null,
   favorites: null,

@@ -317,7 +317,7 @@ describe('CP-N2.1 — DELETE /hydration-logs/:id', () => {
     assert.ok(Number(stored(account).totalXP) < xpBefore);
   });
 
-  it('registro fora da janela de 30 dias: apaga (a mesma regra do DELETE /food-logs, que não confere janela)', async () => {
+  it('CP-N4.1 — registro fora da janela de 30 dias: 400 foodLog/date-out-of-window e nada sai (antes apagava)', async () => {
     const account = addAccount();
     const old = new mongoose.Types.ObjectId();
     db.hydrationLogs.push({
@@ -329,8 +329,9 @@ describe('CP-N2.1 — DELETE /hydration-logs/:id', () => {
       createdAt: new Date('2026-10-27T12:00:00Z'),
     });
     const result = await call(account, `/hydration-logs/${old.toHexString()}`, { method: 'DELETE' });
-    assert.equal(result.status, 204);
-    assert.equal(db.hydrationLogs.length, 0);
+    assert.equal(result.status, 400);
+    assert.equal((result.body as { code?: string }).code, 'foodLog/date-out-of-window');
+    assert.equal(db.hydrationLogs.length, 1);
   });
 
   it('semana fechada: o relatório é marcado para refazer (ponto único chamado com o dia do registro)', async () => {

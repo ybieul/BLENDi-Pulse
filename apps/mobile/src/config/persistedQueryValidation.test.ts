@@ -187,6 +187,11 @@ describe('CP-N2.1 — cache restaurado conferido pelo schema', () => {
     expect(isRecentNutritionDayKey(['nutritionDay', '2026-11-20'], now)).toBe(false);
     expect(isRecentNutritionDayKey(['nutritionDay', 'lixo'], now)).toBe(false);
     expect(shouldPersistQuery(['nutritionHistory', '2026-12-01', '2026-12-11'], now)).toBe(false);
+    // CP-N4.1 — do histórico, só o Progresso de hoje e de ontem.
+    expect(shouldPersistQuery(['nutritionHistory', 'progress', 30, 'free', '2026-12-11'], now)).toBe(true);
+    expect(shouldPersistQuery(['nutritionHistory', 'progress', 30, 'free', '2026-12-10'], now)).toBe(true);
+    expect(shouldPersistQuery(['nutritionHistory', 'progress', 30, 'free', '2026-12-09'], now)).toBe(false);
+    expect(isPersistedQueryDataValid(['nutritionHistory', 'progress', 30, 'free', '2026-12-11'], { days: 'lixo' })).toBe(false);
     expect(shouldPersistQuery(['user'], now)).toBe(true);
   });
 

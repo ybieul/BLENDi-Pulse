@@ -147,7 +147,10 @@ export const QUERY_KEYS = {
   weeklyReportDates: ['weeklyReportDates'],
   /** CP-N2.1 — ['nutritionDay', localDate] (GET /nutrition/day). */
   nutritionDay: ['nutritionDay'],
-  /** CP-N2.1 — ['nutritionHistory', from, to] (GET /nutrition/history). */
+  /**
+   * GET /nutrition/history. CP-N2.1 — ['nutritionHistory', from, to];
+   * CP-N4.1 — ['nutritionHistory', 'progress', período, plano, hoje].
+   */
   nutritionHistory: ['nutritionHistory'],
   /**
    * CP-N3.2 — Dieta. ['dietPlan', 'active'] = GET /diet-plan (a ativa; null =
@@ -216,7 +219,11 @@ export const QUERY_KEYS = {
 // 7 (CP-N3.3): entra a dieta do dia de HOJE (['dietPlan', 'day', hoje] — GET
 // /diet-plan/day, conferida pelo dietDaySchema do shared; null = sem dieta
 // hoje): o card "Hoje" e o Diário marcam refeições sem internet (M8).
-export const CACHE_SCHEMA_VERSION = 7;
+// 8 (CP-N4.1): entra o Progresso (['nutritionHistory', 'progress', período,
+// plano, dia]) de hoje e de ontem, conferido pelo nutritionHistorySchema, para
+// a tela abrir sem internet. As outras chaves de nutritionHistory (relatório
+// semanal, por intervalo) continuam só na memória.
+export const CACHE_SCHEMA_VERSION = 8;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
@@ -241,6 +248,8 @@ export const PERSISTABLE_QUERY_KEYS = [
   'userFood',
   'userFoods',
   'savedMeals',
+  // CP-N4.1 — só ['nutritionHistory', 'progress', …] recente (shouldPersistQuery).
+  'nutritionHistory',
 ] as const satisfies ReadonlyArray<keyof typeof QUERY_KEYS>;
 
 export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, number>> = {
@@ -254,6 +263,8 @@ export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, n
   userFood: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
   userFoods: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
   savedMeals: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
+  // CP-N4.1 — o mesmo prazo dos dias do Diário.
+  nutritionHistory: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
 };
 
 export const HOME_INTERACTION_DELAY = 100;

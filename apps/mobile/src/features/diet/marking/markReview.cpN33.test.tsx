@@ -164,7 +164,7 @@ describe('CP-N3.3 (revisão) — marcação órfã e deslizar no Diário', () =>
     expect(info?.a11y).toContain('dietMark.portion.half');
     expect(info?.a11y).not.toContain('dietMark.separator');
     expect(info?.busy).toBe(false);
-    info?.onUnmark();
+    info?.onUnmark?.();
     expect(mockMarker.unmark).toHaveBeenCalledTimes(1);
     const [view, date] = mockMarker.unmark.mock.calls[0] as [{ meal: { id: string } }, string];
     expect(view.meal.id).toBe('gone');

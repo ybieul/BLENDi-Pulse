@@ -72,8 +72,18 @@ jest.mock('../components/track/MyStackSection', () => {
 });
 jest.mock('./HistoryScreen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
-  const { View: MockView } = require('react-native') as typeof import('react-native');
-  return { HistoryScreen: ({ header }: { header: ReactNode }) => <MockView testID="history-screen">{header}</MockView> };
+  const { Pressable: MockPressable, View: MockView } = require('react-native') as typeof import('react-native');
+  // CP-N4.1 — os dois caminhos que o Progresso usa para sair da tela.
+  return {
+    HistoryScreen: ({ header, onOpenDay, onUnlockHistory }: { header: ReactNode; onOpenDay: (date: string) => void; onUnlockHistory: () => void }) => (
+      <MockView testID="history-screen">
+        {header}
+        <MockPressable testID="history-open-recent" onPress={() => onOpenDay('2026-12-05')} />
+        <MockPressable testID="history-open-old" onPress={() => onOpenDay('2026-11-01')} />
+        <MockPressable testID="history-unlock" onPress={onUnlockHistory} />
+      </MockView>
+    ),
+  };
 });
 // CP-N3.2 — o segmento Listas virou índice (ListsIndex): os dados da dieta
 // vêm de hooks do React Query; aqui, sem rede.
@@ -107,7 +117,8 @@ jest.mock('../services/supplementStack.service', () => ({
   uncheckSupplement: jest.fn(),
   SupplementStackServiceError: class SupplementStackServiceError extends Error {},
 }));
-jest.mock('../services/analytics.service', () => ({ trackEvent: jest.fn() }));
+const mockTrackEvent = jest.fn<void, unknown[]>();
+jest.mock('../services/analytics.service', () => ({ trackEvent: (...args: unknown[]) => mockTrackEvent(...args) }));
 const mockShowToast = jest.fn<void, unknown[]>();
 jest.mock('../utils/toast.events', () => ({
   showToast: (...args: unknown[]) => mockShowToast(...args),
@@ -220,6 +231,37 @@ describe('CP-N2.1 — Diário', () => {
     expect(utils.getByTestId('diary-weekly-report')).toBeTruthy();
     fireEvent.press(utils.getByTestId('diary-segment-lists'));
     expect(utils.getByTestId('shopping-lists-screen')).toBeTruthy();
+  });
+
+  it('CP-N4.1 — dia tocado no Progresso abre no Diário e vale uma vez só', async () => {
+    mockTrackEvent.mockClear();
+    const utils = renderDiary({ segment: 'progress' });
+    await waitFor(() => expect(utils.getByTestId('history-screen')).toBeTruthy());
+    mockGetNutritionDay.mockClear();
+    fireEvent.press(utils.getByTestId('history-open-recent'));
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+    expect(mockGetNutritionDay.mock.calls.map(([date]) => date)).toEqual(['2026-12-05']);
+    // Só diz se era só leitura: a data não vai para o PostHog.
+    expect(mockTrackEvent).toHaveBeenCalledWith('progress_day_opened', { read_only: false });
+
+    // Outro segmento e de volta ao Dia: hoje, não a data antiga.
+    fireEvent.press(utils.getByTestId('diary-segment-lists'));
+    fireEvent.press(utils.getByTestId('diary-segment-day'));
+    await waitFor(() => expect(utils.getByTestId('diary-date-title')).toHaveTextContent('diary.dateNav.today'));
+
+    fireEvent.press(utils.getByTestId('diary-segment-progress'));
+    fireEvent.press(utils.getByTestId('history-open-old'));
+    expect(mockTrackEvent).toHaveBeenLastCalledWith('progress_day_opened', { read_only: true });
+    await waitFor(() => expect(utils.getByTestId('diary-summary')).toBeTruthy());
+  });
+
+  it('CP-N4.1 — histórico bloqueado abre o paywall com a origem certa', async () => {
+    const rootNavigate = jest.fn();
+    const utils = renderDiary({ segment: 'progress' });
+    await waitFor(() => expect(utils.getByTestId('history-screen')).toBeTruthy());
+    utils.navigation.getParent.mockReturnValue({ navigate: rootNavigate, getParent: () => undefined } as never);
+    fireEvent.press(utils.getByTestId('history-unlock'));
+    expect(rootNavigate).toHaveBeenCalledWith('Upgrade', { trigger: 'history_locked' });
   });
 
   it('parâmetro segment abre o segmento pedido uma vez e é limpo', async () => {

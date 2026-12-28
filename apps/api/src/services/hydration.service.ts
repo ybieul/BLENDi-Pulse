@@ -69,13 +69,21 @@ function hydrationNotFound(): ApiError {
  * backfill, sem localDate: não conta para dia nenhum) para quem chama rodar
  * o ponto único de efeitos. Outro usuário, inexistente ou id inválido → 404.
  */
-export async function deleteHydrationLog(userId: unknown, id: string): Promise<{ localDate: LocalDate | null }> {
+export async function deleteHydrationLog(
+  user: { _id: unknown; timezone: string },
+  id: string,
+  now: Date
+): Promise<{ localDate: LocalDate | null }> {
+  const userId = user._id;
   if (!/^[a-f0-9]{24}$/i.test(id)) throw hydrationNotFound();
   const owner = toObjectId(userId);
   const current = await HydrationLogModel.findOne({ _id: new mongoose.Types.ObjectId(id), userId: owner })
     .select({ localDate: 1 })
     .lean<{ _id: mongoose.Types.ObjectId; localDate?: string }>();
   if (!current) throw hydrationNotFound();
+  // CP-N4.1 — fora da janela de escrita, a mesma recusa do POST. Registro sem
+  // localDate (anterior ao backfill) não conta para dia nenhum: pode sair.
+  if (isLocalDate(current.localDate)) assertWithinWindow(current.localDate, user.timezone, now);
   const result = await HydrationLogModel.deleteOne({ _id: current._id, userId: owner });
   // Apagado por outro pedido entre a leitura e a escrita.
   if (result.deletedCount === 0) throw hydrationNotFound();

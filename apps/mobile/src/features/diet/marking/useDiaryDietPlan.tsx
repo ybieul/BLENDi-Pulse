@@ -12,6 +12,8 @@
 //   desmarcar). Marcação de uma versão anterior da dieta (refeição que não
 //   está mais no dia) abre a folha só com o que dá para fazer sem a opção.
 // • sheet: a folha de marcação (uma só, nunca Modal sobre Modal).
+// CP-N4.1 — `readOnly` (dia fora da janela de escrita): os selos continuam;
+// "Planejado", folha e desmarcar somem.
 // Dias passados: o dia vem do servidor (a dieta daquele dia), dentro da
 // janela de marcação (fora dela o servidor recusa e a folha explica).
 
@@ -99,7 +101,7 @@ function orphanView(row: DiaryRow): DietDayMealView | null {
   };
 }
 
-export function useDiaryDietPlan(date: LocalDate, today: LocalDate): DiaryDietPlan {
+export function useDiaryDietPlan(date: LocalDate, today: LocalDate, { readOnly = false }: { readOnly?: boolean } = {}): DiaryDietPlan {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatKcal, formatMealTime } = useDietFormat();
@@ -159,7 +161,7 @@ export function useDiaryDietPlan(date: LocalDate, today: LocalDate): DiaryDietPl
 
   const renderPlanned = useCallback(
     (mealSlot: MealSlot): ReactNode => {
-      if (!view) return null;
+      if (!view || readOnly) return null;
       const planned = view.meals.filter(
         meal =>
           meal.meal.inDayType &&
@@ -220,7 +222,7 @@ export function useDiaryDietPlan(date: LocalDate, today: LocalDate): DiaryDietPl
         );
       });
     },
-    [colors, date, formatKcal, formatMealTime, marker, openSheet, styles, t, texts, view]
+    [colors, date, formatKcal, formatMealTime, marker, openSheet, readOnly, styles, t, texts, view]
   );
 
   const dietRow = useCallback(
@@ -240,15 +242,16 @@ export function useDiaryDietPlan(date: LocalDate, today: LocalDate): DiaryDietPl
         badges: [texts.markStateText(mealView, mealView.mark)],
         // Leitor de tela: pontuação do idioma, sem o " · " visual.
         a11y: texts.markStateA11y(mealView, mealView.mark),
-        onPress: () => openSheet(mealView, mealView !== known),
-        onUnmark: () => marker.unmark(mealView, date),
+        ...(readOnly
+          ? {}
+          : { onPress: () => openSheet(mealView, mealView !== known), onUnmark: () => marker.unmark(mealView, date) }),
         busy: mealView.mark.phase === 'sending',
       };
     },
-    [byId, date, marker, openSheet, texts]
+    [byId, date, marker, openSheet, readOnly, texts]
   );
 
-  const sheet = (
+  const sheet = readOnly ? null : (
     <DietMarkSheet
       visible={sheetView !== null}
       view={sheetView}

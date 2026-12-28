@@ -22,21 +22,29 @@ import { useColors } from '../../hooks/useColors';
 /** Folga de cada lado para o ícone chegar ao alvo de toque mínimo. */
 const INFO_HIT_SLOP = (sizes.touchTarget - sizes.iconMd) / 2;
 
-export interface InfoSheetProps {
+/** CP-N4.1 — Explicação de um gráfico: o que mostra, a conta em passos e a ressalva. */
+export interface InfoGuide {
+  what: string;
+  steps: readonly string[];
+  note: string;
+}
+
+/** Texto corrido (um parágrafo por item) OU o guia de um gráfico. */
+export type InfoContent = { body: string | readonly string[]; guide?: undefined } | { guide: InfoGuide; body?: undefined };
+
+export type InfoSheetProps = InfoContent & {
   visible: boolean;
   onClose: () => void;
   title: string;
-  /** Um parágrafo por item. */
-  body: string | readonly string[];
   testID?: string;
-}
+};
 
-export function InfoSheet({ visible, onClose, title, body, testID = 'info-sheet' }: InfoSheetProps) {
+export function InfoSheet({ visible, onClose, title, body, guide, testID = 'info-sheet' }: InfoSheetProps) {
   useTutorialBlockingSurface(visible);
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
-  const paragraphs = typeof body === 'string' ? [body] : body;
+  const paragraphs = typeof body === 'string' ? [body] : (body ?? []);
 
   const styles = StyleSheet.create({
     root: { flex: 1, justifyContent: 'flex-end' },
@@ -59,6 +67,35 @@ export function InfoSheet({ visible, onClose, title, body, testID = 'info-sheet'
       fontSize: fontSizes.md,
       lineHeight: fontSizes.md * lineHeights.normal,
     },
+    heading: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
+    step: { flexDirection: 'row', gap: spacing.lg },
+    stepNumber: {
+      width: sizes.iconLg,
+      height: sizes.iconLg,
+      borderRadius: borderRadius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.overlay.plum[8],
+    },
+    stepNumberText: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: fontSizes.sm },
+    stepText: { flex: 1 },
+    note: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      padding: spacing.lg,
+      borderRadius: borderRadius.md,
+      borderWidth: sizes.hairline,
+      borderColor: colors.dataviz.textAbove,
+    },
+    noteText: { flex: 1, color: colors.dataviz.textAbove, fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.normal },
+    confirm: {
+      minHeight: sizes.control,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: borderRadius.full,
+      backgroundColor: colors.dataviz.pillSelected,
+    },
+    confirmText: { color: colors.dataviz.pillSelectedText, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
   });
 
   return (
@@ -92,6 +129,32 @@ export function InfoSheet({ visible, onClose, title, body, testID = 'info-sheet'
                 {paragraph}
               </Text>
             ))}
+            {guide ? (
+              <>
+                <Text style={styles.heading} accessibilityRole="header">
+                  {t('info.whatItShows')}
+                </Text>
+                <Text style={styles.paragraph}>{guide.what}</Text>
+                <Text style={styles.heading} accessibilityRole="header">
+                  {t('info.howCalculated')}
+                </Text>
+                {guide.steps.map((step, index) => (
+                  <View key={index} style={styles.step} accessible accessibilityLabel={`${index + 1}. ${step}`}>
+                    <View style={styles.stepNumber}>
+                      <Text style={styles.stepNumberText}>{String(index + 1)}</Text>
+                    </View>
+                    <Text style={[styles.paragraph, styles.stepText]}>{step}</Text>
+                  </View>
+                ))}
+                <View style={styles.note} testID={`${testID}-note`}>
+                  <Ionicons name="alert-circle-outline" size={sizes.iconMd} color={colors.dataviz.textAbove} />
+                  <Text style={styles.noteText}>{guide.note}</Text>
+                </View>
+                <Pressable testID={`${testID}-confirm`} accessibilityRole="button" onPress={onClose} style={styles.confirm}>
+                  <Text style={styles.confirmText}>{t('info.gotIt')}</Text>
+                </Pressable>
+              </>
+            ) : null}
           </ScrollView>
         </View>
       </View>
@@ -99,16 +162,15 @@ export function InfoSheet({ visible, onClose, title, body, testID = 'info-sheet'
   );
 }
 
-export interface InfoButtonProps {
+export type InfoButtonProps = InfoContent & {
   /** Do que se trata, para o leitor de tela: "Saiba mais sobre {topic}". */
   topic: string;
   title: string;
-  body: string | readonly string[];
   testID: string;
-}
+};
 
 /** Ícone ⓘ que abre a folha de explicação. */
-export function InfoButton({ topic, title, body, testID }: InfoButtonProps) {
+export function InfoButton({ topic, title, testID, ...content }: InfoButtonProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const [open, setOpen] = useState(false);
@@ -125,7 +187,7 @@ export function InfoButton({ topic, title, body, testID }: InfoButtonProps) {
       >
         <Ionicons name="information-circle-outline" size={sizes.iconMd} color={colors.brand.pulse} />
       </Pressable>
-      <InfoSheet visible={open} onClose={() => setOpen(false)} title={title} body={body} testID={`${testID}-sheet`} />
+      <InfoSheet visible={open} onClose={() => setOpen(false)} title={title} testID={`${testID}-sheet`} {...content} />
     </>
   );
 }

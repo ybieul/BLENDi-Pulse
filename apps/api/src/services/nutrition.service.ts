@@ -11,11 +11,15 @@
 //   por createdAt nem $dateToString.
 // • Registros com status 'skipped' (refeição da dieta pulada, blocos
 //   seguintes) aparecem na lista do dia mas NÃO somam nos totais.
-// • Sem limite de plano aqui (o limite do grátis é do CP-N7.2).
+// • CP-N4.1 — limite do grátis: getHistory e getDay NÃO cortam (o relatório
+//   semanal e o seed usam); quem corta é getPlanHistory (rota /history) e o
+//   controller (rota /day).
 // • CP-N2.1: /day leva também os registros de água do dia (hydration.entries).
 
 import {
+  buildMealRhythm,
   calorieFloorFor,
+  completenessLevel,
   getCalorieGoalXpRange,
   isBelowFloorKcal,
   isWithinCalorieGoalXpRange,
@@ -24,6 +28,8 @@ import {
   roundNutrient,
   sumNutrients,
   type LocalDate,
+  type MealRhythm,
+  type MealRhythmEntry,
   type NutrientTotals,
   type NutritionDayResponse,
   type NutritionHistoryResponse,
@@ -36,6 +42,8 @@ import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
 import { UserModel, type IUserSupplement } from '../models/User';
 import { getRemovedSupplementDailyTargetCount, getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
+import { planHistoryWindow } from '../utils/planHistory.utils';
+import { todayLocalDateKey } from '../utils/timezone.utils';
 import { getTargetsForDate, getTargetsForDates, type TargetUser } from './dailyTarget.service';
 import { serializeFoodLog } from './foodLog.service';
 import { findHydrationEntriesForDay, sumHydrationByDay } from './hydration.service';
@@ -266,14 +274,28 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
     const totals = row ? sumNutrients([row]) : ZERO_TOTALS;
     const targets = targetsByDay.get(localDate);
     if (!targets) throw new Error('getHistory: missing targets for a day of the range');
+    const logCount = row?.logCount ?? 0;
+    const hit = calorieGoalFor(targets, user, totals.calories).hit;
+    const hydrationTotalMl = hydrationByDay.get(localDate) ?? 0;
+    const supplementsTaken = supplementsByDay.get(localDate) ?? 0;
     return {
       localDate,
-      logCount: row?.logCount ?? 0,
+      logCount,
       totals: { ...totals },
       targets,
-      calorieGoal: { hit: calorieGoalFor(targets, user, totals.calories).hit },
-      hydrationTotalMl: hydrationByDay.get(localDate) ?? 0,
-      supplementsTaken: supplementsByDay.get(localDate) ?? 0,
+      calorieGoal: { hit },
+      hydrationTotalMl,
+      supplementsTaken,
+      // CP-N4.1 — só aqui: o app não tem o piso nem o objetivo do dia.
+      completenessLevel: completenessLevel({
+        foodLogCount: logCount,
+        hydrationMl: hydrationTotalMl,
+        supplementsTaken,
+        calorieGoalHit: hit,
+        protein: totals.protein,
+        proteinTarget: targets.protein,
+        hydrationTargetMl: targets.hydrationMl,
+      }),
     };
   });
 
@@ -300,5 +322,63 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
       averages,
       hydration: summarizeHydration(items.map(day => day.hydrationTotalMl)),
     },
+  };
+}
+
+// ─── CP-N4.1 — Progresso ─────────────────────────────────────────────────────
+
+/** Ritmo das refeições do intervalo. Só data, hora e status saem do banco. */
+async function mealRhythmBetween(user: TargetUser, from: LocalDate, to: LocalDate, today: LocalDate): Promise<MealRhythm> {
+  const logs = await FoodLogModel.find({
+    userId: toObjectId(user._id),
+    localDate: { $gte: from, $lte: to },
+    status: { $nin: NOT_COUNTED_STATUSES },
+  })
+    .select({ localDate: 1, createdAt: 1, clientMarkedAt: 1, status: 1 })
+    .lean<MealRhythmEntry[]>();
+  return buildMealRhythm(logs, user.timezone, today);
+}
+
+/**
+ * GET /nutrition/history — o histórico que o PLANO deixa ver, com o ritmo das
+ * refeições. O grátis recebe só os últimos FREE_HISTORY_DAYS dias (contando
+ * hoje, no fuso da conta): o pedido é CORTADO, não recusado, e `lockedBefore`
+ * diz a partir de onde há dados. Pedido inteiro fora do limite → `days` vazio.
+ */
+export async function getPlanHistory(
+  user: TargetUser,
+  from: LocalDate,
+  to: LocalDate,
+  now: Date
+): Promise<NutritionHistoryResponse> {
+  const today = todayLocalDateKey(user.timezone, now);
+  const window = planHistoryWindow(user, from, now);
+  const lockedBefore = window.lockedBefore;
+
+  if (lockedBefore && to < lockedBefore) {
+    return {
+      from,
+      to,
+      days: [],
+      summary: {
+        loggedDays: 0,
+        goalHitDays: 0,
+        totals: { ...ZERO_TOTALS },
+        averages: null,
+        hydration: summarizeHydration([]),
+        mealRhythm: buildMealRhythm([], user.timezone, today),
+      },
+      lockedBefore,
+    };
+  }
+
+  const [history, mealRhythm] = await Promise.all([
+    getHistory(user, window.from, to),
+    mealRhythmBetween(user, window.from, to, today),
+  ]);
+  return {
+    ...history,
+    summary: { ...history.summary, mealRhythm },
+    ...(lockedBefore && { lockedBefore }),
   };
 }

@@ -38,6 +38,7 @@ import {
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
+import { planHistoryWindow } from '../utils/planHistory.utils';
 import { loadTargetUser } from './nutrition.controller';
 
 interface HydrationLogResponseItem {
@@ -261,8 +262,10 @@ export async function getHydrationHistory(
 
     const { from, to, page, limit } = parsed.data;
     // Mesmos dias de antes (a parte de data de from/to), agora comparados
-    // com o localDate gravado.
-    const fromKey = getIsoDateKey(from) as LocalDate;
+    // com o localDate gravado. CP-N4.1 — o grátis só recebe os dias do plano
+    // (planHistoryWindow, o mesmo corte do /nutrition/history).
+    const window = planHistoryWindow(user, getIsoDateKey(from) as LocalDate, new Date());
+    const fromKey = window.from;
     const toKey = getIsoDateKey(to) as LocalDate;
     const matchQuery = { userId: user._id, localDate: { $gte: fromKey, $lte: toKey } };
 
@@ -277,7 +280,7 @@ export async function getHydrationHistory(
     ]);
 
     const totalMl = [...totalsByDay.values()].reduce((sum, value) => sum + value, 0);
-    const dayKeys = getInclusiveDayKeys(from, to);
+    const dayKeys = getInclusiveDayKeys(`${fromKey}T00:00:00.000Z`, to);
     const dailyBreakdown: HydrationHistoryDailyBreakdownItem[] = [...dayKeys]
       .reverse()
       .map(date => ({ date, totalMl: totalsByDay.get(date) ?? 0 }));
@@ -299,6 +302,7 @@ export async function getHydrationHistory(
         },
         dailyBreakdown,
         dailyHydrationTarget: hydrationGoalMl(user),
+        ...(window.lockedBefore && { lockedBefore: window.lockedBefore }),
         total,
         page,
         totalPages: Math.ceil(total / limit),
@@ -320,9 +324,10 @@ export async function deleteWater(req: Request, res: Response, next: NextFunctio
     if (!user) return;
 
     const id = typeof req.params.id === 'string' ? req.params.id : '';
-    const { localDate } = await deleteHydrationLog(user._id, id);
+    const now = new Date();
+    const { localDate } = await deleteHydrationLog(user, id, now);
     if (localDate) {
-      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now: new Date() });
+      await onDayChangedSafely({ userId: user._id, timeZone: user.timezone, localDates: [localDate], now });
     }
     res.status(204).end();
   } catch (err) {

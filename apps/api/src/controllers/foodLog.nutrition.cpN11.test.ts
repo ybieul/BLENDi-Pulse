@@ -47,6 +47,7 @@ interface UserFixture {
   dailyCarbTarget?: number;
   dailyFatTarget?: number;
   dailyHydrationTarget: number;
+  isPro?: boolean;
 }
 
 let user: UserFixture;
@@ -550,6 +551,8 @@ describe('CP-N1.1 — GET /nutrition/history e /targets', () => {
 
   it('intervalo: 400 dias aceito; 401 → 400 invalid-range; from > to → invalid-range; faltando → invalid-date', async () => {
     const to = today();
+    // CP-N4.1: o grátis recebe só o histórico do plano; 400 dias inteiros é Pro.
+    ({ user, token } = addUser({ isPro: true }));
     const ok = await call(`/nutrition/history?from=${addDays(to, -399)}&to=${to}`);
     assert.equal(ok.status, 200);
     assert.equal(historyOf(ok).days.length, 400);

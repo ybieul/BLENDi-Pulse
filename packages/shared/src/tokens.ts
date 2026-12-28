@@ -5,6 +5,8 @@
 // espaçamento diretamente. Tudo deve ser importado daqui.
 // =============================================================================
 
+import { dataviz, darkDataviz, lightDataviz, type DatavizPalette } from './datavizTokens';
+
 // ─── Cores ───────────────────────────────────────────────────────────────────
 
 /**
@@ -372,6 +374,8 @@ export interface Colors {
   rating: typeof rating;
   thirdParty: typeof thirdParty;
   decorative: typeof decorative;
+  /** CP-N4.1 — superfícies, séries e escalas dos gráficos (datavizTokens.ts). */
+  dataviz: DatavizPalette;
 }
 
 /** Tema claro (fundo branco, superfícies cinza claro). */
@@ -384,6 +388,7 @@ export const lightColors: Colors = {
   rating,
   thirdParty,
   decorative,
+  dataviz: lightDataviz,
   text: lightText,
   background: lightBackground,
   overlay: { ...sharedOverlay, plum: overlayPlumBase, white: overlayWhiteBase },
@@ -399,6 +404,7 @@ export const darkColors: Colors = {
   rating,
   thirdParty,
   decorative,
+  dataviz: darkDataviz,
   text: darkText,
   background: darkBackground,
   // Direção invertida: no escuro, `.plum` passa a resolver pra escala branca
@@ -595,6 +601,7 @@ export const tokens = {
   textLines,
   sheetMotion,
   timeWheel,
+  dataviz,
 } as const;
 
 // ─── Tipos inferidos ──────────────────────────────────────────────────────────

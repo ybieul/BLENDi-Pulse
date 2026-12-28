@@ -1,578 +1,237 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+// CP-N4.1 — Progresso (segmento do Diário): resumo do período, calorias por
+// dia, macros, constância de 13 semanas e ritmo das refeições. Embaixo, as
+// seções ainda sem redesenho (água, suplementos e blends).
+//
+// • Período e Constância são pedidos separados: trocar o período não recarrega
+//   as 13 semanas.
+// • Grátis: 3 meses não é nem pedido (desenho de exemplo com o convite); a
+//   Constância vem cortada pelo servidor (`lockedBefore`). Se o app acha que é
+//   Pro e o servidor corta, vale o servidor.
+// • Sem rota própria: cabeçalho e segmentos são do DiaryScreen.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-
 import {
-  ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET,
-  DEFAULT_DAILY_HYDRATION_TARGET_ML,
-  addDays,
-  colors,
+  FREE_HISTORY_DAYS,
+  PROGRESS_DEFAULT_PERIOD,
+  PROGRESS_PERIODS,
+  dataviz,
+  fontSizes,
   fonts,
-  fontWeights,
+  sizes,
+  spacing,
+  timeWheel,
+  type LocalDate,
+  type ProgressPeriod,
 } from '@blendi/shared';
 
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { BlendLogItem } from '../components/history/BlendLogItem';
-import { HydrationBarChart } from '../components/history/HydrationBarChart';
-import { MacroBarChart } from '../components/history/MacroBarChart';
-import { PeriodSelector } from '../components/history/PeriodSelector';
-import { StatCard } from '../components/history/StatCard';
-import { SupplementHeatmap } from '../components/history/SupplementHeatmap';
-import { SkeletonLoader } from '../components/ui';
+import { PeriodPills, ScreenGlow } from '../components/dataviz';
+import { LegacyHistorySections } from '../features/progress/LegacyHistorySections';
+import { constancyCalendar } from '../features/progress/progressModel';
+import {
+  CaloriesSection,
+  ConstancySection,
+  LockedPeriodSections,
+  MacrosSection,
+  RhythmSection,
+  SummarySection,
+} from '../features/progress/ProgressSections';
+import { ConstancySkeleton, PeriodSkeleton, ProgressEmpty, ProgressError, SavedNotice } from '../features/progress/ProgressStates';
+import { useProgressFormat } from '../features/progress/useProgressFormat';
+import { useProgressHistory } from '../features/progress/useProgressHistory';
+import { useRegister } from '../features/register/registerContext';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import { useFormatNumbers } from '../hooks/useFormatNumbers';
-import { useHistoryData, type HistoryPeriod } from '../hooks/useHistoryData';
+import { useHistoryData } from '../hooks/useHistoryData';
+import { useIsPro } from '../hooks/useIsPro';
 import { useToday } from '../hooks/useToday';
-import { useHistoryTargets } from '../features/targets/hooks/useHistoryTargets';
-import { useUnits } from '../hooks/useUnits';
-import { useAuthStore } from '../store/auth.store';
+import { trackEvent } from '../services/analytics.service';
 
-const ERROR_ICON_COLOR = colors.overlay.error[70];
-const HYDRATION_ICON_COLOR = colors.overlay.info[80];
-const SUPPLEMENT_ICON_COLOR = colors.overlay.success[80];
-const ERROR_BACKGROUND = colors.overlay.error[6];
-const ERROR_BORDER = colors.overlay.error[18];
-const EMPTY_STATE_ICON_COLOR = colors.overlay.pulse[40];
+const SCREEN_PADDING = spacing.xl;
+/** Tudo entre a borda da tela e o desenho dentro do card. */
+const CHART_INSET = 2 * (SCREEN_PADDING + dataviz.card.padding + sizes.hairline);
 
-const HYDRATION_SCROLL_THRESHOLD = 450;
-const SUPPLEMENTS_SCROLL_THRESHOLD = 850;
-
-interface SectionErrorProps {
-  onRetry: () => void;
+export interface HistoryScreenProps {
+  header?: ReactNode;
+  /** Abre o Diário nesse dia. */
+  onOpenDay: (date: LocalDate) => void;
+  /** Paywall com a origem do histórico bloqueado. */
+  onUnlockHistory: () => void;
 }
 
-function SectionError({ onRetry }: SectionErrorProps) {
+export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScreenProps) {
   const colors = useColors();
-  const SUBTITLE_COLOR = colors.overlay.plum[65];
-  const RETRY_BACKGROUND = colors.overlay.plum[7];
-  const RETRY_BORDER = colors.overlay.plum[14];
-
   const { t } = useAppTranslation();
-
-  const errorStyles = StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      paddingVertical: 14,
-      paddingHorizontal: 16,
-      marginTop: 12,
-      backgroundColor: ERROR_BACKGROUND,
-      borderWidth: 1,
-      borderColor: ERROR_BORDER,
-      borderRadius: 12,
-    },
-    message: {
-      flex: 1,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      color: SUBTITLE_COLOR,
-    },
-    retryButton: {
-      paddingVertical: 6,
-      paddingHorizontal: 12,
-      backgroundColor: RETRY_BACKGROUND,
-      borderWidth: 1,
-      borderColor: RETRY_BORDER,
-      borderRadius: 8,
-    },
-    retryText: {
-      fontFamily: fonts.body,
-      fontWeight: fontWeights.medium,
-      fontSize: 12,
-      color: colors.text.primary,
-    },
-  });
-
-  return (
-    <View style={errorStyles.container}>
-      <Ionicons name="alert-circle-outline" size={20} color={ERROR_ICON_COLOR} />
-      <Text style={errorStyles.message}>{t('history.loadError')}</Text>
-      <Pressable onPress={onRetry} style={errorStyles.retryButton} accessibilityRole="button">
-        <Text style={errorStyles.retryText}>{t('common.actions.retry')}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-// CP-N2.1 — Mora no segmento Progresso do Diário (sem rota própria): sem
-// voltar nem título (o Diário tem os dois) e sem a margem do topo. Sem
-// redesenho (N4.1); só a janela de datas, que agora vira com o dia
-// (useHistoryData → useToday).
-export function HistoryScreen({ header }: { header?: ReactNode } = {}) {
-  const colors = useColors();
-  const SECTION_HEADER_COLOR = colors.overlay.plum[90];
-  const SUBTITLE_COLOR = colors.overlay.plum[65];
-  const LOAD_MORE_BACKGROUND = colors.overlay.plum[5];
-  const LOAD_MORE_BORDER = colors.overlay.plum[12];
-  const EMPTY_STATE_BACKGROUND = colors.overlay.plum[4];
-  const EMPTY_STATE_BORDER = colors.overlay.plum[8];
-
-  const { t } = useAppTranslation();
-  const { formatCount } = useFormatNumbers();
-  // CP-N3.4 (A10): cada barra compara com a meta QUE VALEU no dia (histórico de
-  // metas do servidor). Dia sem meta conhecida: a de hoje; sem nada, a meta
-  // padrão de conta do shared (nada de número solto).
-  const profileCalorieTarget = useAuthStore((state) => state.user?.dailyCalorieTarget);
-  const { displayVolume } = useUnits();
-
-  const [period, setPeriod] = useState<HistoryPeriod>(7);
+  const format = useProgressFormat();
+  const { pressRegister } = useRegister();
   const today = useToday();
-  const historyTargets = useHistoryTargets(addDays(today, -(period - 1)), today);
-  const calorieTarget =
-    historyTargets.byDate.get(today)?.calories ?? profileCalorieTarget ?? ACCOUNT_DEFAULT_DAILY_CALORIE_TARGET;
-  const [nutritionVisible, setNutritionVisible] = useState(false);
-  const [hydrationVisible, setHydrationVisible] = useState(false);
-  const [supplementsVisible, setSupplementsVisible] = useState(false);
+  const isPro = useIsPro();
+  const window = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
+  const [revealedY, setRevealedY] = useState(0);
+  const [period, setPeriod] = useState<ProgressPeriod>(PROGRESS_DEFAULT_PERIOD);
+  const width = Math.max(0, (measuredWidth ?? window.width) - CHART_INSET);
 
-  const {
-    blendSummaryData,
-    isBlendSummaryLoading,
-    isBlendSummaryFetching,
-    blendSummaryError,
-    refetchBlendSummary,
-    hydrationSummaryData,
-    isHydrationSummaryLoading,
-    isHydrationSummaryFetching,
-    hydrationSummaryError,
-    refetchHydrationSummary,
-    supplementSummaryData,
-    isSupplementSummaryLoading,
-    isSupplementSummaryFetching,
-    supplementSummaryError,
-    refetchSupplementSummary,
-    blendInfiniteData,
-    isBlendInfiniteLoading,
-    blendInfiniteError,
-    fetchNextBlendPage,
-    hasNextBlendPage,
-    isFetchingNextBlendPage,
-    refetchBlendInfinite,
-  } = useHistoryData(period);
+  const beyondPlan = !isPro && period > FREE_HISTORY_DAYS;
+  const progress = useProgressHistory(period, { today, isPro, enabled: !beyondPlan });
+  const constancy = useProgressHistory('constancy', { today, isPro });
+  // As rotas antigas ainda não cortam o grátis: o app não pede além do plano.
+  const legacyPeriod = beyondPlan ? PROGRESS_DEFAULT_PERIOD : period;
+  const legacy = useHistoryData(legacyPeriod);
 
-  const isRefreshing = isBlendSummaryFetching || isHydrationSummaryFetching || isSupplementSummaryFetching;
+  const periodLocked = beyondPlan || progress.history?.lockedBefore !== undefined;
+  const calendar = useMemo(
+    () => (constancy.history ? constancyCalendar(constancy.history, constancy.span) : null),
+    [constancy.history, constancy.span],
+  );
+  const days = progress.history?.days ?? [];
+  const hasFood = (progress.history?.summary.loggedDays ?? 0) > 0;
+  const rhythm = progress.history?.summary.mealRhythm;
+  const savedOn = progress.savedOn ?? constancy.savedOn;
+  const lockedHint = t('progress.locked.hint', { days: FREE_HISTORY_DAYS });
 
+  // ── Eventos (sem data, meta nem valor) ────────────────────────────────────
+  useEffect(() => {
+    trackEvent('progress_viewed');
+  }, []);
+  const showsLock = periodLocked || (calendar?.lockedWeeks ?? 0) > 0;
+  const lockReported = useRef(false);
+  useEffect(() => {
+    if (!showsLock || lockReported.current) return;
+    lockReported.current = true;
+    trackEvent('history_locked_viewed');
+  }, [showsLock]);
+  const handlePeriod = useCallback((next: ProgressPeriod) => {
+    setPeriod(next);
+    trackEvent('progress_period_changed', { period: `${next}` });
+  }, []);
+
+  const { refetch: refetchProgress } = progress;
+  const { refetch: refetchConstancy } = constancy;
+  const { refetchHydrationSummary, refetchSupplementSummary, refetchBlendInfinite } = legacy;
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const anyFetching =
+    progress.isFetching ||
+    constancy.isFetching ||
+    legacy.isHydrationSummaryFetching ||
+    legacy.isSupplementSummaryFetching ||
+    legacy.isBlendInfiniteFetching;
+  useEffect(() => {
+    if (!anyFetching) setIsRefreshing(false);
+  }, [anyFetching]);
   const handleRefresh = useCallback(() => {
-    void refetchBlendSummary();
+    setIsRefreshing(true);
+    if (!beyondPlan) refetchProgress();
+    refetchConstancy();
     void refetchHydrationSummary();
     void refetchSupplementSummary();
     void refetchBlendInfinite();
-  }, [refetchBlendSummary, refetchHydrationSummary, refetchSupplementSummary, refetchBlendInfinite]);
+  }, [beyondPlan, refetchBlendInfinite, refetchConstancy, refetchHydrationSummary, refetchProgress, refetchSupplementSummary]);
 
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const y = event.nativeEvent.contentOffset.y;
-      if (y > 0 && !nutritionVisible) {
-        setNutritionVisible(true);
-      }
-      if (y > HYDRATION_SCROLL_THRESHOLD && !hydrationVisible) {
-        setHydrationVisible(true);
-      }
-      if (y > SUPPLEMENTS_SCROLL_THRESHOLD && !supplementsVisible) {
-        setSupplementsVisible(true);
-      }
-    },
-    [nutritionVisible, hydrationVisible, supplementsVisible],
-  );
+  // Só cresce, e de uma tela em uma tela: rolar não re-renderiza a cada quadro.
+  const handleScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const bottom = nativeEvent.contentOffset.y + nativeEvent.layoutMeasurement.height;
+    setRevealedY(current => (bottom > current + nativeEvent.layoutMeasurement.height / 2 ? bottom : current));
+  }, []);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => setMeasuredWidth(event.nativeEvent.layout.width), []);
 
-  // ── Nutrition data ────────────────────────────────────────────────────────
-  const blendCount = blendSummaryData?.summary.blendCount ?? 0;
-  const avgProtein = blendSummaryData?.summary.averageDailyProtein ?? 0;
-  const totalCalories = blendSummaryData?.summary.totalCalories ?? 0;
+  const options = PROGRESS_PERIODS.map(value => ({
+    value,
+    label:
+      value > PROGRESS_DEFAULT_PERIOD
+        ? t('progress.months', { count: value / PROGRESS_DEFAULT_PERIOD })
+        : t('progress.days', { count: value }),
+    locked: !isPro && value > FREE_HISTORY_DAYS,
+  }));
+  const range = { from: format.date.dayMonth(progress.span.from), to: format.date.dayMonth(progress.span.to) };
 
-  const bestDayCalories = useMemo(() => {
-    const breakdown = blendSummaryData?.dailyBreakdown ?? [];
-    if (breakdown.length === 0) return 0;
-    return Math.max(...breakdown.map((d) => d.calories));
-  }, [blendSummaryData]);
-
-  const macroChartData = useMemo(() => {
-    return (blendSummaryData?.dailyBreakdown ?? []).map((d) => ({
-      date: d.date,
-      protein: d.protein,
-      carbs: d.carbs,
-      fat: 0,
-      calories: d.calories,
-      calorieTarget: historyTargets.byDate.get(d.date.slice(0, 10))?.calories,
-    }));
-  }, [blendSummaryData, historyTargets.byDate]);
-
-  const blendLogs = useMemo(
-    () => blendInfiniteData?.pages.flatMap((page) => page.logs) ?? [],
-    [blendInfiniteData],
-  );
-  const isBlendListEmpty = !isBlendSummaryLoading && blendCount === 0;
-
-  // ── Hydration data ────────────────────────────────────────────────────────
-  const dailyHydrationTarget = hydrationSummaryData?.dailyHydrationTarget ?? DEFAULT_DAILY_HYDRATION_TARGET_ML;
-  const totalMl = hydrationSummaryData?.summary.totalMl ?? 0;
-  const avgDailyMl = hydrationSummaryData?.summary.averageDailyMl ?? 0;
-
-  const daysGoalReached = useMemo(() => {
-    const breakdown = hydrationSummaryData?.dailyBreakdown ?? [];
-    return breakdown.filter((d) => d.totalMl >= dailyHydrationTarget).length;
-  }, [hydrationSummaryData, dailyHydrationTarget]);
-
-  const hydrationChartData = hydrationSummaryData?.dailyBreakdown ?? [];
-
-  // ── Supplement data ───────────────────────────────────────────────────────
-  const avgAdherence = supplementSummaryData?.summary.averageAdherence ?? 0;
-  // useMemo mantem a referencia estavel quando nao ha dados (um `?? []` inline criaria um
-  // array novo a cada render e invalidaria os useMemo abaixo).
-  const supplementHistory = useMemo(
-    () => supplementSummaryData?.history ?? [],
-    [supplementSummaryData],
-  );
-
-  const perfectDays = useMemo(
-    () => supplementHistory.filter((d) => d.adherenceRate >= 1).length,
-    [supplementHistory],
-  );
-
-  const topSupplement = useMemo(() => {
-    const counts: Record<string, number> = {};
-    supplementHistory.forEach((day) => {
-      day.checkedSupplements.forEach((s) => {
-        counts[s.name] = (counts[s.name] ?? 0) + 1;
-      });
-    });
-    const entries = Object.entries(counts);
-    if (entries.length === 0) return '-';
-    return entries.reduce((best, curr) => (curr[1] > best[1] ? curr : best))[0];
-  }, [supplementHistory]);
-
-  const heatmapData = useMemo(
-    () =>
-      supplementHistory.map((day) => ({
-        date: day.date,
-        adherenceRate: day.adherenceRate,
-        checkedSupplements: day.checkedSupplements.map((s) => s.name),
-        missedSupplements: day.missedSupplements.map((s) => s.name),
-      })),
-    [supplementHistory],
-  );
-
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    contentContainer: {
-      paddingHorizontal: 24,
-      paddingTop: 16,
-      paddingBottom: 32,
-    },
-    periodRow: {
-      paddingTop: 16,
-    },
-    section: {
-      marginTop: 24,
-    },
-    sectionSpacing: {
-      marginTop: 32,
-    },
-    sectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginBottom: 12,
-    },
-    sectionTitle: {
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: 16,
-      color: SECTION_HEADER_COLOR,
-    },
-    statRow: {
-      flexDirection: 'row',
-      marginBottom: 14,
-    },
-    cardGap: {
-      width: 8,
-    },
-    chartContainer: {
-      overflow: 'hidden',
-    },
-    listSubtitle: {
-      fontFamily: fonts.body,
-      fontWeight: fontWeights.medium,
-      fontSize: 13,
-      color: SUBTITLE_COLOR,
-      marginTop: 16,
-      marginBottom: 10,
-    },
-    emptyStateCard: {
-      marginTop: 4,
-      paddingVertical: 20,
-      paddingHorizontal: 16,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: EMPTY_STATE_BORDER,
-      backgroundColor: EMPTY_STATE_BACKGROUND,
-      alignItems: 'center',
-    },
-    emptyStateTitle: {
-      marginTop: 10,
-      fontFamily: fonts.body,
-      fontWeight: fontWeights.bold,
-      fontSize: 14,
-      color: colors.text.primary,
-    },
-    emptyStateMessage: {
-      marginTop: 6,
-      fontFamily: fonts.body,
-      fontWeight: fontWeights.regular,
-      fontSize: 13,
-      lineHeight: 18,
-      color: SUBTITLE_COLOR,
-      textAlign: 'center',
-    },
-    itemGap: {
-      height: 8,
-    },
-    blendItemSkeleton: {
-      height: 82,
-    },
-    loadMoreButton: {
-      marginTop: 12,
-      height: 44,
-      borderRadius: 10,
-      backgroundColor: LOAD_MORE_BACKGROUND,
-      borderWidth: 1,
-      borderColor: LOAD_MORE_BORDER,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    loadMoreText: {
-      fontFamily: fonts.body,
-      fontWeight: fontWeights.medium,
-      fontSize: 14,
-      color: colors.text.primary,
-    },
-    allLoadedText: {
-      marginTop: 12,
-      fontFamily: fonts.body,
-      fontWeight: fontWeights.regular,
-      fontSize: 12,
-      color: SUBTITLE_COLOR,
-      textAlign: 'center',
-    },
-  });
+  const renderPeriod = () => {
+    if (periodLocked) {
+      return (
+        <LockedPeriodSections period={period} width={width} format={format} onUnlock={onUnlockHistory} lockedHint={lockedHint} />
+      );
+    }
+    if (progress.isLoading) return <PeriodSkeleton />;
+    if (!progress.history) {
+      return <ProgressError testID="progress-error" message={t('progress.loadError')} onRetry={refetchProgress} />;
+    }
+    if (!hasFood) return <ProgressEmpty onRegister={pressRegister} />;
+    return (
+      <>
+        <SummarySection days={days} today={today} format={format} />
+        <CaloriesSection days={days} width={width} format={format} onOpenDay={onOpenDay} />
+        <MacrosSection days={days} width={width} format={format} />
+      </>
+    );
+  };
+  const renderConstancy = () => {
+    if (calendar) {
+      return (
+        <ConstancySection
+          calendar={calendar}
+          width={width}
+          format={format}
+          onOpenDay={onOpenDay}
+          onUnlock={onUnlockHistory}
+          lockedHint={lockedHint}
+        />
+      );
+    }
+    if (constancy.isLoading) return <ConstancySkeleton />;
+    // Com o período também em erro, um aviso só na tela.
+    return progress.isError ? null : <ProgressError message={t('progress.loadError')} onRetry={refetchConstancy} />;
+  };
 
   return (
-    <View style={styles.root}>
-      <AuroraBackground intensity="reduced" />
+    <View style={[styles.root, { backgroundColor: colors.background.primary }]} onLayout={handleLayout}>
+      <ScreenGlow />
       <ScrollView
-        removeClippedSubviews
-        scrollEventThrottle={16}
+        testID="progress-scroll"
+        scrollEventThrottle={timeWheel.scrollThrottleMs}
         showsVerticalScrollIndicator={false}
         onScroll={handleScroll}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={handleRefresh}
-            tintColor={colors.brand.pulse}
-          />
-        }
-        contentContainerStyle={styles.contentContainer}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.brand.pulse} />}
+        contentContainerStyle={styles.content}
       >
         {header}
+        <PeriodPills
+          testID="progress-period"
+          options={options}
+          value={period}
+          onChange={handlePeriod}
+          accessibilityLabel={t('progress.periodLabel')}
+          lockedLabel={t('progress.lockedOption')}
+        />
+        <Text
+          testID="progress-range"
+          style={[styles.range, { color: colors.text.secondary }]}
+          accessibilityLabel={t('progress.rangeA11y', range)}
+        >
+          {t('progress.range', range)}
+        </Text>
+        {savedOn ? <SavedNotice text={t('progress.savedOn', { date: format.date.dayMonth(savedOn) })} /> : null}
 
-        {/* ── Period Selector ───────────────────────────────────────────── */}
-        <View style={styles.periodRow}>
-          <PeriodSelector selected={period} onChange={setPeriod} />
-        </View>
+        {renderPeriod()}
+        {renderConstancy()}
+        {!periodLocked && hasFood && rhythm ? <RhythmSection rhythm={rhythm} width={width} format={format} /> : null}
 
-        {/* ── Nutrition ─────────────────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="fitness-outline" size={18} color={colors.brand.pulse} />
-            <Text style={styles.sectionTitle}>{t('history.nutrition')}</Text>
-          </View>
-
-          {blendSummaryError ? (
-            <SectionError onRetry={() => { void refetchBlendSummary(); }} />
-          ) : (
-            <>
-              <View style={styles.statRow}>
-                <StatCard
-                  value={String(blendCount)}
-                  label={t('history.totalBlends')}
-                  isLoading={isBlendSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={`${avgProtein.toFixed(0)}${t('common.units.grams')}`}
-                  label={t('history.avgProtein')}
-                  isLoading={isBlendSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={formatCount(totalCalories)}
-                  label={t('history.totalCalories')}
-                  isLoading={isBlendSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={formatCount(bestDayCalories)}
-                  label={t('history.bestDay')}
-                  isLoading={isBlendSummaryLoading}
-                />
-              </View>
-
-              <View style={styles.chartContainer}>
-                <MacroBarChart
-                  data={macroChartData}
-                  period={period}
-                  calorieTarget={calorieTarget}
-                  animate={nutritionVisible}
-                  isLoading={isBlendSummaryLoading}
-                />
-              </View>
-
-              <Text style={styles.listSubtitle}>{t('history.allBlends')}</Text>
-
-              {isBlendListEmpty ? (
-                <View style={styles.emptyStateCard}>
-                  <Ionicons name="flask-outline" size={28} color={EMPTY_STATE_ICON_COLOR} />
-                  <Text style={styles.emptyStateTitle}>{t('track.history.empty_title')}</Text>
-                  <Text style={styles.emptyStateMessage}>{t('track.history.empty_message')}</Text>
-                </View>
-              ) : isBlendInfiniteLoading ? (
-                <View>
-                  <SkeletonLoader variant="card" style={styles.blendItemSkeleton} />
-                  <View style={styles.itemGap} />
-                  <SkeletonLoader variant="card" style={styles.blendItemSkeleton} />
-                  <View style={styles.itemGap} />
-                  <SkeletonLoader variant="card" style={styles.blendItemSkeleton} />
-                </View>
-              ) : blendInfiniteError ? (
-                <SectionError onRetry={() => { void refetchBlendInfinite(); }} />
-              ) : (
-                <View>
-                  {blendLogs.map((item, index) => (
-                    <View key={item.id}>
-                      {index > 0 && <View style={styles.itemGap} />}
-                      <BlendLogItem item={item} />
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              {hasNextBlendPage && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => { void fetchNextBlendPage(); }}
-                  style={styles.loadMoreButton}
-                >
-                  {isFetchingNextBlendPage ? (
-                    <ActivityIndicator size="small" color={colors.text.primary} />
-                  ) : (
-                    <Text style={styles.loadMoreText}>{t('history.loadMore')}</Text>
-                  )}
-                </Pressable>
-              )}
-
-              {!isBlendListEmpty && blendLogs.length > 0 && !hasNextBlendPage ? (
-                <Text style={styles.allLoadedText}>{t('history.allLoaded')}</Text>
-              ) : null}
-            </>
-          )}
-        </View>
-
-        {/* ── Hydration ─────────────────────────────────────────────────── */}
-        <View style={[styles.section, styles.sectionSpacing]}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="water-outline" size={18} color={HYDRATION_ICON_COLOR} />
-            <Text style={styles.sectionTitle}>{t('history.hydration')}</Text>
-          </View>
-
-          {hydrationSummaryError ? (
-            <SectionError onRetry={() => { void refetchHydrationSummary(); }} />
-          ) : (
-            <>
-              <View style={styles.statRow}>
-                <StatCard
-                  value={displayVolume(totalMl)}
-                  label={t('history.totalConsumed')}
-                  isLoading={isHydrationSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={String(daysGoalReached)}
-                  label={t('history.daysGoalReached')}
-                  isLoading={isHydrationSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={displayVolume(avgDailyMl)}
-                  label={t('history.avgDaily')}
-                  isLoading={isHydrationSummaryLoading}
-                />
-              </View>
-
-              <View style={styles.chartContainer}>
-                <HydrationBarChart
-                  data={hydrationChartData}
-                  period={period}
-                  dailyTarget={dailyHydrationTarget}
-                  animate={hydrationVisible}
-                  isLoading={isHydrationSummaryLoading}
-                />
-              </View>
-            </>
-          )}
-        </View>
-
-        {/* ── Supplements ───────────────────────────────────────────────── */}
-        <View style={[styles.section, styles.sectionSpacing]}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="checkmark-circle-outline" size={18} color={SUPPLEMENT_ICON_COLOR} />
-            <Text style={styles.sectionTitle}>{t('history.supplements')}</Text>
-          </View>
-
-          {supplementSummaryError ? (
-            <SectionError onRetry={() => { void refetchSupplementSummary(); }} />
-          ) : (
-            <>
-              <View style={styles.statRow}>
-                <StatCard
-                  value={`${(avgAdherence * 100).toFixed(0)}%`}
-                  label={t('history.avgAdherence')}
-                  isLoading={isSupplementSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={String(perfectDays)}
-                  label={t('history.perfectDays')}
-                  isLoading={isSupplementSummaryLoading}
-                />
-                <View style={styles.cardGap} />
-                <StatCard
-                  value={topSupplement}
-                  label={t('history.topSupplement')}
-                  isLoading={isSupplementSummaryLoading}
-                />
-              </View>
-
-              <View style={styles.chartContainer}>
-                <SupplementHeatmap data={heatmapData} period={period} />
-              </View>
-            </>
-          )}
-        </View>
+        <LegacyHistorySections period={legacyPeriod} data={legacy} revealedY={revealedY} />
       </ScrollView>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { paddingHorizontal: SCREEN_PADDING, paddingBottom: spacing['4xl'], gap: dataviz.card.gap },
+  range: { fontFamily: fonts.body, fontSize: fontSizes.sm, textAlign: 'center' },
+});

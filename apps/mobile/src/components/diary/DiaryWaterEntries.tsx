@@ -4,7 +4,7 @@
 
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, spacing, type HydrationLogEntry } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, sizes, spacing, type HydrationLogEntry } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -15,7 +15,8 @@ import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 export interface DiaryWaterEntriesProps {
   entries: HydrationLogEntry[];
-  onDelete: (entry: HydrationLogEntry) => void;
+  /** Ausente = dia só para consulta (CP-N4.1). */
+  onDelete?: (entry: HydrationLogEntry) => void;
   /** CP-N2.3 — copos da fila offline ("Aguardando envio"; fora do total). */
   pending?: PendingHydrationLog[];
   onDeletePending?: (clientRequestId: string) => void;
@@ -67,10 +68,10 @@ export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePen
             key={entry.id}
             testID={`diary-water-${entry.id}`}
             accessibilityLabel={t('diary.water.entryA11y', { amount, time })}
-            onDelete={() => onDelete(entry)}
+            onDelete={onDelete ? () => onDelete(entry) : undefined}
           >
             <View style={styles.row}>
-              <Ionicons name="water-outline" size={16} color={colors.brand.pulse} />
+              <Ionicons name="water-outline" size={sizes.iconSm} color={colors.brand.pulse} />
               <Text style={styles.text}>{t('diary.water.entry', { amount, time })}</Text>
             </View>
           </SwipeToDeleteRow>
@@ -88,7 +89,7 @@ export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePen
             onDelete={onDeletePending ? () => onDeletePending(item.clientRequestId) : undefined}
           >
             <View style={styles.row}>
-              <Ionicons name="water-outline" size={16} color={colors.text.secondary} />
+              <Ionicons name="water-outline" size={sizes.iconSm} color={colors.text.secondary} />
               <Text style={styles.text}>{t('diary.water.entry', { amount, time })}</Text>
               <View style={styles.badge} testID="diary-water-pending-badge">
                 <Text style={styles.badgeText}>{pendingText}</Text>

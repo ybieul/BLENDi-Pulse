@@ -35,6 +35,7 @@ import {
   PAYWALL_TRIGGERS,
   SHARE_CARD_TYPES,
 } from '../calorieCounter';
+import { PROGRESS_PERIODS } from '../progress/progressConstants';
 import { TUTORIAL_STEP_ID_PATTERN } from '../schemas/tutorial';
 import { HEALTH_DATA_CONSENT_STATUSES, PLAN_FOLLOWING_ANSWERS } from '../targets/targetConstants';
 
@@ -123,6 +124,8 @@ const NOTIFICATION_TYPES = [
 // Faixas, nunca o valor: a diferença percentual que o usuário corrigiu na
 // estimativa da IA e o tamanho do streak perdido.
 const DELTA_BUCKETS = ['lt_10', '10_25', '25_50', 'gt_50'] as const;
+// CP-N4.1 — período do Progresso (PROGRESS_PERIODS) como texto do enum.
+const PROGRESS_PERIOD_VALUES = PROGRESS_PERIODS.map(period => `${period}` as const);
 const STREAK_LENGTH_BUCKETS = ['1', '2_6', '7_29', '30_99', '100_plus'] as const;
 
 // Loja do RevenueCat (APP_STORE, PLAY_STORE, ...): só maiúsculas e "_".
@@ -238,7 +241,13 @@ export const ANALYTICS_EVENTS = {
   notifications_disabled: { source: 'app', planned: true, properties: { type: enumOf(NOTIFICATION_TYPES) } },
   share_card_created: { source: 'app', planned: true, properties: { type: enumOf(SHARE_CARD_TYPES) } },
   share_card_shared: { source: 'app', planned: true, properties: { type: enumOf(SHARE_CARD_TYPES) } },
-  history_locked_viewed: { source: 'app', planned: true, properties: {} },
+  // CP-N4.1 — Progresso. history_locked_viewed: a parte bloqueada do grátis
+  // apareceu (uma vez por abertura da tela). Só o período e se o dia abriu
+  // para leitura: nenhuma data, meta ou valor.
+  history_locked_viewed: { source: 'app', properties: {} },
+  progress_viewed: { source: 'app', properties: {} },
+  progress_period_changed: { source: 'app', properties: { period: enumOf(PROGRESS_PERIOD_VALUES) } },
+  progress_day_opened: { source: 'app', properties: { read_only: bool } },
   weekly_report_opened: { source: 'app', planned: true, properties: { tier: enumOf(['free', 'pro']) } },
 } as const satisfies Record<string, AnalyticsEventSpec>;
 

@@ -105,6 +105,11 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       // CP-N3.4 — resposta do plano alimentar e do consentimento (só a resposta).
       onboarding_diet_answer: ['answer'],
       health_data_consent_answered: ['status'],
+      // CP-N4.1 — Progresso (nenhuma data, meta ou valor).
+      history_locked_viewed: [],
+      progress_viewed: [],
+      progress_period_changed: ['period'],
+      progress_day_opened: ['read_only'],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);

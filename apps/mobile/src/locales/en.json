@@ -1527,18 +1527,9 @@
     }
   },
   "history": {
-    "title": "History",
-    "days7": "7 days",
-    "days30": "30 days",
-    "days90": "90 days",
     "week": "Wk {{number}}",
-    "nutrition": "Nutrition",
     "hydration": "Hydration",
     "supplements": "Supplements",
-    "totalBlends": "Total blends",
-    "avgProtein": "Avg protein/day",
-    "totalCalories": "Total calories",
-    "bestDay": "Best day",
     "totalConsumed": "Total consumed",
     "daysGoalReached": "Goal reached",
     "avgDaily": "Daily average",
@@ -2487,7 +2478,9 @@
       "entries": "Water entries",
       "entry": "{{amount}} at {{time}}",
       "entryA11y": "{{amount}} of water at {{time}}",
-      "empty": "No water logged on this day."
+      "empty": "No water logged on this day.",
+      "pastTotal": "{{total}} of {{target}}",
+      "pastTotalNoTarget": "{{total}}"
     },
     "supplements": {
       "title": "Supplements",
@@ -2534,7 +2527,14 @@
       "weeklyReport": "Weekly report",
       "weeklyReportHint": "Your week in one page"
     },
-    "needsInternet": "You need internet. The entry is back on the list."
+    "needsInternet": "You need internet. The entry is back on the list.",
+    "readOnly": {
+      "title": "View only",
+      "message": "Days more than {{days}} days old can't be changed."
+    },
+    "locked": {
+      "message": "This day is older than the free plan history."
+    }
   },
   "register": {
     "button": "Log",
@@ -3351,6 +3351,150 @@
       "topic": "which total counts as your target",
       "title": "Which Total Counts",
       "body": "The declared totals are the numbers written in your diet, by your nutritionist or by you. The calculated sum adds up the meals you entered, so it only works with every meal complete. Pick the one you trust more. Values are estimates."
+    },
+    "whatItShows": "What it shows",
+    "howCalculated": "How it is calculated",
+    "gotIt": "Got it",
+    "progressSummary": {
+      "topic": "the period summary",
+      "title": "Period Summary",
+      "what": "Your average calories on the finished days you logged food, compared with the average target of those same days.",
+      "step1": "We add up the calories of each day with food logged and divide by the number of those days. Days with no entries are not in the average, and today only counts once it is over.",
+      "step2": "The average target uses the target of each day. Green means {{min}}% to {{max}}% of the target.",
+      "step3": "A goal hit follows your objective: to lose weight, {{lossMin}}% to {{lossMax}}% of the target. For the others, {{full}}% or more. So a day can be in range and still not count as a goal hit.",
+      "step4": "A complete day has the calorie goal hit, at least {{protein}}% of the protein and the water target.",
+      "note": "Today shows in the charts, but stays out of the average and the target percentage until it is over. Calories are estimates."
+    },
+    "progressCalories": {
+      "topic": "calories per day",
+      "title": "Calories per Day",
+      "what": "How much you had each day and the range around that day's target.",
+      "step1": "Each bar adds up what you logged on the day. Meals marked as Skipped do not count.",
+      "step2": "The band goes from {{min}}% to {{max}}% of the target of that day. If the target changed, the band changes with it.",
+      "step3": "The dashed mark is a day with no entries.",
+      "note": "Calories are estimates, based on what you logged."
+    },
+    "progressMacros": {
+      "topic": "the macros of the period",
+      "title": "Macros",
+      "what": "How close you got to your protein, carbs and fat targets each day.",
+      "step1": "We divide what you had on the day by the target of the day. The result picks the color of the bar.",
+      "step2": "Going over the target gets the strongest color of the scale, the same as reaching it.",
+      "step3": "The big percentage is your average divided by the average target, only on logged days.",
+      "note": "Grams are estimates."
+    },
+    "progressConstancy": {
+      "topic": "consistency",
+      "title": "Consistency",
+      "what": "How each day of the last {{weeks}} weeks went, Monday to Sunday.",
+      "step1": "Empty ring: nothing logged. Small dot: only water or supplements.",
+      "step2": "Medium dot: food logged. Large dot: calorie goal hit.",
+      "step3": "Glowing dot: a complete day, with the calorie goal, at least {{protein}}% of the protein and the water target.",
+      "note": "A day with no water or protein target cannot reach the complete level. Calories are estimates."
+    },
+    "progressRhythm": {
+      "topic": "your meal rhythm",
+      "title": "Meal Rhythm",
+      "what": "The times you usually log food, by weekday.",
+      "step1": "We use the time you logged or marked the meal, in your account's time zone.",
+      "step2": "Only entries made on the day itself count. What you wrote down later, on another day, is left out, and so are meals marked as Skipped.",
+      "step3": "Breakfast is the average time of the first entry of the day. Last meal is the average of the last one, not counting today.",
+      "step4": "The peak time is the hour with the most entries. We need at least {{count}}.",
+      "note": "This is an estimate: the time of the entry can differ from the time you ate."
+    }
+  },
+  "progress": {
+    "periodLabel": "Period",
+    "days": "{{count}} days",
+    "months": "{{count}} months",
+    "lockedOption": "Pulse Pro only",
+    "range": "{{from}} – {{to}}",
+    "rangeA11y": "From {{from}} to {{to}}",
+    "savedOn": "No connection. Showing what was saved on {{date}}.",
+    "loadError": "We couldn't load your progress.",
+    "locked": {
+      "cta": "Unlock your history",
+      "hint": "Opens Pulse Pro. The free plan shows the last {{days}} days."
+    },
+    "empty": {
+      "title": "Your progress starts here",
+      "message": "Log the first meal of this period and the charts will show up.",
+      "action": "Log now"
+    },
+    "summary": {
+      "title": "Period summary",
+      "unit": "kcal per logged day",
+      "target": "Average target {{target}} kcal",
+      "ratio": "{{ratio}}% of target",
+      "separator": " · ",
+      "loggedValue": "{{logged}}/{{total}}",
+      "logged": "days logged",
+      "loggedA11y": "{{logged}} of {{total}} days logged",
+      "goalHit_one": "goal hit",
+      "goalHit_other": "goals hit",
+      "completeDays_one": "complete day",
+      "completeDays_other": "complete days",
+      "dietFollowed": "of diet followed",
+      "noValue": "—",
+      "onlyToday": "The average shows up once today is over.",
+      "dietFollowedA11y": "Diet followed: this number is not available yet"
+    },
+    "calories": {
+      "title": "Calories per day",
+      "subtitle": "The band shows each day's target. Tap a day to open the Diary.",
+      "tooltip": "{{day}} · {{value}} / {{target}}",
+      "tooltipNoTarget": "{{day}} · {{value}} kcal",
+      "tooltipEmpty": "{{day}} · no entries",
+      "open": "Open in Diary",
+      "a11y": "Calories per day chart",
+      "a11yHint": "Swipe up or down to change the day. Double tap to open the Diary.",
+      "dayA11y": "{{day}}: {{value}} of {{target}} kilocalories, {{status}}",
+      "dayNoTargetA11y": "{{day}}: {{value}} kilocalories",
+      "dayEmptyA11y": "{{day}}: no entries",
+      "status": {
+        "inBand": "In range",
+        "above": "Above",
+        "below": "Below",
+        "empty": "No entries"
+      }
+    },
+    "macros": {
+      "title": "Macros",
+      "subtitle": {
+        "dark": "Each bar is a day. The lighter it is, the closer to your target.",
+        "light": "Each bar is a day. The darker it is, the closer to your target."
+      },
+      "ratio": "{{ratio}}%",
+      "detail": "{{average}} of {{target}} g",
+      "noData": "No target or no entries",
+      "a11y": "{{macro}}: {{ratio}}% of target on average, {{average}} of {{target}} grams"
+    },
+    "constancy": {
+      "title": "Consistency",
+      "subtitle": {
+        "dark": "Last {{weeks}} weeks. The size and glow of each dot show how the day went.",
+        "light": "Last {{weeks}} weeks. The size and color of each dot show how the day went."
+      },
+      "a11y": "Consistency calendar",
+      "levels": {
+        "0": "No entries",
+        "1": "Only water or supplements",
+        "2": "Food logged",
+        "3": "Calorie goal hit",
+        "4": "Complete day"
+      },
+      "tooltip": "{{day}} · {{level}}",
+      "dayA11y": "{{day}}: {{level}}"
+    },
+    "rhythm": {
+      "title": "Meal rhythm",
+      "subtitle": "The 24-hour clock shows when you eat. Each ring is a weekday, from Monday (inside) to Sunday (outside).",
+      "peak": "peak time",
+      "firstMeal": "Breakfast",
+      "lastMeal": "Last meal",
+      "noValue": "—",
+      "empty": "Log at least {{count}} meals on the day itself to see your rhythm.",
+      "a11y": "Meal clock. Peak time: {{peak}}. Based on {{sample}} entries."
     }
   }
 }

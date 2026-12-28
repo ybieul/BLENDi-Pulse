@@ -25,9 +25,12 @@ import { useToday } from './useToday';
 
 export type { HistoryPeriod } from '../utils/historyRange.utils';
 
+// CP-N4.1 — só o que o redesign ainda não cobre: água, suplementos e a lista
+// de blends (N4.2 a N4.4). O resumo de blends saiu: o Progresso usa o
+// histórico de nutrição (features/progress/useProgressHistory.ts).
+//
 // CP-N2.1 — o DIA de hoje (e não mais o fuso) na chave: a janela vira junto
 // com o dia e a virada dispara busca nova (hooks/useToday).
-type BlendSummaryQueryKey = readonly [...typeof QUERY_KEYS.blendHistory, LocalDate, HistoryPeriod];
 type HydrationSummaryQueryKey = readonly [...typeof QUERY_KEYS.hydrationHistory, LocalDate, HistoryPeriod];
 type SupplementSummaryQueryKey = readonly [...typeof QUERY_KEYS.supplementHistory, LocalDate, HistoryPeriod];
 type BlendInfiniteQueryKey = readonly [...typeof QUERY_KEYS.blendHistory, LocalDate, HistoryPeriod, 'infinite'];
@@ -40,10 +43,6 @@ export function useHistoryData(period: HistoryPeriod) {
     [period, today],
   );
 
-  const blendSummaryQueryKey = useMemo(
-    () => [...QUERY_KEYS.blendHistory, today, period] as const,
-    [period, today],
-  );
   const hydrationSummaryQueryKey = useMemo(
     () => [...QUERY_KEYS.hydrationHistory, today, period] as const,
     [period, today],
@@ -55,11 +54,6 @@ export function useHistoryData(period: HistoryPeriod) {
   const blendInfiniteQueryKey = useMemo(
     () => [...QUERY_KEYS.blendHistory, today, period, 'infinite'] as const,
     [period, today],
-  );
-
-  const fetchBlendSummary: () => Promise<BlendHistoryData> = useCallback(
-    () => getBlendHistory(from, to, 1, 7),
-    [from, to],
   );
 
   const fetchHydrationSummary: () => Promise<HydrationHistoryData> = useCallback(
@@ -77,18 +71,6 @@ export function useHistoryData(period: HistoryPeriod) {
       getBlendHistory(from, to, pageParam),
     [from, to],
   );
-
-  const blendSummaryQuery = useQuery<
-    BlendHistoryData,
-    Error,
-    BlendHistoryData,
-    BlendSummaryQueryKey
-  >({
-    queryKey: blendSummaryQueryKey,
-    queryFn: fetchBlendSummary,
-    staleTime: CACHE_CONFIG.BLEND_HISTORY_TTL,
-    retry: 1,
-  });
 
   const hydrationSummaryQuery = useQuery<
     HydrationHistoryData,
@@ -134,12 +116,6 @@ export function useHistoryData(period: HistoryPeriod) {
     from,
     to,
 
-    blendSummaryData: blendSummaryQuery.data,
-    isBlendSummaryLoading: blendSummaryQuery.isLoading,
-    isBlendSummaryFetching: blendSummaryQuery.isFetching,
-    blendSummaryError: blendSummaryQuery.error,
-    refetchBlendSummary: blendSummaryQuery.refetch,
-
     hydrationSummaryData: hydrationSummaryQuery.data,
     isHydrationSummaryLoading: hydrationSummaryQuery.isLoading,
     isHydrationSummaryFetching: hydrationSummaryQuery.isFetching,
@@ -153,6 +129,7 @@ export function useHistoryData(period: HistoryPeriod) {
     refetchSupplementSummary: supplementSummaryQuery.refetch,
 
     blendInfiniteData: blendInfiniteQuery.data,
+    isBlendInfiniteFetching: blendInfiniteQuery.isRefetching,
     isBlendInfiniteLoading: blendInfiniteQuery.isLoading,
     blendInfiniteError: blendInfiniteQuery.error,
     refetchBlendInfinite: blendInfiniteQuery.refetch,
