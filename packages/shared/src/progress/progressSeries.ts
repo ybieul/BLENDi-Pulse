@@ -148,8 +148,11 @@ function emptyCounts(): DietAdherenceCounts {
   return counts;
 }
 
-/** A marcação mais recente de cada refeição do dia (o índice único já deixa só uma; aqui por garantia). */
-function marksByMeal(logs: readonly DietAdherenceMarkLike[]): Map<string, DietAdherenceMarkLike> {
+/**
+ * A marcação mais recente de cada refeição do dia (o índice único já deixa só
+ * uma; aqui por garantia). CP-N4.4: exportada para o Mapa da dieta do relatório.
+ */
+export function dietMarksByMeal(logs: readonly DietAdherenceMarkLike[]): Map<string, DietAdherenceMarkLike> {
   const latest = new Map<string, DietAdherenceMarkLike>();
   const instant = (log: DietAdherenceMarkLike) => dietMarkInstant(log)?.getTime() ?? Number.NEGATIVE_INFINITY;
   for (const log of logs) {
@@ -161,8 +164,8 @@ function marksByMeal(logs: readonly DietAdherenceMarkLike[]): Map<string, DietAd
   return latest;
 }
 
-/** Hoje, refeição sem marcação: já passou do horário + a folga? (sem horário: não sabemos). */
-function isDueToday(meal: DietVersionMealLike, nowMinutes: number): boolean {
+/** Hoje, refeição sem marcação: já passou do horário + a folga? (sem horário: não sabemos). CP-N4.4: exportada. */
+export function isDietMealDueToday(meal: DietVersionMealLike, nowMinutes: number): boolean {
   const minutes = parseDietMealTime(meal.time);
   return minutes !== null && minutes + MEAL_ON_TIME_WINDOW_MINUTES <= nowMinutes;
 }
@@ -182,7 +185,7 @@ export function dietAdherenceSummary(
   const ordered = [...days].filter(day => day.localDate <= today).sort((a, b) => a.localDate.localeCompare(b.localDate));
   for (const day of ordered) {
     daysWithDiet += 1;
-    const marks = marksByMeal(day.logs);
+    const marks = dietMarksByMeal(day.logs);
     const planned = new Set(day.plannedMeals.map(meal => meal.id));
     const inVersion = new Set(day.versionMealIds);
     for (const mealId of marks.keys()) {
@@ -193,7 +196,7 @@ export function dietAdherenceSummary(
     const dayCounts = { planned: 0, followed: 0 };
     day.plannedMeals.forEach((meal, index) => {
       const mark = marks.get(meal.id);
-      if (!mark && day.localDate === today && !isDueToday(meal, nowMinutes)) return;
+      if (!mark && day.localDate === today && !isDietMealDueToday(meal, nowMinutes)) return;
       const slice: DietAdherenceSlice = mark ? dietAdherenceSliceOf(mark) : 'unmarked';
       const followed = FOLLOWED.has(slice) ? 1 : 0;
       totals[slice] += 1;

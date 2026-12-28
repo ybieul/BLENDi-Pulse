@@ -15,6 +15,8 @@ import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:t
 import express from 'express';
 import mongoose from 'mongoose';
 
+import { WEEKLY_REPORT_GENERATOR_VERSION } from '@blendi/shared';
+
 import { WeeklyReportModel } from '../models/WeeklyReport';
 import { installNutritionFakes, type FakeDb } from './nutritionTestFakes';
 
@@ -114,6 +116,9 @@ function setClockSP(local: string): Date {
 const sp = (local: string) => new Date(`${local}:00-03:00`);
 
 const stored = () => db.users.find(doc => String(doc._id) === String(user._id)) as Doc;
+/** CP-N4.4 — um dia de atividade da conta (o job só gera para quem teve atividade recente). */
+const markActive = (localDate: string) =>
+  db.activityDays.push({ _id: new mongoose.Types.ObjectId(), userId: new mongoose.Types.ObjectId(String(user._id)), localDate });
 const xpKeys = () => db.xpLogs.map(log => `${String(log.xpType)}@${String(log.logDate)}`).sort();
 
 // ─── Registros semeados direto no banco em memória ──────────────────────────
@@ -411,6 +416,9 @@ describe('CP-N1.4c — relatório pelo diário', () => {
     assert.equal((doc.data.supplements as Doc).topSupplement, '');
   });
 
+  // CP-N4.4 (decisão 3): relatório antigo RECENTE é refeito na leitura (os
+  // campos novos passam a vir); o antigo além das 13 semanas é lido como está
+  // (weeklyReport.cpN44.test.ts).
   it('relatório antigo (sem os campos novos) continua válido e é lido pela API sem erro', async () => {
     const legacy = {
       userId: user._id,
@@ -428,9 +436,9 @@ describe('CP-N1.4c — relatório pelo diário', () => {
     const result = await call(`/weekly-reports?weekStart=${WEEK}`);
     assert.equal(result.status, 200, JSON.stringify(result.body));
     const data = result.body?.data?.data as Record<string, Doc>;
-    assert.equal(data.nutrition.blendCount, 2);
-    assert.equal(data.nutrition.loggedDays, undefined);
-    assert.equal(data.gamification.activeDaysInWeek, undefined);
+    assert.equal(data.nutrition.loggedDays, 0);
+    assert.equal(data.gamification.activeDaysInWeek, 0);
+    assert.equal((db.weeklyReports[0] as Doc).generatorVersion, WEEKLY_REPORT_GENERATOR_VERSION);
   });
 
   it('relatório novo: campos novos chegam na resposta da API; staleAt e versão não', async () => {
@@ -509,6 +517,8 @@ describe('CP-N1.4c — relatório refeito quando a semana muda', () => {
 
   it('o job refaz o MESMO documento, sem notificação; foto do nível/streak fica', async () => {
     stored().pushToken = 'ExponentPushToken[cpn14c]';
+    // CP-N4.4 — o job só gera para conta com atividade recente.
+    markActive(D.sun);
     stored().currentStreak = 4;
     stored().lastStreakDate = D.sun;
     setClockSP('2026-12-07T09:30'); // segunda: o job gera e avisa uma vez
@@ -517,7 +527,7 @@ describe('CP-N1.4c — relatório refeito quando a semana muda', () => {
     assert.equal(pushes.length, 1);
     const doc = db.weeklyReports[0] as Doc & { data: Record<string, Doc> };
     const { _id, createdAt } = doc;
-    assert.equal(doc.generatorVersion, 2);
+    assert.equal(doc.generatorVersion, WEEKLY_REPORT_GENERATOR_VERSION); // CP-N4.4
     assert.equal(doc.data.gamification.currentStreak, 4);
 
     // Conta deixa de ser Pro, o streak muda e um registro atrasado chega.
@@ -619,6 +629,8 @@ describe('CP-N1.4c — relatório refeito quando a semana muda', () => {
 
   it('geração: segunda às 9h em ponto ou mais tarde no mesmo dia (até 21h); nunca duas vezes', async () => {
     stored().pushToken = 'ExponentPushToken[cpn14c]';
+    // CP-N4.4 — o job só gera para conta com atividade recente.
+    markActive(D.sun);
     setClockSP('2026-12-07T08:30');
     await jobs.runWeeklyReportJob(new Date());
     assert.equal(db.weeklyReports.length, 0, 'antes das 9h');

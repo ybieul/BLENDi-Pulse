@@ -15,7 +15,7 @@
 //   dieta     → putDietPlanSchema → before/putDietPlan/afterDietTargetChange
 //   metas     → putTargetsSchema → putTargets
 //   stack     → supplementItemSchema → $set do stack → onDayChanged (hoje)
-//   relatório → storeWeeklyReport (o mesmo do job), só conta Pro
+//   relatório → storeWeeklyReport (o mesmo do job; CP-N4.4: grátis e Pro)
 //
 // O "agora" de cada serviço é o instante simulado da ação (todos recebem
 // `now`): a meta do dia sai da resolução real (tipo de dia, piso), o streak
@@ -30,8 +30,9 @@
 //   • lastLevelUp.awardedAt: quando o nível sobe num dia simulado, recebe o
 //     instante da última ação do dia (o relatório usa para levelUpOccurred).
 //
-// Conta grátis: opção B vira A (o grátis não marca B) e o relatório não é
-// gerado (o job só gera para Pro); as duas adaptações vão no resultado.
+// Conta grátis: opção B vira A (o grátis não marca B; a adaptação vai no
+// resultado). CP-N4.4: o relatório é gerado também para o grátis, como no
+// job; `reportsSkippedFree` fica no resultado (sempre 0) para quem já lia.
 // Nada aqui faz log nem imprime dado.
 
 import {
@@ -457,10 +458,6 @@ async function supplement(ctx: Context, event: Extract<DemoEvent, { type: 'suppl
 }
 
 async function weeklyReport(ctx: Context, event: Extract<DemoEvent, { type: 'weeklyReport' }>): Promise<boolean> {
-  if (!ctx.pro) {
-    ctx.result.adaptations.reportsSkippedFree += 1;
-    return false;
-  }
   if (await WeeklyReportModel.exists({ userId: ctx.userId, weekStartDate: event.weekStartDate })) return false;
   await ctx.deps.storeWeeklyReport(ctx.userId, event.weekStartDate, event.weekEndDate, event.at);
   return true;

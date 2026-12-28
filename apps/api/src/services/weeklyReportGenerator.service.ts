@@ -26,8 +26,19 @@
 // Logs: nenhum (nada de dia, meta, total ou registro).
 
 import {
+  WEEKLY_REPORT_GENERATOR_VERSION as SHARED_GENERATOR_VERSION,
+  DAY_LEVEL,
   addDays,
   calculateLevel,
+  localMinutesOfDay,
+  weeklyBestDay,
+  weeklyDietMap,
+  weeklyFreeHeadline,
+  weeklyHeadline,
+  type CompletenessLevel,
+  type WeeklyReportDay,
+  type WeeklyReportDayFacts,
+  type WeeklyReportDietMap,
   endOfLocalDayUtcExclusive,
   isLocalDate,
   localDateRange,
@@ -51,11 +62,16 @@ import {
   getSupplementDailyTargetCount,
 } from '../utils/supplementProgress.utils';
 import { resolveEffectiveStreak } from '../utils/streak.utils';
+import { todayLocalDateKey } from '../utils/timezone.utils';
 import { TARGET_USER_FIELDS, type TargetUser } from './dailyTarget.service';
-import { getHistory } from './nutrition.service';
+import { getHistory, progressExtrasBetween, type ProgressExtras } from './nutrition.service';
 
-/** CP-N1.4c — versão da regra (gravada no relatório; 2 = pelo diário). */
-export const WEEKLY_REPORT_GENERATOR_VERSION = 2;
+/**
+ * Versão da regra (gravada no relatório): 2 = pelo diário (CP-N1.4c);
+ * 3 = redesign (CP-N4.4: dias, capa, mapa da dieta, melhor dia, suplementos
+ * por id). Mora no shared (WEEKLY_REPORT_GENERATOR_VERSION).
+ */
+export const WEEKLY_REPORT_GENERATOR_VERSION = SHARED_GENERATOR_VERSION;
 
 const DAYS_IN_WEEK = 7;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -325,6 +341,126 @@ async function findActiveDays(userId: mongoose.Types.ObjectId, dayKeys: readonly
   return new Set(rows.map(row => row.localDate));
 }
 
+// ─── CP-N4.4 — Redesign ──────────────────────────────────────────────────────
+
+type ReportPieces = Pick<
+  WeeklyReportData,
+  'days' | 'cover' | 'dietMap' | 'bestDayByGoals' | 'supplementItems' | 'blendCaloriesShare'
+>;
+
+/**
+ * As peças do redesign, a partir do getHistory e dos extras do Progresso
+ * (progressExtrasBetween: a aderência pela versão e pelo tipo de dia de cada
+ * dia, os suplementos pelo histórico do stack e a parte dos blends). Nenhuma
+ * regra nova: a frase, o melhor dia e o mapa saem do shared.
+ */
+function buildRedesignPieces(
+  history: NutritionHistoryResponse,
+  extras: ProgressExtras,
+  today: LocalDate,
+  nowMinutes: number,
+  xpEarned: number
+): ReportPieces {
+  const adherenceByDay = new Map((extras.dietAdherence?.days ?? []).map(day => [day.localDate, day]));
+  const days: WeeklyReportDay[] = history.days.map(day => {
+    const adherence = adherenceByDay.get(day.localDate);
+    return {
+      localDate: day.localDate,
+      logged: day.logCount > 0,
+      calories: day.totals.calories,
+      protein: day.totals.protein,
+      carbs: day.totals.carbs,
+      fat: day.totals.fat,
+      targets: { calories: day.targets.calories, protein: day.targets.protein, hydrationMl: day.targets.hydrationMl },
+      calorieGoalHit: day.calorieGoal.hit,
+      hydrationMl: day.hydrationTotalMl,
+      completenessLevel: day.completenessLevel ?? DAY_LEVEL.empty,
+      ...(adherence && { diet: { planned: adherence.planned, followed: adherence.followed } }),
+    };
+  });
+  const facts: WeeklyReportDayFacts[] = days.map(day => ({
+    localDate: day.localDate as LocalDate,
+    logCount: day.logged ? 1 : 0,
+    protein: day.protein,
+    proteinTarget: day.targets.protein,
+    hydrationMl: day.hydrationMl,
+    hydrationTargetMl: day.targets.hydrationMl,
+    calorieGoalHit: day.calorieGoalHit,
+    completenessLevel: day.completenessLevel as CompletenessLevel,
+    diet: day.diet ?? null,
+  }));
+
+  const adherence = extras.dietAdherence;
+  const dietFollowedPercent = adherence?.followedPercent ?? null;
+  const supplementTotals = extras.supplements.items.reduce(
+    (sum, item) => ({ taken: sum.taken + item.taken, eligible: sum.eligible + item.eligible }),
+    { taken: 0, eligible: 0 }
+  );
+
+  const headlineInput = {
+    days: facts,
+    dietFollowedPercent,
+    supplements: extras.supplements.stackSize > 0 || supplementTotals.eligible > 0 ? supplementTotals : null,
+  };
+
+  const planByDay = new Map(extras.dietDays.map(day => [day.localDate, day]));
+  const map = weeklyDietMap(
+    history.days.map(day => {
+      const planned = planByDay.get(day.localDate);
+      return {
+        localDate: day.localDate,
+        plan: planned ? { dayTypeId: planned.dayTypeId, plannedMeals: planned.plannedMeals, versionMealIds: planned.versionMealIds } : null,
+        logs: planned?.logs ?? [],
+      };
+    }),
+    { today, nowMinutes }
+  );
+  const dietMap: WeeklyReportDietMap | null =
+    map && adherence
+      ? {
+          ...map,
+          adherence: {
+            planned: adherence.planned,
+            followed: adherence.followed,
+            eaten: adherence.eaten,
+            partial: adherence.partial,
+            deviated: adherence.deviated,
+            skipped: adherence.skipped,
+            unmarked: adherence.unmarked,
+            followedPercent: adherence.followedPercent,
+          },
+        }
+      : null;
+
+  return {
+    days,
+    cover: {
+      headline: weeklyHeadline(headlineInput),
+      // CP-N4.4 — a do grátis pula as regras de seção bloqueada (a rota escolhe pelo plano de quem lê).
+      freeHeadline: weeklyFreeHeadline(headlineInput),
+      loggedDays: history.summary.loggedDays,
+      avgCalories: history.summary.averages?.calories ?? null,
+      avgProtein: history.summary.averages?.protein ?? null,
+      dietFollowedPercent,
+      completeDays: days.filter(day => day.completenessLevel === DAY_LEVEL.complete).length,
+      xpEarned,
+    },
+    dietMap,
+    bestDayByGoals: weeklyBestDay(facts),
+    supplementItems: {
+      stackSize: extras.supplements.stackSize,
+      items: extras.supplements.items.map(item => ({
+        supplementId: item.supplementId,
+        name: item.name,
+        taken: item.taken,
+        partial: item.partial,
+        eligible: item.eligible,
+      })),
+    },
+    blendCaloriesShare: extras.blendCaloriesShare,
+  };
+}
+
 // ─── Geração ─────────────────────────────────────────────────────────────────
 
 /**
@@ -360,13 +496,16 @@ export async function generateWeeklyReport(
   const weekFirst = dayKeys[0];
   const weekLast = dayKeys[dayKeys.length - 1];
 
-  const [history, blends, supplements, xpEarned, missionsCompleted, activeDays] = await Promise.all([
+  // CP-N4.4: "hoje" pelo `now` da geração (o seed passa a segunda simulada).
+  const today = todayLocalDateKey(user.timezone, now);
+  const [history, blends, supplements, xpEarned, missionsCompleted, activeDays, extras] = await Promise.all([
     getHistory(user, weekFirst, weekLast),
     findWeekBlends(ownerId, dayKeys),
     aggregateSupplements(ownerId, dayKeys, user.supplementStack ?? []),
     sumXpByLogDate(ownerId, dayKeys),
     countMissionsCompleted(ownerId, dayKeys),
     findActiveDays(ownerId, dayKeys),
+    progressExtrasBetween(user, weekFirst, weekLast, today, null, now),
   ]);
 
   const startAt = startOfLocalDayUtc(weekFirst, user.timezone);
@@ -390,6 +529,7 @@ export async function generateWeeklyReport(
       levelUpOccurred,
       activeDaysInWeek: dayKeys.filter(day => activeDays.has(day)).length,
     },
+    ...buildRedesignPieces(history, extras, today, localMinutesOfDay(now, user.timezone), xpEarned),
   };
 }
 

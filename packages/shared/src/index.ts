@@ -86,3 +86,7 @@ export type {
   NotificationPreferencesInput,
   UpdateUserInput,
 } from './schemas/user';
+// CP-N4.4 — Relatório semanal: constantes, frases da capa e regras puras.
+export * from './weeklyReport/weeklyReportConstants';
+export * from './weeklyReport/weeklyHeadlines';
+export * from './weeklyReport/weeklyReportRules';

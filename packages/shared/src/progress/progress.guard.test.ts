@@ -12,7 +12,13 @@ import { describe, it } from 'node:test';
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const MOBILE = 'apps/mobile/src';
 
-const NEW_DIRS = [`${MOBILE}/components/charts`, `${MOBILE}/components/dataviz`, `${MOBILE}/features/progress`];
+const NEW_DIRS = [
+  `${MOBILE}/components/charts`,
+  `${MOBILE}/components/dataviz`,
+  `${MOBILE}/features/progress`,
+  // CP-N4.4
+  `${MOBILE}/features/weeklyReport`,
+];
 const NEW_FILES = [
   `${MOBILE}/screens/HistoryScreen.tsx`,
   `${MOBILE}/utils/localDateFormat.ts`,
@@ -21,6 +27,11 @@ const NEW_FILES = [
   'packages/shared/src/progress/progressSeries.ts',
   `${MOBILE}/features/diary/supplementQueue.utils.ts`,
   'apps/api/src/services/supplementStackHistory.service.ts',
+  // CP-N4.4 — relatório semanal no redesign.
+  `${MOBILE}/screens/WeeklyReportScreen.tsx`,
+  'packages/shared/src/weeklyReport/weeklyReportRules.ts',
+  'packages/shared/src/weeklyReport/weeklyHeadlines.ts',
+  'apps/api/src/services/weeklyReportStore.service.ts',
 ];
 const CHANGED_FILES = [
   `${MOBILE}/screens/DiaryScreen.tsx`,
@@ -64,6 +75,17 @@ const CHANGED_FILES = [
   'packages/shared/src/schemas/supplementStack.ts',
   'packages/shared/src/dates/streak.ts',
   'packages/shared/src/progress/progressConstants.ts',
+  // CP-N4.4 — relatório semanal.
+  `${MOBILE}/utils/localDateFormat.ts`,
+  `${MOBILE}/services/weeklyReport.service.ts`,
+  `${MOBILE}/config/cacheSchemaVersion.test.ts`,
+  'apps/api/src/controllers/weeklyReport.controller.ts',
+  'apps/api/src/jobs/notifications.jobs.ts',
+  'apps/api/src/models/WeeklyReport.ts',
+  'apps/api/src/services/weeklyReportGenerator.service.ts',
+  'apps/api/src/services/notificationContent.service.ts',
+  'packages/shared/src/schemas/weeklyReport.ts',
+  'packages/shared/src/weeklyReport/weeklyReportConstants.ts',
 ];
 
 /** Tira comentários e textos (datas, chaves e testIDs têm dígitos legítimos). */

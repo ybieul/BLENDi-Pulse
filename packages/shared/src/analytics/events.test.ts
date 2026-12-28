@@ -110,6 +110,9 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       progress_viewed: [],
       progress_period_changed: ['period'],
       progress_day_opened: ['read_only'],
+      // CP-N4.4 — relatório semanal (só o plano e a direção).
+      weekly_report_opened: ['tier'],
+      weekly_report_week_changed: ['direction'],
     };
     for (const [event, properties] of Object.entries(expected)) {
       assert.ok(isAnalyticsEventName(event), event);

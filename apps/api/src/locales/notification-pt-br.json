@@ -46,6 +46,7 @@
     "perfectSupplements": "Adesão perfeita de suplementos essa semana! 💊",
     "proteinGoal": "Você bateu a meta de proteína em {days} dias esta semana 💪",
     "hydrationGoal": "Você bateu a meta de hidratação em {days} dias esta semana 💧",
-    "fallback": "Você fez {count} blends esta semana. Confira os detalhes."
+    "fallback": "Você fez {count} blends esta semana. Confira os detalhes.",
+    "freeSummary": "Seu resumo da semana chegou: {days} de {total} dias registrados. Toque para ver."
   }
 }

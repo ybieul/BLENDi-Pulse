@@ -403,20 +403,23 @@ function doseTargetOf(log: ProgressSupplementLog, stack: ReadonlyMap<string, IUs
   return item ? getSupplementDailyTargetCount(item.dosage, item.dailyTargetCount) : 1;
 }
 
-interface ProgressExtras {
+export interface ProgressExtras {
   mealRhythm: MealRhythm;
   dietAdherence: ReturnType<typeof dietAdherenceSummary> | null;
   blendCaloriesShare: number | null;
   supplements: { stackSize: number; items: ReturnType<typeof supplementDaySeries> };
+  /** CP-N4.4 — o plano da dieta e as marcações de CADA dia com dieta (o Mapa da dieta do relatório). */
+  dietDays: DietAdherenceDayInput[];
 }
 
 /**
  * CP-N4.2 — O que o Progresso precisa além do getHistory, de `from` a `to`
- * (já cortado pelo plano). A sequência de cada suplemento olha até
+ * (já cortado pelo plano). CP-N4.4: exportada para o relatório semanal (as
+ * MESMAS regras do Progresso, sem corte: `oldestReadable` null). A sequência de cada suplemento olha até
  * SUPPLEMENT_STREAK_LOOKBACK_DAYS para trás, mas nunca antes do que o plano
  * deixa ver (`oldestReadable`).
  */
-async function progressExtrasBetween(
+export async function progressExtrasBetween(
   user: TargetUser,
   from: LocalDate,
   to: LocalDate,
@@ -489,6 +492,7 @@ async function progressExtrasBetween(
     dietAdherence,
     blendCaloriesShare: blendCaloriesShare(caloriesBySource),
     supplements: { stackSize: stack.filter(item => item.isActive).length, items },
+    dietDays,
   };
 }
 

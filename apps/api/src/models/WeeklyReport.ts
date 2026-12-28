@@ -11,6 +11,7 @@ import type {
 } from '@blendi/shared';
 
 const weekDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+const DAYS_IN_WEEK = 7;
 
 export interface IWeeklyReport {
   userId: mongoose.Types.ObjectId;
@@ -351,6 +352,24 @@ const weeklyReportDataSchema = new mongoose.Schema<WeeklyReportData>(
       type: weeklyReportGamificationSchema,
       required: [true, 'errors.validation.required'],
     },
+    // CP-N4.4 — Redesign (generatorVersion 3). Opcionais (relatório anterior
+    // não tem). Mixed: escritos inteiros na geração/regeneração, com o
+    // formato do shared (WeeklyReportData) conferido pelo teste de contrato.
+    // Sem isto o Mongoose (strict) descartaria os campos ao gravar.
+    days: {
+      type: [mongoose.Schema.Types.Mixed],
+      required: false,
+      default: undefined,
+      validate: {
+        validator: (values: unknown[] | undefined) => values === undefined || values.length === DAYS_IN_WEEK,
+        message: 'errors.validation.invalid_option',
+      },
+    },
+    cover: { type: mongoose.Schema.Types.Mixed, required: false },
+    dietMap: { type: mongoose.Schema.Types.Mixed, required: false },
+    bestDayByGoals: { type: mongoose.Schema.Types.Mixed, required: false },
+    supplementItems: { type: mongoose.Schema.Types.Mixed, required: false },
+    blendCaloriesShare: { type: Number, required: false, min: [0, 'errors.validation.number_range'] },
   },
   {
     _id: false,

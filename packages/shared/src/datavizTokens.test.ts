@@ -147,3 +147,57 @@ describe('CP-N4.2 — medidas', () => {
     assert.ok(dataviz.capsules.minWidth < dataviz.capsules.maxWidth);
   });
 });
+
+// ─── CP-N4.4 — relatório semanal ─────────────────────────────────────────────
+for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] as const) {
+  const palette = colors.dataviz;
+  const glow = `rgba(${rgb(palette.reportHeroGlow.color).join(',')},${palette.reportHeroGlow.opacity})`;
+  const hero = palette.reportHeroGradient.flatMap(color => [color, over(glow, color)]);
+  describe(`CP-N4.4 — tema ${theme}`, () => {
+    it('capa: texto ≥ 4,5:1 no degradê, no brilho e no bloco de número', () => {
+      for (const surface of hero) {
+        for (const text of [palette.reportHeroText, over(palette.reportHeroTextSecondary, surface)]) {
+          assert.ok(contrast(text, surface) >= TEXT_MIN, `${text} × ${surface}`);
+        }
+        const tile = over(palette.reportHeroTile, surface);
+        assert.ok(contrast(palette.reportHeroText, tile) >= TEXT_MIN, `tile ${tile}`);
+      }
+    });
+
+    it('anel da capa: dia registrado 3:1 sobre a capa e mais forte que o dia sem registro', () => {
+      for (const surface of hero) {
+        assert.ok(contrast(palette.ringLogged, surface) >= MARK_MIN, surface);
+        assert.ok(contrast(over(palette.ringEmpty, surface), surface) < contrast(palette.ringLogged, surface));
+      }
+    });
+
+    it('marcas do relatório: 3:1 sobre o card', () => {
+      for (const mark of [palette.goalTick, palette.mapEaten, palette.ctaBackground, palette.noMacros]) {
+        assert.ok(contrast(mark, palette.card) >= MARK_MIN, mark);
+      }
+      assert.ok(contrast(palette.mapEaten, palette.dietPartial) >= LIGHTNESS_STEP_MIN, 'comi × em parte');
+      // "Sem macros" é neutro: não pode ser confundido com as cores dos macros pela claridade.
+      for (const macro of [palette.protein, palette.carbs, palette.fat]) {
+        assert.ok(contrast(palette.noMacros, macro) >= LIGHTNESS_STEP_MIN, `sem macros × ${macro}`);
+      }
+    });
+
+    it('texto do botão e do "≈" legíveis', () => {
+      assert.ok(contrast(palette.ctaText, palette.ctaBackground) >= TEXT_MIN);
+      assert.ok(contrast(palette.mapDeviatedGlyph, palette.dietDeviated) >= MARK_MIN);
+    });
+  });
+}
+
+describe('CP-N4.4 — medidas', () => {
+  it('frações entre 0 e 1 e mínimos abaixo dos máximos', () => {
+    const { report } = dataviz;
+    for (const value of [report.glowOriginX, report.glowOriginY, report.ring.gapTurn, report.stacked.gapRatio, report.stacked.headroom, report.map.labelShare, report.map.dotRatio, report.drop.gapRatio]) {
+      assert.ok(value > 0 && value < 1, String(value));
+    }
+    assert.ok(report.stacked.minWidth < report.stacked.maxWidth);
+    assert.ok(report.map.minCell < report.map.maxCell);
+    assert.ok(report.ring.thickness * 2 < report.ring.size);
+    assert.ok(report.smallRing.thickness * 2 < report.smallRing.size);
+  });
+});

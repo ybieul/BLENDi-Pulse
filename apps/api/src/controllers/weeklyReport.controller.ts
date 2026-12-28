@@ -1,9 +1,39 @@
+// CP-N4.4 — Relatório semanal no redesign:
+// • grátis (decisão 4): a resposta leva só a capa e a Nutrição por dia; os
+//   dados das outras seções NÃO saem (corte aqui, na serialização) e
+//   `lockedSections` diz quais são. Os blocos antigos obrigatórios (água,
+//   suplementos, gamificação) vão zerados para o app antigo não quebrar —
+//   nenhum número real. Semanas fora de FREE_HISTORY_DAYS: fora de /dates e
+//   403 'plan/pro-required' no ?weekStart= (o mesmo corte do Progresso,
+//   planHistoryWindow).
+// • regeneração na leitura (decisão 3): relatório das últimas
+//   WEEKLY_REPORT_REGENERATE_ON_READ_WEEKS semanas com versão anterior é
+//   refeito na hora pelo gerador novo (mesmo documento, foto da geração
+//   preservada, sem notificar) e a resposta já é o novo. Falhou: responde o
+//   guardado (as seções sem dado somem no app).
+import {
+  DAYS_PER_WEEK,
+  WEEKLY_HEADLINE_FREE_SKIPPED,
+  weeklyReportLockedSections,
+  type LocalDate,
+  type WeeklyHeadlineKey,
+  type WeeklyReportCover,
+  type WeeklyReportData,
+} from '@blendi/shared';
 import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 
 import { WeeklyReportModel, type IWeeklyReport } from '../models/WeeklyReport';
 import { UserModel } from '../models/User';
+import {
+  WEEKLY_REPORT_GENERATOR_VERSION,
+} from '../services/weeklyReportGenerator.service';
+import { needsRegenerationOnRead, regenerateWeeklyReport } from '../services/weeklyReportStore.service';
+import { ENTITLEMENT_PROJECTION, PRO_REQUIRED_CODE, getEntitlement, type EntitlementSource } from '../utils/entitlement.utils';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
+import { describeErrorForLog } from '../utils/logSafety.utils';
+import { logger } from '../utils/logger';
+import { planHistoryWindow } from '../utils/planHistory.utils';
 import { toLocalDate, toUTC } from '../utils/timezone.utils';
 
 const WEEKLY_REPORT_LOCAL_HOUR = 9;
@@ -39,28 +69,108 @@ function getFirstQueryValue(value: unknown): string | undefined {
 // e .adherenceRateDeltaPercent, e isProAtGeneration no topo do documento.
 // O schema armazenado e as interfaces do shared continuam com todos os
 // campos — só a resposta da API é reduzida.
-function serializeWeeklyReport(report: WeeklyReportLean) {
-  const { calorieGoalHitDays: _calorieGoalHitDays, ...nutritionResponse } = report.data.nutrition;
-  const { bySupplementName: _bySupplementName, ...supplementsResponse } = report.data.supplements;
-  const { blendDaysInWeek: _blendDaysInWeek, ...gamificationResponse } = report.data.gamification;
 
+/** CP-N4.4 — Os blocos antigos obrigatórios, zerados, para o grátis (app antigo lê sem quebrar). */
+const LOCKED_HYDRATION = { totalMl: 0, avgDailyMl: 0, goalHitDays: 0, dailyBreakdown: new Array<number>(DAYS_PER_WEEK).fill(0) };
+const LOCKED_SUPPLEMENTS = { adherenceRate: 0, perfectDays: 0, topSupplement: '', bottomSupplement: '' };
+const LOCKED_GAMIFICATION = { xpEarned: 0, currentLevel: 1, missionsCompleted: 0, currentStreak: 0, levelUpOccurred: false };
+
+/** Um dia sem o que pertence às seções bloqueadas (água, dieta, nível do dia). */
+function freeDay(day: NonNullable<WeeklyReportData['days']>[number]) {
+  return {
+    localDate: day.localDate,
+    logged: day.logged,
+    calories: day.calories,
+    protein: day.protein,
+    carbs: day.carbs,
+    fat: day.fat,
+    targets: { calories: day.targets.calories, protein: day.targets.protein },
+    calorieGoalHit: day.calorieGoalHit,
+  };
+}
+
+/**
+ * CP-N4.4 — A capa pelo plano de quem LÊ: o grátis recebe a frase sem as
+ * regras de seção bloqueada (freeHeadline). `freeHeadline` nunca vai na
+ * resposta. Relatório guardado sem ela e com frase de seção bloqueada: cai
+ * na frase neutra ("started").
+ */
+function coverFor(cover: WeeklyReportCover, isPro: boolean) {
+  const { freeHeadline, ...rest } = cover;
+  if (isPro) return rest;
+  const skipped = (WEEKLY_HEADLINE_FREE_SKIPPED as readonly string[]).includes(cover.headline.key);
+  const headline =
+    freeHeadline ?? (skipped ? { key: FREE_FALLBACK_HEADLINE, params: { days: cover.loggedDays, total: DAYS_PER_WEEK } } : cover.headline);
+  return { ...rest, headline };
+}
+const FREE_FALLBACK_HEADLINE: WeeklyHeadlineKey = 'started';
+
+function serializeData(data: WeeklyReportData, isPro: boolean) {
+  const { calorieGoalHitDays: _calorieGoalHitDays, ...nutritionResponse } = data.nutrition;
+  const { bySupplementName: _bySupplementName, ...supplementsResponse } = data.supplements;
+  const { blendDaysInWeek: _blendDaysInWeek, ...gamificationResponse } = data.gamification;
+  const common = {
+    nutrition: nutritionResponse,
+    ...(data.days && { days: isPro ? data.days : data.days.map(freeDay) }),
+    ...(data.cover && { cover: coverFor(data.cover, isPro) }),
+    ...(data.blendCaloriesShare !== undefined && { blendCaloriesShare: data.blendCaloriesShare }),
+  };
+  if (!isPro) {
+    return { ...common, hydration: LOCKED_HYDRATION, supplements: LOCKED_SUPPLEMENTS, gamification: LOCKED_GAMIFICATION };
+  }
+  return {
+    ...common,
+    hydration: data.hydration,
+    supplements: supplementsResponse,
+    gamification: gamificationResponse,
+    ...(data.dietMap !== undefined && { dietMap: data.dietMap }),
+    ...(data.bestDayByGoals !== undefined && { bestDayByGoals: data.bestDayByGoals }),
+    ...(data.supplementItems && { supplementItems: data.supplementItems }),
+  };
+}
+
+function serializeWeeklyReport(report: WeeklyReportLean, isPro: boolean) {
+  const lockedSections = weeklyReportLockedSections(isPro);
   return {
     id: String(report._id),
     weekStartDate: report.weekStartDate,
     weekEndDate: report.weekEndDate,
-    data: {
-      nutrition: nutritionResponse,
-      hydration: report.data.hydration,
-      supplements: supplementsResponse,
-      gamification: gamificationResponse,
-    },
+    data: serializeData(report.data, isPro),
     ...(report.previousWeekComparison && {
       previousWeekComparison: {
         avgProteinPerDayDeltaPercent: report.previousWeekComparison.avgProteinPerDayDeltaPercent,
       },
     }),
     createdAt: report.createdAt.toISOString(),
+    ...(lockedSections.length > 0 && { lockedSections }),
   };
+}
+
+/** Qualquer dia antes de todos: só para ler o limite do plano. */
+const EARLIEST_DATE = '0000-01-01' as LocalDate;
+
+type ReportReader = EntitlementSource & { _id: unknown; timezone: string };
+
+/**
+ * CP-N4.4 (decisão 3) — Refaz na hora o relatório recente de versão
+ * anterior. A gravação só casa se o documento ainda não está na versão nova
+ * (duas leituras ao mesmo tempo: a segunda não regrava). Depois, relê (a
+ * comparação também foi refeita). Falhou: o guardado, sem erro na rota.
+ */
+async function freshReport(report: WeeklyReportLean, user: ReportReader, now: Date): Promise<WeeklyReportLean> {
+  if (!needsRegenerationOnRead(report, user.timezone, now)) return report;
+  try {
+    await regenerateWeeklyReport(report, now, { generatorVersion: { $ne: WEEKLY_REPORT_GENERATOR_VERSION } }, { clearStale: false });
+    return (await WeeklyReportModel.findById(report._id).lean<WeeklyReportLean>()) ?? report;
+  } catch (err) {
+    logger.error('background/task-failed', '[weeklyReport] Regeneration on read failed', describeErrorForLog(err));
+    return report;
+  }
+}
+
+/** Grátis: a semana mais antiga que abre (o mesmo corte do Progresso); null = Pro. */
+function oldestReadableWeek(user: ReportReader, now: Date): string | null {
+  return planHistoryWindow(user, EARLIEST_DATE, now).oldestReadable;
 }
 
 // Não existe utilitário genérico de "próxima ocorrência de um dia da semana +
@@ -99,15 +209,17 @@ export async function getLatestReport(req: Request, res: Response, next: NextFun
       return;
     }
 
-    const [user, latestReport] = await Promise.all([
-      UserModel.findById(userId).select({ timezone: 1 }).lean(),
-      WeeklyReportModel.findOne({ userId }).sort({ weekStartDate: -1 }).lean<WeeklyReportLean>(),
-    ]);
-
+    const user = await UserModel.findById(userId).select({ timezone: 1, ...ENTITLEMENT_PROJECTION }).lean<ReportReader>();
     if (!user) {
       sendUserNotFound(res);
       return;
     }
+    const now = new Date();
+    const isPro = getEntitlement(user).isPro;
+    const oldest = oldestReadableWeek(user, now);
+    const latestReport = await WeeklyReportModel.findOne({ userId, ...(oldest && { weekStartDate: { $gte: oldest } }) })
+      .sort({ weekStartDate: -1 })
+      .lean<WeeklyReportLean>();
 
     if (!latestReport) {
       res.status(200).json({
@@ -124,7 +236,7 @@ export async function getLatestReport(req: Request, res: Response, next: NextFun
       success: true,
       data: {
         hasReport: true,
-        ...serializeWeeklyReport(latestReport),
+        ...serializeWeeklyReport(await freshReport(latestReport, user, now), isPro),
       },
     });
   } catch (error) {
@@ -150,6 +262,22 @@ export async function getReportByWeek(req: Request, res: Response, next: NextFun
       return;
     }
 
+    const user = await UserModel.findById(userId).select({ timezone: 1, ...ENTITLEMENT_PROJECTION }).lean<ReportReader>();
+    if (!user) {
+      sendUserNotFound(res);
+      return;
+    }
+    const now = new Date();
+    const oldest = oldestReadableWeek(user, now);
+    if (oldest && weekStart < oldest) {
+      sendErrorResponse(res, {
+        statusCode: 403,
+        code: PRO_REQUIRED_CODE,
+        message: 'This week is older than the free plan history.',
+      });
+      return;
+    }
+
     const report = await WeeklyReportModel.findOne({ userId, weekStartDate: weekStart }).lean<WeeklyReportLean>();
 
     if (!report) {
@@ -163,7 +291,7 @@ export async function getReportByWeek(req: Request, res: Response, next: NextFun
 
     res.status(200).json({
       success: true,
-      data: serializeWeeklyReport(report),
+      data: serializeWeeklyReport(await freshReport(report, user, now), getEntitlement(user).isPro),
     });
   } catch (error) {
     next(error);
@@ -178,7 +306,14 @@ export async function getAllReportDates(req: Request, res: Response, next: NextF
       return;
     }
 
-    const reports = await WeeklyReportModel.find({ userId })
+    const user = await UserModel.findById(userId).select({ timezone: 1, ...ENTITLEMENT_PROJECTION }).lean<ReportReader>();
+    if (!user) {
+      sendUserNotFound(res);
+      return;
+    }
+    // CP-N4.4 — o grátis só navega pelas semanas dentro do limite do plano.
+    const oldest = oldestReadableWeek(user, new Date());
+    const reports = await WeeklyReportModel.find({ userId, ...(oldest && { weekStartDate: { $gte: oldest } }) })
       .sort({ weekStartDate: 1 })
       .select({ weekStartDate: 1, _id: 0 })
       .lean<Array<{ weekStartDate: string }>>();

@@ -214,6 +214,22 @@ export function getHydrationReminderContent(
 // Hierarquia de prioridade do gancho: o dado mais impressionante da semana
 // vira o corpo da notificação. Cada condição é checada nessa ordem e a
 // primeira que bater vence — não são cumulativas.
+/**
+ * CP-N4.4 (decisão 5) — "Relatório pronto" da conta grátis: só o que a capa
+ * mostra (dias registrados), nunca o que está nas seções bloqueadas
+ * (suplementos, nível, água).
+ */
+export function getFreeWeeklyReportContent(data: WeeklyReportData, preferredLanguage: UserLocale): NotificationContent {
+  const content = NOTIFICATION_TEMPLATES[resolveLocale(preferredLanguage)].weeklyReport;
+  return {
+    title: content.title,
+    body: interpolate(content.freeSummary, {
+      days: data.cover?.loggedDays ?? data.nutrition.loggedDays ?? 0,
+      total: data.hydration.dailyBreakdown.length,
+    }),
+  };
+}
+
 export function getWeeklyReportContent(
   data: WeeklyReportData,
   preferredLanguage: UserLocale

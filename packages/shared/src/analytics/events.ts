@@ -248,7 +248,9 @@ export const ANALYTICS_EVENTS = {
   progress_viewed: { source: 'app', properties: {} },
   progress_period_changed: { source: 'app', properties: { period: enumOf(PROGRESS_PERIOD_VALUES) } },
   progress_day_opened: { source: 'app', properties: { read_only: bool } },
-  weekly_report_opened: { source: 'app', planned: true, properties: { tier: enumOf(['free', 'pro']) } },
+  // CP-N4.4 — relatório semanal: só o plano e a direção (nenhuma data, meta ou valor).
+  weekly_report_opened: { source: 'app', properties: { tier: enumOf(['free', 'pro']) } },
+  weekly_report_week_changed: { source: 'app', properties: { direction: enumOf(['older', 'newer']) } },
 } as const satisfies Record<string, AnalyticsEventSpec>;
 
 // ─── Tipos derivados ─────────────────────────────────────────────────────────

@@ -1,7 +1,9 @@
 import cron from 'node-cron';
 import {
   DEFAULT_DAILY_HYDRATION_TARGET_ML,
-  type WeeklyReportComparison,
+  WEEKLY_REPORT_FREE_NOTIFY_MIN_LOGGED_DAYS,
+  endOfLocalDayUtcExclusive,
+  type LocalDate,
   type WeeklyReportData,
 } from '@blendi/shared';
 import { ActivityDayModel } from '../models/ActivityDay';
@@ -19,16 +21,19 @@ import {
 import {
   getDailyPulseContent,
   getHydrationReminderContent,
+  getFreeWeeklyReportContent,
   getStreakReminderContent,
   getSupplementReminderContent,
   getWeeklyReportContent,
 } from '../services/notificationContent.service';
+import { WeeklyReportUserNotFoundError } from '../services/weeklyReportGenerator.service';
 import {
-  WEEKLY_REPORT_GENERATOR_VERSION,
-  WeeklyReportUserNotFoundError,
-  generateWeeklyReport,
-  mergeRegeneratedReportData,
-} from '../services/weeklyReportGenerator.service';
+  buildPreviousWeekComparison,
+  hasRecentActivity,
+  regenerateWeeklyReport,
+  storeWeeklyReport,
+  type RegenerableWeeklyReport,
+} from '../services/weeklyReportStore.service';
 import {
   cleanInvalidTokens,
   sendNotificationBatch,
@@ -40,7 +45,7 @@ import { resolveEffectiveStreak } from '../utils/streak.utils';
 import { logger } from '../utils/logger';
 import { runScheduledJob } from '../utils/scheduledJob.utils';
 
-import { PRO_PLAN_QUERY_FILTER } from '../utils/entitlement.utils';
+import { ENTITLEMENT_PROJECTION, getEntitlement } from '../utils/entitlement.utils';
 import { WEEKLY_REPORT_LOCAL_MONDAY_HOUR, WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY } from './weeklyReportSchedule';
 const DAILY_PULSE_CRON_EXPRESSION = '*/5 * * * *';
 const HALF_HOUR_CRON_EXPRESSION = '*/30 * * * *';
@@ -103,6 +108,9 @@ interface WeeklyReportUserCandidate {
   pushToken?: string;
   locale: UserLocale;
   timezone: string;
+  /** CP-N4.4 — plano (o push do grátis tem regra própria) e criação da conta. */
+  isPro?: boolean | null;
+  createdAt?: Date;
 }
 
 function isDuplicateKeyError(err: unknown): err is { code: number } {
@@ -569,84 +577,10 @@ async function runHydrationReminderJob(): Promise<void> {
   }
 }
 
-function percentDelta(current: number, previous: number): number {
-  if (previous === 0) {
-    return current === 0 ? 0 : 100;
-  }
-
-  return Number((((current - previous) / previous) * 100).toFixed(2));
-}
-
-/**
- * Comparação com a semana anterior. CP-N1.4c: só entre relatórios da MESMA
- * versão da regra — o relatório anterior ao CP-N1.4c conta só blends e o
- * novo conta o diário inteiro; comparar os dois mostraria um salto falso
- * (ex.: "+300% de proteína"). Sem relatório comparável: sem comparação.
- */
-export async function buildPreviousWeekComparison(
-  userId: unknown,
-  currentWeekStartDate: string,
-  data: WeeklyReportData
-): Promise<WeeklyReportComparison | undefined> {
-  const previousWeekStartDate = formatLocalDateKey(
-    new Date(new Date(`${currentWeekStartDate}T00:00:00.000Z`).getTime() - 7 * MILLISECONDS_PER_DAY)
-  );
-
-  const previousReport = await WeeklyReportModel.findOne({
-    userId,
-    weekStartDate: previousWeekStartDate,
-  })
-    .select({ data: 1, generatorVersion: 1 })
-    .lean<{ data: WeeklyReportData; generatorVersion?: number }>();
-
-  if (!previousReport || previousReport.generatorVersion !== WEEKLY_REPORT_GENERATOR_VERSION) {
-    return undefined;
-  }
-
-  return {
-    avgProteinPerDayDeltaPercent: percentDelta(
-      data.nutrition.avgProteinPerDay,
-      previousReport.data.nutrition.avgProteinPerDay
-    ),
-    avgDailyMlDeltaPercent: percentDelta(
-      data.hydration.avgDailyMl,
-      previousReport.data.hydration.avgDailyMl
-    ),
-    adherenceRateDeltaPercent: percentDelta(
-      data.supplements.adherenceRate,
-      previousReport.data.supplements.adherenceRate
-    ),
-  };
-}
-
-/**
- * CP-N4.0 — Gera e GRAVA o relatório de uma semana (o mesmo documento que o
- * job cria: isProAtGeneration, versão do gerador e a comparação com a
- * semana anterior). Extraído do job para o seed de demonstração
- * (scripts/seed-demo-data.ts) gravar as semanas pelo MESMO caminho, com o
- * `now` da segunda simulada. Quem chama já decidiu a elegibilidade (Pro) e
- * confere se a semana já tem relatório; E11000 sobe.
- */
-export async function storeWeeklyReport(
-  userId: unknown,
-  weekStartDate: string,
-  weekEndDate: string,
-  nowUtc: Date
-): Promise<WeeklyReportData> {
-  const data = await generateWeeklyReport(String(userId), weekStartDate, weekEndDate, nowUtc);
-  const previousWeekComparison = await buildPreviousWeekComparison(userId, weekStartDate, data);
-
-  await WeeklyReportModel.create({
-    userId,
-    weekStartDate,
-    weekEndDate,
-    isProAtGeneration: true,
-    data,
-    generatorVersion: WEEKLY_REPORT_GENERATOR_VERSION,
-    ...(previousWeekComparison && { previousWeekComparison }),
-  });
-  return data;
-}
+// CP-N4.4 — gravar e refazer moraram aqui até o N4.3; agora ficam em
+// services/weeklyReportStore.service.ts (a rota também refaz na leitura).
+// Reexportados para quem já importava do job (seed, testes).
+export { buildPreviousWeekComparison, storeWeeklyReport };
 
 /**
  * Geração da semana anterior, na segunda-feira local entre 9h e 21h.
@@ -664,21 +598,32 @@ function isWeeklyReportGenerationTime(localNow: Date): boolean {
   );
 }
 
+/**
+ * CP-N4.4 (decisão 5) — Quem recebe o "relatório pronto": o Pro como antes
+ * (sempre que há token); o grátis só com pelo menos
+ * WEEKLY_REPORT_FREE_NOTIFY_MIN_LOGGED_DAYS dias registrados na semana.
+ */
+function weeklyReportPushContent(data: WeeklyReportData, user: WeeklyReportUserCandidate) {
+  if (getEntitlement(user).isPro) return getWeeklyReportContent(data, user.locale);
+  const loggedDays = data.cover?.loggedDays ?? data.nutrition.loggedDays ?? 0;
+  return loggedDays >= WEEKLY_REPORT_FREE_NOTIFY_MIN_LOGGED_DAYS ? getFreeWeeklyReportContent(data, user.locale) : null;
+}
+
 export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<void> {
   const notifications: PushNotificationPayload[] = [];
 
-  // isPro é o único filtro de elegibilidade para a GERAÇÃO do relatório — o
-  // relatório é uma feature paga, não uma notificação. pushToken não entra
-  // aqui: ele só decide se o usuário recebe o push de "relatório disponível"
-  // (checado individualmente mais abaixo, mesmo padrão dos outros jobs deste
-  // arquivo), nunca se o WeeklyReportModel chega a ser criado.
-  const users = await UserModel.find({
-    ...PRO_PLAN_QUERY_FILTER,
-  })
+  // CP-N4.4 (decisão 4): o relatório é gerado para as contas grátis e Pro COM
+  // ATIVIDADE recente (hasRecentActivity; o grátis vê a versão resumida, o
+  // corte é na resposta da rota). pushToken não entra
+  // aqui: ele só decide se a pessoa recebe o push (mais abaixo), nunca se o
+  // relatório é criado.
+  const users = await UserModel.find({})
     .select({
       pushToken: 1,
       locale: 1,
       timezone: 1,
+      createdAt: 1,
+      ...ENTITLEMENT_PROJECTION,
     })
     .lean<WeeklyReportUserCandidate[]>()
     .exec();
@@ -694,8 +639,19 @@ export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<voi
       const weekEndDate = formatLocalDateKey(new Date(localNow.getTime() - MILLISECONDS_PER_DAY));
       const weekStartDate = formatLocalDateKey(new Date(localNow.getTime() - 7 * MILLISECONDS_PER_DAY));
 
+      // CP-N4.4 — conta criada depois da semana: não há semana para contar.
+      if (user.createdAt && new Date(user.createdAt).getTime() >= endOfLocalDayUtcExclusive(weekEndDate as LocalDate, user.timezone).getTime()) {
+        continue;
+      }
+
       const alreadyGenerated = await WeeklyReportModel.exists({ userId: user._id, weekStartDate });
       if (alreadyGenerated) {
+        continue;
+      }
+
+      // CP-N4.4 — conta sem atividade nos últimos WEEKLY_REPORT_ACTIVE_WITHIN_DAYS
+      // dias: nem relatório nem notificação (o job não cresce com contas paradas).
+      if (!(await hasRecentActivity(user._id, user.timezone, nowUtc))) {
         continue;
       }
 
@@ -704,15 +660,12 @@ export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<voi
       // O relatório já existe no banco a partir daqui, independente de push
       // token — a WeeklyReportScreen lê o dado direto do banco, sem depender
       // de notificação. Sem token válido, só o push é pulado, silenciosamente.
-      if (hasNonEmptyPushToken(user.pushToken)) {
-        const pushToken = user.pushToken;
-        const content = getWeeklyReportContent(data, user.locale);
+      const content = hasNonEmptyPushToken(user.pushToken) ? weeklyReportPushContent(data, user) : null;
+      if (content && hasNonEmptyPushToken(user.pushToken)) {
         const reserved = await reserveNotificationLog(user._id, 'weeklyReport', weekStartDate);
 
         if (reserved) {
-          notifications.push(
-            buildPushPayload(pushToken, 'weeklyReport', content.title, content.body)
-          );
+          notifications.push(buildPushPayload(user.pushToken, 'weeklyReport', content.title, content.body));
         }
       }
     } catch (err) {
@@ -724,7 +677,12 @@ export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<voi
     }
   }
 
-  await dispatchNotifications(notifications);
+  // CP-N4.4 — uma falha no envio não pode impedir a regeneração abaixo.
+  try {
+    await dispatchNotifications(notifications);
+  } catch (err) {
+    logger.error('job/failed', '[notifications.jobs] Weekly Report notifications failed', describeErrorForLog(err));
+  }
 
   // CP-N1.4c — depois da geração (e do envio), os relatórios desatualizados.
   try {
@@ -734,30 +692,23 @@ export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<voi
   }
 }
 
-interface StaleWeeklyReport {
-  _id: unknown;
-  userId: unknown;
-  weekStartDate: string;
-  weekEndDate: string;
-  data: WeeklyReportData;
+interface StaleWeeklyReport extends RegenerableWeeklyReport {
   staleAt: Date;
 }
 
 /**
  * CP-N1.4c — Refaz os relatórios marcados (staleAt) pelo ponto único de
  * efeitos: o mais antigo primeiro, até WEEKLY_REPORT_REGENERATION_BATCH por
- * execução. Atualiza o MESMO documento (_id, weekStartDate,
- * isProAtGeneration e createdAt ficam) e NUNCA notifica.
+ * execução (regenerateWeeklyReport: mesmo documento, nunca notifica).
  *
- * • Conta que deixou de ser Pro: o relatório que já existe é refeito mesmo
- *   assim (foi gerado quando era Pro; refazer só corrige o que ela já tem).
+ * • Conta que mudou de plano: o relatório que já existe é refeito mesmo
+ *   assim (o corte do grátis é na resposta da rota, não no documento).
  * • Corrida: grava só se o staleAt ainda é o lido. Um registro novo no meio
  *   troca o staleAt; a gravação não casa e a próxima execução refaz com o
  *   dado mais novo (o staleAt novo nunca é apagado).
  * • Conta apagada: tira a marca (não há o que refazer).
  * • Falha: o relatório vai para o fim da fila (staleAt = agora, se ainda é o
  *   lido), para um relatório com problema não travar os outros.
- * • A semana SEGUINTE compara com esta: a comparação dela é recalculada.
  *
  * Devolve quantos relatórios foram refeitos.
  */
@@ -772,30 +723,8 @@ export async function regenerateStaleWeeklyReports(nowUtc: Date = new Date()): P
   for (const report of stale) {
     const sameMark = { _id: report._id, staleAt: report.staleAt };
     try {
-      const fresh = await generateWeeklyReport(String(report.userId), report.weekStartDate, report.weekEndDate, nowUtc);
-      const data = mergeRegeneratedReportData(report.data, fresh, report.weekStartDate, nowUtc);
-      const previousWeekComparison = await buildPreviousWeekComparison(report.userId, report.weekStartDate, data);
-
-      const written = await WeeklyReportModel.updateOne(
-        sameMark,
-        {
-          $set: {
-            data,
-            generatorVersion: WEEKLY_REPORT_GENERATOR_VERSION,
-            regeneratedAt: nowUtc,
-            ...(previousWeekComparison && { previousWeekComparison }),
-          },
-          $unset: {
-            staleAt: 1,
-            ...(!previousWeekComparison && { previousWeekComparison: 1 }),
-          },
-        },
-        { runValidators: true }
-      );
-      if (written.matchedCount === 0) continue;
-      regenerated += 1;
-
-      await refreshNextWeekComparison(report.userId, report.weekStartDate);
+      const written = await regenerateWeeklyReport(report, nowUtc, sameMark, { clearStale: true });
+      if (written) regenerated += 1;
     } catch (err) {
       if (err instanceof WeeklyReportUserNotFoundError) {
         await WeeklyReportModel.updateOne(sameMark, { $unset: { staleAt: 1 } }).catch(() => undefined);
@@ -806,22 +735,6 @@ export async function regenerateStaleWeeklyReports(nowUtc: Date = new Date()): P
     }
   }
   return regenerated;
-}
-
-/** Recalcula a comparação do relatório da semana seguinte (se existe). */
-async function refreshNextWeekComparison(userId: unknown, weekStartDate: string): Promise<void> {
-  const nextWeekStartDate = formatLocalDateKey(
-    new Date(new Date(`${weekStartDate}T00:00:00.000Z`).getTime() + 7 * MILLISECONDS_PER_DAY)
-  );
-  const next = await WeeklyReportModel.findOne({ userId, weekStartDate: nextWeekStartDate })
-    .select({ data: 1 })
-    .lean<{ _id: unknown; data: WeeklyReportData }>();
-  if (!next) return;
-  const comparison = await buildPreviousWeekComparison(userId, nextWeekStartDate, next.data);
-  await WeeklyReportModel.updateOne(
-    { _id: next._id },
-    comparison ? { $set: { previousWeekComparison: comparison } } : { $unset: { previousWeekComparison: 1 } }
-  );
 }
 
 export function initializeNotificationJobs(): void {

@@ -92,6 +92,30 @@ export interface DatavizPalette {
   doseGlow: string;
   doseMissed: string;
   doseOff: string;
+  // ── CP-N4.4 — relatório semanal ──
+  /** Capa: plum vivo na diagonal, brilho no canto de baixo à esquerda, texto claro nos dois temas. */
+  reportHeroGradient: readonly [string, string];
+  reportHeroGlow: RadialGlowToken;
+  reportHeroText: string;
+  reportHeroTextSecondary: string;
+  reportHeroTile: string;
+  reportHeroTileBorder: string;
+  /** Anel de 7 partes: dia registrado e dia sem registro. */
+  ringLogged: string;
+  ringEmpty: string;
+  /** Risco da meta de kcal do dia sobre a barra empilhada. */
+  goalTick: string;
+  /** Parte da barra empilhada com kcal registradas sem macros (registro rápido só com calorias). */
+  noMacros: string;
+  /** Mapa da dieta: comi (cheio), em parte (fundo translúcido, o rosa sobe de baixo) e o sinal do "≈". */
+  mapEaten: string;
+  mapPartialBase: string;
+  mapDeviatedGlyph: string;
+  /** Melhor dia: borda rosa translúcida. */
+  bestDayBorder: string;
+  /** Botão "Compartilhar minha semana". */
+  ctaBackground: string;
+  ctaText: string;
 }
 
 export const darkDataviz: DatavizPalette = {
@@ -142,6 +166,22 @@ export const darkDataviz: DatavizPalette = {
   doseGlow: 'rgba(245,184,236,0.32)',
   doseMissed: 'rgba(255,255,255,0.5)',
   doseOff: 'rgba(255,255,255,0.18)',
+  reportHeroGradient: ['#7a3274', '#3a1837'],
+  reportHeroGlow: { color: '#f6c6f0', opacity: 0.14 },
+  reportHeroText: '#ffffff',
+  reportHeroTextSecondary: 'rgba(255,255,255,0.9)',
+  reportHeroTile: 'rgba(255,255,255,0.1)',
+  reportHeroTileBorder: 'rgba(255,255,255,0.16)',
+  ringLogged: '#fff0fc',
+  ringEmpty: 'rgba(255,255,255,0.2)',
+  goalTick: '#ffffff',
+  noMacros: '#8c7a8a',
+  mapEaten: '#ebc0e6',
+  mapPartialBase: 'rgba(235,192,230,0.16)',
+  mapDeviatedGlyph: '#2b1429',
+  bestDayBorder: 'rgba(245,184,236,0.5)',
+  ctaBackground: '#ffffff',
+  ctaText: '#2b1429',
 };
 
 export const lightDataviz: DatavizPalette = {
@@ -192,6 +232,22 @@ export const lightDataviz: DatavizPalette = {
   doseGlow: 'rgba(154,72,147,0.24)',
   doseMissed: 'rgba(43,20,41,0.5)',
   doseOff: 'rgba(43,20,41,0.18)',
+  reportHeroGradient: ['#7a3274', '#4a2046'],
+  reportHeroGlow: { color: '#f6c6f0', opacity: 0.14 },
+  reportHeroText: '#ffffff',
+  reportHeroTextSecondary: 'rgba(255,255,255,0.9)',
+  reportHeroTile: 'rgba(255,255,255,0.12)',
+  reportHeroTileBorder: 'rgba(255,255,255,0.18)',
+  ringLogged: '#ffffff',
+  ringEmpty: 'rgba(255,255,255,0.24)',
+  goalTick: '#2b1429',
+  noMacros: '#857783',
+  mapEaten: '#4a2547',
+  mapPartialBase: 'rgba(154,72,147,0.14)',
+  mapDeviatedGlyph: '#2b1429',
+  bestDayBorder: 'rgba(154,72,147,0.45)',
+  ctaBackground: '#2b1429',
+  ctaText: '#ffffff',
 };
 
 /** Medidas, tipografia e movimento dos cards e gráficos (iguais nos dois temas). */
@@ -286,6 +342,46 @@ export const dataviz = {
     rowGap: 4,
   },
   waterHero: { size: 40, lineHeight: 46 },
+  // ── CP-N4.4 — relatório semanal ──
+  report: {
+    /** Frase da capa (Syne 800), até 4 linhas. */
+    headlineSize: 26,
+    headlineLineHeight: 31,
+    headlineLines: 4,
+    /** Brilho da capa: canto de baixo à esquerda. */
+    glowOriginX: 0.1,
+    glowOriginY: 0.95,
+    glowRadius: 0.8,
+    /** Anel de 7 partes com pontas redondas. */
+    ring: { size: 112, thickness: 10, gapTurn: 0.035, labelSize: 20, labelLineHeight: 24 },
+    /** Barras empilhadas de kcal por macro. */
+    stacked: {
+      height: 160,
+      headroom: 0.12,
+      gapRatio: 0.34,
+      maxWidth: 28,
+      minWidth: 6,
+      radius: 6,
+      /** Respiro entre as partes da mesma barra. */
+      segmentGap: 2,
+      emptyHeight: 14,
+      dash: 3,
+      tickWidth: 2,
+      tickOverhang: 4,
+    },
+    /** Mapa da dieta (refeições × 7 dias). */
+    map: { maxCell: 34, minCell: 18, gap: 5, radius: 8, labelShare: 0.3, dotRatio: 0.2, glyphSize: 13, dash: 3 },
+    /** Gotas de água: altura = largura × ratio. */
+    drop: { maxWidth: 30, ratio: 1.3, gapRatio: 0.3, shoulder: 0.55, samples: 12 },
+    /** Anel pequeno dos suplementos. */
+    smallRing: { size: 52, thickness: 5, columns: 3 },
+    bestDay: { block: 64, daySize: 26, dayLineHeight: 30 },
+    cta: { height: 56 },
+    /** Deslizar para trocar de semana: distância mínima e quanto o horizontal domina o vertical. */
+    swipe: { distance: 56, dominance: 2 },
+    /** Atraso antes de capturar o card de compartilhar (o card precisa desenhar). */
+    shareDelayMs: 300,
+  },
   motion: {
     /** Barras: grupos que sobem em sequência. */
     groups: 6,

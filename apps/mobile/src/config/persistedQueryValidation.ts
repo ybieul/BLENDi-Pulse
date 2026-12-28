@@ -24,6 +24,8 @@ import {
   nutritionHistorySchema,
   supplementHistorySchema,
   userProfileResponseSchema,
+  weeklyReportDatesSchema,
+  weeklyReportResponseSchema,
 } from '@blendi/shared';
 
 import type { PERSISTABLE_QUERY_KEYS } from './cache.config';
@@ -124,6 +126,9 @@ export const PERSISTED_QUERY_SCHEMAS: Record<PersistableRoot, PersistedDataCheck
   savedMeals: pageOrInfinite(savedMealListResponseSchema),
   // CP-N4.1 — o Progresso de hoje e de ontem.
   nutritionHistory: matches(nutritionHistorySchema),
+  // CP-N4.4 — o relatório de uma semana e a lista de semanas (só as datas).
+  weeklyReport: matches(weeklyReportResponseSchema),
+  weeklyReportDates: matches(weeklyReportDatesSchema.shape.dates),
   // Sem schema de resposta no shared (ainda): só a versão protege.
   user: null,
   favorites: null,

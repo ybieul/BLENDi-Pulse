@@ -9,7 +9,6 @@ jest.mock('../../../config/api', () => ({ api: {} }));
 import { AxiosError } from 'axios';
 import {
   TARGETS_ERROR_CODES,
-  type NutritionTargets,
   type ResolvedTargetsResponse,
   type TargetsStateResponse,
 } from '@blendi/shared';
@@ -19,7 +18,6 @@ import { goalChangeInvalidationKeys } from '../../../utils/diaryInvalidation.uti
 import { DietServiceError, toDietServiceError } from '../../diet/api/dietServiceError';
 import { afterUserFoodChanged, applyDeletedDietPlan, applySavedDietPlan } from '../../diet/hooks/dietInvalidation';
 import { withoutDerived } from '../../diet/model/dietDraft';
-import { averageTargetOf, historyTargetsByDate } from '../hooks/useHistoryTargets';
 import {
   EMPTY_MANUAL_TARGETS_TEXTS,
   manualTargetsChanged,
@@ -183,22 +181,9 @@ describe('CP-N3.4 — o que a tela Metas mostra', () => {
   });
 });
 
-describe('CP-N3.4 — metas do histórico (sem o 2000 fixo)', () => {
-  it('por dia e média só dos dias com meta', () => {
-    const target = (calories: number, protein: number): NutritionTargets =>
-      ({ calories, protein, carbs: 200, fat: 60, hydrationMl: 2500 }) as NutritionTargets;
-    const byDate = historyTargetsByDate({
-      days: [
-        { localDate: '2026-12-15', targets: target(1800, 120) },
-        { localDate: '2026-12-16', targets: target(2200, 0) },
-      ],
-    } as never);
-    expect(byDate.get('2026-12-16')?.calories).toBe(2200);
-    expect(averageTargetOf(byDate, 'calories')).toBe(2000);
-    expect(averageTargetOf(byDate, 'protein')).toBe(120);
-    expect(averageTargetOf(historyTargetsByDate(undefined), 'calories')).toBeNull();
-  });
-});
+// CP-N4.4: o teste das metas do histórico (useHistoryTargets) saiu com o hook:
+// o relatório semanal passou a receber a meta de cada dia do servidor
+// (data.days[].targets) — ver weeklyReportModel.test.ts.
 
 describe('CP-N3.4 — invalidação única depois de mudar a meta', () => {
   const clients: QueryClient[] = [];

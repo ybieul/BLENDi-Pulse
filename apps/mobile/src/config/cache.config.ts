@@ -83,6 +83,23 @@ export const CACHE_CONFIG = {
   NUTRITION_DAY_PERSISTED_DAYS: 7,
 
   /**
+   * CP-N4.4 — 30 minutos. O relatório de uma semana passada quase não muda
+   * (só quando o servidor regera: dia antigo editado, versão nova). Trocar de
+   * semana e voltar não busca de novo dentro desse prazo; quem edita um dia
+   * já invalida a raiz ['weeklyReport'].
+   */
+  WEEKLY_REPORT_TTL: 30 * 60 * 1000,
+
+  /**
+   * CP-N4.4 — Quantas semanas recentes do relatório vão para o aparelho
+   * (abrir sem internet). As mais antigas ficam só na memória da sessão.
+   */
+  WEEKLY_REPORT_PERSISTED_WEEKS: 4,
+
+  /** CP-N4.4 — Prazo do relatório guardado no aparelho (pelo dataUpdatedAt). */
+  WEEKLY_REPORT_PERSIST_MAX_AGE: 14 * 24 * 60 * 60 * 1000,
+
+  /**
    * CP-N3.2 — 5 minutos. Minha dieta, Meus alimentos e refeições salvas só
    * mudam por ação da própria pessoa (quem grava atualiza o cache: PUT faz
    * setQueryData, editar/arquivar invalida); o prazo cobre a edição feita em
@@ -177,9 +194,9 @@ export const QUERY_KEYS = {
 // `pantryScans` e `conversations` ficam fora da persistência em MMKV: quota
 // sensível e histórico de conversas devem sempre refletir o servidor, nunca
 // ser reidratados de um snapshot em disco potencialmente desatualizado.
-// `weeklyReportLatest`/`weeklyReport`/`weeklyReportDates` também ficam de fora
-// por decisão explícita: o servidor é a única fonte de verdade do relatório
-// semanal, o cache em memória do React Query já é suficiente.
+// `weeklyReportLatest` também fica de fora. CP-N4.4: `weeklyReport` (as
+// semanas recentes) e `weeklyReportDates` passam a ir para o aparelho, para o
+// relatório abrir sem internet (ver a versão 9 abaixo).
 // ─── CP-N0.3 — Versão do formato do cache guardado no aparelho ──────────────
 // Vai como `buster` no persistOptions (queryClient.ts): ao abrir o app, o
 // cache salvo com outra versão é DESCARTADO inteiro (o app busca tudo de
@@ -223,7 +240,12 @@ export const QUERY_KEYS = {
 // plano, dia]) de hoje e de ontem, conferido pelo nutritionHistorySchema, para
 // a tela abrir sem internet. As outras chaves de nutritionHistory (relatório
 // semanal, por intervalo) continuam só na memória.
-export const CACHE_SCHEMA_VERSION = 8;
+// 9 (CP-N4.4): entram o relatório semanal das semanas recentes
+// (['weeklyReport', plano, semana] — WEEKLY_REPORT_PERSISTED_WEEKS) e a lista
+// de semanas (['weeklyReportDates', plano]), conferidos pelo schema do shared
+// e com prazo próprio (WEEKLY_REPORT_PERSIST_MAX_AGE). A chave do relatório
+// ganhou o plano (antes era ['weeklyReport', semana]).
+export const CACHE_SCHEMA_VERSION = 9;
 
 export const PERSISTABLE_QUERY_KEYS = [
   'user',
@@ -250,6 +272,9 @@ export const PERSISTABLE_QUERY_KEYS = [
   'savedMeals',
   // CP-N4.1 — só ['nutritionHistory', 'progress', …] recente (shouldPersistQuery).
   'nutritionHistory',
+  // CP-N4.4 — só as semanas recentes do relatório e a lista de semanas.
+  'weeklyReport',
+  'weeklyReportDates',
 ] as const satisfies ReadonlyArray<keyof typeof QUERY_KEYS>;
 
 export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, number>> = {
@@ -265,6 +290,9 @@ export const PERSISTED_QUERY_MAX_AGES: Partial<Record<keyof typeof QUERY_KEYS, n
   savedMeals: CACHE_CONFIG.DIET_PERSIST_MAX_AGE,
   // CP-N4.1 — o mesmo prazo dos dias do Diário.
   nutritionHistory: CACHE_CONFIG.NUTRITION_DAY_PERSIST_MAX_AGE,
+  // CP-N4.4
+  weeklyReport: CACHE_CONFIG.WEEKLY_REPORT_PERSIST_MAX_AGE,
+  weeklyReportDates: CACHE_CONFIG.WEEKLY_REPORT_PERSIST_MAX_AGE,
 };
 
 export const HOME_INTERACTION_DELAY = 100;

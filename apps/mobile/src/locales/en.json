@@ -1519,9 +1519,6 @@
     "dailyTargetSummary_other": "{{count}}x/day",
     "supplementPendingSync": "Waiting to sync"
   },
-  "history": {
-    "loadError": "Couldn't load data"
-  },
   "profile": {
     "fields": {
       "model": "My BLENDi",
@@ -2102,7 +2099,7 @@
       "benefitPulseAI": "Unlimited conversations with the recipe assistant",
       "benefitPantry": "Unlimited pantry camera scans",
       "benefitLists": "Create multiple shopping lists at the same time",
-      "benefitReport": "Personalized weekly report in an upcoming checkpoint",
+      "benefitReport": "Full weekly report: diet map, best day, water, supplements and XP",
       "benefitBadge": "Exclusive subscriber badge visible on your profile",
       "plans": {
         "monthly": "Monthly",
@@ -2282,35 +2279,129 @@
   },
   "weeklyReport": {
     "title": "Weekly Report",
-    "emptyTitle": "No report yet",
-    "emptySubtitle": "Your first weekly report will be available on Monday",
-    "sectionNutrition": "Nutrition",
-    "sectionHydration": "Hydration",
-    "sectionSupplements": "Supplements",
-    "sectionGamification": "Progress",
-    "sectionHighlight": "Recipe of the week",
-    "totalBlends": "{{count}} blends",
-    "avgProtein": "avg {{amount}}g/day",
-    "avgDaily": "avg {{amount}}/day",
-    "goalHitDays": "Goal hit {{days}}/7 days",
-    "bestDay": "Best day",
-    "totalHydration": "Total {{amount}}",
-    "adherenceRate": "{{percent}}% adherence",
-    "perfectDays": "{{days}} perfect days",
-    "topSupplement": "Most consistent: {{name}}",
-    "bottomSupplement": "Needs attention: {{name}}",
-    "xpEarned": "{{amount}} XP earned",
-    "missionsCompleted": "{{count}} missions completed",
-    "levelUpText": "You reached Level {{level}}!",
-    "streakBroken": "Streak broken on {{day}}",
     "streakAsOf": "Streak as of {{date}}",
     "shareWeek": "Share my week",
-    "shareLocked": "Sharing is a Pro feature",
-    "comparisonUp": "+{{amount}} vs last week",
-    "comparisonDown": "{{amount}} vs last week",
-    "paywallTitle": "See your full report",
-    "paywallSubtitle": "Every Monday with all the details of your week",
-    "paywallButton": "Upgrade to Pro"
+    "shareLockedA11y": "Share my week, a Pulse Pro feature",
+    "shareNote": "Calories and weight stay hidden on the card unless you choose to show them.",
+    "period": {
+      "sameMonth": "{{toMonth}} {{fromDay}} – {{toDay}}",
+      "otherMonth": "{{fromMonth}} {{fromDay}} – {{toMonth}} {{toDay}}"
+    },
+    "periodA11y": "Week of {{period}}",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "empty": {
+      "title": "No report yet",
+      "message": "Your first report arrives on Monday, with the week that just ended."
+    },
+    "emptyWeek": {
+      "title": "A quiet week",
+      "message": "Nothing was logged this week. Once you log, the summary shows up here."
+    },
+    "missing": "This week has no report.",
+    "loadError": "We couldn't load the report.",
+    "saved": "No internet. Showing the report saved on this device.",
+    "locked": "Available with Pulse Pro",
+    "lockedHint": "Opens the Pulse Pro plans",
+    "cover": {
+      "overline": "Your week",
+      "legacyHeadline": "Your week in summary.",
+      "ring": "{{logged}}/{{total}}",
+      "ringCaption": "days",
+      "ringA11y": "{{logged}} of {{total}} days logged",
+      "kcal": "kcal/day",
+      "diet": "of the diet followed",
+      "complete_one": "complete day",
+      "complete_other": "complete days",
+      "protein": "protein/day",
+      "xp": "XP this week",
+      "noValue": "–",
+      "percent": "{{value}}%",
+      "grams": "{{value}} g"
+    },
+    "nutrition": {
+      "title": "Nutrition by day",
+      "subtitle": "Calories from each macro and the day's target mark",
+      "a11y": "Nutrition by day chart",
+      "a11yHint": "Swipe up or down to change the day. Double tap to open it in the Diary.",
+      "dayA11y": "{{day}}: {{value}} of {{target}} kcal. Protein {{protein}} g, carbs {{carbs}} g, fat {{fat}} g",
+      "dayNoTargetA11y": "{{day}}: {{value}} kcal. Protein {{protein}} g, carbs {{carbs}} g, fat {{fat}} g",
+      "dayEmptyA11y": "{{day}}: nothing logged",
+      "tooltip": "{{day}} · {{value}} / {{target}} kcal",
+      "tooltipNoTarget": "{{day}} · {{value}} kcal",
+      "tooltipEmpty": "{{day}} · nothing logged",
+      "open": "Open in the Diary",
+      "legendGoal": "Day's target",
+      "legendEmpty": "Nothing logged",
+      "noMacrosA11y": "No macros: {{value}} kcal",
+      "legendNoMacros": "No macros"
+    },
+    "dietMap": {
+      "title": "Diet map",
+      "subtitle": "Each square is a planned meal on one day",
+      "followed": "{{percent}}% of the diet followed this week",
+      "followedNone": "No planned meals this week.",
+      "cellA11y": "{{meal}}, {{day}}: {{status}}",
+      "status": {
+        "eaten": "ate it",
+        "partial": "ate part",
+        "partialFraction": "ate {{fraction}}",
+        "deviated": "swapped",
+        "skipped": "skipped",
+        "unmarked": "not marked",
+        "notPlanned": "not in the day's plan",
+        "noDiet": "no diet"
+      },
+      "fraction": {
+        "quarter": "a quarter",
+        "half": "half",
+        "threeQuarters": "three quarters"
+      }
+    },
+    "bestDay": {
+      "title": "Best day",
+      "goals_one": "{{count}} goal hit",
+      "goals_other": "{{count}} goals hit",
+      "meals": "{{followed}} of {{planned}} diet meals",
+      "calories": "calories on target",
+      "protein": "{{grams}} g of protein",
+      "water": "{{value}} of water",
+      "separator": ", ",
+      "lastSeparator": " and ",
+      "a11y": "Best day: {{day}}, {{goals}}. {{reason}}"
+    },
+    "water": {
+      "title": "Water",
+      "summary": "{{days}} of {{total}} days at the {{goal}} goal · average {{avg}}",
+      "summaryNoGoal": "Average of {{avg}} a day",
+      "a11y": "Water this week: {{summary}}"
+    },
+    "supplements": {
+      "title": "Supplements",
+      "subtitle": "Days you took each one, out of the days it was in your stack",
+      "value": "{{taken}}/{{eligible}}",
+      "a11y": "{{name}}: taken on {{taken}} of {{eligible}} days"
+    },
+    "gamification": {
+      "title": "Streak and XP",
+      "streak_one": "day streak",
+      "streak_other": "day streak",
+      "xp": "+{{value}} XP",
+      "level": "Level {{level}}",
+      "missions_one": "mission done",
+      "missions_other": "missions done"
+    },
+    "example": {
+      "meal1": "Breakfast",
+      "meal2": "Lunch",
+      "meal3": "Snack",
+      "meal4": "Dinner",
+      "supplement1": "Creatine",
+      "supplement2": "Omega 3",
+      "supplement3": "Vitamin D",
+      "bestDay": "Sample best day reason",
+      "water": "Sample water summary"
+    }
   },
   "allergies": {
     "codes": {
@@ -3407,6 +3498,66 @@
       "step3": "Today doesn't count until you mark it.",
       "step4": "In a row counts consecutive days, up to yesterday (or today, if already marked), with every dose. We look back up to {{lookback}} days. On the free plan, only the last {{freeDays}} days.",
       "note": "A supplement that left your stack still shows on the days it was there."
+    },
+    "weeklyCover": {
+      "topic": "the week summary",
+      "title": "Your week",
+      "what": "A sentence about your week, how many days you logged and the main numbers.",
+      "step1": "The sentence is picked by fixed rules from what you logged, with no artificial intelligence and no judgment of your week.",
+      "step2": "The ring has {{days}} parts, one per day. A filled part is a day with something logged.",
+      "step3": "Averages use only the days you logged. Reports from the last {{weeks}} weeks are updated to the new rules when you open them.",
+      "note": "Nutrition numbers are estimates based on what you logged."
+    },
+    "weeklyNutrition": {
+      "topic": "nutrition by day",
+      "title": "Nutrition by day",
+      "what": "Each day's calories, split into protein, carbs and fat.",
+      "step1": "Each bar is as tall as the calories logged that day and is split by each macro's calories: protein at the bottom, then carbs, fat and, on top, the part without macros (calories-only logs).",
+      "step2": "The light mark across the bar is that day's calorie target.",
+      "step3": "A day with nothing logged shows as a low dashed block. Tap a bar to see the day and tap again to open it in the Diary.",
+      "note": "If the macros add up to more than the logged calories (rounded labels), they are scaled down evenly to fit."
+    },
+    "weeklyDietMap": {
+      "topic": "the diet map",
+      "title": "Diet map",
+      "what": "What happened to each planned meal on each day of the week.",
+      "step1": "Each row is a meal from your diet and each column is a day.",
+      "step2": "Filled: ate it. Pink rising: ate part. Amber: swapped. Dashed: skipped. Thin outline: not marked. Small dot: no diet or not in the day's plan.",
+      "step3": "The percentage counts meals you ate fully or in part, out of those planned so far. The time window is {{minutes}} minutes.",
+      "note": "If your diet changed during the week, each day uses the version that applied to it."
+    },
+    "weeklyBestDay": {
+      "topic": "the best day",
+      "title": "Best day",
+      "what": "The day you hit the most goals this week.",
+      "step1": "There are {{goals}} goals: following the whole diet, calories on target for your goal, protein on target and water on target.",
+      "step2": "Calories below the floor never count as a goal hit.",
+      "step3": "On a tie, the day with more of the diet followed wins, then the one with more protein. With no goal hit, this part is hidden.",
+      "note": "It is a snapshot of the week, not a grade."
+    },
+    "weeklyWater": {
+      "topic": "the week's water",
+      "title": "Water",
+      "what": "How much water you drank each day, compared with your goal.",
+      "step1": "Each drop is a day and fills up to the share of the goal you drank. A full drop means the goal was hit.",
+      "step2": "The average uses the days with water logged.",
+      "note": "A goal of 0 never counts as hit."
+    },
+    "weeklySupplements": {
+      "topic": "the week's supplements",
+      "title": "Supplements",
+      "what": "On how many days you took each supplement in your stack.",
+      "step1": "Each ring compares the days you checked the supplement with the days it was in your stack.",
+      "step2": "A supplement added during the week only counts from the day it was added.",
+      "note": "With no stack this week, this part is hidden."
+    },
+    "weeklyGamification": {
+      "topic": "streak and XP",
+      "title": "Streak and XP",
+      "what": "Your streak, the XP earned this week and the missions done.",
+      "step1": "Streak and level are the ones from when the report was created.",
+      "step2": "XP and missions add up only this week's.",
+      "note": "Updating the report later does not change the saved streak and level."
     }
   },
   "progress": {

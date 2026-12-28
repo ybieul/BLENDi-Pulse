@@ -167,10 +167,12 @@ export type InfoButtonProps = InfoContent & {
   topic: string;
   title: string;
   testID: string;
+  /** CP-N4.4 — cor do ícone sobre um fundo forte (capa do relatório). */
+  color?: string;
 };
 
 /** Ícone ⓘ que abre a folha de explicação. */
-export function InfoButton({ topic, title, testID, ...content }: InfoButtonProps) {
+export function InfoButton({ topic, title, testID, color, ...content }: InfoButtonProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const [open, setOpen] = useState(false);
@@ -185,7 +187,7 @@ export function InfoButton({ topic, title, testID, ...content }: InfoButtonProps
         onPress={() => setOpen(true)}
         style={({ pressed }) => (pressed ? { opacity: opacities.pressed } : null)}
       >
-        <Ionicons name="information-circle-outline" size={sizes.iconMd} color={colors.brand.pulse} />
+        <Ionicons name="information-circle-outline" size={sizes.iconMd} color={color ?? colors.brand.pulse} />
       </Pressable>
       <InfoSheet visible={open} onClose={() => setOpen(false)} title={title} testID={`${testID}-sheet`} {...content} />
     </>

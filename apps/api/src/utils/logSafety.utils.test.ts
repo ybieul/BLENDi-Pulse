@@ -225,6 +225,10 @@ describe('CP-L1 / CP-N0.1 — guarda dos logs da API (console.error/warn e logge
       'jobs/notifications.jobs.ts',
       'controllers/supplementLog.controller.ts',
       'controllers/user.controller.ts',
+      // CP-N4.4 — gravar/refazer o relatório e a rota que corta o grátis e refaz na leitura.
+      'services/weeklyReportStore.service.ts',
+      'controllers/weeklyReport.controller.ts',
+      'services/notificationContent.service.ts',
       // CP-N3.1 — Minha dieta: Meus alimentos, refeições salvas e dieta com versões.
       'controllers/userFood.controller.ts',
       'controllers/savedMeal.controller.ts',

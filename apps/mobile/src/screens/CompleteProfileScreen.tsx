@@ -339,9 +339,9 @@ export function CompleteProfileScreen({ navigation }: CompleteProfileScreenProps
       // Recalculo de macros (activityLevel/birthDate/biologicalSex/weight/
       // height/weightGoal são todos gatilhos em updateMe) muda dailyProtein/
       // Calorie/Carb/FatTarget — precisa sincronizar authUser (Zustand), não
-      // só invalidar o react-query, porque WeeklyReportScreen.tsx:366 e
-      // HistoryScreen.tsx:120 leem essas metas direto de authUser, sem
-      // fallback de query. Mesmo padrão já usado por
+      // só invalidar o react-query: telas e cards ainda leem essas metas
+      // direto de authUser (CP-N4.4: o relatório semanal não lê mais; usa a
+      // meta de cada dia que vem do servidor). Mesmo padrão já usado por
       // OnboardingMacrosScreen.tsx (handleFinish) e MeScreen.tsx
       // (handleConfirmEdit).
       const updatedUser = response.data.data.user;

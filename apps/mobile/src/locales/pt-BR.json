@@ -1519,9 +1519,6 @@
     "dailyTargetSummary_other": "{{count}}x/dia",
     "supplementPendingSync": "Aguardando envio"
   },
-  "history": {
-    "loadError": "Não foi possível carregar"
-  },
   "profile": {
     "fields": {
       "model": "Meu BLENDi",
@@ -2102,7 +2099,7 @@
       "benefitPulseAI": "Conversas ilimitadas com o assistente de receitas",
       "benefitPantry": "Leitor de despensa por câmera sem limite mensal",
       "benefitLists": "Crie várias listas de compras ao mesmo tempo",
-      "benefitReport": "Relatório semanal personalizado em um próximo checkpoint",
+      "benefitReport": "Relatório semanal completo: mapa da dieta, melhor dia, água, suplementos e XP",
       "benefitBadge": "Selo exclusivo de assinante visível no seu perfil",
       "plans": {
         "monthly": "Mensal",
@@ -2282,35 +2279,129 @@
   },
   "weeklyReport": {
     "title": "Relatório Semanal",
-    "emptyTitle": "Sem relatório ainda",
-    "emptySubtitle": "Seu primeiro relatório semanal estará disponível na segunda-feira",
-    "sectionNutrition": "Nutrição",
-    "sectionHydration": "Hidratação",
-    "sectionSupplements": "Suplementos",
-    "sectionGamification": "Progresso",
-    "sectionHighlight": "Receita da semana",
-    "totalBlends": "{{count}} blends",
-    "avgProtein": "média {{amount}}g/dia",
-    "avgDaily": "média {{amount}}/dia",
-    "goalHitDays": "Meta batida {{days}}/7 dias",
-    "bestDay": "Melhor dia",
-    "totalHydration": "Total {{amount}}",
-    "adherenceRate": "{{percent}}% de adesão",
-    "perfectDays": "{{days}} dias perfeitos",
-    "topSupplement": "Mais consistente: {{name}}",
-    "bottomSupplement": "Precisa de atenção: {{name}}",
-    "xpEarned": "{{amount}} XP ganhos",
-    "missionsCompleted": "{{count}} missões completadas",
-    "levelUpText": "Você chegou ao Nível {{level}}!",
-    "streakBroken": "Streak quebrado em {{day}}",
     "streakAsOf": "Streak em {{date}}",
     "shareWeek": "Compartilhar minha semana",
-    "shareLocked": "Compartilhamento é uma feature Pro",
-    "comparisonUp": "+{{amount}} vs semana passada",
-    "comparisonDown": "{{amount}} vs semana passada",
-    "paywallTitle": "Veja seu relatório completo",
-    "paywallSubtitle": "Cada segunda com todos os detalhes da sua semana",
-    "paywallButton": "Fazer upgrade"
+    "shareLockedA11y": "Compartilhar minha semana, recurso do Pulse Pro",
+    "shareNote": "Calorias e peso ficam ocultos no card, a menos que você escolha mostrar.",
+    "period": {
+      "sameMonth": "{{fromDay}} – {{toDay}} de {{toMonth}}",
+      "otherMonth": "{{fromDay}} de {{fromMonth}} – {{toDay}} de {{toMonth}}"
+    },
+    "periodA11y": "Semana de {{period}}",
+    "previousWeek": "Semana anterior",
+    "nextWeek": "Próxima semana",
+    "empty": {
+      "title": "Sem relatório ainda",
+      "message": "Seu primeiro relatório chega na segunda-feira, com a semana que passou."
+    },
+    "emptyWeek": {
+      "title": "Uma semana tranquila",
+      "message": "Nada foi registrado nesta semana. Quando você registrar, o resumo aparece aqui."
+    },
+    "missing": "Esta semana não tem relatório.",
+    "loadError": "Não foi possível carregar o relatório.",
+    "saved": "Sem internet. Mostrando o relatório guardado no aparelho.",
+    "locked": "Disponível no Pulse Pro",
+    "lockedHint": "Abre os planos do Pulse Pro",
+    "cover": {
+      "overline": "Sua semana",
+      "legacyHeadline": "O resumo da sua semana.",
+      "ring": "{{logged}}/{{total}}",
+      "ringCaption": "dias",
+      "ringA11y": "{{logged}} de {{total}} dias registrados",
+      "kcal": "kcal/dia",
+      "diet": "da dieta seguida",
+      "complete_one": "dia completo",
+      "complete_other": "dias completos",
+      "protein": "proteína/dia",
+      "xp": "XP na semana",
+      "noValue": "–",
+      "percent": "{{value}}%",
+      "grams": "{{value}} g"
+    },
+    "nutrition": {
+      "title": "Nutrição por dia",
+      "subtitle": "As kcal de cada macro e o risco da meta do dia",
+      "a11y": "Gráfico de nutrição por dia",
+      "a11yHint": "Deslize para cima ou para baixo para trocar o dia. Toque duas vezes para abrir no Diário.",
+      "dayA11y": "{{day}}: {{value}} kcal de {{target}}. Proteína {{protein}} g, carboidratos {{carbs}} g, gordura {{fat}} g",
+      "dayNoTargetA11y": "{{day}}: {{value}} kcal. Proteína {{protein}} g, carboidratos {{carbs}} g, gordura {{fat}} g",
+      "dayEmptyA11y": "{{day}}: sem registro",
+      "tooltip": "{{day}} · {{value}} / {{target}} kcal",
+      "tooltipNoTarget": "{{day}} · {{value}} kcal",
+      "tooltipEmpty": "{{day}} · sem registro",
+      "open": "Abrir no Diário",
+      "legendGoal": "Meta do dia",
+      "legendEmpty": "Sem registro",
+      "noMacrosA11y": "Sem macros: {{value}} kcal",
+      "legendNoMacros": "Sem macros"
+    },
+    "dietMap": {
+      "title": "Mapa da dieta",
+      "subtitle": "Cada quadrado é uma refeição do plano em um dia",
+      "followed": "{{percent}}% da dieta seguida na semana",
+      "followedNone": "Nenhuma refeição planejada nesta semana.",
+      "cellA11y": "{{meal}}, {{day}}: {{status}}",
+      "status": {
+        "eaten": "comi",
+        "partial": "comi em parte",
+        "partialFraction": "comi {{fraction}}",
+        "deviated": "desviei",
+        "skipped": "pulei",
+        "unmarked": "sem marcar",
+        "notPlanned": "fora do plano do dia",
+        "noDiet": "sem dieta"
+      },
+      "fraction": {
+        "quarter": "um quarto",
+        "half": "metade",
+        "threeQuarters": "três quartos"
+      }
+    },
+    "bestDay": {
+      "title": "Melhor dia",
+      "goals_one": "{{count}} meta batida",
+      "goals_other": "{{count}} metas batidas",
+      "meals": "{{followed}} de {{planned}} refeições da dieta",
+      "calories": "calorias na meta",
+      "protein": "{{grams}} g de proteína",
+      "water": "{{value}} de água",
+      "separator": ", ",
+      "lastSeparator": " e ",
+      "a11y": "Melhor dia: {{day}}, {{goals}}. {{reason}}"
+    },
+    "water": {
+      "title": "Água",
+      "summary": "{{days}} de {{total}} dias na meta de {{goal}} · média {{avg}}",
+      "summaryNoGoal": "Média de {{avg}} por dia",
+      "a11y": "Água da semana: {{summary}}"
+    },
+    "supplements": {
+      "title": "Suplementos",
+      "subtitle": "Dias em que você tomou, dos dias em que estava no stack",
+      "value": "{{taken}}/{{eligible}}",
+      "a11y": "{{name}}: tomou em {{taken}} de {{eligible}} dias"
+    },
+    "gamification": {
+      "title": "Streak e XP",
+      "streak_one": "dia de streak",
+      "streak_other": "dias de streak",
+      "xp": "+{{value}} XP",
+      "level": "Nível {{level}}",
+      "missions_one": "missão completa",
+      "missions_other": "missões completas"
+    },
+    "example": {
+      "meal1": "Café",
+      "meal2": "Almoço",
+      "meal3": "Lanche",
+      "meal4": "Jantar",
+      "supplement1": "Creatina",
+      "supplement2": "Ômega 3",
+      "supplement3": "Vitamina D",
+      "bestDay": "Exemplo de motivo do melhor dia",
+      "water": "Exemplo de resumo da água"
+    }
   },
   "allergies": {
     "codes": {
@@ -3407,6 +3498,66 @@
       "step3": "Hoje, enquanto você não marca, o dia ainda não conta.",
       "step4": "Seguidos são os dias em sequência, até ontem (ou hoje, se já marcou), com todas as doses. Olhamos até {{lookback}} dias para trás. No plano grátis, só os últimos {{freeDays}} dias.",
       "note": "Um suplemento que saiu do stack continua aparecendo nos dias em que estava lá."
+    },
+    "weeklyCover": {
+      "topic": "o resumo da semana",
+      "title": "Sua semana",
+      "what": "Uma frase sobre a sua semana, quantos dias você registrou e os números principais.",
+      "step1": "A frase é escolhida por regras fixas a partir dos seus registros, sem inteligência artificial e sem julgar a semana.",
+      "step2": "O anel tem {{days}} partes, uma por dia. Parte cheia: dia com algum registro.",
+      "step3": "As médias usam só os dias registrados. Relatórios das últimas {{weeks}} semanas são atualizados com as regras novas quando você abre.",
+      "note": "Os números de nutrição são estimativas a partir do que você registrou."
+    },
+    "weeklyNutrition": {
+      "topic": "a nutrição por dia",
+      "title": "Nutrição por dia",
+      "what": "As calorias de cada dia, divididas entre proteína, carboidratos e gordura.",
+      "step1": "Cada barra tem a altura das calorias registradas no dia e é dividida pelas calorias de cada macro: proteína embaixo, carboidratos, gordura e, em cima, a parte sem macros (registro só com calorias).",
+      "step2": "O risco claro sobre a barra é a meta de calorias daquele dia.",
+      "step3": "Dia sem registro aparece como um bloco baixo tracejado. Toque numa barra para ver o dia e toque de novo para abrir no Diário.",
+      "note": "Se os macros somarem mais que as calorias registradas (rótulos arredondados), eles são encolhidos na mesma proporção para caber."
+    },
+    "weeklyDietMap": {
+      "topic": "o mapa da dieta",
+      "title": "Mapa da dieta",
+      "what": "O que aconteceu com cada refeição planejada em cada dia da semana.",
+      "step1": "Cada linha é uma refeição da sua dieta e cada coluna é um dia.",
+      "step2": "Cheio: comi. Com o rosa subindo: comi em parte. Âmbar: desviei. Tracejado: pulei. Contorno fino: sem marcar. Pontinho: sem dieta ou fora do plano do dia.",
+      "step3": "A porcentagem conta as refeições que você comeu inteiras ou em parte, das planejadas até agora. A janela de horário é de {{minutes}} minutos.",
+      "note": "Se a dieta mudou no meio da semana, cada dia usa a versão que valia nele."
+    },
+    "weeklyBestDay": {
+      "topic": "o melhor dia",
+      "title": "Melhor dia",
+      "what": "O dia em que você bateu mais metas na semana.",
+      "step1": "São {{goals}} metas: seguir a dieta inteira, calorias na meta do seu objetivo, proteína na meta e água na meta.",
+      "step2": "Calorias abaixo do piso nunca contam como meta batida.",
+      "step3": "No empate, vence o dia com mais dieta seguida e depois o com mais proteína. Sem nenhuma meta batida, esta parte não aparece.",
+      "note": "É um retrato da semana, não uma nota."
+    },
+    "weeklyWater": {
+      "topic": "a água da semana",
+      "title": "Água",
+      "what": "Quanta água você bebeu em cada dia, comparada com a meta.",
+      "step1": "Cada gota é um dia e enche até a parte da meta que você bebeu. Gota cheia: meta batida.",
+      "step2": "A média usa os dias com água registrada.",
+      "note": "Meta 0 nunca conta como batida."
+    },
+    "weeklySupplements": {
+      "topic": "os suplementos da semana",
+      "title": "Suplementos",
+      "what": "Em quantos dias você tomou cada suplemento do seu stack.",
+      "step1": "Cada anel compara os dias em que você marcou o suplemento com os dias em que ele estava no stack.",
+      "step2": "Um suplemento que entrou no meio da semana só conta a partir do dia em que entrou.",
+      "note": "Sem stack na semana, esta parte não aparece."
+    },
+    "weeklyGamification": {
+      "topic": "o streak e o XP",
+      "title": "Streak e XP",
+      "what": "Seu streak, o XP ganho na semana e as missões completas.",
+      "step1": "O streak e o nível são os do momento em que o relatório foi gerado.",
+      "step2": "O XP e as missões somam só os desta semana.",
+      "note": "Atualizar o relatório depois não muda o streak e o nível guardados."
     }
   },
   "progress": {

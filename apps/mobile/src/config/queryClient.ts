@@ -23,6 +23,7 @@ import { dropInvalidPersistedQueries } from './persistedQueryValidation';
 import { createAppStorage } from './storage';
 import { reportAppError } from '../services/errorReporting';
 import { isRecentProgressKey } from '../features/progress/progressQueryKeys';
+import { isRecentWeeklyReportKey } from '../features/weeklyReport/weeklyReportQueryKeys';
 import { DIET_DAY_SUBKEY } from '../utils/diaryInvalidation.utils';
 
 const QUERY_CACHE_STORAGE_ID = 'blendi-pulse';
@@ -110,6 +111,11 @@ export function shouldPersistQuery(queryKey: QueryKey, now = new Date()): boolea
     return isLocalDate(today) && isRecentProgressKey(queryKey, today);
   }
   if (rootKey === 'supplementStack') return isTodaySupplementStackKey(queryKey, now);
+  // CP-N4.4 — do relatório, só as semanas recentes e a lista de semanas.
+  if (rootKey === 'weeklyReport' || rootKey === 'weeklyReportDates') {
+    const today = deviceToday(now);
+    return isLocalDate(today) && isRecentWeeklyReportKey(queryKey, today);
+  }
   // CP-N3.3 (M8) — a dieta do dia de HOJE (card "Hoje" e marcar offline).
   if (rootKey === 'dietPlan' && queryKey[1] === DIET_DAY_SUBKEY) return isTodayDietDayKey(queryKey, now);
   if (rootKey === 'dietPlan' || rootKey === 'userFoods' || rootKey === 'savedMeals') {

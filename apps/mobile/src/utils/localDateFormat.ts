@@ -25,6 +25,12 @@ export interface LocalDateFormat {
   weekdayInitial: (date: LocalDate) => string;
   /** "sexta-feira" / "Friday". */
   weekdayLong: (date: LocalDate) => string;
+  /** CP-N4.4 — "dezembro" / "December". */
+  monthLong: (date: LocalDate) => string;
+  /** CP-N4.4 — "Sex" / "Fri". */
+  weekdayShort: (date: LocalDate) => string;
+  /** CP-N4.4 — dia do mês: "19". */
+  dayOfMonth: (date: LocalDate) => string;
   /** "12h" / "12 PM". */
   hour: (hour: number) => string;
   /** Minutos desde 00:00: "08:10" / "8:10 AM". */
@@ -43,6 +49,7 @@ function build(locale: SupportedLocale): LocalDateFormat {
   const weekdayNarrow = formatter({ weekday: 'narrow' });
   const weekdayLong = formatter({ weekday: 'long' });
   const monthShort = formatter({ month: 'short' });
+  const monthLong = formatter({ month: 'long' });
   const time = formatter({ timeStyle: 'short' });
   const hourOnly = formatter({ hour: 'numeric' });
 
@@ -65,6 +72,9 @@ function build(locale: SupportedLocale): LocalDateFormat {
     month,
     weekdayInitial: date => weekdayNarrow.format(at(date)).toUpperCase(),
     weekdayLong: date => weekdayLong.format(at(date)),
+    monthLong: date => monthLong.format(at(date)),
+    weekdayShort: weekday,
+    dayOfMonth: date => String(at(date).getUTCDate()),
     hour: hour => (locale === 'en' ? hourOnly.format(atMinutes(hour * MINUTES_PER_HOUR)) : `${hour}h`),
     timeOfDay: minutes => time.format(atMinutes(minutes)),
   };

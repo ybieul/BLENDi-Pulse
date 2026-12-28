@@ -157,3 +157,136 @@ export function wrapCells(
   const perRow = Math.max(1, Math.floor(width / minCell));
   return { cell: width / perRow, perRow, rows: Math.ceil(count / perRow) };
 }
+
+// ─── CP-N4.4 ─────────────────────────────────────────────────────────────────
+
+/**
+ * Só a LINHA de um arco, de `start` a `end` (frações da volta; 0 = topo,
+ * sentido horário), para traço com ponta redonda. Volta inteira = duas metades.
+ */
+export function arc(cx: number, cy: number, radius: number, start: number, end: number): string {
+  if (radius <= 0 || end <= start) return '';
+  if (end - start >= 1) return arc(cx, cy, radius, start, start + 1 / 2) + arc(cx, cy, radius, start + 1 / 2, start + 1 - Number.EPSILON);
+  const from = pointOnCircle(cx, cy, radius, start);
+  const to = pointOnCircle(cx, cy, radius, end);
+  const large = end - start > 1 / 2 ? 1 : 0;
+  return `M${n(from.x)} ${n(from.y)}A${n(radius)} ${n(radius)} 0 ${large} 1 ${n(to.x)} ${n(to.y)}`;
+}
+
+/**
+ * Início e fim de cada parte de um anel de `count` partes com respiro
+ * `gapTurn` entre elas. A ponta redonda passa do fim em meia espessura: a
+ * conta já desconta, e o respiro que se vê é o pedido.
+ */
+export function ringSegments(count: number, radius: number, thickness: number, gapTurn: number): Array<[number, number]> {
+  if (count <= 0 || radius <= 0) return [];
+  const cap = thickness / 2 / (2 * Math.PI * radius);
+  const step = 1 / count;
+  const inset = Math.min(step / 2, gapTurn / 2 + cap);
+  return Array.from({ length: count }, (_, index) => [index * step + inset, (index + 1) * step - inset]);
+}
+
+/**
+ * Retângulo com raios diferentes em cima e embaixo (partes de uma barra
+ * empilhada: só as pontas de fora são redondas).
+ */
+export function stackedRect(x: number, y: number, width: number, height: number, top: number, bottom: number): string {
+  if (width <= 0 || height <= 0) return '';
+  const limit = Math.min(width / 2, top > 0 && bottom > 0 ? height / 2 : height);
+  const t = Math.min(top, limit);
+  const b = Math.min(bottom, limit);
+  const right = x + width;
+  const base = y + height;
+  return [
+    `M${n(x)} ${n(y + t)}`,
+    `Q${n(x)} ${n(y)} ${n(x + t)} ${n(y)}`,
+    `L${n(right - t)} ${n(y)}`,
+    `Q${n(right)} ${n(y)} ${n(right)} ${n(y + t)}`,
+    `L${n(right)} ${n(base - b)}`,
+    `Q${n(right)} ${n(base)} ${n(right - b)} ${n(base)}`,
+    `L${n(x + b)} ${n(base)}`,
+    `Q${n(x)} ${n(base)} ${n(x)} ${n(base - b)}`,
+    'Z',
+  ].join('');
+}
+
+export interface StackPart<K> {
+  key: K;
+  top: number;
+  height: number;
+  /** Raio de cima / de baixo (só a parte de cima e a de baixo arredondam). */
+  topRadius: number;
+  bottomRadius: number;
+}
+
+/**
+ * Partes de uma barra empilhada, de BAIXO para cima, apoiada em `bottom`.
+ * Partes zeradas somem; entre as que ficam há `gap` de respiro (tirado de
+ * cada parte, sem mudar a altura total).
+ */
+export function stackParts<K>(
+  parts: ReadonlyArray<{ key: K; height: number }>,
+  bottom: number,
+  { gap, radius }: { gap: number; radius: number },
+): Array<StackPart<K>> {
+  const visible = parts.filter(part => part.height > 0);
+  let cursor = bottom;
+  return visible.map((part, index) => {
+    const isFirst = index === 0;
+    const isLast = index === visible.length - 1;
+    const trim = (isFirst ? 0 : gap / 2) + (isLast ? 0 : gap / 2);
+    const height = Math.max(0, part.height - trim);
+    const base = cursor - (isFirst ? 0 : gap / 2);
+    cursor -= part.height;
+    return { key: part.key, top: base - height, height, topRadius: isLast ? radius : 0, bottomRadius: isFirst ? radius : 0 };
+  });
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Contorno de uma gota (ponta em cima, fundo redondo) dentro da caixa
+ * (x, top, width, height), em pontos. `shoulder` = onde a curva encosta
+ * na largura total (fração da altura); `samples` = pontos por trecho.
+ */
+export function dropOutline(x: number, top: number, width: number, height: number, shoulder: number, samples: number): Point[] {
+  if (width <= 0 || height <= 0 || samples <= 0) return [];
+  const radius = width / 2;
+  const cx = x + radius;
+  const cy = top + height - radius;
+  const controlY = top + height * shoulder;
+  const quad = (side: number, t: number): Point => {
+    const u = 1 - t;
+    return { x: u * u * cx + 2 * u * t * (cx + side * radius) + t * t * (cx + side * radius), y: u * u * top + 2 * u * t * controlY + t * t * cy };
+  };
+  const steps = Array.from({ length: samples + 1 }, (_, index) => index / samples);
+  const right = steps.map(t => quad(1, t));
+  const bottom = steps.slice(1).map(t => ({ x: cx + radius * Math.cos(t * Math.PI), y: cy + radius * Math.sin(t * Math.PI) }));
+  const left = steps.slice(1, -1).map(t => quad(-1, 1 - t));
+  return [...right, ...bottom, ...left];
+}
+
+/** A parte do polígono ABAIXO da linha `level` (y cresce para baixo). */
+export function clipBelow(points: readonly Point[], level: number): Point[] {
+  const out: Point[] = [];
+  points.forEach((current, index) => {
+    const previous = points[(index + points.length - 1) % points.length];
+    if (!previous) return;
+    const inside = current.y >= level;
+    const wasInside = previous.y >= level;
+    if (inside !== wasInside) {
+      const t = (level - previous.y) / (current.y - previous.y);
+      out.push({ x: previous.x + t * (current.x - previous.x), y: level });
+    }
+    if (inside) out.push(current);
+  });
+  return out;
+}
+
+export function polygon(points: readonly Point[]): string {
+  if (points.length < 2) return '';
+  return `${points.map((point, index) => `${index === 0 ? 'M' : 'L'}${n(point.x)} ${n(point.y)}`).join('')}Z`;
+}
