@@ -80,6 +80,8 @@ export interface SyncDayGoalsInput {
   now: Date;
   /** true = o registro que disparou é elegível (pode dar XP e marcar missão). Apagar: false (só tira). */
   eligible: boolean;
+  /** CP-N4.0 — false = não marca missão (ver DayChange.missions). Ausente = marca. */
+  missions?: boolean;
 }
 
 function toObjectId(id: unknown): mongoose.Types.ObjectId {
@@ -189,7 +191,7 @@ export async function syncDayGoals(input: SyncDayGoalsInput): Promise<DayGoalsRe
       goalsHit.push(goal);
       if (!eligible) continue;
       if (!withXp.has(xpType)) awarded.push(await awardXP(String(userId), xpType, user.timezone, undefined, { logDate: localDate }));
-      if (isToday) missions.push(mission);
+      if (isToday && input.missions !== false) missions.push(mission);
     } else if (withXp.has(xpType)) {
       const revoked = await revokeXP(String(userId), xpType, localDate);
       xpRevoked += revoked.amount;

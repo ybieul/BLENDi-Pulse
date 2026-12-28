@@ -41,13 +41,12 @@ import { logger } from '../utils/logger';
 import { runScheduledJob } from '../utils/scheduledJob.utils';
 
 import { PRO_PLAN_QUERY_FILTER } from '../utils/entitlement.utils';
+import { WEEKLY_REPORT_LOCAL_MONDAY_HOUR, WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY } from './weeklyReportSchedule';
 const DAILY_PULSE_CRON_EXPRESSION = '*/5 * * * *';
 const HALF_HOUR_CRON_EXPRESSION = '*/30 * * * *';
 const WEEKLY_REPORT_CRON_EXPRESSION = '0 * * * *';
 const FIVE_MINUTES_IN_MILLISECONDS = 5 * 60 * 1000;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
-const WEEKLY_REPORT_LOCAL_MONDAY_HOUR = 9;
-const WEEKLY_REPORT_LOCAL_MONDAY_WEEKDAY = 1;
 /** CP-N1.4c — última hora (exclusive) da segunda em que a geração ainda tenta. */
 const WEEKLY_REPORT_LOCAL_MONDAY_LAST_HOUR = 21;
 /** CP-N1.4c — relatórios desatualizados refeitos por execução (de hora em hora). */
@@ -621,6 +620,35 @@ export async function buildPreviousWeekComparison(
 }
 
 /**
+ * CP-N4.0 — Gera e GRAVA o relatório de uma semana (o mesmo documento que o
+ * job cria: isProAtGeneration, versão do gerador e a comparação com a
+ * semana anterior). Extraído do job para o seed de demonstração
+ * (scripts/seed-demo-data.ts) gravar as semanas pelo MESMO caminho, com o
+ * `now` da segunda simulada. Quem chama já decidiu a elegibilidade (Pro) e
+ * confere se a semana já tem relatório; E11000 sobe.
+ */
+export async function storeWeeklyReport(
+  userId: unknown,
+  weekStartDate: string,
+  weekEndDate: string,
+  nowUtc: Date
+): Promise<WeeklyReportData> {
+  const data = await generateWeeklyReport(String(userId), weekStartDate, weekEndDate, nowUtc);
+  const previousWeekComparison = await buildPreviousWeekComparison(userId, weekStartDate, data);
+
+  await WeeklyReportModel.create({
+    userId,
+    weekStartDate,
+    weekEndDate,
+    isProAtGeneration: true,
+    data,
+    generatorVersion: WEEKLY_REPORT_GENERATOR_VERSION,
+    ...(previousWeekComparison && { previousWeekComparison }),
+  });
+  return data;
+}
+
+/**
  * Geração da semana anterior, na segunda-feira local entre 9h e 21h.
  * CP-N1.4c: antes só às 9h em ponto — um deploy ou reinício na virada da
  * hora perdia o relatório da semana inteira daquele fuso. A notificação
@@ -671,18 +699,7 @@ export async function runWeeklyReportJob(nowUtc: Date = new Date()): Promise<voi
         continue;
       }
 
-      const data = await generateWeeklyReport(String(user._id), weekStartDate, weekEndDate, nowUtc);
-      const previousWeekComparison = await buildPreviousWeekComparison(user._id, weekStartDate, data);
-
-      await WeeklyReportModel.create({
-        userId: user._id,
-        weekStartDate,
-        weekEndDate,
-        isProAtGeneration: true,
-        data,
-        generatorVersion: WEEKLY_REPORT_GENERATOR_VERSION,
-        ...(previousWeekComparison && { previousWeekComparison }),
-      });
+      const data = await storeWeeklyReport(user._id, weekStartDate, weekEndDate, nowUtc);
 
       // O relatório já existe no banco a partir daqui, independente de push
       // token — a WeeklyReportScreen lê o dado direto do banco, sem depender

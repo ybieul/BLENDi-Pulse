@@ -43,15 +43,47 @@ export interface ScriptMode {
   apply: boolean;
 }
 
-/** --dry-run (padrão) ou --apply; qualquer outro argumento fora de `extra` é erro. */
-export function parseScriptArgs(argv: readonly string[], extra: readonly string[] = []): ScriptMode & { flags: Set<string> } {
+/**
+ * --dry-run (padrão) ou --apply; qualquer outro argumento fora de `extra` é erro.
+ *
+ * CP-N4.0 — `valued`: argumentos com valor na forma `--nome=valor` (ex.:
+ * `--email=`). Valor vazio, nome repetido ou o nome sem `=` → erro. O valor
+ * vai em `values` (chave = o nome, com os `--`) e nunca entra na mensagem de
+ * erro (pode ser um e-mail). Sem `valued`, nada muda para os scripts antigos:
+ * `--x=y` continua sendo argumento desconhecido.
+ */
+export function parseScriptArgs(
+  argv: readonly string[],
+  extra: readonly string[] = [],
+  valued: readonly string[] = []
+): ScriptMode & { flags: Set<string>; values: Map<string, string> } {
   const known = new Set(['--dry-run', '--apply', ...extra]);
-  const unknown = argv.filter(arg => !known.has(arg));
+  const withValue = new Set(valued);
+  const values = new Map<string, string>();
+  const flags: string[] = [];
+  const unknown: string[] = [];
+
+  for (const arg of argv) {
+    const separator = arg.indexOf('=');
+    const name = separator === -1 ? arg : arg.slice(0, separator);
+    if (withValue.has(name)) {
+      if (separator === -1) throw new Error(`Argumento sem valor: use ${name}=<valor>`);
+      const value = arg.slice(separator + 1).trim();
+      if (value.length === 0) throw new Error(`Argumento sem valor: use ${name}=<valor>`);
+      if (values.has(name)) throw new Error(`Argumento repetido: ${name}`);
+      values.set(name, value);
+      continue;
+    }
+    if (known.has(arg)) flags.push(arg);
+    // Só o nome: o valor de um --x=y desconhecido pode ser dado pessoal.
+    else unknown.push(name);
+  }
+
   if (unknown.length > 0) throw new Error(`Argumento desconhecido: ${unknown.join(' ')}`);
-  if (argv.includes('--dry-run') && argv.includes('--apply')) {
+  if (flags.includes('--dry-run') && flags.includes('--apply')) {
     throw new Error('Use --dry-run OU --apply, não os dois.');
   }
-  return { apply: argv.includes('--apply'), flags: new Set(argv) };
+  return { apply: flags.includes('--apply'), flags: new Set(flags), values };
 }
 
 const DEFAULT_BATCH_SIZE = 500;

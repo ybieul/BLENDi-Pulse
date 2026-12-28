@@ -159,8 +159,13 @@ function bodyBaseline(user: TargetUser, now: Date): { maintenanceKcal: number | 
 }
 
 /** Versão gravada → a entrada da dieta de resolveTargetsForDay (metas declaradas CRUAS, parciais). */
-export async function loadDietForTargets(user: TargetUser, plan: StoredDietPlan): Promise<LoadedDiet> {
-  const foods = await loadDietPlanFoods(user._id, plan);
+export async function loadDietForTargets(
+  user: TargetUser,
+  plan: StoredDietPlan,
+  /** CP-N4.0 — alimentos já em mãos (conferência prévia do seed; sem = do banco). */
+  knownFoods?: Awaited<ReturnType<typeof loadDietPlanFoods>>
+): Promise<LoadedDiet> {
+  const foods = knownFoods ?? (await loadDietPlanFoods(user._id, plan));
   const like = toPlanLike(plan, declaredFallbackProtein(user));
   const totals = computeDayTotalsByDayType(like, foods);
   const declaredOf = (dayTypeId: string): PartialTargets | null => {
@@ -252,7 +257,16 @@ function scheduleFrom(
  * Resolvedor de UMA conta num instante: guarda a versão da dieta de cada data
  * (uma consulta por data) e os alimentos de cada versão (uma por versão).
  */
-export function createTargetResolver(user: TargetUser, now: Date): TargetResolver {
+export function createTargetResolver(
+  user: TargetUser,
+  now: Date,
+  /**
+   * CP-N4.0 — a dieta de cada data vinda de fora (a conferência prévia do
+   * seed resolve as metas de uma dieta que ainda não foi gravada). Sem = a
+   * versão gravada que vale na data.
+   */
+  options: { dietFor?: (date: LocalDate) => Promise<LoadedDiet | null> } = {}
+): TargetResolver {
   const today = todayLocalDateKey(user.timezone, now) as LocalDate;
   const isPro = getEntitlement(user).isPro;
   const personalizationAllowed = !isConsentDeclined(user);
@@ -264,7 +278,7 @@ export function createTargetResolver(user: TargetUser, now: Date): TargetResolve
   const versionByDate = new Map<LocalDate, Promise<StoredDietPlan | null>>();
   const dietByVersion = new Map<string, Promise<LoadedDiet>>();
 
-  const dietFor = async (date: LocalDate): Promise<LoadedDiet | null> => {
+  const storedDietFor = async (date: LocalDate): Promise<LoadedDiet | null> => {
     let version = versionByDate.get(date);
     if (!version) {
       version = findDietPlanVersionFor(user._id, date);
@@ -280,6 +294,7 @@ export function createTargetResolver(user: TargetUser, now: Date): TargetResolve
     }
     return loaded;
   };
+  const dietFor = options.dietFor ?? storedDietFor;
 
   const resolve: TargetResolver['resolve'] = async (date, options = {}) => {
     const overrides = options.overrides ?? {};

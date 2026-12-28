@@ -358,6 +358,13 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
     rowPad: {
       paddingHorizontal: 24,
     },
+    // Mesmo recuo do rowPad, como margem: para cards com fundo/borda que vêm
+    // de fora. Padding no próprio card vira espaço interno e o card encosta
+    // na tela; margem num invólucro alinha com os outros cards (geladeira) e,
+    // se o card não aparece (null), o invólucro fica com altura zero.
+    rowInset: {
+      marginHorizontal: 24,
+    },
     protocolsWrapper: {
       paddingLeft: 24,
     },
@@ -486,13 +493,15 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
             </TutorialAnchor>
 
             {/* ── CP-N3.4: aviso único "dieta desativada → meta calculada" ── */}
-            <TargetNoticeBanner notice={profile?.targetNotice} style={[styles.rowPad, styles.todayCard]} />
+            <View style={styles.rowInset}>
+              <TargetNoticeBanner notice={profile?.targetNotice} style={styles.todayCard} />
+            </View>
 
             {/* ── CP-N3.3: card "Hoje" (dieta, só metas ou convite); reserva a
                 altura enquanto carrega (M16). CP-N3.5: âncora do tutorial
                 (etapa só com dieta: tocar marca, segurar abre a folha) ──── */}
-            <TutorialAnchor id="diet.todayCard">
-              <TodayCard style={[styles.rowPad, styles.todayCard]} />
+            <TutorialAnchor id="diet.todayCard" style={styles.rowInset}>
+              <TodayCard style={styles.todayCard} />
             </TutorialAnchor>
 
             <View style={styles.spacer24} />

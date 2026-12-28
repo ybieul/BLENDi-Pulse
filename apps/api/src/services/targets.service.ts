@@ -92,6 +92,9 @@ async function loadUser(userId: unknown): Promise<TargetUser> {
   return user;
 }
 
+/** CP-N4.0 — a conta como o PUT a lê (conferência prévia do seed). */
+export const loadTargetsUser = loadUser;
+
 const pick4 = (value: NutrientTotals | null | undefined): NutrientTotals | null =>
   value ? { calories: value.calories, protein: value.protein, carbs: value.carbs, fat: value.fat } : null;
 
@@ -173,13 +176,22 @@ export async function getTargetsState(userId: unknown, now: Date): Promise<Targe
 }
 
 /** PUT /users/me/targets (regras no cabeçalho). */
-export async function putTargets(userId: unknown, input: PutTargetsData, now: Date): Promise<TargetsStateResponse> {
-  const user = await loadUser(userId);
+/**
+ * CP-N4.0 — As regras do PUT /users/me/targets, sem gravar nada:
+ * consentimento recusado (403), dieta indisponível ou acima do teto (409),
+ * menor com déficit (400) e piso sem confirmação (409). Lança o mesmo erro
+ * do PUT. O putTargets e a conferência prévia do seed de demonstração usam
+ * (o seed passa um resolvedor com a dieta do cenário, ainda não gravada).
+ */
+export async function checkTargetsChange(
+  user: TargetUser,
+  input: PutTargetsData,
+  resolver: TargetResolver
+): Promise<{ lowestBelowFloor: ResolvedTargets | null }> {
   if (isConsentDeclined(user)) {
     throw dietApiError(403, TARGETS_ERROR_CODES.healthDataConsentDeclined, 'Health data consent was declined.');
   }
 
-  const resolver = createTargetResolver(user, now);
   const manual = input.manual ?? user.manualTargets ?? null;
   const basis = input.basis ?? resolver.basis;
   const { resolved, byDayType, diet } = await resolver.resolve(resolver.today, {
@@ -214,6 +226,12 @@ export async function putTargets(userId: unknown, input: PutTargetsData, now: Da
     });
   }
   const lowestBelowFloor = lowest(byDayType.filter(result => result.warnings.some(warning => warning.code === 'belowFloor')));
+  return { lowestBelowFloor };
+}
+
+export async function putTargets(userId: unknown, input: PutTargetsData, now: Date): Promise<TargetsStateResponse> {
+  const user = await loadUser(userId);
+  const { lowestBelowFloor } = await checkTargetsChange(user, input, createTargetResolver(user, now));
 
   // A3: a meta que valia ANTES fica nos dias passados.
   await anchorPastTargets(user, now);

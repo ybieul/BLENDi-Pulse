@@ -355,7 +355,16 @@ export function installNutritionFakes(): FakeDb {
     if (record.$inc?.blendCount) db.calls.blendCountInc += 1;
     if (record.$set && 'currentStreak' in record.$set) db.calls.streakUpdates += 1;
     for (const [key, value] of Object.entries(record.$inc ?? {})) user[key] = Number(user[key] ?? 0) + Number(value);
-    for (const [key, value] of Object.entries(record.$set ?? {})) user[key] = clone(value);
+    for (const [key, value] of Object.entries(record.$set ?? {})) {
+      // CP-N4.0 — caminho de ponto ('lastLevelUp.awardedAt') grava no subdocumento, como o Mongo.
+      const parts = key.split('.');
+      let target = user;
+      for (const part of parts.slice(0, -1)) {
+        if (!target[part] || typeof target[part] !== 'object') target[part] = {};
+        target = target[part] as Doc;
+      }
+      target[parts[parts.length - 1] as string] = clone(value);
+    }
     for (const [key, value] of Object.entries(record.$max ?? {})) user[key] = Math.max(Number(user[key] ?? 0), Number(value));
     for (const key of Object.keys(record.$unset ?? {})) delete user[key];
     // CP-N1.4c — $pull de item de lista (DELETE /supplement-stack/:id).
@@ -875,6 +884,28 @@ export function installNutritionFakes(): FakeDb {
   mock.method(SupplementLogModel, 'find', (filter: Filter) =>
     chain(() => clone(db.supplementLogs.filter(item => matches(item, filter))))
   );
+  // CP-N4.0 — o check do suplemento (seed de demonstração): findOne + create
+  // com o índice único { userId, supplementId, logDate }.
+  mock.method(SupplementLogModel, 'findOne', (filter: Filter) =>
+    chain(() => clone(db.supplementLogs.find(item => matches(item, filter)) ?? null))
+  );
+  mock.method(SupplementLogModel, 'create', async (input: Doc) => {
+    if (
+      db.supplementLogs.some(
+        doc => same(doc.userId, input.userId) && doc.supplementId === input.supplementId && doc.logDate === input.logDate
+      )
+    ) {
+      throw duplicateKeyError(['userId', 'supplementId', 'logDate']);
+    }
+    const doc: Doc = {
+      _id: new mongoose.Types.ObjectId(),
+      ...clone(input),
+      userId: new mongoose.Types.ObjectId(String(input.userId)),
+      createdAt: new Date(),
+    };
+    db.supplementLogs.push(doc);
+    return { ...clone(doc), toObject: () => clone(doc) };
+  });
   // (CP-N1.5: o DELETE /supplement-stack/:id não apaga mais; fica para quem precisar.)
   mock.method(SupplementLogModel, 'deleteMany', async (filter: Filter) => {
     const before = db.supplementLogs.length;

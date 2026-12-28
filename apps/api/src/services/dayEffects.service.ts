@@ -75,6 +75,14 @@ export interface DayChange {
    * (apagar, registro atrasado): as metas de todos os dias só podem TIRAR XP.
    */
   eligibleLocalDate?: string | null;
+  /**
+   * CP-N4.0 — false = as metas dão/tiram XP, mas NÃO marcam missão. As
+   * missões são do dia de HOJE pelo relógio real (updateMissionProgress não
+   * recebe `now`): o seed de demonstração (scripts/seed-demo-data.ts), que
+   * simula dias passados com `now` injetado, desliga para não marcar a missão
+   * de hoje por um dia simulado. Ausente = marca (todo o resto da API).
+   */
+  missions?: boolean;
 }
 
 export interface StreakState {
@@ -230,7 +238,13 @@ async function syncGoalsSafely(
     const results: DayGoalsResult[] = [];
     for (const localDate of dates) {
       results.push(
-        await syncDayGoals({ user: goalsUser, localDate, now: change.now, eligible: localDate === change.eligibleLocalDate })
+        await syncDayGoals({
+          user: goalsUser,
+          localDate,
+          now: change.now,
+          eligible: localDate === change.eligibleLocalDate,
+          missions: change.missions !== false,
+        })
       );
     }
     return mergeDayGoalsResults(results);

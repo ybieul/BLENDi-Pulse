@@ -161,7 +161,7 @@ export function completeDeclared(
 }
 
 /** Conteúdo gravado de uma versão (sem número, datas nem status). */
-type DietPlanContent = Pick<IDietPlan, 'author' | 'source' | 'format' | 'declaredTargets' | 'dayTypes' | 'meals'>;
+export type DietPlanContent = Pick<IDietPlan, 'author' | 'source' | 'format' | 'declaredTargets' | 'dayTypes' | 'meals'>;
 
 function toStoredMeals(meals: PutDietPlanData['meals']): IDietMeal[] {
   return meals.map(meal => ({
@@ -364,13 +364,18 @@ interface PutResult {
 }
 
 /** PUT /diet-plan — grava a dieta inteira como a versão de hoje (regras no cabeçalho). */
-export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, now: Date): Promise<DietPlanResponse> {
-  const userId = user._id;
+/**
+ * CP-N4.0 — O conteúdo de uma versão a partir do corpo do PUT, sem banco:
+ * valida os itens contra os alimentos (400 como no PUT) e calcula o formato.
+ * O putDietPlan e a conferência prévia do seed de demonstração usam.
+ */
+export function buildDietPlanContent(
+  user: Pick<DietPlanUser, 'dailyProteinTarget'>,
+  input: PutDietPlanData,
+  foods: ReadonlyMap<string, DietFoodWithLabel>
+): DietPlanContent {
   const meals = toStoredMeals(input.meals);
-  const foods = toDietFoodLookup(await loadFoodLookup(userId, planFoodIds({ meals })));
   assertPlanItemsResolve(input, foods, meals);
-
-  const today = todayLocalDateKey(user.timezone, now);
   const fallbackProtein = declaredFallbackProtein(user);
   const declaredTargets = input.declaredTargets !== undefined ? pickDeclared(input.declaredTargets) : undefined;
   const dayTypes = input.dayTypes.map(type => ({
@@ -379,7 +384,7 @@ export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, no
     weekdays: [...type.weekdays],
     ...(type.declaredTargets !== undefined && { declaredTargets: pickDeclared(type.declaredTargets) }),
   }));
-  const content: DietPlanContent = {
+  return {
     author: input.author,
     source: input.source,
     format: computeDietPlanTotals(toPlanLike({ meals, dayTypes, declaredTargets }, fallbackProtein), foods)
@@ -388,6 +393,20 @@ export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, no
     dayTypes,
     meals,
   };
+}
+
+/** CP-N4.0 — os ids de Meus alimentos que o corpo do PUT usa. */
+export function dietPlanInputFoodIds(input: PutDietPlanData): string[] {
+  return planFoodIds({ meals: toStoredMeals(input.meals) });
+}
+
+export async function putDietPlan(user: DietPlanUser, input: PutDietPlanData, now: Date): Promise<DietPlanResponse> {
+  const userId = user._id;
+  const foods = toDietFoodLookup(await loadFoodLookup(userId, dietPlanInputFoodIds(input)));
+  const content = buildDietPlanContent(user, input, foods);
+
+  const today = todayLocalDateKey(user.timezone, now);
+  const fallbackProtein = declaredFallbackProtein(user);
 
   let result: PutResult;
   try {
