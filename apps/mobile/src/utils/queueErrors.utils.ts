@@ -13,7 +13,7 @@
 
 //
 // Sem import dos serviços (lê os campos dos erros deles — BlendLogServiceError,
-// NutritionServiceError, HydrationServiceError): o Desfazer e as telas usam
+// NutritionServiceError, HydrationServiceError, SupplementStackServiceError): o Desfazer e as telas usam
 // isto sem carregar o cliente da API.
 
 import {
@@ -47,6 +47,10 @@ export const PERMANENT_LOG_ERROR_CODES: ReadonlySet<string> = new Set(
     USER_FOOD_ERROR_CODES.invalidId,
     SAVED_MEAL_ERROR_CODES.notFound,
     SAVED_MEAL_ERROR_CODES.invalidId,
+    // CP-N4.2 — check de suplemento: o suplemento saiu do stack (ou o registro
+    // a desfazer não existe, no build sem id). Reenviar nunca vai passar.
+    'supplement/not-found',
+    'supplement-log/not-found',
   ].map(code => code.toLowerCase()),
 );
 

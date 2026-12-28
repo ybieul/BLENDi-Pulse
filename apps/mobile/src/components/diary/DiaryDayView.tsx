@@ -52,6 +52,7 @@ import {
 } from '../../features/diary/diaryDay.utils';
 import { scheduleDiaryDeletion, useHiddenDiaryKeys } from '../../features/diary/diaryUndo';
 import { getNormalizedSupplementProgress } from '../../features/diary/supplementProgress.utils';
+import { withPendingSupplementChecks } from '../../features/diary/supplementQueue.utils';
 import { usePendingLogs } from '../../features/diary/usePendingBlends';
 import { useCopyLogs } from '../../features/copy/useCopyLogs';
 import {
@@ -71,9 +72,10 @@ import { useNutritionDay } from '../../hooks/useNutritionDay';
 import { useUnits } from '../../hooks/useUnits';
 import { HydrationServiceError, getHydrationHistory, type HydrationHistoryData } from '../../services/hydration.service';
 import { useAuthStore } from '../../store/auth.store';
-import { isOfflineNow, logWaterOrQueue } from '../../utils/offlineSubmit.utils';
+import { logWaterOrQueue, toggleSupplementOrQueue, type SubmitOutcome } from '../../utils/offlineSubmit.utils';
+import { generateClientRequestId } from '../../utils/clientRequestId.utils';
 import { isProRequiredError } from '../../utils/paywall.utils';
-import type { PendingLogType } from '../../utils/pendingBlends.utils';
+import { getPendingSupplementChecks, type PendingLogType } from '../../utils/pendingBlends.utils';
 import { showToast } from '../../utils/toast.events';
 import type { TranslationKey } from '../../locales/i18n';
 import { PendingQueueNotice } from '../queue/PendingQueueNotice';
@@ -81,8 +83,6 @@ import { CopyDayPickerSheet } from './CopyDayPickerSheet';
 import { SameAsYesterdayCard } from './SameAsYesterdayCard';
 import {
   SupplementStackServiceError,
-  checkSupplement,
-  uncheckSupplement,
   type SupplementStackItem,
 } from '../../services/supplementStack.service';
 import { supplementStackKey, useSupplementStack } from '../../hooks/useSupplementStack';
@@ -199,6 +199,9 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
   });
 
   // ── Suplementos de hoje (otimista, como antes no Track) ──────────────────
+  // CP-N4.2: sem internet o toque vai para a fila (toggleSupplementOrQueue) em
+  // vez de só avisar. A lista do servidor volta ao que era e o toque que
+  // espera aparece por cima (withPendingSupplementChecks), com a nuvem.
   interface ProgressVars {
     /** CP-N2.3a — o dia do check, fixado no toque (a virada no meio não troca a chave). */
     localDate: LocalDate;
@@ -208,15 +211,17 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
     dailyTargetCount: number;
   }
   const { mutate: mutateProgress, isPending: isSupplementPending } = useMutation<
-    void,
+    SubmitOutcome<void>,
     Error,
     ProgressVars,
     { snapshot: SupplementStackItem[] | undefined }
   >({
-    mutationFn: async ({ supplementId, direction }) => {
-      if (direction === 'decrement') await uncheckSupplement(supplementId);
-      else await checkSupplement(supplementId);
-    },
+    mutationFn: ({ localDate, supplementId, direction }) =>
+      toggleSupplementOrQueue(supplementId, {
+        action: direction === 'decrement' ? 'uncheck' : 'check',
+        localDate,
+        clientRequestId: generateClientRequestId(),
+      }),
     onMutate: async ({ localDate, supplementId, direction, consumedTodayCount, dailyTargetCount }) => {
       const key = supplementStackKey(localDate);
       await queryClient.cancelQueries({ queryKey: key });
@@ -240,42 +245,40 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
       );
       return { snapshot };
     },
+    onSuccess: (outcome, { localDate }, context) => {
+      // Na fila: a lista volta a ser a do servidor; o toque aparece por cima.
+      if (outcome.status === 'queued' && context?.snapshot !== undefined) {
+        queryClient.setQueryData(supplementStackKey(localDate), context.snapshot);
+      }
+    },
     onError: (error, { localDate }, context) => {
       if (context?.snapshot !== undefined) queryClient.setQueryData(supplementStackKey(localDate), context.snapshot);
       // CP-N2.3a: antes o check voltava atrás em silêncio.
       const key: TranslationKey = error instanceof SupplementStackServiceError ? error.translationKey : 'errors.network.server';
       showToast({ message: t(key), forceCustom: true });
     },
-    onSettled: (_data, _error, { localDate }) => {
+    onSettled: (outcome, _error, { localDate }) => {
+      // Na fila, a releitura sai quando o envio chegar (reconnectSync).
+      if (outcome?.status === 'queued') return;
       void invalidateAfterDiaryChange(queryClient, [localDate], 'supplement');
     },
   });
 
-  // CP-N2.3a: o check de suplemento não tem fila (vai direto ao servidor).
-  // Sem internet, avisa antes — em vez de marcar e desmarcar sozinho.
-  const blockedOffline = useCallback(() => {
-    if (!isOfflineNow()) return false;
-    showToast({ message: t('common.actionRequiresConnection'), forceCustom: true });
-    return true;
-  }, [t]);
-
   const handleIncrement = useCallback(
     (supplement: SupplementStackItem) => {
-      if (blockedOffline()) return;
       const { dailyTargetCount, consumedTodayCount } = getNormalizedSupplementProgress(supplement);
       if (consumedTodayCount >= dailyTargetCount) return;
       mutateProgress({ localDate: today, supplementId: supplement.supplementId, direction: 'increment', consumedTodayCount, dailyTargetCount });
     },
-    [blockedOffline, mutateProgress, today],
+    [mutateProgress, today],
   );
   const handleDecrement = useCallback(
     (supplement: SupplementStackItem) => {
-      if (blockedOffline()) return;
       const { dailyTargetCount, consumedTodayCount } = getNormalizedSupplementProgress(supplement);
       if (consumedTodayCount <= 0) return;
       mutateProgress({ localDate: today, supplementId: supplement.supplementId, direction: 'decrement', consumedTodayCount, dailyTargetCount });
     },
-    [blockedOffline, mutateProgress, today],
+    [mutateProgress, today],
   );
 
   // ── Apagar / editar ───────────────────────────────────────────────────────
@@ -370,7 +373,11 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
     [date, day, hidden],
   );
   const waterTotal = day ? visibleWaterTotal(day, hidden) : 0;
-  const activeStack = (stackQuery.data ?? []).filter(item => item.isActive);
+  const pendingSupplementChecks = useMemo(() => getPendingSupplementChecks(pendingLogs, today), [pendingLogs, today]);
+  const activeStack = useMemo(
+    () => withPendingSupplementChecks((stackQuery.data ?? []).filter(item => item.isActive), pendingSupplementChecks),
+    [pendingSupplementChecks, stackQuery.data],
+  );
 
   const isRefreshing = dayQuery.isRefetching || stackQuery.isRefetching || weekQuery.isRefetching;
   const handleRefresh = useCallback(() => {

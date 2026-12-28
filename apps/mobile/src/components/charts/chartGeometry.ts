@@ -106,3 +106,54 @@ export function groupPaths<K>(items: ReadonlyArray<{ group: K; d: string }>): Ar
   }
   return [...groups].map(([group, parts]) => ({ group, d: parts.join('') }));
 }
+
+// ─── CP-N4.2 ─────────────────────────────────────────────────────────────────
+
+/** Metade esquerda de um círculo (dose em parte). */
+export function halfCircle(cx: number, cy: number, radius: number): string {
+  if (radius <= 0) return '';
+  const r = n(radius);
+  return `M${n(cx)} ${n(cy - radius)}A${r} ${r} 0 0 0 ${n(cx)} ${n(cy + radius)}Z`;
+}
+
+/** Cápsula (cantos todos redondos) apoiada em `bottom`, crescendo para cima. */
+export function capsule(x: number, bottom: number, width: number, height: number): string {
+  return roundedRect(x, bottom - height, width, height, width / 2);
+}
+
+/**
+ * Fatia sob o toque numa rosca centrada em (cx, cy): o índice da fração que
+ * contém o ângulo, só dentro do anel (com folga `slack`); null fora.
+ */
+export function sliceAt(
+  x: number,
+  y: number,
+  geometry: { cx: number; cy: number; inner: number; outer: number; slack: number },
+  fractions: readonly number[],
+): number | null {
+  const dx = x - geometry.cx;
+  const dy = y - geometry.cy;
+  const distance = Math.hypot(dx, dy);
+  if (distance < geometry.inner - geometry.slack || distance > geometry.outer + geometry.slack) return null;
+  const turn = (((Math.atan2(dy, dx) + QUARTER_TURN) / FULL_TURN) % 1 + 1) % 1;
+  let start = 0;
+  for (let index = 0; index < fractions.length; index += 1) {
+    const end = start + (fractions[index] ?? 0);
+    if (turn >= start && turn < end) return index;
+    start = end;
+  }
+  return null;
+}
+
+/** Linhas e lado da célula de uma fila de pontos que quebra quando não cabe. */
+export function wrapCells(
+  count: number,
+  width: number,
+  { maxCell, minCell }: { maxCell: number; minCell: number },
+): { cell: number; perRow: number; rows: number } {
+  if (count <= 0 || width <= 0) return { cell: 0, perRow: 0, rows: 0 };
+  const fit = width / count;
+  if (fit >= minCell) return { cell: Math.min(maxCell, fit), perRow: count, rows: 1 };
+  const perRow = Math.max(1, Math.floor(width / minCell));
+  return { cell: width / perRow, perRow, rows: Math.ceil(count / perRow) };
+}

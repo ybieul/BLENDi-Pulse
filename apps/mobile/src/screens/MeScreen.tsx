@@ -638,7 +638,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     return formatMonthYear(createdAt);
   }, [createdAt, formatMonthYear]);
   // CP-N2.1 — a janela de 7 dias sai de hoje (useToday) e vira na meia-noite
-  // e na volta ao app; as chaves são as mesmas do Histórico (useHistoryData).
+  // e na volta ao app.
   const today = useToday();
   const weeklyHistoryRange = useMemo(() => buildHistoryRange(7, today), [today]);
   const canShareWeekly = useMemo(() => {

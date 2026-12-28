@@ -30,8 +30,9 @@ export function historyOf(
   from: LocalDate,
   to: LocalDate,
   day: (date: LocalDate) => Partial<NutritionHistoryDay> = () => ({}),
-  extra: Partial<NutritionHistoryResponse> = {},
+  extra: Partial<Omit<NutritionHistoryResponse, 'summary'>> & { summary?: Partial<NutritionHistoryResponse['summary']> } = {},
 ): NutritionHistoryResponse {
+  const { summary: summaryExtra, ...rest } = extra;
   const days = localDateRange(from, to).map(date => historyDay(date, day(date)));
   const logged = days.filter(item => item.logCount > 0);
   const entries = logged.map(item => ({
@@ -50,7 +51,8 @@ export function historyOf(
       averages: null,
       hydration: { loggedDays: 0, totalMl: 0, averageDailyMl: null },
       mealRhythm: buildMealRhythm(entries, 'UTC', to),
+      ...summaryExtra,
     },
-    ...extra,
+    ...rest,
   });
 }

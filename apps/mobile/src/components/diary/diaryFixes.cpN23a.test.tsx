@@ -288,14 +288,25 @@ describe('CP-N2.3a — bug 1: o check do suplemento é do dia', () => {
     ]);
   });
 
-  it('sem internet: avisa e não marca (o check não tem fila)', async () => {
+  // CP-N4.2 — o check ganhou fila (antes: avisava e não marcava).
+  it('sem internet: marca na hora, entra na fila com o dia e o id, e mostra a nuvem', async () => {
     renderDiary();
     await waitFor(() => expect(checkButton('0/1')).toBeTruthy());
     mockOnline = false;
     fireEvent.press(checkButton('0/1'));
+    await waitFor(() => expect(getPendingLogs()).toHaveLength(1));
+    const [queued] = getPendingLogs() as unknown as Array<{
+      type: string;
+      supplementId: string;
+      localDate: string;
+      body: { action: string; localDate: string; clientRequestId: string };
+    }>;
+    expect(queued).toMatchObject({ type: 'supplement_check', localDate: D, body: { action: 'check', localDate: D } });
+    expect(queued?.body.clientRequestId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(mockCheckSupplement).not.toHaveBeenCalled();
-    expect(checkButton('0/1')).toBeTruthy();
-    expect(mockShowToast).toHaveBeenCalledWith({ message: 'common.actionRequiresConnection', forceCustom: true });
+    expect(mockShowToast).not.toHaveBeenCalledWith(expect.objectContaining({ message: 'common.actionRequiresConnection' }));
+    await waitFor(() => expect(screen.getByLabelText(/^Creatina 1\/1\. /)).toBeTruthy());
+    expect(screen.getByTestId(`supplement-pending-${queued?.supplementId}`)).toBeTruthy();
   });
 });
 

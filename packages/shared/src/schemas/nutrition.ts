@@ -22,7 +22,7 @@ import {
   isBlendPortionFraction,
 } from '../calorieCounter';
 import { HOURS_PER_DAY, localDateSchema } from '../dates';
-import { COMPLETENESS_LEVELS, type CompletenessLevel } from '../progress/progressConstants';
+import { COMPLETENESS_LEVELS, SUPPLEMENT_DAY_STATES, type CompletenessLevel } from '../progress/progressConstants';
 import { DAYS_PER_WEEK } from '../targets/targetConstants';
 import { sanitizeSingleLineText } from '../utils/textMatching';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
@@ -449,6 +449,12 @@ export const nutritionHistoryDaySchema = z.object({
     .int()
     .refine((value): value is CompletenessLevel => (COMPLETENESS_LEVELS as readonly number[]).includes(value))
     .optional(),
+  /**
+   * CP-N4.2 — só nos dias com dieta valendo: refeições planejadas (versão +
+   * tipo de dia) e seguidas (comi + em parte). Opcional: API anterior e dia
+   * sem dieta não mandam.
+   */
+  dietAdherence: z.object({ planned: z.number().int(), followed: z.number().int() }).optional(),
 });
 
 /** CP-N4.1 — Ritmo das refeições (buildMealRhythm). Segunda = linha 0. */
@@ -459,6 +465,49 @@ export const mealRhythmSchema = z.object({
   lastMealAvgMinutes: z.number().int().nullable(),
   sampleSize: z.number().int(),
 });
+
+/** CP-N4.2 — Aderência à dieta do período (dietAdherenceSummary, sem a lista por dia). */
+export const dietAdherenceSummarySchema = z.object({
+  daysWithDiet: z.number().int(),
+  planned: z.number().int(),
+  followed: z.number().int(),
+  eaten: z.number().int(),
+  partial: z.number().int(),
+  deviated: z.number().int(),
+  skipped: z.number().int(),
+  unmarked: z.number().int(),
+  /** 0–100; null sem refeição planejada. */
+  followedPercent: z.number().nullable(),
+  partialByFraction: z.array(z.object({ fraction: z.number(), count: z.number().int() })),
+  byMeal: z.array(
+    z.object({
+      mealId: z.string(),
+      name: z.string(),
+      planned: z.number().int(),
+      followed: z.number().int(),
+      percent: z.number().nullable(),
+    })
+  ),
+  orphanMarks: z.number().int(),
+  offDayTypeMarks: z.number().int(),
+});
+export type DietAdherenceSummaryResponse = z.infer<typeof dietAdherenceSummarySchema>;
+
+/**
+ * CP-N4.2 — Um suplemento no período (supplementDaySeries). Estado novo de
+ * uma API mais nova vira 'notInStack' em vez de derrubar o cache inteiro.
+ */
+export const supplementSeriesSchema = z.object({
+  supplementId: z.string(),
+  name: z.string(),
+  since: localDateSchema.nullable(),
+  days: z.array(z.enum(SUPPLEMENT_DAY_STATES).catch('notInStack')),
+  taken: z.number().int(),
+  partial: z.number().int(),
+  eligible: z.number().int(),
+  currentStreak: z.number().int(),
+});
+export type SupplementSeriesResponse = z.infer<typeof supplementSeriesSchema>;
 
 export const nutritionHistorySchema = z.object({
   from: localDateSchema,
@@ -480,6 +529,17 @@ export const nutritionHistorySchema = z.object({
     }),
     /** CP-N4.1 — opcional: a API anterior não manda. */
     mealRhythm: mealRhythmSchema.optional(),
+    /** CP-N4.2 — opcionais (API anterior não manda). */
+    dietAdherence: dietAdherenceSummarySchema.optional(),
+    /** % das kcal do período que veio de blends; null sem blend. */
+    blendCaloriesShare: z.number().nullable().optional(),
+    supplements: z
+      .object({
+        /** Suplementos ATIVOS no stack agora (0 = convite para montar). */
+        stackSize: z.number().int(),
+        items: z.array(supplementSeriesSchema),
+      })
+      .optional(),
   }),
   /**
    * CP-N4.1 — limite do grátis: os dias ANTES desta data foram pedidos e não

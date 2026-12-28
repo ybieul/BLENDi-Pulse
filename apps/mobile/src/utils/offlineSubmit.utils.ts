@@ -1,4 +1,5 @@
-// CP-N2.3 — Registrar agora ou guardar na fila (registro rápido e água).
+// CP-N2.3 — Registrar agora ou guardar na fila (registro rápido e água;
+// CP-N4.2: e o check de suplemento).
 //
 // • Sem internet (NetInfo diz desconectado OU internet inalcançável): vai
 //   direto para a fila, sem tentar.
@@ -14,9 +15,17 @@ import type { CreateFoodLogInput, FoodLogResponse } from '@blendi/shared';
 
 import { createFoodLog } from '../services/nutrition.service';
 import { logWater, type LogWaterResponse } from '../services/hydration.service';
+import { checkSupplement, uncheckSupplement } from '../services/supplementStack.service';
 import { useNetworkStore } from '../store/network.store';
 import type { HydrationSubmissionIds } from './hydrationSubmission.utils';
-import { addPendingFoodLog, addPendingHydrationLog } from './pendingBlends.utils';
+import {
+  addPendingFoodLog,
+  addPendingHydrationLog,
+  addPendingSupplementCheck,
+  getPendingLogs,
+  getPendingSupplementChecks,
+  type PendingSupplementCheckBody,
+} from './pendingBlends.utils';
 import { shouldQueueAfterError } from './queueErrors.utils';
 
 export type SubmitOutcome<T> = { status: 'saved'; result: T } | { status: 'queued' };
@@ -59,6 +68,34 @@ export async function logWaterOrQueue(
   } catch (error) {
     if (!shouldQueueAfterError(error)) throw error;
     addPendingHydrationLog(body, loggedAt);
+    return { status: 'queued' };
+  }
+}
+
+/**
+ * CP-N4.2 — check/uncheck de suplemento agora ou na fila (antes: sem
+ * internet, só avisava e não marcava). Vai direto para a fila quando não há
+ * internet OU quando já há toque deste suplemento no dia esperando — o toque
+ * novo não pode passar na frente do que espera (a ordem decide a contagem).
+ */
+export async function toggleSupplementOrQueue(
+  supplementId: string,
+  body: PendingSupplementCheckBody,
+  loggedAt: Date = new Date(),
+): Promise<SubmitOutcome<void>> {
+  const queued = getPendingSupplementChecks(getPendingLogs(), body.localDate).some(item => item.supplementId === supplementId);
+  if (queued || isOfflineNow()) {
+    addPendingSupplementCheck(supplementId, body, loggedAt);
+    return { status: 'queued' };
+  }
+  const request = { localDate: body.localDate, clientRequestId: body.clientRequestId };
+  try {
+    if (body.action === 'uncheck') await uncheckSupplement(supplementId, request);
+    else await checkSupplement(supplementId, request);
+    return { status: 'saved', result: undefined };
+  } catch (error) {
+    if (!shouldQueueAfterError(error)) throw error;
+    addPendingSupplementCheck(supplementId, body, loggedAt);
     return { status: 'queued' };
   }
 }

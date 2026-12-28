@@ -51,6 +51,8 @@ function queueItemIcon(type: PendingLogType): keyof typeof Ionicons.glyphMap {
       return 'basket-outline';
     case 'saved_meal_log':
       return 'bookmark-outline';
+    case 'supplement_check':
+      return 'medkit-outline';
     default:
       return assertNever(type, 'tipo da fila');
   }

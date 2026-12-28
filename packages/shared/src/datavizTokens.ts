@@ -69,6 +69,29 @@ export interface DatavizPalette {
   pillSelectedText: string;
   /** Véu sobre o desenho de exemplo bloqueado (Android não desfoca). */
   lockedVeil: string;
+  // ── CP-N4.2 ──
+  /** Rosca da dieta: uma cor por fatia; "Pulei" é LISTRADO (traço sobre o fundo). */
+  dietEaten: string;
+  dietPartial: string;
+  dietDeviated: string;
+  dietSkippedStripe: string;
+  dietSkippedBase: string;
+  dietUnmarked: string;
+  /** Barra "Por refeição": trilho e degradê (plum → rosa claro). */
+  progressTrack: string;
+  progressGradient: readonly [string, string];
+  /** Calorias dos blends: refeições sólidas, blends listrados. */
+  shareMeals: string;
+  shareBlendStripe: string;
+  /** Água: fundo da cápsula, degradê de baixo (claro) para cima (forte) e a linha da meta. */
+  waterTrack: string;
+  waterGradient: readonly [string, string];
+  waterGoalLine: string;
+  /** Suplementos: tomou (cheio, com brilho), não tomou (anel) e fora do stack (pontinho). */
+  doseTaken: string;
+  doseGlow: string;
+  doseMissed: string;
+  doseOff: string;
 }
 
 export const darkDataviz: DatavizPalette = {
@@ -102,6 +125,23 @@ export const darkDataviz: DatavizPalette = {
   pillSelected: '#f4e9f3',
   pillSelectedText: '#2b1429',
   lockedVeil: 'rgba(61,31,59,0.86)',
+  dietEaten: '#fff0fc',
+  dietPartial: '#c560b8',
+  dietDeviated: '#f0a020',
+  dietSkippedStripe: '#d391cc',
+  dietSkippedBase: 'rgba(255,255,255,0.06)',
+  dietUnmarked: 'rgba(255,255,255,0.16)',
+  progressTrack: 'rgba(255,255,255,0.08)',
+  progressGradient: ['#9a4893', '#f6c6f0'],
+  shareMeals: '#b768b0',
+  shareBlendStripe: '#f6c6f0',
+  waterTrack: 'rgba(109,179,255,0.14)',
+  waterGradient: ['#bfe0ff', '#4a9bff'],
+  waterGoalLine: 'rgba(255,255,255,0.7)',
+  doseTaken: '#f5b8ec',
+  doseGlow: 'rgba(245,184,236,0.32)',
+  doseMissed: 'rgba(255,255,255,0.5)',
+  doseOff: 'rgba(255,255,255,0.18)',
 };
 
 export const lightDataviz: DatavizPalette = {
@@ -135,6 +175,23 @@ export const lightDataviz: DatavizPalette = {
   pillSelected: '#2b1429',
   pillSelectedText: '#ffffff',
   lockedVeil: 'rgba(245,245,247,0.88)',
+  dietEaten: '#2b1429',
+  dietPartial: '#b5389f',
+  dietDeviated: '#c27803',
+  dietSkippedStripe: '#9a4893',
+  dietSkippedBase: 'rgba(154,72,147,0.08)',
+  dietUnmarked: 'rgba(43,20,41,0.12)',
+  progressTrack: 'rgba(43,20,41,0.08)',
+  progressGradient: ['#cb95c5', '#692f64'],
+  shareMeals: '#9a4893',
+  shareBlendStripe: '#2b1429',
+  waterTrack: 'rgba(29,78,216,0.1)',
+  waterGradient: ['#7fb0f5', '#1d4ed8'],
+  waterGoalLine: 'rgba(43,20,41,0.6)',
+  doseTaken: '#9a4893',
+  doseGlow: 'rgba(154,72,147,0.24)',
+  doseMissed: 'rgba(43,20,41,0.5)',
+  doseOff: 'rgba(43,20,41,0.18)',
 };
 
 /** Medidas, tipografia e movimento dos cards e gráficos (iguais nos dois temas). */
@@ -186,6 +243,49 @@ export const dataviz = {
   tooltip: { width: 188, radius: 12, minTouch: 44 },
   lock: { icon: 40, blurIntensity: 24, previewOpacity: 0.9 },
   stroke: { hairline: 1, selection: 2 },
+  // ── CP-N4.2 ──
+  donut: {
+    /** Diâmetro máximo (a rosca divide a largura com a legenda). */
+    maxSize: 168,
+    /** Fração da largura útil que a rosca pode ocupar. */
+    widthShare: 0.46,
+    /** Espessura do anel, como fração do raio. */
+    thicknessRatio: 0.3,
+    /** Respiro entre as fatias (fração da volta). */
+    gapTurn: 0.006,
+    /** Fatia escolhida cresce para fora. */
+    selectedGrow: 4,
+    centerSize: 32,
+    centerLineHeight: 38,
+  },
+  /** Listrado (Pulei, blends): largura do traço e do vão, inclinado. */
+  stripes: { width: 3, gap: 3, angle: 45 },
+  meter: { height: 10, radius: 5, shareHeight: 14 },
+  capsules: {
+    height: 150,
+    gapRatio: 0.4,
+    maxWidth: 18,
+    minWidth: 1.5,
+    /** Abaixo da meta, a cápsula fica um pouco apagada. */
+    belowGoalOpacity: 0.55,
+    goalDash: 4,
+    /** Folga acima da maior cápsula ou da linha da meta. */
+    headroom: 0.1,
+  },
+  doses: {
+    /** Lado da célula de cada dia: o ponto se ajusta, e quebra a linha abaixo do mínimo. */
+    maxCell: 14,
+    minCell: 7,
+    /** Diâmetro do ponto, como fração da célula. */
+    dotRatio: 0.72,
+    /** Fora do stack: pontinho bem pequeno. */
+    offRatio: 0.28,
+    ringWidth: 1.5,
+    /** Halo do ponto cheio. */
+    glowRatio: 1.7,
+    rowGap: 4,
+  },
+  waterHero: { size: 40, lineHeight: 46 },
   motion: {
     /** Barras: grupos que sobem em sequência. */
     groups: 6,

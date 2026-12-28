@@ -16,6 +16,7 @@ import {
   fontWeights,
   lineHeights,
   spacing,
+  type DietAdherenceSummaryResponse,
   type LocalDate,
   type MealRhythm,
   type NutritionHistoryDay,
@@ -37,6 +38,7 @@ import {
   PROGRESS_MACROS,
   calorieBars,
   constancyDate,
+  dietTileOf,
   lastLoggedIndex,
   macroProgress,
   monthStarts,
@@ -63,14 +65,18 @@ export const SummarySection = memo(function SummarySection({
   days,
   today,
   format,
+  dietAdherence,
 }: {
   days: readonly NutritionHistoryDay[];
   today: LocalDate;
   format: ProgressFormat;
+  /** CP-N4.2 — aderência do período (o 3º número). */
+  dietAdherence?: DietAdherenceSummaryResponse;
 }) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const summary = useMemo(() => summarizeProgress(days, today), [days, today]);
+  const dietTile = dietTileOf(dietAdherence, summary.hasDiet);
   const statusColor = {
     inBand: colors.dataviz.textInBand,
     above: colors.dataviz.textAbove,
@@ -112,8 +118,16 @@ export const SummarySection = memo(function SummarySection({
           value={format.count(summary.goalHitDays)}
           label={t('progress.summary.goalHit', { count: summary.goalHitDays })}
         />
-        {summary.hasDiet ? (
-          // N4.2: a aderência à dieta entra aqui.
+        {dietTile.kind === 'followed' ? (
+          // CP-N4.2: % das refeições planejadas que foram seguidas (comi + em parte).
+          <StatTile
+            testID="progress-tile-diet"
+            value={t('progress.diet.percent', { value: format.percent(dietTile.ratio) })}
+            label={t('progress.summary.dietFollowed')}
+            accessibilityLabel={t('progress.summary.dietFollowedValueA11y', { percent: format.percent(dietTile.ratio) })}
+          />
+        ) : dietTile.kind === 'pending' ? (
+          // API anterior ao CP-N4.2: ainda sem o número.
           <StatTile
             testID="progress-tile-diet"
             value={t('progress.summary.noValue')}

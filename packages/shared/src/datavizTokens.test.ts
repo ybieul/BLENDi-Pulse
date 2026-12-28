@@ -101,3 +101,49 @@ describe('CP-N4.1 — medidas dos gráficos', () => {
     assert.ok(scale.includes(darkColors.brand.pulse));
   });
 });
+
+// ─── CP-N4.2 — rosca, cápsulas, pontos e barras ──────────────────────────────
+for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] as const) {
+  const palette = colors.dataviz;
+  describe(`CP-N4.2 — tema ${theme}`, () => {
+    it('marcas novas: 3:1 sobre o card', () => {
+      const marks = [
+        palette.dietEaten,
+        palette.dietPartial,
+        palette.dietDeviated,
+        palette.dietSkippedStripe,
+        palette.shareMeals,
+        palette.shareBlendStripe,
+        palette.doseTaken,
+        over(palette.doseMissed, palette.card),
+        palette.waterGradient[1],
+        palette.progressGradient[1],
+        over(palette.waterGoalLine, palette.card),
+      ];
+      for (const mark of marks) assert.ok(contrast(mark, palette.card) >= MARK_MIN, mark);
+    });
+
+    it('fatias cheias da rosca: claridades diferentes entre si (Pulei é listrado, Sem marcar é translúcido)', () => {
+      const slices = [palette.dietEaten, palette.dietPartial, palette.dietDeviated];
+      slices.forEach((a, i) => slices.slice(i + 1).forEach(b => assert.ok(contrast(a, b) >= LIGHTNESS_STEP_MIN, `${a} × ${b}`)));
+      assert.ok(contrast(palette.shareMeals, palette.shareBlendStripe) >= LIGHTNESS_STEP_MIN);
+    });
+
+    it('fora do stack e sem marcar ficam mais apagados que o anel de "não tomou"', () => {
+      const card = palette.card;
+      assert.ok(contrast(over(palette.doseOff, card), card) < contrast(over(palette.doseMissed, card), card));
+      assert.ok(contrast(over(palette.dietUnmarked, card), card) < contrast(palette.dietPartial, card));
+    });
+  });
+}
+
+describe('CP-N4.2 — medidas', () => {
+  it('frações entre 0 e 1 e mínimos abaixo dos máximos', () => {
+    for (const value of [dataviz.donut.widthShare, dataviz.donut.thicknessRatio, dataviz.capsules.belowGoalOpacity, dataviz.doses.dotRatio, dataviz.doses.offRatio]) {
+      assert.ok(value > 0 && value < 1, String(value));
+    }
+    assert.ok(dataviz.doses.offRatio < dataviz.doses.dotRatio);
+    assert.ok(dataviz.doses.minCell < dataviz.doses.maxCell);
+    assert.ok(dataviz.capsules.minWidth < dataviz.capsules.maxWidth);
+  });
+});

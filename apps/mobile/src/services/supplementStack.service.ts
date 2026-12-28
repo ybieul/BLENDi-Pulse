@@ -1,8 +1,8 @@
 import axios, { type AxiosError } from 'axios';
-import { calculateLevel } from '@blendi/shared';
+import { calculateLevel, type SupplementCheckInput } from '@blendi/shared';
 
 import { api } from '../config/api';
-import { getApiErrorTranslationKey } from '../utils/error.utils';
+import { getApiErrorTranslationKey, readRetryAfterMs } from '../utils/error.utils';
 import { handleMissionResponse, handleXPResponse } from '../utils/xp.utils';
 import type { TranslationKey } from '../locales/i18n';
 
@@ -56,6 +56,11 @@ export interface SupplementStackItem {
   consumedTodayCount?: number;
   checkedToday?: boolean;
   checkedAt?: string | null;
+  /**
+   * CP-N4.2 — ids dos toques de hoje que o servidor já aplicou: o Meu stack
+   * não soma de novo um toque da fila que já chegou. Ausente na API anterior.
+   */
+  todayRequestIds?: string[];
 }
 
 export interface SupplementCheckLog {
@@ -71,7 +76,11 @@ export class SupplementStackServiceError extends Error {
   constructor(
     message: string,
     public readonly translationKey: TranslationKey,
-    public readonly apiCode?: string
+    public readonly apiCode?: string,
+    /** CP-N4.2 — status HTTP; ausente = sem resposta (sem rede ou timeout): a fila lê. */
+    public readonly httpStatus?: number,
+    /** CP-N4.2 — espera pedida num 429 (Retry-After), em ms. */
+    public readonly retryAfterMs?: number
   ) {
     super(message);
     this.name = 'SupplementStackServiceError';
@@ -106,6 +115,8 @@ function toSupplementStackServiceError(error: unknown): SupplementStackServiceEr
       error.response?.data?.message ?? error.message,
       mapSupplementStackErrorTranslationKey(error),
       apiCode,
+      error.response?.status,
+      readRetryAfterMs(error),
     );
   }
 
@@ -133,10 +144,21 @@ export async function updateStack(stack: SupplementStackItem[]): Promise<Supplem
   }
 }
 
-export async function checkSupplement(supplementId: string): Promise<SupplementCheckLog> {
+/** CP-N4.2 — o dia e o id do toque (o reenvio da fila não conta duas vezes). Sem corpo = hoje no servidor. */
+export interface SupplementCheckRequestOptions {
+  signal?: AbortSignal;
+}
+
+export async function checkSupplement(
+  supplementId: string,
+  body?: SupplementCheckInput,
+  options: SupplementCheckRequestOptions = {},
+): Promise<SupplementCheckLog> {
   try {
     const response = await api.post<SupplementCheckResponse>(
-      `/supplement-stack/${encodeURIComponent(supplementId)}/check`
+      `/supplement-stack/${encodeURIComponent(supplementId)}/check`,
+      body,
+      { signal: options.signal },
     );
 
     handleXPResponse(response.data.data);
@@ -147,10 +169,15 @@ export async function checkSupplement(supplementId: string): Promise<SupplementC
   }
 }
 
-export async function uncheckSupplement(supplementId: string): Promise<void> {
+export async function uncheckSupplement(
+  supplementId: string,
+  body?: SupplementCheckInput,
+  options: SupplementCheckRequestOptions = {},
+): Promise<void> {
   try {
     await api.delete<SupplementDeleteResponse>(
-      `/supplement-stack/${encodeURIComponent(supplementId)}/check`
+      `/supplement-stack/${encodeURIComponent(supplementId)}/check`,
+      { ...(body ? { data: body } : {}), signal: options.signal },
     );
   } catch (error) {
     throw toSupplementStackServiceError(error);

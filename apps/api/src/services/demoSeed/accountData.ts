@@ -76,6 +76,7 @@ export const ACCOUNT_DATA_USER_FIELDS = [
   { field: 'lastLevelUp', why: 'último nível avisado (some com o XP)' },
   { field: 'blendCount', why: 'contador de blends' },
   { field: 'supplementStack', why: 'stack de suplementos (o cenário põe Creatina, Whey e Vitamina D)' },
+  { field: 'supplementStackHistory', why: 'histórico do stack (CP-N4.2: quando cada suplemento entrou e saiu)' },
   { field: 'targetMode', why: 'modo de meta (o cenário usa "Seguir minha dieta"; volta a "O BLENDi calcula" se apontava para a dieta apagada)' },
   { field: 'dietTargetsBasis', why: 'base da meta da dieta (o cenário usa os totais da nutricionista)' },
   { field: 'manualTargets', why: 'metas manuais (só copiadas; não mudam)' },
@@ -228,7 +229,7 @@ export async function wipeAccountData(db: SeedDb, userId: unknown): Promise<Reco
     { _id },
     {
       $set: { totalXP: 0, blendCount: 0, longestStreak: 0, supplementStack: [] },
-      $unset: { lastLevelUp: 1, targetNotice: 1 },
+      $unset: { lastLevelUp: 1, targetNotice: 1, supplementStackHistory: 1 },
     }
   );
   await users.updateOne({ _id, targetMode: 'diet' }, { $set: { targetMode: DEFAULT_TARGET_MODE } });
@@ -362,7 +363,16 @@ export async function restoreUserAfterClean(
   const _id = toObjectId(userId);
   const supplementIds = [...new Set(manifests.flatMap(manifest => manifest.supplementIds ?? []))];
   if (supplementIds.length > 0) {
-    await users.updateOne({ _id }, { $pull: { supplementStack: { supplementId: { $in: supplementIds } } } });
+    // CP-N4.2: sai também o histórico do stack dos suplementos do cenário.
+    await users.updateOne(
+      { _id },
+      {
+        $pull: {
+          supplementStack: { supplementId: { $in: supplementIds } },
+          supplementStackHistory: { supplementId: { $in: supplementIds } },
+        },
+      }
+    );
   }
   const blends = manifests.reduce((sum, manifest) => sum + (manifest.blendCount ?? 0), 0);
   if (blends > 0) {

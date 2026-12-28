@@ -15,19 +15,27 @@ import {
   fonts,
   fontSizes,
   fontWeights,
+  lineHeights,
+  opacities,
+  sizes,
   spacing,
 } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import type { SupplementStackItem } from '../../services/supplementStack.service';
+import type { SupplementStackRow } from '../../features/diary/supplementQueue.utils';
 
 const SECONDARY_TEXT_OPACITY = 0.6;
 const CHECK_CIRCLE_SIZE = spacing['2xl'] + spacing.md;
 const CHECK_CIRCLE_BORDER_WIDTH = spacing.xs;
 const ITEM_HEIGHT = spacing['7xl'];
 const ITEM_PADDING = spacing.lg + spacing.xs;
-const CHECK_ICON_SIZE = 16;
-const COUNT_INSIDE_SIZE = 14;
+const CHECK_ICON_SIZE = sizes.iconSm;
+const COUNT_INSIDE_SIZE = sizes.iconXs;
+/** CP-N4.2 — medidas do texto em tokens (antes, números soltos). */
+const NAME_LINE_HEIGHT = Math.round(fontSizes.md * lineHeights.tight);
+const META_LINE_HEIGHT = Math.round(fontSizes.xs * lineHeights.normal);
+const FULL_OPACITY = 1;
+const LONG_PRESS_DELAY_MS = 220;
 const TOGGLE_ANIMATION_DURATION_MS = 200;
 const RIGHT_ZONE_WIDTH = 64;
 const PROGRESS_SCALE = 1.12;
@@ -49,7 +57,8 @@ const TIMING_TRANSLATION_KEYS = {
 } as const;
 
 export interface SupplementCheckItemProps {
-  supplement: SupplementStackItem;
+  /** CP-N4.2 — com `pendingSync`: há toque esperando internet (nuvem). */
+  supplement: SupplementStackRow;
   onIncrement: () => void;
   onDecrement: () => void;
   /** `isPending` da mutation compartilhada de progresso — desabilita o check enquanto uma chamada está em voo. */
@@ -162,7 +171,7 @@ export function SupplementCheckItem({
       alignItems: 'center',
       minHeight: ITEM_HEIGHT,
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: CONTAINER_BORDER,
       backgroundColor: CONTAINER_BACKGROUND,
       padding: ITEM_PADDING,
@@ -199,38 +208,43 @@ export function SupplementCheckItem({
     nameText: {
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: fontSizes.md,
       fontWeight: fontWeights.medium,
-      lineHeight: 18,
+      lineHeight: NAME_LINE_HEIGHT,
     },
     metaText: {
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: fontSizes.xs,
       fontWeight: fontWeights.regular,
-      lineHeight: 16,
+      lineHeight: META_LINE_HEIGHT,
       opacity: SECONDARY_TEXT_OPACITY,
     },
     rightZone: {
       width: RIGHT_ZONE_WIDTH,
       marginLeft: spacing.md,
       alignItems: 'flex-end',
-      justifyContent: 'center',
+      justifyContent: 'flex-end',
     },
     progressCountText: {
       color: colors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
       fontWeight: fontWeights.medium,
-      opacity: 0.5,
+      opacity: opacities.disabled,
     },
     progressCountTextPartial: {
       color: colors.brand.pulse,
-      opacity: 1,
+      opacity: FULL_OPACITY,
     },
     progressCountTextComplete: {
       color: colors.feedback.success,
-      opacity: 1,
+      opacity: FULL_OPACITY,
+    },
+    rightRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
     },
   });
 
@@ -239,11 +253,15 @@ export function SupplementCheckItem({
       <View style={styles.leftZone}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${supplement.name} ${progressLabel}`}
+          accessibilityLabel={
+            supplement.pendingSync
+              ? `${supplement.name} ${progressLabel}. ${t('track.supplementPendingSync')}`
+              : `${supplement.name} ${progressLabel}`
+          }
           accessibilityHint={t('track.supplementCheckHint')}
           disabled={isCheckPending}
           hitSlop={spacing.md}
-          delayLongPress={220}
+          delayLongPress={LONG_PRESS_DELAY_MS}
           onLongPress={handleDecrement}
           onPress={handleIncrement}
           style={styles.checkPressable}
@@ -283,7 +301,16 @@ export function SupplementCheckItem({
         </Text>
       </View>
 
-      <View style={styles.rightZone}>
+      <View style={[styles.rightZone, styles.rightRow]}>
+        {supplement.pendingSync ? (
+          <Ionicons
+            testID={`supplement-pending-${supplement.supplementId}`}
+            name="cloud-offline-outline"
+            size={sizes.iconSm}
+            color={colors.text.secondary}
+            accessibilityLabel={t('track.supplementPendingSync')}
+          />
+        ) : null}
         <Animated.Text
           numberOfLines={1}
           style={[

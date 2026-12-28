@@ -68,7 +68,7 @@ import {
   orderDietMealsByTime,
   parseDietMealTime,
   resolveClientMarkedAt,
-  resolveDayType,
+  targetDayTypeFor,
   resolveDietMealSlot,
   resolveTapOption,
   sumNutrients,
@@ -463,7 +463,7 @@ function toDayMark(log: StoredFoodLog): DietDayMark {
 
 /**
  * GET /diet-plan/day?date= — a dieta do dia para o card e o Diário: a versão
- * do dia, o tipo de dia (resolveDayType), as refeições desse tipo por
+ * do dia, o tipo de dia (targetDayTypeFor: grátis = all_days), as refeições desse tipo por
  * horário (sem horário no fim) mais as marcadas de outro tipo (S14), a
  * opção que o toque marca, os cadeados do grátis e a marcação de cada uma
  * (só o campo do registro — S7). Marcações de refeição que não existe mais
@@ -487,7 +487,10 @@ export async function getDietDay(user: TargetUser, date: LocalDate | undefined, 
   // agora se o dia é hoje (onde um toque agora cairia); outro dia → 'other'.
   const isToday = localDate === todayLocalDateKey(user.timezone, now);
   const pendingFallbackHour = isToday ? localHour(now, user.timezone) : null;
-  const dayTypeId = resolveDayType({ dayTypes: response.dayTypes }, localDate);
+  // CP-N4.2 (decisão do Gabriel, "alinhar o card"): o mesmo tipo de dia das
+  // metas e do Progresso — Pro pelo calendário; grátis, sempre all_days. A
+  // configuração por tipo fica guardada para quando a pessoa voltar ao Pro.
+  const dayTypeId = targetDayTypeFor({ dayTypes: response.dayTypes }, localDate, isPro);
   const markByMeal = new Map(marks.map(mark => [mark.dietMealId as string, mark]));
 
   const included = orderDietMealsByTime(

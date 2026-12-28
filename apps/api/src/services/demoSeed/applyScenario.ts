@@ -56,7 +56,7 @@ import mongoose from 'mongoose';
 
 import { FoodLogModel } from '../../models/FoodLog';
 import { SupplementLogModel } from '../../models/SupplementLog';
-import { UserModel, type IUserSupplement } from '../../models/User';
+import { UserModel, type IUserSupplement, type IUserSupplementPeriod } from '../../models/User';
 import { WeeklyReportModel } from '../../models/WeeklyReport';
 import { todayLocalDateKey } from '../../utils/timezone.utils';
 import { createBlendWithFoodLog, findBlendByClientRequestId } from '../blendFoodLog.service';
@@ -72,6 +72,7 @@ import { createSavedMeal, logSavedMeal } from '../savedMeal.service';
 import { afterDietTargetChange, beforeDietTargetChange, putTargets } from '../targets.service';
 import { createUserFood, loadIsPro } from '../userFood.service';
 import { createUserFoodLog } from '../userFoodLog.service';
+import { buildStackChange } from '../supplementStackHistory.service';
 import type { AccountDataCollection } from './accountData';
 import { deterministicUuid, type DemoEvent, type DemoEventType, type DemoScenario } from './generateScenario';
 import {
@@ -258,8 +259,18 @@ async function setStack(ctx: Context, keys: readonly DemoSupplementKey[], now: D
     }
     return { ...parsed, supplementId, order };
   });
-  await UserModel.findByIdAndUpdate(ctx.userId, { $set: { supplementStack: stack } }, { new: true, runValidators: true });
+  // CP-N4.2 — como o PUT: o histórico do stack no dia SIMULADO (a Vitamina D
+  // entra com addedAt do dia em que o cenário a põe).
   const today = todayLocalDateKey(ctx.user.timezone, now);
+  const current = await UserModel.findById(ctx.userId)
+    .select({ supplementStack: 1, supplementStackHistory: 1 })
+    .lean<{ supplementStack?: IUserSupplement[]; supplementStackHistory?: IUserSupplementPeriod[] }>();
+  const change = buildStackChange(current?.supplementStack ?? [], current?.supplementStackHistory ?? [], stack, today);
+  await UserModel.findByIdAndUpdate(
+    ctx.userId,
+    { $set: { supplementStack: change.supplementStack, supplementStackHistory: change.supplementStackHistory } },
+    { new: true, runValidators: true }
+  );
   await effects(ctx, today, now, today);
 }
 

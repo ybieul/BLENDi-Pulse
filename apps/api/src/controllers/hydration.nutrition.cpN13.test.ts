@@ -473,6 +473,13 @@ describe('CP-N1.3 — /nutrition/day e /history com água e suplementos', () => 
     assert.equal(byDay.get(day(-1))?.supplementsTaken, 1);
     assert.deepEqual(history.summary.hydration, { loggedDays: 2, totalMl: 2000, averageDailyMl: 1000 });
     assert.equal(db.calls.hydrationAggregate, 1);
+    // CP-N4.2: a 1ª leitura de um stack antigo (sem addedAt) faz UMA consulta
+    // a mais (a data do primeiro registro de cada um) e grava; as seguintes, não.
+    assert.equal(db.calls.supplementAggregate, 2);
+    db.calls.hydrationAggregate = 0;
+    db.calls.supplementAggregate = 0;
+    assert.equal((await call(`/nutrition/history?from=${day(-3)}&to=${day(0)}`)).status, 200);
+    assert.equal(db.calls.hydrationAggregate, 1);
     assert.equal(db.calls.supplementAggregate, 1);
   });
 

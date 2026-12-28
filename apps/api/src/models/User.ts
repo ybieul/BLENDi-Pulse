@@ -14,6 +14,7 @@ import argon2 from 'argon2';
 // schema) é a correção do CP-A.2.2: desacopla a validação de edição manual
 // do clamp do cálculo automático.
 import {
+  isLocalDate,
   ALLERGY_CODE_VALUES,
   BLENDI_MODELS,
   type BlendiModel as SharedBlendiModel,
@@ -89,6 +90,24 @@ export interface IUserSupplement {
   timing: SupplementTiming;
   isActive: boolean;
   order: number;
+  /**
+   * CP-N4.2 — dia local (YYYY-MM-DD, fuso da conta) em que o suplemento entrou
+   * (ou voltou a ficar ativo) no stack. Ausente em item anterior ao CP-N4.2:
+   * preenchido na primeira leitura/gravação (supplementStackHistory.service).
+   */
+  addedAt?: string;
+}
+
+/**
+ * CP-N4.2 — Um período que TERMINOU no stack (removido ou pausado). O período
+ * em curso é o próprio item do stack (addedAt). removedAt é exclusivo: o
+ * suplemento não estava no stack nesse dia.
+ */
+export interface IUserSupplementPeriod {
+  supplementId: string;
+  name: string;
+  addedAt: string;
+  removedAt: string;
 }
 
 export interface IUserNotificationPreferences {
@@ -260,6 +279,8 @@ export interface IUser {
   dailyFatTarget?: number;
   dailyHydrationTarget: number;
   supplementStack: IUserSupplement[];
+  /** CP-N4.2 — períodos encerrados do stack (no máximo SUPPLEMENT_STACK_HISTORY_MAX, os mais novos). */
+  supplementStackHistory?: IUserSupplementPeriod[];
   /**
    * CP-N1.4a — gravados SÓ pelo ponto único de efeitos
    * (services/dayEffects.service.ts). Para mostrar, use resolveEffectiveStreak
@@ -515,10 +536,26 @@ const userSupplementSchema = new mongoose.Schema<IUserSupplement>(
         message: 'errors.validation.integer',
       },
     },
+    // CP-N4.2 — sem `required`: item antigo não tem (migração preguiçosa).
+    addedAt: {
+      type: String,
+      required: false,
+      validate: { validator: (value: unknown) => value === undefined || isLocalDate(value), message: 'errors.validation.invalid_option' },
+    },
   },
   {
     _id: false,
   }
+);
+
+const userSupplementPeriodSchema = new mongoose.Schema<IUserSupplementPeriod>(
+  {
+    supplementId: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
+    addedAt: { type: String, required: true, validate: { validator: isLocalDate, message: 'errors.validation.invalid_option' } },
+    removedAt: { type: String, required: true, validate: { validator: isLocalDate, message: 'errors.validation.invalid_option' } },
+  },
+  { _id: false }
 );
 
 const userNotificationPreferencesSchema = new mongoose.Schema<IUserNotificationPreferences>(
@@ -879,6 +916,10 @@ const userSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
     supplementStack: {
       type: [userSupplementSchema],
       default: [],
+    },
+    supplementStackHistory: {
+      type: [userSupplementPeriodSchema],
+      default: undefined,
     },
     currentStreak: {
       type: Number,

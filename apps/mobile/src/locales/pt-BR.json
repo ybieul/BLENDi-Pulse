@@ -1517,34 +1517,10 @@
     "dailyTargetInvalid": "Informe um número inteiro entre 1 e 20.",
     "dailyTargetSummary_one": "1x/dia",
     "dailyTargetSummary_other": "{{count}}x/dia",
-    "supplements": {
-      "item_checked": "Tomado",
-      "item_unchecked": "Não tomado"
-    },
-    "history": {
-      "empty_title": "Nenhum blend ainda",
-      "empty_message": "Seus blends aparecerão aqui após a primeira sessão."
-    }
+    "supplementPendingSync": "Aguardando envio"
   },
   "history": {
-    "week": "Sem {{number}}",
-    "hydration": "Hidratação",
-    "supplements": "Suplementos",
-    "totalConsumed": "Total consumido",
-    "daysGoalReached": "Meta atingida",
-    "avgDaily": "Média diária",
-    "avgAdherence": "Adesão média",
-    "perfectDays": "Dias perfeitos",
-    "topSupplement": "Mais consistente",
-    "allBlends": "Todos os blends",
-    "freeBlend": "Blend livre",
-    "loadMore": "Carregar mais",
-    "allLoaded": "Todos os blends carregados",
-    "loadError": "Não foi possível carregar",
-    "noData": "Sem dados",
-    "partial": "Parcial",
-    "good": "Bom",
-    "perfect": "Perfeito"
+    "loadError": "Não foi possível carregar"
   },
   "profile": {
     "fields": {
@@ -2617,7 +2593,8 @@
       "hydration": "Água",
       "diet_meal": "Refeição da dieta",
       "user_food_log": "Meu alimento",
-      "saved_meal_log": "Refeição salva"
+      "saved_meal_log": "Refeição salva",
+      "supplement_check": "Suplemento"
     },
     "reasons": {
       "mealNotFound": "a refeição não está mais na dieta desse dia.",
@@ -3401,6 +3378,35 @@
       "step3": "Café da manhã é a média do primeiro registro do dia. Última refeição é a média do último, sem contar hoje.",
       "step4": "O horário de pico é a hora com mais registros. Precisamos de pelo menos {{count}}.",
       "note": "É uma estimativa: a hora do registro pode ser diferente da hora em que você comeu."
+    },
+    "progressDiet": {
+      "topic": "Minha dieta",
+      "title": "Minha dieta",
+      "what": "Quantas das refeições que a sua dieta planejava no período você seguiu: Comi ou Em parte.",
+      "step1": "Planejadas são as refeições da versão da dieta que valia em cada dia, do tipo de dia daquele dia. No plano grátis, todo dia usa o tipo Todos os dias.",
+      "step2": "Comi e Em parte (¼, ½ ou ¾) contam como seguida. Comi diferente e Pulei não contam. Refeição planejada sem marcação aparece como Sem marcar.",
+      "step3": "Hoje, uma refeição sem marcação só entra depois do horário dela mais {{minutes}} minutos. Sem horário, só entra quando você marcar.",
+      "step4": "Marcação de uma refeição que saiu da dieta, ou de outro tipo de dia, fica fora da conta. Calorias dos blends é a parte das calorias do período que veio dos blends.",
+      "note": "É um retrato do que você marcou, não uma nota. As calorias são estimativas."
+    },
+    "progressWater": {
+      "topic": "a água do período",
+      "title": "Água",
+      "what": "Quanta água você bebeu por dia e em quantos dias bateu a meta.",
+      "step1": "A média usa os dias já terminados em que você registrou água. Hoje aparece no gráfico, mas só entra na média quando terminar.",
+      "step2": "Cada cápsula é um dia e enche de baixo para cima. Mais forte: meta batida. Mais clara: abaixo da meta.",
+      "step3": "A linha tracejada é a meta. Se a meta mudou no período, a linha mostra a média das metas, e cada dia é comparado com a meta daquele dia.",
+      "note": "Meta 0 nunca conta como batida."
+    },
+    "progressSupplements": {
+      "topic": "os suplementos do período",
+      "title": "Suplementos",
+      "what": "Em quantos dias você tomou cada suplemento do seu stack.",
+      "step1": "Cada ponto é um dia. Ponto cheio: tomou todas as doses. Meio ponto: tomou parte das doses, e o dia não conta como tomado. Só o contorno: estava no stack e não tomou.",
+      "step2": "Antes de entrar no stack, depois de sair ou enquanto estava pausado, o dia não conta e aparece como um pontinho apagado.",
+      "step3": "Hoje, enquanto você não marca, o dia ainda não conta.",
+      "step4": "Seguidos são os dias em sequência, até ontem (ou hoje, se já marcou), com todas as doses. Olhamos até {{lookback}} dias para trás. No plano grátis, só os últimos {{freeDays}} dias.",
+      "note": "Um suplemento que saiu do stack continua aparecendo nos dias em que estava lá."
     }
   },
   "progress": {
@@ -3437,7 +3443,8 @@
       "dietFollowed": "da dieta seguida",
       "noValue": "—",
       "onlyToday": "A média aparece quando o dia de hoje terminar.",
-      "dietFollowedA11y": "Dieta seguida: ainda sem este número"
+      "dietFollowedA11y": "Dieta seguida: ainda sem este número",
+      "dietFollowedValueA11y": "Dieta seguida: {{percent}}% das refeições planejadas"
     },
     "calories": {
       "title": "Calorias por dia",
@@ -3495,6 +3502,84 @@
       "noValue": "—",
       "empty": "Registre pelo menos {{count}} refeições no próprio dia para ver o seu ritmo.",
       "a11y": "Relógio das refeições. Horário de pico: {{peak}}. Baseado em {{sample}} registros."
+    },
+    "diet": {
+      "title": "Minha dieta",
+      "subtitle": "Das refeições planejadas no período, quantas você seguiu. Toque numa fatia ou numa refeição para ver.",
+      "invite": "Monte a sua dieta com as refeições e veja aqui quanto dela você segue.",
+      "openDiet": "Montar minha dieta",
+      "goalsOnly": "A sua dieta tem só as metas do dia. Cadastre as refeições para acompanhar quanto você segue.",
+      "openMeals": "Cadastrar refeições",
+      "percent": "{{value}}%",
+      "followed": "seguida",
+      "donutA11y": "Dieta seguida em {{percent}}% de {{planned}} refeições planejadas",
+      "slices": {
+        "eaten": "Comi",
+        "partial": "Em parte",
+        "deviated": "Comi diferente",
+        "skipped": "Pulei",
+        "unmarked": "Sem marcar"
+      },
+      "sliceA11y_one": "{{name}}: {{percent}}%, {{count}} refeição",
+      "sliceA11y_other": "{{name}}: {{percent}}%, {{count}} refeições",
+      "portion": "{{portion}} ×{{count}}",
+      "portions": {
+        "quarter": "¼",
+        "half": "½",
+        "threeQuarters": "¾"
+      },
+      "byMeal": "Por refeição",
+      "mealA11y": "{{name}}: {{percent}}% seguida, {{followed}} de {{planned}}",
+      "mealDetail": "{{followed}} de {{planned}} vezes",
+      "outside_one": "{{count}} marcação de refeição fora da dieta do dia não entra na conta.",
+      "outside_other": "{{count}} marcações de refeições fora da dieta do dia não entram na conta.",
+      "blendShare": {
+        "title": "Calorias que vieram dos blends",
+        "meals": "Refeições",
+        "blends": "Blends (listrado)",
+        "a11y": "{{percent}}% das calorias do período vieram de blends"
+      }
+    },
+    "water": {
+      "title": "Água",
+      "liters": "L",
+      "volume": "{{value}} {{unit}}",
+      "perDay": "por dia, em média",
+      "target": "meta {{target}}",
+      "targetAverage": "meta média {{target}}",
+      "goalDays_one": "{{count}} dia na meta",
+      "goalDays_other": "{{count}} dias na meta",
+      "empty": "Registre a água do dia para ver a sua média aqui.",
+      "heroA11y": "Água: {{value}} {{line}}",
+      "a11y": "Gráfico de água por dia",
+      "hit": "Meta batida",
+      "below": "Abaixo da meta",
+      "goalLine": "Meta",
+      "goalLineAverage": "Meta média",
+      "tooltip": "{{day}} · {{value}} / {{target}}",
+      "tooltipNoTarget": "{{day}} · {{value}}",
+      "tooltipEmpty": "{{day}} · sem água",
+      "dayA11y": "{{day}}: {{value}} de {{target}}, {{status}}",
+      "dayNoTargetA11y": "{{day}}: {{value}}",
+      "dayEmptyA11y": "{{day}}: sem água registrada"
+    },
+    "supplements": {
+      "title": "Suplementos",
+      "subtitle": "Cada ponto é um dia. Antes de entrar no seu stack, o dia não conta.",
+      "invite": "Monte o seu stack de suplementos e acompanhe aqui os dias em que você tomou.",
+      "noneTaken": "Nenhum suplemento do seu stack valeu neste período ainda.",
+      "manage": "Gerenciar stack",
+      "days": "{{taken}} de {{eligible}} dias",
+      "streak_one": "{{count}} seguido",
+      "streak_other": "{{count}} seguidos",
+      "since": "desde {{date}}",
+      "rowA11y": "{{name}}: tomou em {{taken}} de {{eligible}} dias",
+      "states": {
+        "taken": "Tomou tudo",
+        "partial": "Em parte (meio ponto)",
+        "missed": "Não tomou",
+        "notInStack": "Fora do stack"
+      }
     }
   }
 }

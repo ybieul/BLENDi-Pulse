@@ -45,8 +45,13 @@ jest.mock('../../features/diary/diaryUndo', () => ({
 }));
 jest.mock('../../features/tutorial/TutorialAnchor', () => ({ TutorialAnchor: ({ children }: { children: ReactNode }) => children }));
 jest.mock('../../features/tutorial/useTutorialScrollRef', () => ({ useTutorialScrollRef: () => ({ current: null }) }));
-jest.mock('../../utils/offlineSubmit.utils', () => ({ isOfflineNow: () => false, logWaterOrQueue: jest.fn() }));
-jest.mock('../../utils/pendingBlends.utils', () => ({ pendingLogType: () => 'blend', isPendingLogOfCurrentAccount: () => true }));
+jest.mock('../../utils/offlineSubmit.utils', () => ({ isOfflineNow: () => false, logWaterOrQueue: jest.fn(), toggleSupplementOrQueue: jest.fn() }));
+jest.mock('../../utils/pendingBlends.utils', () => ({
+  pendingLogType: () => 'blend',
+  isPendingLogOfCurrentAccount: () => true,
+  isPendingMealLog: () => true,
+  getPendingSupplementChecks: () => [],
+}));
 jest.mock('../../utils/toast.events', () => ({ showToast: jest.fn() }));
 jest.mock('../queue/PendingQueueNotice', () => ({ PendingQueueNotice: () => null }));
 jest.mock('../track/MyStackSection', () => ({ MyStackSection: () => null }));

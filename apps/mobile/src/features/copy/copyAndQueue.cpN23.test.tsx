@@ -32,6 +32,8 @@ jest.mock('../../services/nutrition.service', () => ({
   copyFoodLogs: (...args: unknown[]) => mockCopyFoodLogs(...args) as unknown,
 }));
 jest.mock('../../services/hydration.service', () => ({ logWater: jest.fn() }));
+// CP-N4.2 — offlineSubmit também envia o check de suplemento.
+jest.mock('../../services/supplementStack.service', () => ({ checkSupplement: jest.fn(), uncheckSupplement: jest.fn() }));
 jest.mock('../../hooks/useIsPro', () => ({ useIsPro: () => true, invalidateProStatus: jest.fn() }));
 const mockTrackEvent = jest.fn();
 jest.mock('../../services/analytics.service', () => ({ trackEvent: (...args: unknown[]) => mockTrackEvent(...args) as unknown }));

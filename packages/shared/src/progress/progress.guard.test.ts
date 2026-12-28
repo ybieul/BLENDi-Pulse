@@ -17,6 +17,10 @@ const NEW_FILES = [
   `${MOBILE}/screens/HistoryScreen.tsx`,
   `${MOBILE}/utils/localDateFormat.ts`,
   'packages/shared/src/progress/progressRules.ts',
+  // CP-N4.2
+  'packages/shared/src/progress/progressSeries.ts',
+  `${MOBILE}/features/diary/supplementQueue.utils.ts`,
+  'apps/api/src/services/supplementStackHistory.service.ts',
 ];
 const CHANGED_FILES = [
   `${MOBILE}/screens/DiaryScreen.tsx`,
@@ -27,7 +31,6 @@ const CHANGED_FILES = [
   `${MOBILE}/components/ui/InfoButton.tsx`,
   `${MOBILE}/features/diary/diaryDay.utils.ts`,
   `${MOBILE}/features/diet/marking/useDiaryDietPlan.tsx`,
-  `${MOBILE}/hooks/useHistoryData.ts`,
   `${MOBILE}/config/cache.config.ts`,
   `${MOBILE}/config/queryClient.ts`,
   `${MOBILE}/config/persistedQueryValidation.ts`,
@@ -44,6 +47,23 @@ const CHANGED_FILES = [
   'apps/api/src/services/blendFoodLog.service.ts',
   'packages/shared/src/schemas/nutrition.ts',
   'packages/shared/src/analytics/events.ts',
+  // CP-N4.2 — check de suplemento pela fila, histórico do stack, Minha dieta.
+  `${MOBILE}/components/track/SupplementCheckItem.tsx`,
+  `${MOBILE}/services/supplementStack.service.ts`,
+  `${MOBILE}/utils/pendingBlends.utils.ts`,
+  `${MOBILE}/utils/offlineSubmit.utils.ts`,
+  `${MOBILE}/utils/reconnectSync.utils.ts`,
+  `${MOBILE}/utils/queueErrors.utils.ts`,
+  `${MOBILE}/utils/diaryServerDelete.utils.ts`,
+  'apps/api/src/controllers/supplementStack.controller.ts',
+  'apps/api/src/models/User.ts',
+  'apps/api/src/models/SupplementLog.ts',
+  'apps/api/src/services/dietMealLog.service.ts',
+  'apps/api/src/services/demoSeed/applyScenario.ts',
+  'apps/api/src/services/demoSeed/accountData.ts',
+  'packages/shared/src/schemas/supplementStack.ts',
+  'packages/shared/src/dates/streak.ts',
+  'packages/shared/src/progress/progressConstants.ts',
 ];
 
 /** Tira comentários e textos (datas, chaves e testIDs têm dígitos legítimos). */

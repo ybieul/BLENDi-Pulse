@@ -41,6 +41,11 @@
 // $unset/$push com $each/$slice no findOneAndUpdate. Registros das origens
 // novas (diet_plan, user_food, saved_meal) passam pela validação REAL do
 // Mongoose ao serem gravados.
+//
+// CP-N4.2 — DietPlan.find (versões do Progresso; o fake da dieta, instalado
+// depois, substitui), aggregate do SupplementLog agrupado por supplementId
+// com $min (migração do addedAt), updateOne do User com arrayFilters
+// ('supplementStack.$[s0].addedAt') e contagem de find por coleção.
 import { mock } from 'node:test';
 
 import mongoose from 'mongoose';
@@ -49,6 +54,7 @@ import { ActivityDayModel } from '../models/ActivityDay';
 import { BlendLogModel } from '../models/BlendLog';
 import { DailyMissionModel } from '../models/DailyMission';
 import { DailyTargetModel } from '../models/DailyTarget';
+import { DietPlanModel } from '../models/DietPlan';
 import { DIET_MARK_UNIQUE_INDEX_NAME, FoodLogModel } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel } from '../models/SupplementLog';
@@ -239,6 +245,8 @@ export interface FakeDb {
   dailyMissions: Doc[];
   /** CP-N1.4c */
   weeklyReports: Doc[];
+  /** CP-N4.2 — versões da dieta (só leitura: DietPlan.find). */
+  dietPlans: Doc[];
   /** CP-N1.4c — roda uma vez antes do próximo WeeklyReport.updateOne (corrida simulada). */
   beforeNextReportUpdate: (() => void) | null;
   /** Chamadas de updateOne/updateMany/aggregate (para conferir quantas consultas). */
@@ -253,6 +261,12 @@ export interface FakeDb {
     /** CP-N1.3 */
     hydrationAggregate: number;
     supplementAggregate: number;
+    /** CP-N4.2 — find por coleção (quantas consultas o histórico faz). */
+    foodLogFind: number;
+    dietPlanFind: number;
+    userFindById: number;
+    userUpdateOne: number;
+    supplementLogFind: number;
   };
   /** Próximo create do FoodLog falha com chave duplicada DEPOIS de outro gravar (corrida). */
   raceOnNextCreate: Doc | null;
@@ -272,6 +286,11 @@ const emptyCalls = () => ({
   streakUpdates: 0,
   hydrationAggregate: 0,
   supplementAggregate: 0,
+  foodLogFind: 0,
+  dietPlanFind: 0,
+  userFindById: 0,
+  userUpdateOne: 0,
+  supplementLogFind: 0,
 });
 
 export function installNutritionFakes(): FakeDb {
@@ -286,6 +305,7 @@ export function installNutritionFakes(): FakeDb {
     xpLogs: [],
     dailyMissions: [],
     weeklyReports: [],
+    dietPlans: [],
     beforeNextReportUpdate: null,
     calls: emptyCalls(),
     raceOnNextCreate: null,
@@ -302,6 +322,7 @@ export function installNutritionFakes(): FakeDb {
       this.xpLogs.length = 0;
       this.dailyMissions.length = 0;
       this.weeklyReports.length = 0;
+      this.dietPlans.length = 0;
       this.beforeNextReportUpdate = null;
       this.calls = emptyCalls();
       this.raceOnNextCreate = null;
@@ -338,24 +359,38 @@ export function installNutritionFakes(): FakeDb {
   }));
 
   // ─── User ──────────────────────────────────────────────────────────────────
-  mock.method(UserModel, 'findById', (id: unknown) =>
-    chain(() => {
+  mock.method(UserModel, 'findById', (id: unknown) => {
+    db.calls.userFindById += 1;
+    return chain(() => {
       const user = db.users.find(doc => same(doc._id, id));
       return user ? clone(user) : null;
-    })
-  );
+    });
+  });
   mock.method(UserModel, 'find', (filter: Filter) =>
     chain(() => clone(db.users.filter(item => matches(item, filter))))
   );
   // CP-N1.2 — blendCount ($inc). CP-N1.4a — streak: $inc streakRevision
   // (findByIdAndUpdate) e a gravação condicional (updateOne). streakUpdates
   // conta as gravações de currentStreak.
-  const applyUserUpdate = (user: Doc, update: unknown) => {
+  const applyUserUpdate = (user: Doc, update: unknown, options?: { arrayFilters?: Filter[] }) => {
     const record = update as { $inc?: Doc; $max?: Doc; $set?: Doc; $unset?: Doc; $pull?: Record<string, Filter> };
     if (record.$inc?.blendCount) db.calls.blendCountInc += 1;
     if (record.$set && 'currentStreak' in record.$set) db.calls.streakUpdates += 1;
     for (const [key, value] of Object.entries(record.$inc ?? {})) user[key] = Number(user[key] ?? 0) + Number(value);
     for (const [key, value] of Object.entries(record.$set ?? {})) {
+      // CP-N4.2 — 'lista.$[nome].campo' com arrayFilters: grava em cada
+      // elemento que casa com o filtro de `nome`.
+      const positional = /^([^.]+)\.\$\[([^\]]+)\]\.(.+)$/.exec(key);
+      if (positional) {
+        const [, listKey, name, field] = positional as unknown as [string, string, string, string];
+        const filter = (options?.arrayFilters ?? []).find(item => Object.keys(item).some(path => path.startsWith(`${name}.`)));
+        if (!filter) throw new Error(`fake: arrayFilters sem o filtro de ${name}`);
+        const elementFilter = Object.fromEntries(Object.entries(filter).map(([path, cond]) => [path.slice(name.length + 1), cond]));
+        for (const element of (user[listKey] as Doc[] | undefined) ?? []) {
+          if (matches(element, elementFilter)) element[field] = clone(value);
+        }
+        continue;
+      }
       // CP-N4.0 — caminho de ponto ('lastLevelUp.awardedAt') grava no subdocumento, como o Mongo.
       const parts = key.split('.');
       let target = user;
@@ -395,14 +430,15 @@ export function installNutritionFakes(): FakeDb {
       return clone(user);
     })
   );
-  mock.method(UserModel, 'updateOne', (filter: Filter, update: unknown) =>
-    chain(() => {
+  mock.method(UserModel, 'updateOne', (filter: Filter, update: unknown, options?: { arrayFilters?: Filter[] }) => {
+    db.calls.userUpdateOne += 1;
+    return chain(() => {
       const user = db.users.find(doc => matches(doc, filter));
       if (!user) return { matchedCount: 0, modifiedCount: 0 };
-      applyUserUpdate(user, update);
+      applyUserUpdate(user, update, options);
       return { matchedCount: 1, modifiedCount: 1 };
-    })
-  );
+    });
+  });
 
   // ─── XPLog e DailyMission (CP-N1.4b) ───────────────────────────────────────
   mock.method(XPLogModel, 'insertOne', async (input: Doc) => {
@@ -687,12 +723,21 @@ export function installNutritionFakes(): FakeDb {
       return doc ? clone(doc) : null;
     })
   );
-  mock.method(FoodLogModel, 'find', (filter: Filter) =>
-    chain(sort => {
+  mock.method(FoodLogModel, 'find', (filter: Filter) => {
+    db.calls.foodLogFind += 1;
+    return chain(sort => {
       const found = db.foodLogs.filter(item => matches(item, filter));
       return clone(sort ? sortDocs(found, sort) : found);
-    })
-  );
+    });
+  });
+  // CP-N4.2 — versões da dieta do Progresso (o fake da dieta substitui quando instalado).
+  mock.method(DietPlanModel, 'find', (filter: Filter) => {
+    db.calls.dietPlanFind += 1;
+    return chain(sort => {
+      const found = db.dietPlans.filter(item => matches(item, filter));
+      return clone(sort ? sortDocs(found, sort) : found);
+    });
+  });
   mock.method(FoodLogModel, 'create', async (input: Doc | Doc[]) => {
     if (db.failNextFoodLogCreate) {
       const failure = db.failNextFoodLogCreate;
@@ -818,13 +863,20 @@ export function installNutritionFakes(): FakeDb {
       throw new Error('fake: userId do $match precisa ser ObjectId');
     }
     const group = groupStage.$group as Record<string, unknown>;
-    if (group._id !== '$' + dayField) throw new Error('fake: agrupar só pelo campo de dia');
+    // CP-N4.2 — também por supplementId (primeiro registro de cada um, $min).
+    const groupField = String(group._id).replace('$', '');
+    if (groupField !== dayField && groupField !== 'supplementId') throw new Error('fake: agrupar só pelo campo de dia');
     const rows = new Map<string, Doc>();
     for (const doc of list.filter(item => matches(item, matchStage.$match as Filter))) {
-      const key = String(doc[dayField]);
+      const key = String(doc[groupField]);
       const row = rows.get(key) ?? { _id: key };
       for (const [field, spec] of Object.entries(group)) {
         if (field === '_id') continue;
+        if ('$min' in (spec as Doc)) {
+          const value = doc[String((spec as { $min: string }).$min).replace('$', '')];
+          if (row[field] === undefined || compare(value, row[field]) < 0) row[field] = value;
+          continue;
+        }
         const source = (spec as { $sum: unknown }).$sum;
         let value: number;
         if (typeof source === 'string') {
@@ -881,9 +933,10 @@ export function installNutritionFakes(): FakeDb {
       return doc ? { _id: doc._id } : null;
     })
   );
-  mock.method(SupplementLogModel, 'find', (filter: Filter) =>
-    chain(() => clone(db.supplementLogs.filter(item => matches(item, filter))))
-  );
+  mock.method(SupplementLogModel, 'find', (filter: Filter) => {
+    db.calls.supplementLogFind += 1;
+    return chain(() => clone(db.supplementLogs.filter(item => matches(item, filter))));
+  });
   // CP-N4.0 — o check do suplemento (seed de demonstração): findOne + create
   // com o índice único { userId, supplementId, logDate }.
   mock.method(SupplementLogModel, 'findOne', (filter: Filter) =>

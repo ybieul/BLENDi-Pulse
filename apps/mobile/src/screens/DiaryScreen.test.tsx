@@ -136,6 +136,9 @@ jest.mock('../utils/pendingBlends.utils', () => ({
   subscribePendingLogs: () => () => undefined,
   pendingLogType: (item: { type?: string }) => item.type ?? 'blend',
   isPendingLogOwnedBy: () => true,
+  // CP-N4.2 — check de suplemento na fila.
+  isPendingMealLog: (item: { type?: string }) => item.type !== 'hydration' && item.type !== 'supplement_check',
+  getPendingSupplementChecks: () => [],
   removePendingBlendByClientRequestId: (id: string) => mockRemoveByRequestId(id),
   holdPendingBlend: jest.fn(),
   releasePendingBlend: jest.fn(),

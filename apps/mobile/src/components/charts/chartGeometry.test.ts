@@ -1,4 +1,4 @@
-import { circle, columnAt, columnLayout, groupPaths, pointOnCircle, ringSector, roundedRect, spreadIndexes } from './chartGeometry';
+import { capsule, circle, columnAt, columnLayout, groupPaths, halfCircle, pointOnCircle, ringSector, roundedRect, sliceAt, spreadIndexes, wrapCells } from './chartGeometry';
 import { dotCellAt, dotCalendarMetrics } from './DotCalendar';
 
 describe('CP-N4.1 — geometria dos gráficos', () => {
@@ -42,5 +42,32 @@ describe('CP-N4.1 — geometria dos gráficos', () => {
     expect(dotCellAt(18 + cell * 12.5, cell * 6.5, cell, 13)).toEqual({ week: 12, weekday: 6 });
     expect(dotCellAt(5, 5, cell, 13)).toBeNull();
     expect(dotCellAt(18 + cell * 13.5, 5, cell, 13)).toBeNull();
+  });
+});
+
+describe('CP-N4.2 — geometria nova (rosca, cápsulas, pontos)', () => {
+  const ring = { cx: 50, cy: 50, inner: 30, outer: 40, slack: 4 };
+
+  it('fatia sob o toque: começa no topo e anda no sentido horário; fora do anel é null', () => {
+    const fractions = [0.25, 0.25, 0.5];
+    expect(sliceAt(60, 15, ring, fractions)).toBe(0); // logo à direita do topo
+    expect(sliceAt(85, 55, ring, fractions)).toBe(1); // lado direito, um pouco abaixo
+    expect(sliceAt(15, 50, ring, fractions)).toBe(2); // lado esquerdo
+    expect(sliceAt(50, 50, ring, fractions)).toBeNull(); // centro (o número grande)
+    expect(sliceAt(50, 0, ring, fractions)).toBeNull(); // fora
+    expect(sliceAt(60, 15, ring, [])).toBeNull();
+  });
+
+  it('cápsula apoiada embaixo, toda arredondada; meio ponto só com raio', () => {
+    expect(capsule(0, 100, 10, 40)).toBe(roundedRect(0, 60, 10, 40, 5));
+    expect(halfCircle(5, 5, 0)).toBe('');
+    expect(halfCircle(5, 5, 4)).toMatch(/^M5 1A4 4 0 0 0 5 9Z$/);
+  });
+
+  it('fila de pontos: uma linha quando cabe; quebra quando a célula ficaria pequena demais', () => {
+    expect(wrapCells(30, 300, { maxCell: 12, minCell: 6 })).toEqual({ cell: 10, perRow: 30, rows: 1 });
+    expect(wrapCells(7, 300, { maxCell: 12, minCell: 6 })).toEqual({ cell: 12, perRow: 7, rows: 1 });
+    expect(wrapCells(90, 300, { maxCell: 12, minCell: 6 })).toEqual({ cell: 6, perRow: 50, rows: 2 });
+    expect(wrapCells(0, 300, { maxCell: 12, minCell: 6 })).toEqual({ cell: 0, perRow: 0, rows: 0 });
   });
 });

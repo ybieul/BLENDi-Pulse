@@ -17,8 +17,15 @@ import {
   type LocalDateSpan,
   type NutritionHistoryDay,
   type NutritionHistoryResponse,
+  BLEND_PORTION_FRACTIONS,
+  DIET_ADHERENCE_SLICES,
+  PERCENT_SCALE,
+  hydrationSeries,
+  type DietAdherenceSlice,
+  type DietAdherenceSummaryResponse,
 } from '@blendi/shared';
 
+import type { CapsuleDay } from '../../components/charts/CapsuleColumns';
 import type { DailyBar } from '../../components/charts/DailyBarsWithBand';
 import type { DotCell } from '../../components/charts/DotCalendar';
 
@@ -193,4 +200,72 @@ export function monthStarts(calendar: ConstancyCalendar): Array<{ week: number; 
     .filter(({ date }) => monthOf(date) !== monthOf(addDays(date, -DAYS_PER_WEEK)) && monthOf(date) <= monthOf(calendar.today));
   const [first] = starts;
   return first && first.week < FIRST_MONTH_ROOM ? starts : [{ week: 0, date: calendar.from }, ...starts];
+}
+
+// ─── CP-N4.2 — Minha dieta ───────────────────────────────────────────────────
+
+/**
+ * O 3º número do Resumo: % da dieta seguida quando houve refeição planejada no
+ * período; senão, dias completos. API anterior ao CP-N4.2 (sem aderência) com
+ * dieta valendo: o traço de antes.
+ */
+export type DietTile = { kind: 'followed'; ratio: number } | { kind: 'pending' } | { kind: 'complete' };
+
+export function dietTileOf(adherence: DietAdherenceSummaryResponse | undefined, hasDiet: boolean): DietTile {
+  if (adherence && adherence.planned > 0 && adherence.followedPercent !== null) {
+    return { kind: 'followed', ratio: adherence.followedPercent / PERCENT_SCALE };
+  }
+  return !adherence && hasDiet ? { kind: 'pending' } : { kind: 'complete' };
+}
+
+export interface DietSliceView {
+  slice: DietAdherenceSlice;
+  count: number;
+  /** Parte das refeições planejadas (0–1). */
+  share: number;
+}
+
+/** As fatias da rosca, na ordem do shared (as vazias ficam: a legenda mostra 0%). */
+export function dietSlices(adherence: DietAdherenceSummaryResponse): DietSliceView[] {
+  return DIET_ADHERENCE_SLICES.map(slice => ({
+    slice,
+    count: adherence[slice],
+    share: adherence.planned > 0 ? adherence[slice] / adherence.planned : 0,
+  }));
+}
+
+/** "Em parte" por porção (¼ ½ ¾): índice em BLEND_PORTION_FRACTIONS e quantas vezes. */
+export function partialPortions(adherence: DietAdherenceSummaryResponse): Array<{ index: number; count: number }> {
+  return adherence.partialByFraction
+    .map(({ fraction, count }) => ({ index: BLEND_PORTION_FRACTIONS.findIndex(value => value === fraction), count }))
+    .filter(item => item.index >= 0 && item.count > 0)
+    .sort((a, b) => a.index - b.index);
+}
+
+// ─── CP-N4.2 — Água ──────────────────────────────────────────────────────────
+
+export interface WaterView {
+  days: Array<CapsuleDay & { localDate: LocalDate; targetMl: number }>;
+  /** Média dos dias terminados com água; null sem nenhum. */
+  averageMl: number | null;
+  goalDays: number;
+  /** A linha tracejada: a meta, ou a média das metas quando mudou. */
+  targetLineMl: number | null;
+  targetVaries: boolean;
+  hasWater: boolean;
+}
+
+export function waterView(days: readonly NutritionHistoryDay[], today: LocalDate): WaterView {
+  const series = hydrationSeries(
+    days.map(day => ({ localDate: day.localDate, totalMl: day.hydrationTotalMl, targetMl: day.targets.hydrationMl })),
+    today,
+  );
+  return {
+    days: series.days.map(day => ({ key: day.localDate, localDate: day.localDate, value: day.totalMl, hit: day.hit, targetMl: day.targetMl })),
+    averageMl: series.averageMl,
+    goalDays: series.goalDays,
+    targetLineMl: series.targetLineMl,
+    targetVaries: series.targetVaries,
+    hasWater: series.days.some(day => day.totalMl > 0),
+  };
 }

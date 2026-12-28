@@ -17,6 +17,7 @@ import { postDietMealLog, postSavedMealLog, postUserFoodLog } from '../features/
 import { createBlendLog } from '../services/blendLog.service';
 import { logWater } from '../services/hydration.service';
 import { createFoodLog } from '../services/nutrition.service';
+import { checkSupplement, uncheckSupplement } from '../services/supplementStack.service';
 import { updateItems } from '../services/shoppingList.service';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
@@ -157,6 +158,14 @@ async function sendPendingLog(item: PendingLog, signal: AbortSignal): Promise<Di
     case 'blend':
       await createBlendLog(toCreateBlendLogInput(item as PendingBlendLog), { signal });
       return null;
+    case 'supplement_check': {
+      // CP-N4.2 — o toque no suplemento, com o dia e o id do toque (idempotente no servidor).
+      const tap = item as Extract<PendingLog, { type: 'supplement_check' }>;
+      const body = { localDate: tap.body.localDate, clientRequestId: tap.body.clientRequestId };
+      if (tap.body.action === 'uncheck') await uncheckSupplement(tap.supplementId, body, { signal });
+      else await checkSupplement(tap.supplementId, body, { signal });
+      return null;
+    }
     default:
       return assertNever(type, 'tipo da fila');
   }
@@ -292,6 +301,8 @@ function invalidationKind(type: PendingLogType): DiaryChangeKind {
   switch (type) {
     case 'hydration':
       return 'water';
+    case 'supplement_check':
+      return 'supplement';
     case 'blend':
     case 'food':
     case 'diet_meal':
@@ -360,7 +371,7 @@ async function processPendingLogQueue(changes: SentChanges): Promise<void> {
           // CP-N3.3 (revisão): só a marcação QUE ESTE envio gravou, e só se
           // nada mais novo da mesma refeição/dia existe (lateDietMarkHandler).
           if (sink.response) await lateDietMarkHandler(item, sink.response).catch(() => undefined);
-        } else {
+        } else if (item.type !== 'supplement_check') {
           await deleteServerLogByClientRequestId(pendingLogType(item), requestId, item.localDate).catch(() => undefined);
         }
       }

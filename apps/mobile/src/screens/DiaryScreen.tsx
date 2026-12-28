@@ -112,6 +112,8 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
   }, []);
 
   const handleManageStack = useCallback(() => navigation.navigate('ManageStack'), [navigation]);
+  // CP-N4.2 — convite do Progresso (Minha dieta sem refeições).
+  const handleOpenDiet = useCallback(() => navigation.navigate('DietPlan'), [navigation]);
   // CP-N2.3: cadeado de copiar → paywall com a origem 'pro_feature'.
   const handleOpenPaywall = useCallback(
     () => openPaywall(navigation as unknown as NavigationProp<ParamListBase>, 'pro_feature'),
@@ -170,6 +172,8 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
           <HistoryScreen
             onOpenDay={handleOpenDay}
             onUnlockHistory={handleUnlockHistory}
+            onOpenDiet={handleOpenDiet}
+            onManageStack={handleManageStack}
             header={
               <Pressable
                 testID="diary-weekly-report"

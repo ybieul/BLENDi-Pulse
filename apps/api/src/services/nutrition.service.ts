@@ -15,10 +15,28 @@
 //   semanal e o seed usam); quem corta é getPlanHistory (rota /history) e o
 //   controller (rota /day).
 // • CP-N2.1: /day leva também os registros de água do dia (hydration.entries).
+// • CP-N4.2 — /history (getPlanHistory) leva também Minha dieta (aderência
+//   pela versão e pelo tipo de dia de cada dia), a parte das kcal que veio de
+//   blends e a série de cada suplemento (pelo histórico do stack). Número
+//   FIXO de consultas, qualquer que seja o período (nenhuma por dia): um find
+//   do FoodLog (ritmo + blends + marcações), um das versões da dieta, um do
+//   User (stack + histórico) e um do SupplementLog.
 
 import {
+  SUPPLEMENT_STREAK_LOOKBACK_DAYS,
+  addDays,
+  blendCaloriesShare,
   buildMealRhythm,
   calorieFloorFor,
+  dietAdherenceSummary,
+  dietDayPlan,
+  dietVersionOn,
+  hydrationGoalHit,
+  localMinutesOfDay,
+  supplementDaySeries,
+  type DietAdherenceDayInput,
+  type DietAdherenceMarkLike,
+  type SupplementDoseLog,
   completenessLevel,
   getCalorieGoalXpRange,
   isBelowFloorKcal,
@@ -37,16 +55,23 @@ import {
 } from '@blendi/shared';
 import mongoose from 'mongoose';
 
+import { DietPlanModel, type IDietPlan } from '../models/DietPlan';
 import { FoodLogModel, type IFoodLog } from '../models/FoodLog';
 import { HydrationLogModel } from '../models/HydrationLog';
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
-import { UserModel, type IUserSupplement } from '../models/User';
-import { getRemovedSupplementDailyTargetCount, getSupplementDailyTargetCount } from '../utils/supplementProgress.utils';
+import { UserModel, type IUserSupplement, type IUserSupplementPeriod } from '../models/User';
+import { getEntitlement } from '../utils/entitlement.utils';
+import {
+  getRemovedSupplementDailyTargetCount,
+  getSupplementConsumedCount,
+  getSupplementDailyTargetCount,
+} from '../utils/supplementProgress.utils';
 import { planHistoryWindow } from '../utils/planHistory.utils';
 import { todayLocalDateKey } from '../utils/timezone.utils';
 import { getTargetsForDate, getTargetsForDates, type TargetUser } from './dailyTarget.service';
 import { serializeFoodLog } from './foodLog.service';
 import { findHydrationEntriesForDay, sumHydrationByDay } from './hydration.service';
+import { ensureStackAddedAt, stackPeriods } from './supplementStackHistory.service';
 
 /** Status que não somam nas calorias do dia. */
 const NOT_COUNTED_STATUSES: ReadonlyArray<IFoodLog['status']> = ['skipped'];
@@ -157,7 +182,7 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
       remainingMl: roundNutrient(targets.hydrationMl - hydrationTotalMl),
       // CP-N2.1: meta 0 nunca conta (a mesma regra do XP — dayGoals — e do
       // relatório). Antes, 0 ml com meta 0 dava "batida" só aqui.
-      goalHit: targets.hydrationMl > 0 && hydrationTotalMl >= targets.hydrationMl,
+      goalHit: hydrationGoalHit(hydrationTotalMl, targets.hydrationMl),
       entries: hydrationEntries.map(entry => ({
         id: String(entry._id),
         amountMl: entry.amountMl,
@@ -327,16 +352,150 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
 
 // ─── CP-N4.1 — Progresso ─────────────────────────────────────────────────────
 
-/** Ritmo das refeições do intervalo. Só data, hora e status saem do banco. */
-async function mealRhythmBetween(user: TargetUser, from: LocalDate, to: LocalDate, today: LocalDate): Promise<MealRhythm> {
-  const logs = await FoodLogModel.find({
-    userId: toObjectId(user._id),
-    localDate: { $gte: from, $lte: to },
-    status: { $nin: NOT_COUNTED_STATUSES },
-  })
-    .select({ localDate: 1, createdAt: 1, clientMarkedAt: 1, status: 1 })
-    .lean<MealRhythmEntry[]>();
-  return buildMealRhythm(logs, user.timezone, today);
+/** O que sai do FoodLog para o Progresso: ritmo, blends e marcações da dieta. Nada de itens. */
+type ProgressFoodLog = Pick<IFoodLog, 'createdAt' | 'clientMarkedAt' | 'status' | 'source' | 'dietMealId' | 'portionFraction'> & {
+  localDate: LocalDate;
+  totals?: { calories?: number };
+};
+
+/** UMA consulta para o ritmo, a parte dos blends e a aderência. */
+function progressFoodLogsBetween(user: TargetUser, from: LocalDate, to: LocalDate): Promise<ProgressFoodLog[]> {
+  return FoodLogModel.find({ userId: toObjectId(user._id), localDate: { $gte: from, $lte: to } })
+    .select({
+      localDate: 1,
+      createdAt: 1,
+      clientMarkedAt: 1,
+      status: 1,
+      source: 1,
+      dietMealId: 1,
+      portionFraction: 1,
+      'totals.calories': 1,
+    })
+    .lean<ProgressFoodLog[]>();
+}
+
+type ProgressDietVersion = Pick<IDietPlan, 'activeFrom' | 'activeTo' | 'dayTypes' | 'meals'>;
+
+/** As versões da dieta que valeram em algum dia do intervalo (qualquer status), numa consulta. */
+async function dietVersionsBetween(user: TargetUser, from: LocalDate, to: LocalDate): Promise<ProgressDietVersion[]> {
+  const versions = await DietPlanModel.find({ userId: toObjectId(user._id), activeFrom: { $lte: to } })
+    .select({ activeFrom: 1, activeTo: 1, dayTypes: 1, meals: 1 })
+    .sort({ activeFrom: 1 })
+    .lean<ProgressDietVersion[]>();
+  return versions.filter(version => !version.activeTo || version.activeTo > from);
+}
+
+interface StackDoc {
+  supplementStack?: IUserSupplement[];
+  supplementStackHistory?: IUserSupplementPeriod[];
+}
+
+type ProgressSupplementLog = Pick<
+  ISupplementLog,
+  'supplementId' | 'supplementName' | 'logDate' | 'consumedCount' | 'snapshotDosage' | 'snapshotDailyTargetCount'
+>;
+
+/** Meta de doses de um registro: a do snapshot; sem snapshot, a do stack atual; sem nada, 1. */
+function doseTargetOf(log: ProgressSupplementLog, stack: ReadonlyMap<string, IUserSupplement>): number {
+  const fromSnapshot = getRemovedSupplementDailyTargetCount(log);
+  if (fromSnapshot !== null) return fromSnapshot;
+  const item = stack.get(log.supplementId);
+  return item ? getSupplementDailyTargetCount(item.dosage, item.dailyTargetCount) : 1;
+}
+
+interface ProgressExtras {
+  mealRhythm: MealRhythm;
+  dietAdherence: ReturnType<typeof dietAdherenceSummary> | null;
+  blendCaloriesShare: number | null;
+  supplements: { stackSize: number; items: ReturnType<typeof supplementDaySeries> };
+}
+
+/**
+ * CP-N4.2 — O que o Progresso precisa além do getHistory, de `from` a `to`
+ * (já cortado pelo plano). A sequência de cada suplemento olha até
+ * SUPPLEMENT_STREAK_LOOKBACK_DAYS para trás, mas nunca antes do que o plano
+ * deixa ver (`oldestReadable`).
+ */
+async function progressExtrasBetween(
+  user: TargetUser,
+  from: LocalDate,
+  to: LocalDate,
+  today: LocalDate,
+  oldestReadable: LocalDate | null,
+  now: Date
+): Promise<ProgressExtras> {
+  const lookback = addDays(today, 1 - SUPPLEMENT_STREAK_LOOKBACK_DAYS);
+  const streakFrom = oldestReadable && oldestReadable > lookback ? oldestReadable : lookback;
+  const logsFrom = streakFrom < from ? streakFrom : from;
+
+  const [foodLogs, versions, stackDoc, supplementLogs] = await Promise.all([
+    progressFoodLogsBetween(user, from, to),
+    dietVersionsBetween(user, from, to),
+    UserModel.findById(user._id).select({ supplementStack: 1, supplementStackHistory: 1 }).lean<StackDoc>(),
+    SupplementLogModel.find({ userId: toObjectId(user._id), logDate: { $gte: logsFrom, $lte: to } })
+      .select({ supplementId: 1, supplementName: 1, logDate: 1, consumedCount: 1, snapshotDosage: 1, snapshotDailyTargetCount: 1 })
+      .lean<ProgressSupplementLog[]>(),
+  ]);
+
+  // Ritmo: as mesmas entradas de antes (sem 'skipped').
+  const counted = foodLogs.filter(log => !NOT_COUNTED_STATUSES.includes(log.status));
+  const mealRhythm = buildMealRhythm(counted satisfies MealRhythmEntry[], user.timezone, today);
+
+  // Blends: kcal por origem dos registros que somam.
+  const caloriesBySource: Record<string, number> = {};
+  for (const log of counted) {
+    caloriesBySource[log.source] = (caloriesBySource[log.source] ?? 0) + (log.totals?.calories ?? 0);
+  }
+
+  // Minha dieta: a versão e o tipo de dia de CADA dia (grátis: all_days).
+  const isPro = getEntitlement(user).isPro;
+  const logsByDay = new Map<string, DietAdherenceMarkLike[]>();
+  for (const log of foodLogs) {
+    const list = logsByDay.get(log.localDate) ?? [];
+    list.push(log as DietAdherenceMarkLike);
+    logsByDay.set(log.localDate, list);
+  }
+  const dietDays: DietAdherenceDayInput[] = [];
+  if (versions.length > 0) {
+    for (const localDate of localDateRange(from, to)) {
+      const version = dietVersionOn(versions, localDate);
+      if (!version) continue;
+      dietDays.push({ localDate, ...dietDayPlan(version, localDate, isPro), logs: logsByDay.get(localDate) ?? [] });
+    }
+  }
+  const dietAdherence =
+    dietDays.length === 0 ? null : dietAdherenceSummary(dietDays, { today, nowMinutes: localMinutesOfDay(now, user.timezone) });
+
+  // Suplementos: período no stack (histórico) + registros.
+  const stack = await ensureStackAddedAt(toObjectId(user._id), stackDoc?.supplementStack ?? [], today);
+  const stackById = new Map(stack.map(item => [item.supplementId, item]));
+  const doses: SupplementDoseLog[] = supplementLogs.map(log => ({
+    supplementId: log.supplementId,
+    logDate: log.logDate as LocalDate,
+    consumedCount: getSupplementConsumedCount(log),
+    targetCount: doseTargetOf(log, stackById),
+    name: log.supplementName,
+  }));
+  const items = supplementDaySeries({
+    periods: stackPeriods(stack, stackDoc?.supplementStackHistory ?? []),
+    logs: doses,
+    span: { from, to },
+    today,
+    streakFrom,
+  });
+
+  return {
+    mealRhythm,
+    dietAdherence,
+    blendCaloriesShare: blendCaloriesShare(caloriesBySource),
+    supplements: { stackSize: stack.filter(item => item.isActive).length, items },
+  };
+}
+
+/** A aderência do período sem a lista por dia (ela vai em cada `days[i]`). */
+function adherenceForResponse(summary: NonNullable<ProgressExtras['dietAdherence']>) {
+  const { days: _days, ...rest } = summary;
+  return rest;
 }
 
 /**
@@ -344,6 +503,8 @@ async function mealRhythmBetween(user: TargetUser, from: LocalDate, to: LocalDat
  * refeições. O grátis recebe só os últimos FREE_HISTORY_DAYS dias (contando
  * hoje, no fuso da conta): o pedido é CORTADO, não recusado, e `lockedBefore`
  * diz a partir de onde há dados. Pedido inteiro fora do limite → `days` vazio.
+ * CP-N4.2: + dietAdherence, blendCaloriesShare e supplements (todos opcionais
+ * no contrato; o pedido inteiro bloqueado não leva nenhum).
  */
 export async function getPlanHistory(
   user: TargetUser,
@@ -372,13 +533,24 @@ export async function getPlanHistory(
     };
   }
 
-  const [history, mealRhythm] = await Promise.all([
+  const [history, extras] = await Promise.all([
     getHistory(user, window.from, to),
-    mealRhythmBetween(user, window.from, to, today),
+    progressExtrasBetween(user, window.from, to, today, window.oldestReadable, now),
   ]);
+  const adherenceByDay = new Map((extras.dietAdherence?.days ?? []).map(day => [day.localDate, day]));
   return {
     ...history,
-    summary: { ...history.summary, mealRhythm },
+    days: history.days.map(day => {
+      const adherence = adherenceByDay.get(day.localDate);
+      return adherence ? { ...day, dietAdherence: { planned: adherence.planned, followed: adherence.followed } } : day;
+    }),
+    summary: {
+      ...history.summary,
+      mealRhythm: extras.mealRhythm,
+      ...(extras.dietAdherence && { dietAdherence: adherenceForResponse(extras.dietAdherence) }),
+      blendCaloriesShare: extras.blendCaloriesShare,
+      supplements: extras.supplements,
+    },
     ...(lockedBefore && { lockedBefore }),
   };
 }

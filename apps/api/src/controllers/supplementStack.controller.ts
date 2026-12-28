@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
-import { updateSupplementStackSchema } from '@blendi/shared';
+import {
+  SUPPLEMENT_CHECK_REQUEST_IDS_MAX,
+  isStreakEligible,
+  supplementCheckSchema,
+  updateSupplementStackSchema,
+  type SupplementCheckInput,
+} from '@blendi/shared';
 import { SupplementLogModel, type ISupplementLog } from '../models/SupplementLog';
-import { UserModel, type IUserSupplement } from '../models/User';
+import { UserModel, type IUserSupplement, type IUserSupplementPeriod } from '../models/User';
 import { onDayChangedSafely, onTodayChangedSafely } from '../services/dayEffects.service';
 import { EMPTY_DAY_GOALS_RESULT } from '../services/dayGoals.service';
+import { assertWithinWindow } from '../services/foodLog.service';
+import { buildStackChange, ensureStackAddedAt } from '../services/supplementStackHistory.service';
 import {
   getSupplementConsumedCount,
   getSupplementDailyTargetCount,
@@ -15,11 +23,12 @@ import {
   VALIDATION_ERROR_CODE,
   VALIDATION_ERROR_MESSAGE,
 } from '../utils/error.utils';
-import { toLocalDate } from '../utils/timezone.utils';
+import { toLocalDate, todayLocalDateKey } from '../utils/timezone.utils';
 
 interface SupplementStackContext {
   timezone: string;
   supplementStack: IUserSupplement[];
+  supplementStackHistory: IUserSupplementPeriod[];
 }
 
 type SupplementLogRecord = ISupplementLog & {
@@ -175,7 +184,7 @@ function getSupplementRouteId(req: Request): string | undefined {
 
 async function getSupplementStackContext(userId: string): Promise<SupplementStackContext | null> {
   const user = await UserModel.findById(userId)
-    .select({ timezone: 1, supplementStack: 1 })
+    .select({ timezone: 1, supplementStack: 1, supplementStackHistory: 1 })
     .lean();
 
   if (!user) {
@@ -185,7 +194,39 @@ async function getSupplementStackContext(userId: string): Promise<SupplementStac
   return {
     timezone: user.timezone,
     supplementStack: user.supplementStack ?? [],
+    supplementStackHistory: user.supplementStackHistory ?? [],
   };
+}
+
+// ─── CP-N4.2 — check pela fila offline ───────────────────────────────────────
+//
+// Corpo opcional { localDate?, clientRequestId? } (supplementCheckSchema).
+// • Sem corpo (build antigo): hoje no fuso da conta, como antes.
+// • localDate: passa pela janela do diário (assertWithinWindow: o mesmo 400
+//   'foodLog/date-out-of-window' da água e da comida).
+// • clientRequestId: cada check/uncheck aplicado fica em requestIds do
+//   SupplementLog do dia (os SUPPLEMENT_CHECK_REQUEST_IDS_MAX mais novos). O
+//   reenvio do mesmo id responde 200 sem mudar a contagem e passa de novo
+//   pelo ponto único de efeitos (idempotente, como a água). Uncheck com id e
+//   sem registro no dia = nada a desfazer → 200 (o build antigo continua
+//   recebendo 404).
+// • Elegibilidade: a do dia do registro (isStreakEligible), decidida quando
+//   o registro é criado.
+
+type CheckBody = { ok: true; value: SupplementCheckInput } | { ok: false; error: ZodError };
+
+function readCheckBody(req: Request): CheckBody {
+  const parsed = supplementCheckSchema.safeParse(req.body ?? {});
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error };
+}
+
+function withRequestId(ids: readonly string[] | undefined, id: string | undefined): string[] | undefined {
+  if (!id) return ids ? [...ids] : undefined;
+  return [...(ids ?? []), id].slice(-SUPPLEMENT_CHECK_REQUEST_IDS_MAX);
+}
+
+function alreadyApplied(log: Pick<ISupplementLog, 'requestIds'> | null, id: string | undefined): boolean {
+  return Boolean(id && log?.requestIds?.includes(id));
 }
 
 export async function getStack(
@@ -237,6 +278,8 @@ export async function getStack(
           consumedTodayCount,
           checkedToday: consumedTodayCount >= dailyTargetCount,
           checkedAt: log ? log.createdAt.toISOString() : null,
+          // CP-N4.2 — o app não soma duas vezes um check da fila que já chegou.
+          ...(log?.requestIds && log.requestIds.length > 0 && { todayRequestIds: [...log.requestIds] }),
         };
       });
 
@@ -270,7 +313,7 @@ export async function updateStack(
     }
 
     const currentUser = await UserModel.findById(userId)
-      .select({ supplementStack: 1, timezone: 1 })
+      .select({ supplementStack: 1, supplementStackHistory: 1, timezone: 1 })
       .lean();
 
     if (!currentUser) {
@@ -284,7 +327,7 @@ export async function updateStack(
     );
     const usedIds = new Set<string>();
 
-    const supplementStack = parsed.data.map((item, index) => ({
+    const requested: IUserSupplement[] = parsed.data.map((item, index) => ({
       supplementId: getExistingSupplementId(rawItems[index], existingIds, usedIds) ?? randomUUID(),
       name: item.name,
       dosage: item.dosage,
@@ -294,11 +337,18 @@ export async function updateStack(
       order: index,
     }));
 
+    // CP-N4.2 — quem entrou, saiu, pausou ou voltou (histórico do stack).
+    const now = new Date();
+    const today = todayLocalDateKey(currentUser.timezone, now);
+    const previous = await ensureStackAddedAt(userId, currentUser.supplementStack ?? [], today);
+    const change = buildStackChange(previous, currentUser.supplementStackHistory ?? [], requested, today);
+
     const updatedUser = await UserModel.findByIdAndUpdate(
       userId,
       {
         $set: {
-          supplementStack,
+          supplementStack: change.supplementStack,
+          supplementStackHistory: change.supplementStackHistory,
         },
       },
       {
@@ -318,7 +368,7 @@ export async function updateStack(
     // são reconferidas (acrescentar um suplemento pode tirar o XP de
     // suplementos; completar o stack pode dar). Melhor esforço; a resposta
     // não muda de formato.
-    await onTodayChangedSafely(userId, currentUser.timezone, new Date());
+    await onTodayChangedSafely(userId, currentUser.timezone, now);
 
     res.status(200).json({
       success: true,
@@ -343,6 +393,12 @@ export async function checkSupplement(
       return;
     }
 
+    const body = readCheckBody(req);
+    if (!body.ok) {
+      sendValidationError(res, body.error);
+      return;
+    }
+
     const supplementId = getSupplementRouteId(req);
     const context = await getSupplementStackContext(userId);
     if (!context) {
@@ -362,8 +418,9 @@ export async function checkSupplement(
     }
 
     const now = new Date();
-    const localDate = toLocalDate(now, context.timezone);
-    const logDate = formatLocalDateKey(localDate);
+    const { clientRequestId } = body.value;
+    if (body.value.localDate !== undefined) assertWithinWindow(body.value.localDate, context.timezone, now);
+    const logDate = body.value.localDate ?? formatLocalDateKey(toLocalDate(now, context.timezone));
     const dailyTargetCount = getSupplementDailyTargetCount(
       supplement.dosage,
       supplement.dailyTargetCount,
@@ -376,6 +433,7 @@ export async function checkSupplement(
 
     if (!log) {
       try {
+        const streakEligible = isStreakEligible(logDate, context.timezone, now);
         const createdLog = await SupplementLogModel.create({
           userId,
           supplementId,
@@ -384,8 +442,9 @@ export async function checkSupplement(
           snapshotDailyTargetCount: supplement.dailyTargetCount,
           logDate,
           consumedCount: 1,
-          // CP-N1.4a: o check é sempre de hoje no fuso da conta → conta.
-          streakEligible: true,
+          // CP-N1.4a: elegível pelo dia do registro (sem localDate, hoje → conta).
+          streakEligible,
+          ...(clientRequestId && { requestIds: [clientRequestId] }),
         });
         // CP-N1.4b: XP e missão da meta (todos os ativos com a dose do dia)
         // saem do ponto único de efeitos.
@@ -394,7 +453,7 @@ export async function checkSupplement(
           context.timezone,
           [logDate],
           now,
-          logDate
+          streakEligible ? logDate : null
         );
 
         res.status(201).json({
@@ -425,17 +484,28 @@ export async function checkSupplement(
       return;
     }
 
-    const currentConsumedCount = getSupplementConsumedCount(log);
-    if (currentConsumedCount < dailyTargetCount) {
-      log.consumedCount = currentConsumedCount + 1;
-      log.supplementName = supplement.name;
-      log.snapshotDosage = supplement.dosage;
-      log.snapshotDailyTargetCount = supplement.dailyTargetCount;
+    // CP-N4.2: o reenvio do mesmo id não conta de novo.
+    if (!alreadyApplied(log, clientRequestId)) {
+      const currentConsumedCount = getSupplementConsumedCount(log);
+      if (currentConsumedCount < dailyTargetCount) {
+        log.consumedCount = currentConsumedCount + 1;
+        log.supplementName = supplement.name;
+        log.snapshotDosage = supplement.dosage;
+        log.snapshotDailyTargetCount = supplement.dailyTargetCount;
+      }
+      const requestIds = withRequestId(log.requestIds, clientRequestId);
+      if (requestIds) log.requestIds = requestIds;
       await log.save();
     }
     // CP-N1.4b: a segunda dose (ou a seguinte) também pode completar o stack
     // — antes este caminho nunca dava XP. Mesmo formato ({ log, xpAwarded }).
-    const goals = await supplementDaysChanged(userId, context.timezone, [logDate], now, logDate);
+    const goals = await supplementDaysChanged(
+      userId,
+      context.timezone,
+      [logDate],
+      now,
+      log.streakEligible !== false ? logDate : null
+    );
 
     res.status(200).json({
       success: true,
@@ -461,6 +531,12 @@ export async function uncheckSupplement(
       return;
     }
 
+    const body = readCheckBody(req);
+    if (!body.ok) {
+      sendValidationError(res, body.error);
+      return;
+    }
+
     const context = await getSupplementStackContext(userId);
     if (!context) {
       sendUserNotFound(res);
@@ -474,8 +550,9 @@ export async function uncheckSupplement(
     }
 
     const now = new Date();
-    const localDate = toLocalDate(now, context.timezone);
-    const logDate = formatLocalDateKey(localDate);
+    const { clientRequestId } = body.value;
+    if (body.value.localDate !== undefined) assertWithinWindow(body.value.localDate, context.timezone, now);
+    const logDate = body.value.localDate ?? formatLocalDateKey(toLocalDate(now, context.timezone));
 
     const existingLog = await SupplementLogModel.findOne({
       userId,
@@ -483,18 +560,22 @@ export async function uncheckSupplement(
       logDate,
     });
 
-    if (!existingLog) {
+    if (!existingLog && !clientRequestId) {
       sendSupplementLogNotFound(res);
       return;
     }
 
-    const currentConsumedCount = getSupplementConsumedCount(existingLog);
+    if (existingLog && !alreadyApplied(existingLog, clientRequestId)) {
+      const currentConsumedCount = getSupplementConsumedCount(existingLog);
 
-    if (currentConsumedCount <= 1) {
-      await existingLog.deleteOne();
-    } else {
-      existingLog.consumedCount = currentConsumedCount - 1;
-      await existingLog.save();
+      if (currentConsumedCount <= 1) {
+        await existingLog.deleteOne();
+      } else {
+        existingLog.consumedCount = currentConsumedCount - 1;
+        const requestIds = withRequestId(existingLog.requestIds, clientRequestId);
+        if (requestIds) existingLog.requestIds = requestIds;
+        await existingLog.save();
+      }
     }
     await supplementDaysChanged(userId, context.timezone, [logDate], now);
 
@@ -545,9 +626,24 @@ export async function deleteFromStack(
     // dia deixa de ser ativo, então só HOJE passa pelo ponto único (é mudança
     // de stack, como no PUT: o stack pode ter ficado completo e dar o XP de
     // suplementos).
+    // CP-N4.2 — o período dele no stack fecha hoje (histórico do stack).
+    const now = new Date();
+    const today = todayLocalDateKey(context.timezone, now);
+    const previous = await ensureStackAddedAt(userId, context.supplementStack, today);
+    const change = buildStackChange(
+      previous,
+      context.supplementStackHistory,
+      previous.filter(item => item.supplementId !== supplementId),
+      today
+    );
     const updatedUser = await UserModel.findByIdAndUpdate(
       userId,
-      { $pull: { supplementStack: { supplementId } } },
+      {
+        $set: {
+          supplementStack: change.supplementStack,
+          supplementStackHistory: change.supplementStackHistory,
+        },
+      },
       { new: true, runValidators: true }
     )
       .select({ supplementStack: 1 })
@@ -558,7 +654,7 @@ export async function deleteFromStack(
       return;
     }
 
-    await onTodayChangedSafely(userId, context.timezone, new Date());
+    await onTodayChangedSafely(userId, context.timezone, now);
 
     res.status(200).json({
       success: true,

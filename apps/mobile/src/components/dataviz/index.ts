@@ -1,4 +1,4 @@
-export { ChartLegend, type ChartLegendItem } from './ChartLegend';
+export { ChartLegend, LegendMark, type ChartLegendItem } from './ChartLegend';
 export { ChartTooltip } from './ChartTooltip';
 export { HeroCard } from './HeroCard';
 export { LockedOverlay } from './LockedOverlay';

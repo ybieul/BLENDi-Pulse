@@ -6,7 +6,10 @@ import {
   CALORIE_BAND_MIN_RATIO,
   COMPLETE_DAY_PROTEIN_RATIO,
   CONSTANCY_WEEKS,
+  FREE_HISTORY_DAYS,
+  MEAL_ON_TIME_WINDOW_MINUTES,
   MEAL_RHYTHM_MIN_SAMPLE,
+  SUPPLEMENT_STREAK_LOOKBACK_DAYS,
   WEIGHT_LOSS_CALORIE_GOAL_XP_MAX_RATIO,
   WEIGHT_LOSS_CALORIE_GOAL_XP_MIN_RATIO,
 } from '@blendi/shared';
@@ -44,6 +47,19 @@ export const PROGRESS_INFO = {
   progressRhythm: {
     steps: ['info.progressRhythm.step1', 'info.progressRhythm.step2', 'info.progressRhythm.step3', 'info.progressRhythm.step4'],
     values: { count: MEAL_RHYTHM_MIN_SAMPLE },
+  },
+  // CP-N4.2
+  progressDiet: {
+    steps: ['info.progressDiet.step1', 'info.progressDiet.step2', 'info.progressDiet.step3', 'info.progressDiet.step4'],
+    values: { minutes: MEAL_ON_TIME_WINDOW_MINUTES },
+  },
+  progressWater: {
+    steps: ['info.progressWater.step1', 'info.progressWater.step2', 'info.progressWater.step3'],
+    values: {},
+  },
+  progressSupplements: {
+    steps: ['info.progressSupplements.step1', 'info.progressSupplements.step2', 'info.progressSupplements.step3', 'info.progressSupplements.step4'],
+    values: { lookback: SUPPLEMENT_STREAK_LOOKBACK_DAYS, freeDays: FREE_HISTORY_DAYS },
   },
 } as const satisfies Record<string, { steps: readonly TranslationKey[]; values: Record<string, number> }>;
 

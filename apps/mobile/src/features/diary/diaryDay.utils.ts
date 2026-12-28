@@ -27,6 +27,7 @@ import {
   type PendingHydrationLog,
   type PendingLog,
   type PendingMealLog,
+  isPendingMealLog,
 } from '../../utils/pendingBlends.utils';
 import { diaryItemKey } from './diaryUndo';
 
@@ -140,7 +141,8 @@ export function pendingTotals(pending: PendingMealLog): NutrientTotals {
     case 'blend':
       return blendTotals(pending as PendingBlendLog);
     case 'hydration':
-      // Água não é linha de refeição (o tipo PendingMealLog já a exclui).
+    case 'supplement_check':
+      // Água e suplemento não são linha de refeição (o tipo PendingMealLog já os exclui).
       return { calories: 0, protein: 0, carbs: 0, fat: 0 };
     default:
       return assertNever(type, 'tipo da fila');
@@ -196,7 +198,8 @@ export function buildMealGroups(
   const seenPending = new Set<string>();
   for (const pending of pendingBlends) {
     // CP-N2.3: água pendente aparece na lista de água (pendingWaterEntries).
-    if (pending.type === 'hydration') continue;
+    // CP-N4.2: o check de suplemento, no Meu stack.
+    if (!isPendingMealLog(pending)) continue;
     if (pending.localDate !== localDate) continue;
     if (pending.type === 'diet_meal' && pendingMarks.get(pending.mealId) !== pending) continue;
     const requestId = pending.clientRequestId.toLowerCase();
@@ -311,7 +314,7 @@ export function isDeletableSource(source: FoodLogResponse['source']): boolean {
 
 /** CP-N2.3 — o dia tem algum registro de comida (blend, manual, cópia…) do servidor ou da fila? */
 export function dayHasFood(logs: ReadonlyArray<FoodLogResponse>, pending: ReadonlyArray<PendingLog>, localDate: LocalDate): boolean {
-  return logs.length > 0 || pending.some(item => pendingLogType(item) !== 'hydration' && item.localDate === localDate);
+  return logs.length > 0 || pending.some(item => isPendingMealLog(item) && item.localDate === localDate);
 }
 
 /** CP-N2.3 — registros copiáveis de um dia (o servidor copia só eaten e deviated). */

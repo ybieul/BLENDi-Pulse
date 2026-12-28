@@ -1,6 +1,8 @@
 // CP-N4.1 — Progresso (segmento do Diário): resumo do período, calorias por
-// dia, macros, constância de 13 semanas e ritmo das refeições. Embaixo, as
-// seções ainda sem redesenho (água, suplementos e blends).
+// dia, macros, constância de 13 semanas e ritmo das refeições. CP-N4.2: e
+// Minha dieta, Água e Suplementos, todos do MESMO pedido do período
+// (/nutrition/history). As seções antigas (água, suplementos e a lista de
+// blends, com useHistoryData) saíram.
 //
 // • Período e Constância são pedidos separados: trocar o período não recarrega
 //   as 13 semanas.
@@ -17,8 +19,6 @@ import {
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from 'react-native';
 import {
   FREE_HISTORY_DAYS,
@@ -35,7 +35,6 @@ import {
 } from '@blendi/shared';
 
 import { PeriodPills, ScreenGlow } from '../components/dataviz';
-import { LegacyHistorySections } from '../features/progress/LegacyHistorySections';
 import { constancyCalendar } from '../features/progress/progressModel';
 import {
   CaloriesSection,
@@ -45,13 +44,13 @@ import {
   RhythmSection,
   SummarySection,
 } from '../features/progress/ProgressSections';
+import { DietSection, LockedHabitSections, SupplementsSection, WaterSection } from '../features/progress/HabitSections';
 import { ConstancySkeleton, PeriodSkeleton, ProgressEmpty, ProgressError, SavedNotice } from '../features/progress/ProgressStates';
 import { useProgressFormat } from '../features/progress/useProgressFormat';
 import { useProgressHistory } from '../features/progress/useProgressHistory';
 import { useRegister } from '../features/register/registerContext';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import { useHistoryData } from '../hooks/useHistoryData';
 import { useIsPro } from '../hooks/useIsPro';
 import { useToday } from '../hooks/useToday';
 import { trackEvent } from '../services/analytics.service';
@@ -66,9 +65,12 @@ export interface HistoryScreenProps {
   onOpenDay: (date: LocalDate) => void;
   /** Paywall com a origem do histórico bloqueado. */
   onUnlockHistory: () => void;
+  /** CP-N4.2 — convites: Minha dieta e Gerenciar stack. */
+  onOpenDiet: () => void;
+  onManageStack: () => void;
 }
 
-export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScreenProps) {
+export function HistoryScreen({ header, onOpenDay, onUnlockHistory, onOpenDiet, onManageStack }: HistoryScreenProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const format = useProgressFormat();
@@ -77,16 +79,12 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
   const isPro = useIsPro();
   const window = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-  const [revealedY, setRevealedY] = useState(0);
   const [period, setPeriod] = useState<ProgressPeriod>(PROGRESS_DEFAULT_PERIOD);
   const width = Math.max(0, (measuredWidth ?? window.width) - CHART_INSET);
 
   const beyondPlan = !isPro && period > FREE_HISTORY_DAYS;
   const progress = useProgressHistory(period, { today, isPro, enabled: !beyondPlan });
   const constancy = useProgressHistory('constancy', { today, isPro });
-  // As rotas antigas ainda não cortam o grátis: o app não pede além do plano.
-  const legacyPeriod = beyondPlan ? PROGRESS_DEFAULT_PERIOD : period;
-  const legacy = useHistoryData(legacyPeriod);
 
   const periodLocked = beyondPlan || progress.history?.lockedBefore !== undefined;
   const calendar = useMemo(
@@ -96,6 +94,7 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
   const days = progress.history?.days ?? [];
   const hasFood = (progress.history?.summary.loggedDays ?? 0) > 0;
   const rhythm = progress.history?.summary.mealRhythm;
+  const periodSummary = progress.history?.summary;
   const savedOn = progress.savedOn ?? constancy.savedOn;
   const lockedHint = t('progress.locked.hint', { days: FREE_HISTORY_DAYS });
 
@@ -117,14 +116,8 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
 
   const { refetch: refetchProgress } = progress;
   const { refetch: refetchConstancy } = constancy;
-  const { refetchHydrationSummary, refetchSupplementSummary, refetchBlendInfinite } = legacy;
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const anyFetching =
-    progress.isFetching ||
-    constancy.isFetching ||
-    legacy.isHydrationSummaryFetching ||
-    legacy.isSupplementSummaryFetching ||
-    legacy.isBlendInfiniteFetching;
+  const anyFetching = progress.isFetching || constancy.isFetching;
   useEffect(() => {
     if (!anyFetching) setIsRefreshing(false);
   }, [anyFetching]);
@@ -132,16 +125,7 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
     setIsRefreshing(true);
     if (!beyondPlan) refetchProgress();
     refetchConstancy();
-    void refetchHydrationSummary();
-    void refetchSupplementSummary();
-    void refetchBlendInfinite();
-  }, [beyondPlan, refetchBlendInfinite, refetchConstancy, refetchHydrationSummary, refetchProgress, refetchSupplementSummary]);
-
-  // Só cresce, e de uma tela em uma tela: rolar não re-renderiza a cada quadro.
-  const handleScroll = useCallback(({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const bottom = nativeEvent.contentOffset.y + nativeEvent.layoutMeasurement.height;
-    setRevealedY(current => (bottom > current + nativeEvent.layoutMeasurement.height / 2 ? bottom : current));
-  }, []);
+  }, [beyondPlan, refetchConstancy, refetchProgress]);
   const handleLayout = useCallback((event: LayoutChangeEvent) => setMeasuredWidth(event.nativeEvent.layout.width), []);
 
   const options = PROGRESS_PERIODS.map(value => ({
@@ -167,9 +151,34 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
     if (!hasFood) return <ProgressEmpty onRegister={pressRegister} />;
     return (
       <>
-        <SummarySection days={days} today={today} format={format} />
+        <SummarySection days={days} today={today} format={format} dietAdherence={periodSummary?.dietAdherence} />
         <CaloriesSection days={days} width={width} format={format} onOpenDay={onOpenDay} />
         <MacrosSection days={days} width={width} format={format} />
+      </>
+    );
+  };
+  // CP-N4.2 — Minha dieta, Água e Suplementos: do mesmo pedido do período
+  // (aparecem mesmo sem comida no período: água e suplemento contam sozinhos).
+  const renderHabits = () => {
+    if (periodLocked) return <LockedHabitSections period={period} width={width} onUnlock={onUnlockHistory} lockedHint={lockedHint} />;
+    if (!progress.history) return null;
+    return (
+      <>
+        <DietSection
+          adherence={periodSummary?.dietAdherence}
+          blendShare={periodSummary?.blendCaloriesShare}
+          width={width}
+          format={format}
+          onOpenDiet={onOpenDiet}
+        />
+        <WaterSection days={days} today={today} width={width} format={format} onOpenDay={onOpenDay} />
+        <SupplementsSection
+          supplements={periodSummary?.supplements}
+          span={progress.span}
+          width={width}
+          format={format}
+          onManageStack={onManageStack}
+        />
       </>
     );
   };
@@ -198,7 +207,6 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
         testID="progress-scroll"
         scrollEventThrottle={timeWheel.scrollThrottleMs}
         showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.brand.pulse} />}
         contentContainerStyle={styles.content}
       >
@@ -223,8 +231,7 @@ export function HistoryScreen({ header, onOpenDay, onUnlockHistory }: HistoryScr
         {renderPeriod()}
         {renderConstancy()}
         {!periodLocked && hasFood && rhythm ? <RhythmSection rhythm={rhythm} width={width} format={format} /> : null}
-
-        <LegacyHistorySections period={legacyPeriod} data={legacy} revealedY={revealedY} />
+        {renderHabits()}
       </ScrollView>
     </View>
   );

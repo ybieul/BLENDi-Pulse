@@ -1517,34 +1517,10 @@
     "dailyTargetInvalid": "Enter a whole number between 1 and 20.",
     "dailyTargetSummary_one": "1x/day",
     "dailyTargetSummary_other": "{{count}}x/day",
-    "supplements": {
-      "item_checked": "Taken",
-      "item_unchecked": "Not taken"
-    },
-    "history": {
-      "empty_title": "No blends yet",
-      "empty_message": "Your blends will appear here after your first session."
-    }
+    "supplementPendingSync": "Waiting to sync"
   },
   "history": {
-    "week": "Wk {{number}}",
-    "hydration": "Hydration",
-    "supplements": "Supplements",
-    "totalConsumed": "Total consumed",
-    "daysGoalReached": "Goal reached",
-    "avgDaily": "Daily average",
-    "avgAdherence": "Avg adherence",
-    "perfectDays": "Perfect days",
-    "topSupplement": "Most consistent",
-    "allBlends": "All blends",
-    "freeBlend": "Free blend",
-    "loadMore": "Load more",
-    "allLoaded": "All blends loaded",
-    "loadError": "Couldn't load data",
-    "noData": "No data",
-    "partial": "Partial",
-    "good": "Good",
-    "perfect": "Perfect"
+    "loadError": "Couldn't load data"
   },
   "profile": {
     "fields": {
@@ -2617,7 +2593,8 @@
       "hydration": "Water",
       "diet_meal": "Diet meal",
       "user_food_log": "My food",
-      "saved_meal_log": "Saved meal"
+      "saved_meal_log": "Saved meal",
+      "supplement_check": "Supplement"
     },
     "reasons": {
       "mealNotFound": "the meal is no longer in that day's diet.",
@@ -3401,6 +3378,35 @@
       "step3": "Breakfast is the average time of the first entry of the day. Last meal is the average of the last one, not counting today.",
       "step4": "The peak time is the hour with the most entries. We need at least {{count}}.",
       "note": "This is an estimate: the time of the entry can differ from the time you ate."
+    },
+    "progressDiet": {
+      "topic": "my diet",
+      "title": "My diet",
+      "what": "How many of the meals your diet planned in the period you followed: Ate it or Partly.",
+      "step1": "Planned meals come from the diet version in effect on each day, for that day's day type. On the free plan, every day uses the All days type.",
+      "step2": "Ate it and Partly (¼, ½ or ¾) count as followed. Ate something else and Skipped don't. A planned meal without a mark shows as Not marked.",
+      "step3": "Today, a meal without a mark only counts after its time plus {{minutes}} minutes. Without a time, it only counts once you mark it.",
+      "step4": "A mark for a meal that left the diet, or from another day type, isn't counted. Calories from blends is the share of the period's calories that came from blends.",
+      "note": "It's a picture of what you marked, not a grade. Calories are estimates."
+    },
+    "progressWater": {
+      "topic": "the period's water",
+      "title": "Water",
+      "what": "How much water you drank per day and on how many days you hit the target.",
+      "step1": "The average uses finished days on which you logged water. Today shows in the chart but only counts in the average once it's over.",
+      "step2": "Each capsule is a day and fills from the bottom up. Stronger: target met. Lighter: below target.",
+      "step3": "The dashed line is the target. If the target changed in the period, the line shows the average target, and each day is compared with that day's target.",
+      "note": "A target of 0 never counts as met."
+    },
+    "progressSupplements": {
+      "topic": "the period's supplements",
+      "title": "Supplements",
+      "what": "On how many days you took each supplement in your stack.",
+      "step1": "Each dot is a day. Full dot: took every dose. Half dot: took some doses, and the day doesn't count as taken. Outline only: it was in your stack and you didn't take it.",
+      "step2": "Before it joined your stack, after it left or while it was paused, the day doesn't count and shows as a faint small dot.",
+      "step3": "Today doesn't count until you mark it.",
+      "step4": "In a row counts consecutive days, up to yesterday (or today, if already marked), with every dose. We look back up to {{lookback}} days. On the free plan, only the last {{freeDays}} days.",
+      "note": "A supplement that left your stack still shows on the days it was there."
     }
   },
   "progress": {
@@ -3437,7 +3443,8 @@
       "dietFollowed": "of diet followed",
       "noValue": "—",
       "onlyToday": "The average shows up once today is over.",
-      "dietFollowedA11y": "Diet followed: this number is not available yet"
+      "dietFollowedA11y": "Diet followed: this number is not available yet",
+      "dietFollowedValueA11y": "Diet followed: {{percent}}% of planned meals"
     },
     "calories": {
       "title": "Calories per day",
@@ -3495,6 +3502,84 @@
       "noValue": "—",
       "empty": "Log at least {{count}} meals on the day itself to see your rhythm.",
       "a11y": "Meal clock. Peak time: {{peak}}. Based on {{sample}} entries."
+    },
+    "diet": {
+      "title": "My diet",
+      "subtitle": "Of the meals planned in this period, how many you followed. Tap a slice or a meal to see more.",
+      "invite": "Build your diet with meals and see here how much of it you follow.",
+      "openDiet": "Build my diet",
+      "goalsOnly": "Your diet only has daily targets. Add the meals to track how much you follow.",
+      "openMeals": "Add meals",
+      "percent": "{{value}}%",
+      "followed": "followed",
+      "donutA11y": "Diet followed in {{percent}}% of {{planned}} planned meals",
+      "slices": {
+        "eaten": "Ate it",
+        "partial": "Partly",
+        "deviated": "Ate something else",
+        "skipped": "Skipped",
+        "unmarked": "Not marked"
+      },
+      "sliceA11y_one": "{{name}}: {{percent}}%, {{count}} meal",
+      "sliceA11y_other": "{{name}}: {{percent}}%, {{count}} meals",
+      "portion": "{{portion}} ×{{count}}",
+      "portions": {
+        "quarter": "¼",
+        "half": "½",
+        "threeQuarters": "¾"
+      },
+      "byMeal": "By meal",
+      "mealA11y": "{{name}}: {{percent}}% followed, {{followed}} of {{planned}}",
+      "mealDetail": "{{followed}} of {{planned}} times",
+      "outside_one": "{{count}} mark of a meal outside the day's diet isn't counted.",
+      "outside_other": "{{count}} marks of meals outside the day's diet aren't counted.",
+      "blendShare": {
+        "title": "Calories that came from blends",
+        "meals": "Meals",
+        "blends": "Blends (striped)",
+        "a11y": "{{percent}}% of the period's calories came from blends"
+      }
+    },
+    "water": {
+      "title": "Water",
+      "liters": "L",
+      "volume": "{{value}} {{unit}}",
+      "perDay": "per day, on average",
+      "target": "target {{target}}",
+      "targetAverage": "average target {{target}}",
+      "goalDays_one": "{{count}} day on target",
+      "goalDays_other": "{{count}} days on target",
+      "empty": "Log your water to see your average here.",
+      "heroA11y": "Water: {{value}} {{line}}",
+      "a11y": "Water per day chart",
+      "hit": "Target met",
+      "below": "Below target",
+      "goalLine": "Target",
+      "goalLineAverage": "Average target",
+      "tooltip": "{{day}} · {{value}} / {{target}}",
+      "tooltipNoTarget": "{{day}} · {{value}}",
+      "tooltipEmpty": "{{day}} · no water",
+      "dayA11y": "{{day}}: {{value}} of {{target}}, {{status}}",
+      "dayNoTargetA11y": "{{day}}: {{value}}",
+      "dayEmptyA11y": "{{day}}: no water logged"
+    },
+    "supplements": {
+      "title": "Supplements",
+      "subtitle": "Each dot is a day. Before it joined your stack, a day doesn't count.",
+      "invite": "Build your supplement stack and track here the days you took them.",
+      "noneTaken": "No supplement in your stack applied to this period yet.",
+      "manage": "Manage stack",
+      "days": "{{taken}} of {{eligible}} days",
+      "streak_one": "{{count}} in a row",
+      "streak_other": "{{count}} in a row",
+      "since": "since {{date}}",
+      "rowA11y": "{{name}}: taken on {{taken}} of {{eligible}} days",
+      "states": {
+        "taken": "Took all",
+        "partial": "Partly (half dot)",
+        "missed": "Didn't take",
+        "notInStack": "Not in stack"
+      }
     }
   }
 }

@@ -22,6 +22,12 @@ export interface ISupplementLog {
    * ao CP-N1.4a (elegível).
    */
   streakEligible?: boolean;
+  /**
+   * CP-N4.2 — ids (clientRequestId) dos checks e unchecks já aplicados neste
+   * registro, os SUPPLEMENT_CHECK_REQUEST_IDS_MAX mais novos: o reenvio da
+   * fila offline não conta duas vezes. Ausente em registro antigo.
+   */
+  requestIds?: string[];
   createdAt: Date;
 }
 
@@ -69,6 +75,10 @@ const supplementLogSchema = new mongoose.Schema<ISupplementLog>(
     streakEligible: {
       type: Boolean,
       required: false,
+    },
+    requestIds: {
+      type: [String],
+      default: undefined,
     },
   },
   {

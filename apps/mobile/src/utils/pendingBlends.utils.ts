@@ -36,6 +36,14 @@
 // (buildDietMealLogSnapshot / computeItemNutrients) — nunca somam nos anéis.
 // Marcação da dieta: UMA por refeição por dia também na fila (decisão 1):
 // upsertPendingDietMeal tira a anterior da mesma (conta, dia, refeição).
+//
+// CP-N4.2 — supplement_check: check OU uncheck de um suplemento
+// (POST/DELETE /supplement-stack/:id/check) — supplementId + body
+// ({ action, localDate, clientRequestId }). Cada toque é um item, na ordem:
+// o uncheck feito sem internet entra na fila (não cancela o check que
+// espera — ele pode já estar no ar; check + uncheck chegam e se anulam, e o
+// clientRequestId de cada um impede contar duas vezes). Não é refeição nem
+// água: não aparece nas listas do Diário, só no Meu stack (otimista).
 
 import {
   MEAL_SLOTS,
@@ -62,7 +70,15 @@ const PENDING_BLEND_STORAGE_KEY = 'pending_blend_logs';
 
 const pendingBlendStorage = createAppStorage(PENDING_BLEND_STORAGE_ID);
 
-export const PENDING_LOG_TYPES = ['blend', 'food', 'hydration', 'diet_meal', 'user_food_log', 'saved_meal_log'] as const;
+export const PENDING_LOG_TYPES = [
+  'blend',
+  'food',
+  'hydration',
+  'diet_meal',
+  'user_food_log',
+  'saved_meal_log',
+  'supplement_check',
+] as const;
 export type PendingLogType = (typeof PENDING_LOG_TYPES)[number];
 
 interface PendingLogBase {
@@ -166,20 +182,48 @@ export interface PendingSavedMealLog extends PendingLogBase {
   preview: PendingLogPreview;
 }
 
+// ─── CP-N4.2 — check de suplemento ──────────────────────────────────────────
+
+export const SUPPLEMENT_CHECK_ACTIONS = ['check', 'uncheck'] as const;
+export type SupplementCheckAction = (typeof SUPPLEMENT_CHECK_ACTIONS)[number];
+
+export interface PendingSupplementCheckBody {
+  action: SupplementCheckAction;
+  clientRequestId: string;
+  localDate: LocalDate;
+}
+
+/** CP-N4.2 — toque no suplemento que espera internet. */
+export interface PendingSupplementCheckLog extends PendingLogBase {
+  type: 'supplement_check';
+  supplementId: string;
+  body: PendingSupplementCheckBody;
+}
+
 export type PendingLog =
   | PendingBlendLog
   | PendingFoodLog
   | PendingHydrationLog
   | PendingDietMealLog
   | PendingUserFoodLog
-  | PendingSavedMealLog;
+  | PendingSavedMealLog
+  | PendingSupplementCheckLog;
 
 export function pendingLogType(item: PendingLog): PendingLogType {
   return item.type ?? 'blend';
 }
 
-/** Registro de comida que espera (tudo menos água): aparece nas refeições do Diário. */
-export type PendingMealLog = Exclude<PendingLog, PendingHydrationLog>;
+/** Registro de comida que espera (tudo menos água e suplemento): aparece nas refeições do Diário. */
+export type PendingMealLog = Exclude<PendingLog, PendingHydrationLog | PendingSupplementCheckLog>;
+
+/** Tipos que viram linha de refeição no Diário. */
+export type PendingMealLogType = Exclude<PendingLogType, 'hydration' | 'supplement_check'>;
+
+/** O item da fila é de refeição (aparece nas refeições do Diário)? */
+export function isPendingMealLog(item: PendingLog): item is PendingMealLog {
+  const type = pendingLogType(item);
+  return type !== 'hydration' && type !== 'supplement_check';
+}
 
 /** CP-N1.2a — o que o fim do blend fixa: id do envio, dia, refeição e (CP-N1.4b) a hora. */
 export interface BlendSubmissionIds {
@@ -341,6 +385,14 @@ function normalizeItem(value: unknown): PendingLog | null {
     case 'saved_meal_log': {
       const item = value as PendingSavedMealLog;
       return typeof item.savedMealId === 'string' && isMealSlot(item.mealSlot) && isPreview(item.preview) ? item : null;
+    }
+    case 'supplement_check': {
+      const item = value as PendingSupplementCheckLog;
+      return typeof item.supplementId === 'string'
+        && item.supplementId.length > 0
+        && (SUPPLEMENT_CHECK_ACTIONS as readonly unknown[]).includes(item.body.action)
+        ? item
+        : null;
     }
     default:
       return assertNever(type, 'tipo da fila');
@@ -681,6 +733,41 @@ export function addPendingSavedMealLog(
   };
   enqueue(item);
   return item;
+}
+
+// ─── CP-N4.2 — check de suplemento ──────────────────────────────────────────
+
+/** Toque no suplemento sem internet (ou atrás de outro que espera — a ordem vale). */
+export function addPendingSupplementCheck(
+  supplementId: string,
+  body: PendingSupplementCheckBody,
+  loggedAt: Date = new Date(),
+): PendingSupplementCheckLog {
+  const base = baseFields(body.clientRequestId, body.localDate, loggedAt);
+  const item: PendingSupplementCheckLog = {
+    type: 'supplement_check',
+    ...base,
+    supplementId,
+    body: { ...body, clientRequestId: base.clientRequestId },
+  };
+  enqueue(item);
+  return item;
+}
+
+/** Toques que esperam do dia `localDate` (da conta logada), na ordem em que foram feitos. */
+export function getPendingSupplementChecks(
+  items: ReadonlyArray<PendingLog>,
+  localDate: LocalDate,
+): PendingSupplementCheckLog[] {
+  const owner = currentOwner();
+  return items
+    .filter(
+      (item): item is PendingSupplementCheckLog =>
+        item.type === 'supplement_check'
+        && item.localDate === localDate
+        && (owner === undefined || isPendingLogOwnedBy(item, owner)),
+    )
+    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
 }
 
 /** Re-enfileira um item que saiu (o "Tentar de novo"): tentativas zeradas, mesmo id e dia. */

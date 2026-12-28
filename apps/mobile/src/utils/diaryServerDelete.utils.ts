@@ -21,12 +21,12 @@ import type { DietMealLogResponse, FoodLogResponse, LocalDate } from '@blendi/sh
 import { deleteHydrationLog } from '../services/hydration.service';
 import { deleteFoodLog, getNutritionDay } from '../services/nutrition.service';
 import { assertNever } from './assertNever';
-import type { PendingLogType } from './pendingBlends.utils';
+import type { PendingLogType, PendingMealLogType } from './pendingBlends.utils';
 
 type FoodLogSource = FoodLogResponse['source'];
 
 /** Origem do FoodLog que cada tipo da fila cria (água não é FoodLog). */
-export function foodLogSourceOf(type: Exclude<PendingLogType, 'hydration'>): FoodLogSource {
+export function foodLogSourceOf(type: PendingMealLogType): FoodLogSource {
   switch (type) {
     case 'blend':
       return 'blend';
@@ -51,6 +51,8 @@ export async function deleteServerLogByClientRequestId(
 ): Promise<boolean> {
   const id = clientRequestId.toLowerCase();
   const day = await getNutritionDay(localDate);
+  // CP-N4.2: o check de suplemento não tem registro para apagar por id (o Diário não apaga).
+  if (type === 'supplement_check') return false;
   if (type === 'hydration') {
     const entry = (day.hydration.entries ?? []).find(item => item.clientRequestId?.toLowerCase() === id);
     if (!entry) return false;

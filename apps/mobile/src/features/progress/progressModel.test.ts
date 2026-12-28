@@ -4,11 +4,15 @@ import { exampleBars, exampleDots, exampleRhythm } from './progressExample';
 import {
   calorieBars,
   constancyCalendar,
+  dietSlices,
+  dietTileOf,
   lastLoggedIndex,
   levelOfDay,
   macroProgress,
   monthStarts,
+  partialPortions,
   summarizeProgress,
+  waterView,
 } from './progressModel';
 import { isRecentProgressKey, progressHistoryKey } from './progressQueryKeys';
 import { historyDay, historyOf } from './testing/historyFixture';
@@ -105,5 +109,47 @@ describe('CP-N4.1 — modelo do Progresso', () => {
     expect(isRecentProgressKey(key(addDays(TODAY, -2)), TODAY)).toBe(false);
     expect(isRecentProgressKey(key(addDays(TODAY, 1)), TODAY)).toBe(false);
     expect(isRecentProgressKey(['nutritionHistory', TODAY, TODAY], TODAY)).toBe(false);
+  });
+});
+
+describe('CP-N4.2 — modelo: Minha dieta e Água', () => {
+  const adherence = {
+    daysWithDiet: 3, planned: 10, followed: 7, eaten: 5, partial: 2, deviated: 1, skipped: 1, unmarked: 1,
+    followedPercent: 70, partialByFraction: [{ fraction: 0.75, count: 1 }, { fraction: 0.25, count: 1 }, { fraction: 0.33, count: 4 }],
+    byMeal: [], orphanMarks: 0, offDayTypeMarks: 0,
+  };
+
+  it('3º bloco: % seguida com refeições planejadas; "—" com dieta e servidor antigo; senão dias completos', () => {
+    expect(dietTileOf(adherence, true)).toEqual({ kind: 'followed', ratio: 0.7 });
+    expect(dietTileOf(undefined, true)).toEqual({ kind: 'pending' });
+    expect(dietTileOf(undefined, false)).toEqual({ kind: 'complete' });
+    expect(dietTileOf({ ...adherence, planned: 0, followedPercent: null }, true)).toEqual({ kind: 'complete' });
+  });
+
+  it('fatias na ordem do shared (as vazias ficam) e porções ¼ ½ ¾ em ordem, sem fração desconhecida', () => {
+    const slices = dietSlices(adherence);
+    expect(slices.map(slice => slice.slice)).toEqual(['eaten', 'partial', 'deviated', 'skipped', 'unmarked']);
+    expect(slices.reduce((sum, slice) => sum + slice.share, 0)).toBeCloseTo(1);
+    expect(dietSlices({ ...adherence, planned: 0 }).every(slice => slice.share === 0)).toBe(true);
+    expect(partialPortions(adherence).map(item => item.count)).toEqual([1, 1]);
+    expect(partialPortions(adherence)[0]?.index).toBeLessThan(partialPortions(adherence)[1]?.index ?? 0);
+  });
+
+  it('água: hoje fora da média; dia sem meta não bate; linha da meta média quando varia', () => {
+    const days = [
+      historyDay(addDays(TODAY, -2), { hydrationTotalMl: 3000 }),
+      historyDay(addDays(TODAY, -1), {
+        hydrationTotalMl: 1000,
+        targets: { ...historyDay(TODAY).targets, hydrationMl: 3500 },
+      }),
+      historyDay(TODAY, { hydrationTotalMl: 500 }),
+    ];
+    const view = waterView(days, TODAY);
+    expect(view.averageMl).toBe(2000);
+    expect(view.goalDays).toBe(1);
+    expect(view.days.map(day => day.hit)).toEqual([true, false, false]);
+    expect(view.targetVaries).toBe(true);
+    expect(view.hasWater).toBe(true);
+    expect(waterView([historyDay(TODAY, { hydrationTotalMl: 0 })], TODAY)).toMatchObject({ averageMl: null, hasWater: false });
   });
 });

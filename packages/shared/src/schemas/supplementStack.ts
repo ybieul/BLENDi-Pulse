@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
+import { localDateSchema } from '../dates';
 import { rangeErrorMessage } from '../utils/validationRange.utils';
+import { clientRequestIdSchema } from './nutrition';
 
 const supplementTimingValues = ['morning', 'preWorkout', 'postWorkout', 'evening', 'withMeal'] as const;
 const MAX_SUPPLEMENT_STACK_ITEMS = 20;
@@ -130,3 +132,18 @@ export const supplementHistorySchema = z.object({
   summary: z.object({ averageAdherence: z.number() }),
 });
 export type SupplementHistoryResponse = z.infer<typeof supplementHistorySchema>;
+
+// ─── CP-N4.2 — Check de suplemento pela fila offline ────────────────────────
+
+/**
+ * Corpo de POST e DELETE /supplement-stack/:id/check. Os dois campos são
+ * opcionais: o build antigo não manda corpo (dia = hoje no fuso da conta,
+ * sem proteção contra contar duas vezes). Com clientRequestId, o reenvio do
+ * mesmo id não muda nada (idempotente); localDate passa pela janela do
+ * diário (DATE_RULES), com o mesmo erro do FoodLog.
+ */
+export const supplementCheckSchema = z.object({
+  localDate: localDateSchema.optional(),
+  clientRequestId: clientRequestIdSchema.optional(),
+});
+export type SupplementCheckInput = z.infer<typeof supplementCheckSchema>;

@@ -875,6 +875,32 @@ describe('CP-N3.3 — GET /diet-plan/day', () => {
     assert.deepEqual(day.unmatchedMarks.map(item => [item.mealId, item.status]), [['rest_meal', 'eaten']]);
   });
 
+  it('CP-N4.2 — grátis: o card usa o tipo de dia das metas (all_days), não o do calendário; voltar ao Pro volta ao calendário', async () => {
+    me = addUser({ isPro: true });
+    oats = storedFood(me.user._id);
+    const weekday = localDateWeekday(today());
+    const dayTypes = [
+      { id: DIET_DEFAULT_DAY_TYPE_ID, name: 'Descanso', weekdays: [] },
+      { id: 'training', name: 'Treino', weekdays: [weekday] },
+    ];
+    const meals = [
+      ...(planBody().meals as Doc[]),
+      { id: 'rest_meal', name: 'Descanso', time: '15:00', dayTypeIds: [DIET_DEFAULT_DAY_TYPE_ID], referenceOptionId: 'opt_a', options: [{ id: 'opt_a', label: 'a', totals: { calories: 100, protein: 5, carbs: 10, fat: 2 } }] },
+      { id: 'pre_workout', name: 'Pré-treino', time: '17:00', dayTypeIds: ['training'], referenceOptionId: 'opt_a', options: [{ id: 'opt_a', label: 'a', totals: { calories: 200, protein: 10, carbs: 30, fat: 2 } }] },
+    ];
+    await putPlan(planBody({ dayTypes, meals }));
+    assert.equal((await dayOf()).dayTypeId, 'training');
+
+    storedUser().isPro = false;
+    const free = await dayOf();
+    assert.equal(free.dayTypeId, DIET_DEFAULT_DAY_TYPE_ID);
+    assert.equal(free.meals.find(meal => meal.id === 'rest_meal')?.inDayType, true);
+    assert.ok(!free.meals.some(meal => meal.id === 'pre_workout'));
+
+    storedUser().isPro = true;
+    assert.equal((await dayOf()).dayTypeId, 'training');
+  });
+
   it('404 sem dieta no dia (antes da 1ª versão); data além da folga → 400; data inválida → 400', async () => {
     const none = await call('/diet-plan/day');
     assert.equal(none.status, 404);

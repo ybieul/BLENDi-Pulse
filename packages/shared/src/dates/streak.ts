@@ -144,7 +144,15 @@ export function effectiveStreak(stored: StoredStreak, today: LocalDate): number 
  * registro de Meus alimentos ('user_food_log') e de refeição salva
  * ('saved_meal_log') seguem a regra do registro rápido (a hora do envio).
  */
-export type PendingLogEligibilityKind = 'blend' | 'food' | 'hydration' | 'diet_meal' | 'user_food_log' | 'saved_meal_log';
+// CP-N4.2: + 'supplement_check' (check/uncheck de suplemento) — pelo dia gravado, como a água.
+export type PendingLogEligibilityKind =
+  | 'blend'
+  | 'food'
+  | 'hydration'
+  | 'diet_meal'
+  | 'user_food_log'
+  | 'saved_meal_log'
+  | 'supplement_check';
 
 export interface PendingLogEligibilityInput {
   kind: PendingLogEligibilityKind;
@@ -160,8 +168,8 @@ export interface PendingLogEligibilityInput {
  * na gravação (sem regra nova):
  * • blend: isStreakEligible(dia, fuso, resolveBlendEligibilityInstant(completedAt, now))
  *   — a hora do fim vale por até 36 h;
- * • registro rápido, água e (CP-N3.3) marcação da dieta, alimento e refeição
- *   salva: isStreakEligible(dia, fuso, now) — hoje, ou
+ * • registro rápido, água, (CP-N3.3) marcação da dieta, alimento e refeição
+ *   salva e (CP-N4.2) check de suplemento: isStreakEligible(dia, fuso, now) — hoje, ou
  *   ontem antes das 12:00.
  * Fuso inválido lança InvalidTimeZoneError (quem chama decide o que mostrar).
  */

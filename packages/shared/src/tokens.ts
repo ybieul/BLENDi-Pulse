@@ -333,7 +333,7 @@ const premium = {
   textOnGold: '#2D1600',
 } as const;
 
-/** Estrela de avaliação (RatingBottomSheet, BlendLogItem). Fixa nos dois temas. */
+/** Estrela de avaliação (RatingBottomSheet). Fixa nos dois temas. */
 const rating = {
   starFilled: '#facc15',
 } as const;
@@ -359,7 +359,6 @@ const decorative = {
   errorBubbleBorder: 'rgba(220,80,80,0.28)',
   errorBubbleIcon: 'rgba(255,100,100,0.9)',
   levelUpCardBorder: 'rgba(211,120,203,1)',
-  heatmapMissed: 'rgba(248,113,113,0.88)', // SupplementHeatmap — dia de suplemento perdido
 } as const;
 
 export interface Colors {

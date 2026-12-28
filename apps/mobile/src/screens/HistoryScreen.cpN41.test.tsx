@@ -21,7 +21,9 @@ let mockConnected = true;
 jest.mock('../hooks/useResolvedTheme', () => ({ useResolvedTheme: () => mockTheme }));
 jest.mock('../hooks/useToday', () => ({ useToday: () => '2026-12-28' }));
 jest.mock('../hooks/useIsPro', () => ({ useIsPro: () => mockIsPro }));
-jest.mock('../hooks/useUnits', () => ({ useUnits: () => ({ displayVolume: (ml: number) => `${ml} ml` }) }));
+jest.mock('../hooks/useUnits', () => ({
+  useUnits: () => ({ unitSystem: 'metric', volumeUnit: 'ml', displayVolume: (ml: number) => `${ml} ml` }),
+}));
 jest.mock('../store/network.store', () => ({
   useNetworkStore: (selector: (state: { isConnected: boolean }) => unknown) => selector({ isConnected: mockConnected }),
 }));
@@ -33,26 +35,31 @@ jest.mock('../config/storage', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('../features/tutorial/useTutorialBlockingSurface', () => ({ useTutorialBlockingSurface: () => undefined }));
-jest.mock('../components/history/HydrationBarChart', () => ({ HydrationBarChart: () => null }));
-jest.mock('../components/history/SupplementHeatmap', () => ({ SupplementHeatmap: () => null }));
-jest.mock('../components/history/BlendLogItem', () => ({ BlendLogItem: () => null }));
 jest.mock('../components/ui', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const { View: MockView } = require('react-native') as typeof import('react-native');
   return { SkeletonLoader: () => <MockView /> };
 });
-const mockLegacyRange = jest.fn<void, [string]>();
+// CP-N4.2 — o Progresso não usa mais as rotas antigas de água, suplementos e
+// blends: se alguém voltar a chamá-las, o teste acusa.
+const mockLegacyCall = jest.fn<void, [string]>();
 jest.mock('../services/blendLog.service', () => ({
-  getBlendHistory: () => Promise.resolve({ logs: [], page: 1, totalPages: 1 }),
+  getBlendHistory: () => {
+    mockLegacyCall('blends');
+    return Promise.resolve({ logs: [], page: 1, totalPages: 1 });
+  },
 }));
 jest.mock('../services/hydration.service', () => ({
-  getHydrationHistory: (from: string) => {
-    mockLegacyRange(from);
+  getHydrationHistory: () => {
+    mockLegacyCall('hydration');
     return Promise.resolve({ dailyHydrationTarget: 2500, summary: { totalMl: 0, averageDailyMl: 0 }, dailyBreakdown: [] });
   },
 }));
 jest.mock('../services/supplementLog.service', () => ({
-  getSupplementHistory: () => Promise.resolve({ summary: { averageAdherence: 0 }, history: [] }),
+  getSupplementHistory: () => {
+    mockLegacyCall('supplements');
+    return Promise.resolve({ summary: { averageAdherence: 0 }, history: [] });
+  },
 }));
 const mockGetHistory = jest.fn<Promise<NutritionHistoryResponse>, [LocalDate, LocalDate]>();
 jest.mock('../services/nutrition.service', () => ({
@@ -70,14 +77,16 @@ notifyManager.setScheduler(callback => act(callback));
 
 const onOpenDay = jest.fn();
 const onUnlock = jest.fn();
+const onOpenDiet = jest.fn();
+const onManageStack = jest.fn();
 let client: QueryClient;
 
 /** O servidor do CP-N4.1: grátis recebe cortado, com lockedBefore. */
-function serve(day?: Parameters<typeof historyOf>[2]) {
+function serve(day?: Parameters<typeof historyOf>[2], summary?: Partial<NutritionHistoryResponse['summary']>) {
   mockGetHistory.mockImplementation((from, to) => {
     const oldest = oldestFreeHistoryDate(TODAY);
     const cut = !mockIsPro && from < oldest;
-    return Promise.resolve(historyOf(cut ? oldest : from, to, day, cut ? { lockedBefore: oldest } : {}));
+    return Promise.resolve(historyOf(cut ? oldest : from, to, day, { summary, ...(cut ? { lockedBefore: oldest } : {}) }));
   });
 }
 
@@ -91,7 +100,12 @@ async function settle() {
 async function open() {
   render(
     <QueryClientProvider client={client}>
-      <HistoryScreen onOpenDay={onOpenDay} onUnlockHistory={onUnlock} />
+      <HistoryScreen
+        onOpenDay={onOpenDay}
+        onUnlockHistory={onUnlock}
+        onOpenDiet={onOpenDiet}
+        onManageStack={onManageStack}
+      />
     </QueryClientProvider>,
   );
   await settle();
@@ -133,7 +147,8 @@ describe('CP-N4.1 — Progresso', () => {
     for (const id of ['calories', 'macros', 'constancy', 'rhythm']) expect(screen.getByTestId(`progress-${id}`)).toBeTruthy();
     // 12h no eixo do relógio e no centro (horário de pico).
     expect(screen.getAllByText('12h', { includeHiddenElements: true })).toHaveLength(2);
-    for (const id of ['hydration', 'supplements', 'blends']) expect(screen.getByTestId(`legacy-${id}`)).toBeTruthy();
+    for (const id of ['diet', 'water', 'supplements']) expect(screen.getByTestId(`progress-${id}`)).toBeTruthy();
+    expect(mockLegacyCall).not.toHaveBeenCalled();
     expect(mockTrack).toHaveBeenCalledWith('progress_viewed');
   });
 
@@ -156,7 +171,7 @@ describe('CP-N4.1 — Progresso', () => {
     expect(screen.getByText('1/30')).toBeTruthy();
   });
 
-  it('com dieta no período, o 3º bloco é "—"', async () => {
+  it('dieta ativa e servidor antigo (sem dietAdherence): o 3º bloco é "—"', async () => {
     serve(date => ({
       targets: { localDate: date, calories: 2000, protein: 150, carbs: 200, fat: 60, hydrationMl: 2500, goal: 'Muscle', source: 'diet_plan', resolution: 'day' },
     }));
@@ -196,10 +211,9 @@ describe('CP-N4.1 — Progresso', () => {
     await settle();
     expect(mockGetHistory.mock.calls.length).toBe(asked);
     expect(askedFrom()).not.toContain(progressPeriodSpan(90, TODAY).from);
-    // Nenhuma rota antiga recebe um pedido além do plano.
-    expect(mockLegacyRange.mock.calls.every(([from]) => from.slice(0, 10) >= oldestFreeHistoryDate(TODAY))).toBe(true);
-    for (const id of ['calories', 'macros', 'rhythm']) expect(screen.getByTestId(`progress-locked-${id}`)).toBeTruthy();
-    for (const id of ['summary', 'calories', 'macro-protein']) expect(screen.queryByTestId(`progress-${id}`)).toBeNull();
+    expect(mockLegacyCall).not.toHaveBeenCalled();
+    for (const id of ['calories', 'macros', 'rhythm', 'diet', 'water', 'supplements']) expect(screen.getByTestId(`progress-locked-${id}`)).toBeTruthy();
+    for (const id of ['summary', 'calories', 'macro-protein', 'diet', 'water', 'supplements']) expect(screen.queryByTestId(`progress-${id}`)).toBeNull();
     const tree = writtenText();
     for (const real of ['1.234', '1234', '77 de', '88 de']) expect(tree).not.toContain(real);
     const example = screen.getByTestId('progress-locked-calories-example', { includeHiddenElements: true });
@@ -299,5 +313,150 @@ describe('CP-N4.1 — Progresso', () => {
       if (name === 'progress_period_changed') expect(props).toEqual({ period: '7' });
       else expect(props).toBeUndefined();
     }
+  });
+});
+
+// ─── CP-N4.2 — Minha dieta, Água e Suplementos ───────────────────────────────
+
+const ADHERENCE = {
+  daysWithDiet: 30,
+  planned: 100,
+  followed: 81,
+  eaten: 70,
+  partial: 11,
+  deviated: 9,
+  skipped: 6,
+  unmarked: 4,
+  followedPercent: 81,
+  partialByFraction: [
+    { fraction: 0.5, count: 7 },
+    { fraction: 0.25, count: 4 },
+  ],
+  byMeal: [
+    { mealId: 'breakfast', name: 'Café da manhã', planned: 30, followed: 27, percent: 90 },
+    { mealId: 'lunch', name: 'Almoço', planned: 40, followed: 30, percent: 75 },
+  ],
+  orphanMarks: 2,
+  offDayTypeMarks: 1,
+};
+
+function vitaminD(days = 30) {
+  const since = addDays(TODAY, -11);
+  const states = Array.from({ length: days }, (_, index) =>
+    index < days - 12 ? 'notInStack' : index === days - 1 ? 'pending' : index % 4 === 0 ? 'missed' : 'taken',
+  ) as Array<'notInStack' | 'pending' | 'missed' | 'taken'>;
+  return { supplementId: 'vitd', name: 'Vitamina D', since, days: states, taken: 8, partial: 0, eligible: 11, currentStreak: 3 };
+}
+
+describe('CP-N4.2 — Minha dieta, Água e Suplementos', () => {
+  it('ordem: as três seções vêm depois do Ritmo', async () => {
+    await open();
+    await screen.findByTestId('progress-summary');
+    const order = writtenText();
+    const at = (title: string) => order.indexOf(title);
+    expect(at('Minha dieta')).toBeGreaterThan(at('Ritmo'));
+    expect(at('Água')).toBeGreaterThan(at('Minha dieta'));
+    expect(at('Suplementos')).toBeGreaterThan(at('Água'));
+  });
+
+  it('Minha dieta: rosca com "81%" seguida, cinco fatias, por refeição, blends e o 3º bloco', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    serve(undefined, { dietAdherence: ADHERENCE, blendCaloriesShare: 12.5 });
+    await open();
+    const donut = await screen.findByTestId('progress-diet-donut');
+    expect(donut.props.accessibilityLabel).toBe('Dieta seguida em 81% de 100 refeições planejadas');
+    expect(screen.getByTestId('progress-tile-diet')).toHaveTextContent('81%da dieta seguida');
+    for (const slice of ['eaten', 'partial', 'deviated', 'skipped', 'unmarked']) {
+      expect(screen.getByTestId(`progress-diet-slice-${slice}`)).toBeTruthy();
+    }
+    expect(screen.getByTestId('progress-diet-slice-partial')).toHaveTextContent(/¼ ×4 · ½ ×7/);
+    fireEvent.press(screen.getByTestId('progress-diet-slice-skipped'));
+    expect(screen.getByTestId('progress-diet-slice-skipped').props.accessibilityState).toMatchObject({ selected: true });
+    expect(announce).toHaveBeenLastCalledWith('Pulei: 6%, 6 refeições');
+    fireEvent.press(screen.getByTestId('progress-diet-meal-lunch'));
+    expect(announce).toHaveBeenLastCalledWith('Almoço: 75% seguida, 30 de 40');
+    expect(screen.getByTestId('progress-diet-meal-lunch')).toHaveTextContent(/30 de 40 vezes/);
+    expect(screen.getByTestId('progress-diet-outside')).toHaveTextContent('3 marcações de refeições fora da dieta do dia não entram na conta.');
+    expect(screen.getByTestId('progress-diet-blends').props.accessibilityLabel).toBe('13% das calorias do período vieram de blends');
+  });
+
+  it('Minha dieta: sem dieta, convite discreto que abre a dieta; sem blend, o bloco some', async () => {
+    serve(undefined, { blendCaloriesShare: null });
+    await open();
+    expect(await screen.findByTestId('progress-diet-invite')).toBeTruthy();
+    expect(screen.queryByTestId('progress-diet-blends')).toBeNull();
+    expect(screen.getByTestId('progress-tile-complete')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('progress-diet-open'));
+    expect(onOpenDiet).toHaveBeenCalledTimes(1);
+  });
+
+  it('Minha dieta: dieta só com metas pede para cadastrar as refeições', async () => {
+    serve(undefined, { dietAdherence: { ...ADHERENCE, planned: 0, followed: 0, eaten: 0, partial: 0, deviated: 0, skipped: 0, unmarked: 0, followedPercent: null, partialByFraction: [], byMeal: [] } });
+    await open();
+    expect(await screen.findByTestId('progress-diet-goals-only')).toHaveTextContent(/Cadastrar refeições/);
+  });
+
+  it('Água: média grande, meta e dias na meta; tocar escolhe, tocar de novo abre o Diário', async () => {
+    serve(date => ({ hydrationTotalMl: date === TODAY ? 0 : 2500 }));
+    await open();
+    const hero = await screen.findByTestId('progress-water-hero');
+    expect(hero).toHaveTextContent(/2,5 L/);
+    expect(hero).toHaveTextContent(/por dia, em média · meta 2,5 L · \d+ dias na meta/);
+    const touch = screen.getByTestId('progress-water-touch');
+    expect(touch.props.accessibilityRole).toBe('adjustable');
+    fireEvent.press(touch, { nativeEvent: { locationX: 0, locationY: 10 } });
+    expect(screen.getByTestId('progress-water-tooltip')).toHaveTextContent(/Dom 29/);
+    fireEvent.press(touch, { nativeEvent: { locationX: 0, locationY: 10 } });
+    expect(onOpenDay).toHaveBeenLastCalledWith('2026-11-29');
+  });
+
+  it('Água: sem registro no período, "—" e a frase que explica', async () => {
+    serve(() => ({ hydrationTotalMl: 0 }));
+    await open();
+    expect(await screen.findByTestId('progress-water-hero')).toHaveTextContent(/Registre a água do dia/);
+  });
+
+  it('Suplementos: nome, "X de Y dias · N seguidos" e "desde" quando entrou no meio do período', async () => {
+    serve(undefined, { supplements: { stackSize: 1, items: [vitaminD()] } });
+    await open();
+    const row = await screen.findByTestId('progress-supplement-vitd');
+    expect(row).toHaveTextContent(/Vitamina D/);
+    expect(row).toHaveTextContent(/desde 17 dez/);
+    expect(row).toHaveTextContent(/8 de 11 dias · 3 seguidos/);
+    expect(row.props.accessibilityLabel).toBe('Vitamina D: tomou em 8 de 11 dias · 3 seguidos · desde 17 dez');
+    expect(screen.getByText('Cada ponto é um dia. Antes de entrar no seu stack, o dia não conta.')).toBeTruthy();
+  });
+
+  it('Suplementos: sem stack, convite; com stack e nada no período, aviso; os dois levam ao stack', async () => {
+    serve(undefined, { supplements: { stackSize: 0, items: [] } });
+    await open();
+    expect(await screen.findByTestId('progress-supplements-invite')).toHaveTextContent(/Monte o seu stack/);
+    fireEvent.press(screen.getByTestId('progress-supplements-manage'));
+    expect(onManageStack).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    client.clear();
+    serve(undefined, { supplements: { stackSize: 2, items: [] } });
+    await open();
+    expect(await screen.findByTestId('progress-supplements-invite')).toHaveTextContent(/Nenhum suplemento do seu stack/);
+  });
+
+  it('ⓘ em cada seção nova, sem chave crua', async () => {
+    serve(undefined, { dietAdherence: ADHERENCE, supplements: { stackSize: 1, items: [vitaminD()] } });
+    await open();
+    for (const name of ['progressDiet', 'progressWater', 'progressSupplements']) {
+      fireEvent.press(await screen.findByTestId(`info-${name}`));
+      expect(screen.getByText('O que mostra')).toBeTruthy();
+      expect(writtenText()).not.toContain('{{');
+      fireEvent.press(screen.getByTestId(`info-${name}-sheet-confirm`));
+    }
+  });
+
+  it('em inglês: as seções novas não vazam português', async () => {
+    await i18n.changeLanguage('en');
+    serve(undefined, { dietAdherence: ADHERENCE, supplements: { stackSize: 1, items: [vitaminD()] } });
+    await open();
+    await screen.findByTestId('progress-diet-donut');
+    expect(screen.getByText('My diet')).toBeTruthy();
+    expect(screen.queryByText(/dias|seguida|refeições/)).toBeNull();
   });
 });

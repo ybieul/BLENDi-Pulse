@@ -29,7 +29,7 @@ import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { isDeletableSource, isEditableSource, type DiaryMealGroup, type DiaryRow } from '../../features/diary/diaryDay.utils';
 import { foodLogSourceOf } from '../../utils/diaryServerDelete.utils';
-import { pendingLogType, type PendingLogType, type PendingMealLog } from '../../utils/pendingBlends.utils';
+import { pendingLogType, type PendingLogType, type PendingMealLog, type PendingMealLogType } from '../../utils/pendingBlends.utils';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
@@ -43,10 +43,10 @@ function sourceIcon(source: FoodLogResponse['source']): IoniconName {
   return 'restaurant-outline';
 }
 
-/** Tipo de um item de refeição da fila (nunca 'hydration': a água não entra nas refeições). */
-function mealPendingType(pending: PendingMealLog): Exclude<PendingLogType, 'hydration'> {
+/** Tipo de um item de refeição da fila (nunca água nem suplemento: não entram nas refeições). */
+function mealPendingType(pending: PendingMealLog): PendingMealLogType {
   const type = pendingLogType(pending);
-  return type === 'hydration' ? 'blend' : type;
+  return type === 'hydration' || type === 'supplement_check' ? 'blend' : type;
 }
 
 /** Nome da linha da fila (preview calculado no aparelho para os tipos da dieta). */
