@@ -1040,7 +1040,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
       color: themeColors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.bold,
     },
 
     // ── Capture (overlay sempre escuro, não reage ao tema) ────────────────────

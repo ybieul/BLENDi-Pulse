@@ -217,6 +217,12 @@ Follow-up of the 2026-11-16 AI recipe audit (`Claude-outputs/auditoria-receitas-
 |---|---|
 | [fixes/cp-l1-limpeza.md](fixes/cp-l1-limpeza.md) | Home water bar turns green (same token as Track) when the daily goal is hit, with a "goal reached" screen-reader label; volume and weight decimals follow the account language ("8,5 fl oz" in pt-BR) in `useUnits`, My Goals, body-field messages and profile prefill; single ml↔fl oz factor (`ML_PER_US_FLUID_OUNCE` = 29.5735) in app and API; unused Pantry constants removed; mission XP bonus from `XP_EVENTS`; API error logs without user id, email, token or raw error objects (`utils/logSafety.utils.ts` + guard test); flaky AI time-budget test made deterministic (injectable budget clock); `pantryScanner.cpB54.test.ts` renamed to `pantryScanner.twoStep.test.ts`. Shared 25, API 1639 (5 runs), mobile 1225 tests |
 
+
+### Fixes — CP-R0 (Fonts on Android)
+
+| Document | Description |
+|---|---|
+| [fixes/cp-r0-fontes-android.md](fixes/cp-r0-fontes-android.md) | Syne, DM Sans and DM Mono embedded per family with their weights by the `expo-font` config plugin (Android: one XML family per name in `res/font` + `ReactFontManager.addCustomFont`; iOS: `UIAppFonts`), so Android stops falling back to Roboto. One font list (`apps/mobile/src/config/fonts.js`) read by the plugin, `useFonts` (kept for the 9 styles that use key names such as `DMSans_400Regular`) and a guard test that reads every style through the TypeScript AST. DM Sans has no Light file in the installed package: a 300 request is an explicit, tested fallback to 400. The 12 styles asking for weights without a file now use the real one (DM Sans 600 → 700, DM Mono 600/700 → 500). Prebuild checked in a throwaway folder. Mobile 2363 → 2398 tests |
 ---
 
 ## Key Decisions
@@ -291,6 +297,8 @@ pnpm --filter @blendi/mobile start
 ```
 
 Fill in the values required by each `.env` file before running the stack locally.
+
+**Fonts: check them only in a native build.** Syne, DM Sans and DM Mono are embedded per family by the `expo-font` config plugin (list in `apps/mobile/src/config/fonts.js`), so `fontFamily: 'Syne'` + `fontWeight: '800'` works on both platforms. Expo Go does not run config plugins: on **Android** it falls back to the system font (Roboto) for every `fonts.*` style, so it cannot be used to review typography. Use an EAS build (`distribution: internal`) or `npx expo run:android` / `npx expo run:ios`. See [fixes/cp-r0-fontes-android.md](fixes/cp-r0-fontes-android.md).
 
 The current `.env.example` files are fully documented below, including the Phase 1 AI provider settings and the Phase 2 vision and push-notification additions. The backend is currently configured to use `AI_PROVIDER=google` with `AI_MODEL=gemini-2.5-flash-lite`.
 

@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 // Le uma variavel de ambiente tratando ausente, vazia e so-espacos como "nao definida"
@@ -13,6 +15,14 @@ const fromEnv = (name: string): string | undefined => {
 // plugins/posthogSourceMapsCheck.d.ts.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { assertPostHogSourceMapVariables } = require('./plugins/posthogSourceMapsCheck') as typeof import('./plugins/posthogSourceMapsCheck');
+
+// CP-R0: lista única das fontes (JS puro pelo mesmo motivo). Tipos em src/config/fonts.d.ts.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { buildExpoFontPluginProps } = require('./src/config/fonts') as typeof import('./src/config/fonts');
+
+// Pasta do pacote de fontes no disco. require.resolve segue os links do pnpm, então o
+// caminho vale aqui e no servidor do EAS sem copiar os .ttf para o repo.
+const resolveFontPackageDir = (pkg: string): string => path.dirname(require.resolve(`${pkg}/package.json`));
 
 // O Expo injeta em `config` o conteudo de expo do app.json (config estatica), entao nao
 // ha leitura manual do arquivo nem dependencia do diretorio de execucao (process.cwd()).
@@ -38,6 +48,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...config.android,
       googleServicesFile,
     },
+    // CP-R0: fontes embutidas por família (Android: XML em res/font + ReactFontManager;
+    // iOS: UIAppFonts). Assim fontFamily 'Syne' + fontWeight '800' acha o arquivo certo
+    // nas duas plataformas. Os plugins do app.json continuam todos, na mesma ordem.
+    plugins: [...(config.plugins ?? []), ['expo-font', buildExpoFontPluginProps(resolveFontPackageDir)]],
     extra: {
       ...config.extra,
       expoProjectId,

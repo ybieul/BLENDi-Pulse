@@ -1586,7 +1586,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     completeProfileTitle: {
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.bold,
       fontSize: fontSizes.sm,
     },
     completeProfileDescription: {

@@ -29,7 +29,7 @@ export function NutrientTotalsRow({ totals, label, variant = 'default', testID =
   const macroSize = variant === 'compact' ? fontSizes.xs : fontSizes.sm;
   const styles = StyleSheet.create({
     row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.md, rowGap: spacing.xs },
-    kcal: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: kcalSize, fontWeight: fontWeights.bold },
+    kcal: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: kcalSize, fontWeight: fontWeights.medium },
     macro: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: macroSize },
     empty: { color: colors.text.tertiary, fontFamily: fonts.body, fontSize: macroSize },
   });

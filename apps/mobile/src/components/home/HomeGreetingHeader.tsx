@@ -114,7 +114,7 @@ export function HomeGreetingHeader({
       color: colors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.bold,
     },
   });
 

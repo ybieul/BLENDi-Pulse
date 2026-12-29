@@ -425,9 +425,12 @@ export const colors: Colors = lightColors;
 
 // ─── Fontes ──────────────────────────────────────────────────────────────────
 
+// Pesos com arquivo de verdade em cada família. A lista dos arquivos fica no app
+// (apps/mobile/src/config/fonts.js) e o teste-guarda de lá confere estes comentários:
+// um peso fora desta lista em fontFamily + fontWeight faz o teste falhar.
 export const fonts = {
   display: 'Syne',   // Pesos: 400 (Regular), 500 (Medium), 600 (SemiBold), 700 (Bold), 800 (ExtraBold)
-  body: 'DM Sans',   // Pesos: 300 (Light), 400 (Regular), 500 (Medium), 700 (Bold)
+  body: 'DM Sans',   // Pesos: 400 (Regular), 500 (Medium), 700 (Bold); sem 300 nem 600 — 300 pedido → 400
   mono: 'DM Mono',   // Pesos: 300 (Light), 400 (Regular), 500 (Medium) — macros, timers, dados numéricos
 } as const;
 

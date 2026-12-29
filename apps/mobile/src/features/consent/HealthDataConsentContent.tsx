@@ -49,7 +49,7 @@ export function HealthDataConsentContent({ showTitle = true, lead }: HealthDataC
       color: colors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.bold,
     },
     declineList: {
       gap: spacing.md,

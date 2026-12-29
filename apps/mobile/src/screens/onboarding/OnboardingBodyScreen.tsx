@@ -418,7 +418,7 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
       color: colors.text.primary,
       fontFamily: fonts.mono,
       fontSize: fontSizes.lg,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.medium,
     },
     imcClassification: {
       color: colors.text.secondary,
@@ -441,7 +441,7 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
       color: colors.brand.pulse,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.bold,
     },
     chipRow: {
       flexDirection: 'row',

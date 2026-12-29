@@ -39,7 +39,7 @@ export function DiarySummaryCard({ totals, targets }: DiarySummaryCardProps) {
       color: colors.text.primary,
       fontFamily: fonts.mono,
       fontSize: fontSizes.xl,
-      fontWeight: fontWeights.bold,
+      fontWeight: fontWeights.medium,
     },
     track: {
       height: 6,

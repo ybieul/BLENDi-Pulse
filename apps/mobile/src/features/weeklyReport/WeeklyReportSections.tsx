@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
   },
   tileValue: { fontFamily: fonts.display, fontSize: type.statSize, lineHeight: type.statLineHeight, fontWeight: fontWeights.bold },
   tileLabel: { fontFamily: fonts.body, fontSize: fontSizes.xs },
-  tileDelta: { fontFamily: fonts.body, fontSize: fontSizes.xs, lineHeight: fontSizes.xs * lineHeights.snug, fontWeight: fontWeights.semibold },
+  tileDelta: { fontFamily: fonts.body, fontSize: fontSizes.xs, lineHeight: fontSizes.xs * lineHeights.snug, fontWeight: fontWeights.bold },
   caption: { fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.normal },
   weekdays: { flexDirection: 'row' },
   weekday: { fontFamily: fonts.body, fontSize: type.axisSize, lineHeight: type.axisLineHeight, textAlign: 'center' },

@@ -137,7 +137,7 @@ export function DiaryMealsSection({
     name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md },
     nameSkipped: { textDecorationLine: 'line-through', color: colors.text.secondary },
     macros: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: fontSizes.xs },
-    kcal: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+    kcal: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
     badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
     badge: {
       paddingHorizontal: spacing.md,

@@ -162,7 +162,7 @@ export function TodayCard({ style }: TodayCardProps) {
       color: colors.text.primary,
       fontFamily: fonts.mono,
       fontSize: fontSizes.md,
-      fontWeight: fontWeights.bold,
+      fontWeight: fontWeights.medium,
     },
     actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   });

@@ -60,24 +60,9 @@ import { reportAppError } from './src/services/errorReporting';
 import { initializePurchases } from './src/services/purchase.service';
 import { syncTimezoneIfNeeded } from './src/services/timezone.service';
 
-// Fontes da marca — carregadas antes de qualquer render
-import {
-  Syne_400Regular,
-  Syne_500Medium,
-  Syne_600SemiBold,
-  Syne_700Bold,
-  Syne_800ExtraBold,
-} from '@expo-google-fonts/syne';
-import {
-  DMSans_400Regular,
-  DMSans_500Medium,
-  DMSans_700Bold,
-} from '@expo-google-fonts/dm-sans';
-import {
-  DMMono_300Light,
-  DMMono_400Regular,
-  DMMono_500Medium,
-} from '@expo-google-fonts/dm-mono';
+// Fontes da marca — carregadas antes de qualquer render. A lista sai de
+// src/config/fonts.js (a mesma que o plugin do expo-font embute no build nativo).
+import { fontAssetMap } from './src/config/fontAssets';
 
 // Mantém a splash screen visível enquanto as fontes carregam
 // preventAutoHideAsync é fire-and-forget intencional — sem await no módulo
@@ -176,19 +161,10 @@ function AppShell() {
   const lastHandledNotificationResponseKey = useRef<string | null>(null);
   const lastTrackedScreenName = useRef<string | null>(null);
 
-  const [fontsLoaded, fontError] = useFonts({
-    Syne_400Regular,
-    Syne_500Medium,
-    Syne_600SemiBold,
-    Syne_700Bold,
-    Syne_800ExtraBold,
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_700Bold,
-    DMMono_300Light,
-    DMMono_400Regular,
-    DMMono_500Medium,
-  });
+  // CP-R0: no build nativo as fontes já vêm embutidas por família (plugin do expo-font);
+  // o useFonts fica como reserva (Expo Go/dev) e registra os nomes de chave
+  // ('DMSans_400Regular' etc.) que alguns estilos usam direto.
+  const [fontsLoaded, fontError] = useFonts(fontAssetMap);
 
   // ── Boot: interceptors + restauração imediata de sessão ─────────────────────
   // setupAxiosInterceptors é idempotente (guard interno) — seguro chamar aqui.

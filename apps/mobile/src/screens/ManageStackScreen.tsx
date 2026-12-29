@@ -571,7 +571,7 @@ export function ManageStackScreen({
       color: colors.text.inverse,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
-      fontWeight: fontWeights.semibold,
+      fontWeight: fontWeights.bold,
     },
   });
 
