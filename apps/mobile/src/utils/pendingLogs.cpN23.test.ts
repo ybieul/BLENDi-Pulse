@@ -301,8 +301,12 @@ describe('CP-N2.3 — envio espaçado e sem duplicar', () => {
     addPendingHydrationLog({ amountMl: 300, clientRequestId: generateClientRequestId(), localDate: DAY });
     await triggerReconnectSync(queryClient);
     expect(sent.map(item => item.url)).toEqual(['/food-logs', '/hydration-logs']);
-    expect(sent[0]?.body).toEqual(body);
+    // CP-N4.5 — + a hora do toque (loggedAt: o instante em que entrou na fila).
+    const { loggedAt: foodLoggedAt, ...foodRest } = sent[0]?.body as { loggedAt?: string };
+    expect(foodRest).toEqual(body);
+    expect(Number.isNaN(Date.parse(String(foodLoggedAt)))).toBe(false);
     expect(sent[1]?.body).toMatchObject({ amountMl: 300, localDate: DAY });
+    expect(typeof (sent[1]?.body as { loggedAt?: string }).loggedAt).toBe('string');
   });
 
   it('429 com Retry-After: espera o pedido e manda o MESMO item de novo, sem gastar tentativa', async () => {

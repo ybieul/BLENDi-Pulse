@@ -25,6 +25,7 @@
 
 import type { FoodLogSource, FoodLogStatus } from '../calorieCounter';
 import { FOOD_LOG_STATUSES } from '../calorieCounter';
+import { effectiveLoggedAt } from '../dates/loggedAt';
 
 export interface DietAdherenceLogLike {
   source: FoodLogSource | string;
@@ -46,12 +47,12 @@ export function isDietMealAdherenceMark(log: DietAdherenceLogLike): boolean {
   );
 }
 
-/** Instante da marcação: clientMarkedAt, senão createdAt. null se nenhum é uma data válida. */
+/**
+ * Instante da marcação: clientMarkedAt, senão createdAt. null se nenhum é uma
+ * data válida. CP-N4.5: pela função única da hora de um registro
+ * (effectiveLoggedAt — uma marcação não tem loggedAt, então dá o mesmo).
+ */
 export function dietMarkInstant(log: Pick<DietAdherenceLogLike, 'clientMarkedAt' | 'createdAt'>): Date | null {
-  for (const value of [log.clientMarkedAt, log.createdAt]) {
-    if (value === null || value === undefined) continue;
-    const date = value instanceof Date ? value : new Date(value);
-    if (!Number.isNaN(date.getTime())) return date;
-  }
-  return null;
+  const instant = effectiveLoggedAt(log);
+  return Number.isNaN(instant.getTime()) ? null : instant;
 }

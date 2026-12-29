@@ -15,6 +15,7 @@
 //   água, missão e streak se recalculam como em qualquer exclusão.
 
 import {
+  effectiveLoggedAt,
   createHydrationLogSchema,
   DEFAULT_DAILY_HYDRATION_TARGET_ML,
   historyQuerySchema,
@@ -45,6 +46,8 @@ interface HydrationLogResponseItem {
   id: string;
   amountMl: number;
   createdAt: Date;
+  /** CP-N4.5 — a hora que vale (toque aceito, senão createdAt). */
+  loggedAt: Date;
 }
 
 interface HydrationHistoryDailyBreakdownItem {
@@ -136,7 +139,7 @@ function hydrationGoalMl(user: TargetUser): number {
 }
 
 function toResponseItem(log: StoredHydrationLog): HydrationLogResponseItem {
-  return { id: String(log._id), amountMl: log.amountMl, createdAt: log.createdAt };
+  return { id: String(log._id), amountMl: log.amountMl, createdAt: log.createdAt, loggedAt: effectiveLoggedAt(log) };
 }
 
 /** Erro de validação do POST: amountMl mantém a resposta de antes; o resto, campo + chave. */

@@ -14,7 +14,7 @@ import type { TranslationKey } from '../../locales/i18n';
 
 export const WEEKLY_REPORT_INFO = {
   weeklyCover: {
-    steps: ['info.weeklyCover.step1', 'info.weeklyCover.step2', 'info.weeklyCover.step3'],
+    steps: ['info.weeklyCover.step1', 'info.weeklyCover.step2', 'info.weeklyCover.step3', 'info.weeklyCover.step4'],
     values: { days: DAYS_PER_WEEK, weeks: WEEKLY_REPORT_REGENERATE_ON_READ_WEEKS },
   },
   weeklyNutrition: {

@@ -62,7 +62,8 @@ export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePen
       </Text>
       {entries.map(entry => {
         const amount = displayHydration(entry.amountMl);
-        const time = formatTime(entry.createdAt);
+        // CP-N4.5 — a hora que vale (toque aceito pelo servidor; resposta antiga: createdAt).
+        const time = formatTime(entry.loggedAt ?? entry.createdAt);
         return (
           <SwipeToDeleteRow
             key={entry.id}

@@ -247,6 +247,7 @@ export async function logSavedMeal(
       mealSlot: input.mealSlot,
       source: 'saved_meal',
       clientRequestId: input.clientRequestId,
+      ...(input.loggedAt !== undefined && { loggedAt: input.loggedAt }),
       build: async () => {
         const [meal] = await serializeMany(user._id, [await findOwn(user._id, id)]);
         const snapshot = buildDietMealLogSnapshot({

@@ -363,7 +363,8 @@ describe('CP-N1.3 — GET /hydration-logs/today e /history pelo localDate gravad
     const data = result.body?.data as { totalMl: number; goalMl: number; logs: Array<Record<string, unknown>> };
     assert.equal(data.totalMl, 400);
     assert.equal(data.logs.length, 1);
-    assert.deepEqual(Object.keys(data.logs[0] ?? {}).sort(), ['amountMl', 'createdAt', 'id']);
+    // CP-N4.5: + loggedAt (a hora que vale; aditivo).
+    assert.deepEqual(Object.keys(data.logs[0] ?? {}).sort(), ['amountMl', 'createdAt', 'id', 'loggedAt']);
   });
 
   it('/history: mesmo formato, dias pelo localDate, paginação e média do período', async () => {

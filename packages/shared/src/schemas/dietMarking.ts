@@ -30,6 +30,7 @@ import {
   boundedNumber,
   clientRequestIdSchema,
   foodLogSchema,
+  loggedAtSchema,
   mealSlotSchema,
   nutrientTotalsSchema,
   objectIdSchema,
@@ -138,6 +139,8 @@ export const userFoodLogSchema = z
     mealSlot: mealSlotSchema,
     localDate: localDateSchema,
     clientRequestId: clientRequestIdSchema,
+    /** CP-N4.5 — hora do toque (resolveLoggedAt no servidor). */
+    loggedAt: loggedAtSchema,
   })
   .superRefine((value, ctx) => {
     if (value.unit === 'serving' && value.servingId === undefined) addIssue(ctx, ['servingId'], REQUIRED);
@@ -160,6 +163,8 @@ export const logSavedMealSchema = z.object({
   mealSlot: mealSlotSchema,
   clientRequestId: clientRequestIdSchema,
   portionFraction: dietPortionFractionSchema.optional(),
+  /** CP-N4.5 — hora do toque (resolveLoggedAt no servidor). */
+  loggedAt: loggedAtSchema,
 });
 export type LogSavedMealInput = z.input<typeof logSavedMealSchema>;
 export type LogSavedMealData = z.output<typeof logSavedMealSchema>;

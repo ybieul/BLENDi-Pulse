@@ -145,3 +145,35 @@ export const DIET_MAP_PARTIAL_GLYPHS = [
 ] as const;
 /** Mapa da dieta: sinal da célula "desviei". */
 export const DIET_MAP_DEVIATED_GLYPH = '≈';
+
+// ─── CP-N4.5 — Comparação com a semana anterior na capa (decisão 1) ─────────
+
+/** Os 4 números da capa que se comparam com a semana anterior, na ordem da capa. */
+export const WEEKLY_COMPARISON_METRICS = ['calories', 'diet', 'protein', 'xp'] as const;
+export type WeeklyComparisonMetric = (typeof WEEKLY_COMPARISON_METRICS)[number];
+
+/**
+ * Tom de cada número: 'good' = subir é bom (▲ no verde de sucesso; descer é
+ * ▼ NEUTRO, nunca vermelho); 'neutral' = nem subir nem descer é bom por si
+ * só (kcal: sempre neutro).
+ */
+export const WEEKLY_COMPARISON_TONE = {
+  calories: 'neutral',
+  diet: 'good',
+  protein: 'good',
+  xp: 'good',
+} as const satisfies Record<WeeklyComparisonMetric, 'good' | 'neutral'>;
+
+/**
+ * Unidade da diferença: 'percent' = % sobre a semana anterior; 'points' =
+ * pontos percentuais (a % da dieta: de 80% para 86% é "▲ 6 p.p.", não % de %).
+ */
+export const WEEKLY_COMPARISON_UNIT = {
+  calories: 'percent',
+  diet: 'points',
+  protein: 'percent',
+  xp: 'percent',
+} as const satisfies Record<WeeklyComparisonMetric, 'percent' | 'points'>;
+
+/** Casas decimais da diferença GUARDADA (a tela arredonda para inteiro). */
+export const WEEKLY_COMPARISON_STORED_DECIMALS = 2;

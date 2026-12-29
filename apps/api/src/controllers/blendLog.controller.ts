@@ -9,6 +9,7 @@ import {
   type LocalDate,
   isStreakEligible,
   resolveBlendEligibilityInstant,
+  resolveLoggedAt,
 } from '@blendi/shared';
 import { BlendLogModel } from '../models/BlendLog';
 import { FoodLogModel } from '../models/FoodLog';
@@ -345,6 +346,8 @@ export async function createBlendLog(
       mealSlot,
       portionFraction: sentPortionFraction ?? 1,
       streakEligible,
+      // CP-N4.5 — o fim do blend é a hora do toque do registro (Diário e Ritmo).
+      loggedAt: resolveLoggedAt(sentCompletedAt, localDate, user.timezone, now),
       blend: blendFields,
     });
 

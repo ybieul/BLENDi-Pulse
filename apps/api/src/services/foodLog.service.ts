@@ -26,9 +26,11 @@
 
 import {
   DAILY_FOOD_LOG_MAX,
+  effectiveLoggedAt,
   hasMacroCalorieMismatch,
   isStreakEligible,
   isWithinBackdateWindow,
+  resolveLoggedAt,
   roundNutrient,
   sumNutrients,
   type CreateFoodLogInput,
@@ -258,6 +260,8 @@ export function serializeFoodLog(log: StoredFoodLog): FoodLogResponse {
     macroMismatch: log.items.some(item => hasMacroCalorieMismatch(item)),
     createdAt: new Date(log.createdAt).toISOString(),
     updatedAt: new Date(log.updatedAt).toISOString(),
+    // CP-N4.5 — a hora que vale (toque, marcação ou fim do blend; senão createdAt).
+    loggedAt: effectiveLoggedAt(log).toISOString(),
   };
 }
 
@@ -284,6 +288,12 @@ export interface IdempotentFoodLogInput {
   mealSlot: IFoodLog['mealSlot'];
   source: IFoodLog['source'];
   clientRequestId: string;
+  /**
+   * CP-N4.5 — hora do toque mandada pelo app (texto ISO, ou o completedAt do
+   * blend). Gravada só se resolveLoggedAt aceitar (mesmo dia local, sem
+   * futuro além da folga); senão vale a hora do envio, sem erro.
+   */
+  loggedAt?: string | Date;
   /**
    * Monta itens e totais. Chamado só DEPOIS do reenvio, da janela e do teto
    * do dia: um reenvio devolve o já gravado mesmo que o alimento tenha sido
@@ -316,6 +326,7 @@ export async function createIdempotentFoodLog(
 
   const { items, totals } = await input.build();
   const streakEligible = isStreakEligible(input.localDate, user.timezone, now);
+  const loggedAt = resolveLoggedAt(input.loggedAt, input.localDate, user.timezone, now);
   let created: StoredFoodLog;
   try {
     const doc = await FoodLogModel.create({
@@ -328,6 +339,7 @@ export async function createIdempotentFoodLog(
       totals,
       clientRequestId: input.clientRequestId,
       streakEligible,
+      ...(loggedAt && { loggedAt }),
     });
     created = doc.toObject() as StoredFoodLog;
   } catch (error) {
@@ -356,6 +368,7 @@ export async function createManualFoodLog(
       mealSlot: input.mealSlot,
       source: 'manual',
       clientRequestId: input.clientRequestId,
+      ...(input.loggedAt !== undefined && { loggedAt: input.loggedAt }),
       build: async () => buildItemsAndTotals(input.items),
     },
     now
@@ -406,6 +419,9 @@ export async function updateManualFoodLog(
   if (!EDITABLE_SOURCES.has(current.source) || input.portionFraction !== undefined) throw notEditable();
 
   const set: Partial<IFoodLog> = {};
+  // CP-N4.5 — mudar o dia tira a hora do toque: ela era do dia antigo (e a
+  // hora que vale nunca fica fora do dia do registro).
+  const unset: Record<string, 1> = {};
   if (input.localDate !== undefined && input.localDate !== current.localDate) {
     assertWithinWindow(input.localDate, user.timezone, now);
     // O registro sai de um dia e entra noutro: conta o teto do dia novo.
@@ -413,6 +429,7 @@ export async function updateManualFoodLog(
     set.localDate = input.localDate;
     // CP-N1.4a: o registro "foi feito" de novo para o dia novo, agora.
     set.streakEligible = isStreakEligible(input.localDate, user.timezone, now);
+    if (current.loggedAt) unset.loggedAt = 1;
   }
   if (input.mealSlot !== undefined) set.mealSlot = input.mealSlot;
   if (input.items !== undefined) {
@@ -423,7 +440,7 @@ export async function updateManualFoodLog(
 
   const updated = await FoodLogModel.findOneAndUpdate(
     { _id: current._id, userId: user._id, source: { $in: [...EDITABLE_SOURCES] } },
-    { $set: set },
+    { $set: set, ...(Object.keys(unset).length > 0 && { $unset: unset }) },
     { new: true, runValidators: true }
   ).lean<StoredFoodLog>();
   // Apagado (ou trocado de origem) entre a leitura e a escrita.

@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing, textLines } from '@blendi/shared';
 
 import { usePendingLogs } from '../../features/diary/usePendingBlends';
 import {
@@ -34,7 +34,17 @@ import { pendingLogType, type PendingLogType } from '../../utils/pendingBlends.u
 import { formatQueueDay } from '../../utils/queueDay.utils';
 import { requestQueueSync } from '../../utils/queueSyncRequest.utils';
 
-const RECHECK_MS = 60_000;
+/**
+ * CP-N4.5 — Os números do aviso (antes soltos no arquivo), com o MESMO valor:
+ * • recheckMs: a regra de "não conta" é refeita a cada minuto;
+ * • fadeInMs: a linha entra com fade;
+ * • sheetMaxHeight: a folha da lista ocupa até 70% da tela.
+ */
+export const QUEUE_NOTICE = {
+  recheckMs: 60_000,
+  fadeInMs: 200,
+  sheetMaxHeight: '70%',
+} as const;
 
 /** Ícone de cada tipo da fila (CP-N3.3: tipo novo sem ícone é erro de tipo). */
 function queueItemIcon(type: PendingLogType): keyof typeof Ionicons.glyphMap {
@@ -82,7 +92,7 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
   useEffect(() => {
     if (!hasItems) return undefined;
     setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), RECHECK_MS);
+    const timer = setInterval(() => setNow(new Date()), QUEUE_NOTICE.recheckMs);
     return () => clearInterval(timer);
   }, [hasItems]);
 
@@ -92,7 +102,7 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
       setOpen(false);
       return;
     }
-    Animated.timing(opacity, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+    Animated.timing(opacity, { toValue: 1, duration: QUEUE_NOTICE.fadeInMs, useNativeDriver: true }).start();
   }, [hasItems, opacity]);
 
   const timeZone = resolveAccountTimeZone(accountTimeZone);
@@ -103,18 +113,18 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       paddingHorizontal: spacing.lg,
       paddingVertical: spacing.sm,
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: late ? colors.feedback.warning : colors.overlay.plum[12],
       backgroundColor: colors.overlay.plum[5],
     },
     pillText: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay.black[45] },
     sheet: {
-      maxHeight: '70%',
+      maxHeight: QUEUE_NOTICE.sheetMaxHeight,
       padding: spacing.xl,
       gap: spacing.lg,
       borderTopLeftRadius: borderRadius.lg,
@@ -128,14 +138,14 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
     rowLate: { color: colors.feedback.warning, fontFamily: fonts.body, fontSize: fontSizes.xs },
     hint: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     button: {
-      minHeight: 48,
+      minHeight: sizes.control,
       alignItems: 'center',
       justifyContent: 'center',
       borderRadius: borderRadius.full,
       backgroundColor: colors.brand.pulse,
     },
     buttonText: { color: colors.text.inverse, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
-    secondary: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    secondary: { minHeight: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },
     secondaryText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.md },
   });
 
@@ -172,7 +182,7 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
           size={sizes.iconMd}
           color={late ? colors.feedback.warning : colors.brand.pulse}
         />
-        <Text style={styles.pillText} numberOfLines={2} testID={`${testID}-text`}>
+        <Text style={styles.pillText} numberOfLines={textLines.double} testID={`${testID}-text`}>
           {label}
         </Text>
         <Ionicons name="chevron-forward" size={sizes.iconSm} color={colors.text.secondary} />

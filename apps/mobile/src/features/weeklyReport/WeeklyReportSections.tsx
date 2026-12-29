@@ -46,6 +46,7 @@ import {
   lastLoggedIndex,
   stackedDaysOf,
   type BestDayItem,
+  type CoverDelta,
   type CoverModel,
   type SupplementRing,
   type WaterModel,
@@ -94,26 +95,63 @@ export const CoverSection = memo(function CoverSection({ cover, format }: { cove
     (cover.headline && formatWeeklyHeadline(cover.headline.key, cover.headline.params, locale, format.count)) ??
     t('weeklyReport.cover.legacyHeadline');
   const noValue = t('weeklyReport.cover.noValue');
-  const tiles = [
+  const tiles: CoverTile[] = [
     {
       key: 'kcal',
       value: cover.avgCalories === null ? noValue : format.count(cover.avgCalories),
       label: t('weeklyReport.cover.kcal'),
+      spokenLabel: t('weeklyReport.cover.kcalA11y'),
+      spokenValue: cover.avgCalories === null ? null : t('weeklyReport.cover.kcalValueA11y', { value: format.count(cover.avgCalories) }),
+      delta: cover.deltas.calories,
     },
     cover.diet?.kind === 'followed'
-      ? { key: 'diet', value: t('weeklyReport.cover.percent', { value: format.count(cover.diet.percent) }), label: t('weeklyReport.cover.diet') }
+      ? {
+          key: 'diet',
+          value: t('weeklyReport.cover.percent', { value: format.count(cover.diet.percent) }),
+          label: t('weeklyReport.cover.diet'),
+          spokenLabel: t('weeklyReport.cover.dietA11y'),
+          spokenValue: t('weeklyReport.cover.percent', { value: format.count(cover.diet.percent) }),
+          delta: cover.deltas.diet,
+        }
       : {
           key: 'complete',
           value: cover.diet ? format.count(cover.diet.days) : noValue,
           label: t('weeklyReport.cover.complete', { count: cover.diet?.days ?? 0 }),
+          spokenLabel: t('weeklyReport.cover.complete', { count: cover.diet?.days ?? 0 }),
+          spokenValue: cover.diet ? format.count(cover.diet.days) : null,
         },
     {
       key: 'protein',
       value: cover.avgProtein === null ? noValue : t('weeklyReport.cover.grams', { value: format.count(cover.avgProtein) }),
       label: t('weeklyReport.cover.protein'),
+      spokenLabel: t('weeklyReport.cover.proteinA11y'),
+      spokenValue: cover.avgProtein === null ? null : t('weeklyReport.cover.gramsA11y', { value: format.count(cover.avgProtein) }),
+      delta: cover.deltas.protein,
     },
-    { key: 'xp', value: format.count(cover.xpEarned), label: t('weeklyReport.cover.xp') },
+    {
+      key: 'xp',
+      value: format.count(cover.xpEarned),
+      label: t('weeklyReport.cover.xp'),
+      spokenLabel: t('weeklyReport.cover.xpA11y'),
+      spokenValue: format.count(cover.xpEarned),
+      delta: cover.deltas.xp,
+    },
   ];
+  const deltaText = (delta: CoverDelta, spoken: boolean) => {
+    if (delta.direction === 'equal') return t(spoken ? 'weeklyReport.cover.delta.equalA11y' : 'weeklyReport.cover.delta.equal');
+    const amount = format.count(delta.magnitude);
+    const value =
+      delta.unit === 'points'
+        ? t(spoken ? 'weeklyReport.cover.delta.pointsA11y' : 'weeklyReport.cover.delta.points', { value: amount })
+        : t('weeklyReport.cover.percent', { value: amount });
+    const key = delta.direction === 'up' ? 'up' : 'down';
+    return t(spoken ? `weeklyReport.cover.delta.${key}A11y` : `weeklyReport.cover.delta.${key}`, { value });
+  };
+  const spokenTile = (tile: CoverTile) =>
+    [
+      `${tile.spokenLabel}: ${tile.spokenValue ?? t('weeklyReport.cover.noValueA11y')}`,
+      ...(tile.delta ? [deltaText(tile.delta, true)] : []),
+    ].join(', ');
   const textColor = { color: palette.reportHeroText };
   const secondary = { color: palette.reportHeroTextSecondary };
 
@@ -162,7 +200,7 @@ export const CoverSection = memo(function CoverSection({ cover, format }: { cove
             key={tile.key}
             testID={`weekly-tile-${tile.key}`}
             accessible
-            accessibilityLabel={`${tile.value} ${tile.label}`}
+            accessibilityLabel={spokenTile(tile)}
             style={[styles.heroTile, { backgroundColor: palette.reportHeroTile, borderColor: palette.reportHeroTileBorder }]}
           >
             <Text style={[styles.tileValue, textColor]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={type.maxFontScale}>
@@ -171,6 +209,15 @@ export const CoverSection = memo(function CoverSection({ cover, format }: { cove
             <Text style={[styles.tileLabel, secondary]} maxFontSizeMultiplier={type.maxFontScale}>
               {tile.label}
             </Text>
+            {tile.delta ? (
+              <CoverDeltaLine
+                testID={`weekly-delta-${tile.key}`}
+                delta={tile.delta}
+                text={deltaText(tile.delta, false)}
+                markColor={tile.delta.success ? palette.reportDeltaUpMark : palette.reportDeltaNeutral}
+                textColor={tile.delta.success ? palette.reportDeltaUpText : palette.reportDeltaNeutral}
+              />
+            ) : null}
           </View>
         ))}
       </View>
@@ -178,6 +225,54 @@ export const CoverSection = memo(function CoverSection({ cover, format }: { cove
     </LinearGradient>
   );
 });
+
+interface CoverTile {
+  key: string;
+  value: string;
+  label: string;
+  /** Leitor de tela: "Proteína por dia: 132 gramas, subiu 8% em relação à semana passada". */
+  spokenLabel: string;
+  spokenValue: string | null;
+  /** CP-N4.5 — comparação com a semana anterior (ausente = sem comparação). */
+  delta?: CoverDelta;
+}
+
+/**
+ * CP-N4.5 — "▲ 8% vs semana passada" sob o número. A seta (o primeiro sinal
+ * do texto) leva a cor da marca; o resto, a cor do texto (decisão 1: subida
+ * boa no verde, o resto neutro — nunca vermelho). O leitor de tela lê o bloco
+ * inteiro, então a linha não é lida sozinha.
+ */
+function CoverDeltaLine({
+  testID,
+  delta,
+  text,
+  markColor,
+  textColor,
+}: {
+  testID: string;
+  delta: CoverDelta;
+  text: string;
+  markColor: string;
+  textColor: string;
+}) {
+  const [mark, ...rest] = Array.from(text);
+  return (
+    <Text
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.tileDelta, { color: textColor }]}
+      numberOfLines={report.deltaLines}
+      maxFontSizeMultiplier={type.maxFontScale}
+    >
+      <Text testID={`${testID}-${delta.direction}`} style={{ color: markColor }}>
+        {mark}
+      </Text>
+      {rest.join('')}
+    </Text>
+  );
+}
 
 // ─── b) Nutrição por dia ─────────────────────────────────────────────────────
 
@@ -694,6 +789,7 @@ const styles = StyleSheet.create({
   },
   tileValue: { fontFamily: fonts.display, fontSize: type.statSize, lineHeight: type.statLineHeight, fontWeight: fontWeights.bold },
   tileLabel: { fontFamily: fonts.body, fontSize: fontSizes.xs },
+  tileDelta: { fontFamily: fonts.body, fontSize: fontSizes.xs, lineHeight: fontSizes.xs * lineHeights.snug, fontWeight: fontWeights.semibold },
   caption: { fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.normal },
   weekdays: { flexDirection: 'row' },
   weekday: { fontFamily: fonts.body, fontSize: type.axisSize, lineHeight: type.axisLineHeight, textAlign: 'center' },

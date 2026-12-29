@@ -31,6 +31,7 @@ import {
   dietAdherenceSummary,
   dietDayPlan,
   dietVersionOn,
+  effectiveLoggedAt,
   hydrationGoalHit,
   localMinutesOfDay,
   supplementDaySeries,
@@ -145,6 +146,11 @@ async function plannedSupplementsOn(user: TargetUser, localDate: LocalDate): Pro
   return fromStack + fromRemoved;
 }
 
+/** CP-N4.5 — pela hora que vale (effectiveLoggedAt); empate: _id (ordem de gravação). */
+function byLoggedAt(a: Pick<IFoodLog, 'createdAt' | 'loggedAt' | 'clientMarkedAt'> & { _id: unknown }, b: typeof a): number {
+  return effectiveLoggedAt(a).getTime() - effectiveLoggedAt(b).getTime() || String(a._id).localeCompare(String(b._id));
+}
+
 export async function getDay(user: TargetUser, localDate: LocalDate): Promise<NutritionDayResponse> {
   const [logs, targets, hydrationEntries, supplementsByDay, planned] = await Promise.all([
     FoodLogModel.find({ userId: user._id, localDate })
@@ -158,6 +164,8 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
     plannedSupplementsOn(user, localDate),
   ]);
 
+  // CP-N4.5 — na ordem da hora que VALE (toque, marcação ou fim do blend), não na do envio.
+  logs.sort(byLoggedAt);
   const totals = sumNutrients(logs.filter(log => !NOT_COUNTED_STATUSES.includes(log.status)).map(log => log.totals));
   const hydrationTotalMl = hydrationEntries.reduce(
     (sum, entry) => sum + (typeof entry.amountMl === 'number' ? entry.amountMl : 0),
@@ -187,6 +195,7 @@ export async function getDay(user: TargetUser, localDate: LocalDate): Promise<Nu
         id: String(entry._id),
         amountMl: entry.amountMl,
         createdAt: new Date(entry.createdAt).toISOString(),
+        loggedAt: effectiveLoggedAt(entry).toISOString(),
         // CP-N2.3: o Diário não mostra duas vezes um copo da fila que já chegou.
         ...(typeof entry.clientRequestId === 'string' && { clientRequestId: entry.clientRequestId }),
       })),
@@ -353,7 +362,10 @@ export async function getHistory(user: TargetUser, from: LocalDate, to: LocalDat
 // ─── CP-N4.1 — Progresso ─────────────────────────────────────────────────────
 
 /** O que sai do FoodLog para o Progresso: ritmo, blends e marcações da dieta. Nada de itens. */
-type ProgressFoodLog = Pick<IFoodLog, 'createdAt' | 'clientMarkedAt' | 'status' | 'source' | 'dietMealId' | 'portionFraction'> & {
+type ProgressFoodLog = Pick<
+  IFoodLog,
+  'createdAt' | 'clientMarkedAt' | 'loggedAt' | 'status' | 'source' | 'dietMealId' | 'portionFraction'
+> & {
   localDate: LocalDate;
   totals?: { calories?: number };
 };
@@ -365,6 +377,8 @@ function progressFoodLogsBetween(user: TargetUser, from: LocalDate, to: LocalDat
       localDate: 1,
       createdAt: 1,
       clientMarkedAt: 1,
+      // CP-N4.5 — o Ritmo lê a hora que vale (effectiveLoggedAt, em buildMealRhythm).
+      loggedAt: 1,
       status: 1,
       source: 1,
       dietMealId: 1,

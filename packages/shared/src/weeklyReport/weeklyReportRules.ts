@@ -23,11 +23,14 @@ import {
   WEEKLY_HEADLINE_THRESHOLDS,
   WEEKLY_REPORT_FREE_SECTIONS,
   WEEKLY_REPORT_SECTIONS,
+  WEEKLY_COMPARISON_STORED_DECIMALS,
   type BestDayGoal,
   type DietMapCellStatus,
   type WeeklyHeadlineKey,
+  type WeeklyComparisonMetric,
   type WeeklyReportSection,
 } from './weeklyReportConstants';
+import { PERCENT_SCALE } from '../utils/percent.utils';
 import type { WeeklyHeadlineParams } from './weeklyHeadlines';
 
 // ─── O dia do relatório ──────────────────────────────────────────────────────
@@ -280,4 +283,84 @@ export function weeklyReportLockedSections(isPro: boolean): WeeklyReportSection[
   if (isPro) return [];
   const free = new Set<WeeklyReportSection>(WEEKLY_REPORT_FREE_SECTIONS);
   return WEEKLY_REPORT_SECTIONS.filter(section => !free.has(section));
+}
+
+// ─── CP-N4.5 — Comparação com a semana anterior (decisão 1) ─────────────────
+
+/** Os 4 números da capa (o que a comparação lê de cada semana). */
+export interface WeeklyCoverNumbers {
+  avgCalories: number | null;
+  dietFollowedPercent: number | null;
+  avgProtein: number | null;
+  xpEarned: number;
+}
+
+/**
+ * A comparação da capa. null = sem comparação para aquele número (semana
+ * sem o dado, ou anterior sem base: de 0 para algo não tem %).
+ */
+export interface WeeklyCoverComparison {
+  /** % sobre a média de kcal por dia registrado da semana anterior. */
+  avgCaloriesDeltaPercent: number | null;
+  /** Diferença em PONTOS percentuais da % da dieta seguida. */
+  dietFollowedDeltaPoints: number | null;
+  /** % sobre a média de proteína por dia registrado da semana anterior. */
+  avgProteinDeltaPercent: number | null;
+  /** % sobre o XP da semana anterior. */
+  xpEarnedDeltaPercent: number | null;
+}
+
+function roundStored(value: number): number {
+  return Number(value.toFixed(WEEKLY_COMPARISON_STORED_DECIMALS));
+}
+
+/** % de mudança; anterior 0 → 0 se a atual também é 0, senão sem base (null). */
+function relativeDelta(current: number | null, previous: number | null): number | null {
+  if (current === null || previous === null) return null;
+  if (previous <= 0) return current <= 0 ? 0 : null;
+  return roundStored(((current - previous) / previous) * PERCENT_SCALE);
+}
+
+function pointsDelta(current: number | null, previous: number | null): number | null {
+  if (current === null || previous === null) return null;
+  return roundStored(current - previous);
+}
+
+/**
+ * A comparação dos 4 números da capa com a semana anterior. Quem chama já
+ * garantiu que as duas semanas são da MESMA versão do gerador.
+ */
+export function weeklyCoverComparison(current: WeeklyCoverNumbers, previous: WeeklyCoverNumbers): WeeklyCoverComparison {
+  return {
+    avgCaloriesDeltaPercent: relativeDelta(current.avgCalories, previous.avgCalories),
+    dietFollowedDeltaPoints: pointsDelta(current.dietFollowedPercent, previous.dietFollowedPercent),
+    avgProteinDeltaPercent: relativeDelta(current.avgProtein, previous.avgProtein),
+    xpEarnedDeltaPercent: relativeDelta(current.xpEarned, previous.xpEarned),
+  };
+}
+
+export type WeeklyComparisonDirection = 'up' | 'down' | 'equal';
+
+/**
+ * Como a tela mostra uma diferença: a direção e o número inteiro (sem sinal).
+ * Arredondada para 0 = "igual" (uma diferença de 0,4% não é "subiu").
+ */
+export function weeklyComparisonTrend(delta: number): { direction: WeeklyComparisonDirection; magnitude: number } {
+  const magnitude = Math.round(Math.abs(delta));
+  if (magnitude === 0) return { direction: 'equal', magnitude: 0 };
+  return { direction: delta > 0 ? 'up' : 'down', magnitude };
+}
+
+/** A diferença de um número da capa, pelo nome da métrica (null = sem comparação). */
+export function weeklyComparisonDelta(comparison: WeeklyCoverComparison, metric: WeeklyComparisonMetric): number | null {
+  switch (metric) {
+    case 'calories':
+      return comparison.avgCaloriesDeltaPercent;
+    case 'diet':
+      return comparison.dietFollowedDeltaPoints;
+    case 'protein':
+      return comparison.avgProteinDeltaPercent;
+    case 'xp':
+      return comparison.xpEarnedDeltaPercent;
+  }
 }

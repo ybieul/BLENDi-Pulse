@@ -24,6 +24,9 @@ export {
   weekStartLocalDate,
 } from './localDate';
 export type { LocalDate } from './localDate';
+// CP-N4.5 — Hora do toque (loggedAt) e a hora que vale para um registro.
+export { LOGGED_AT_CLOCK_SLACK_MINUTES, effectiveLoggedAt, resolveLoggedAt } from './loggedAt';
+export type { LoggedTimes } from './loggedAt';
 // CP-N1.4a — Streak pelos dias com registro (regras no cabeçalho de streak.ts).
 export {
   computeStreak,

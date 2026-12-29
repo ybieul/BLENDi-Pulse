@@ -82,6 +82,8 @@ import {
   type MarkDietMealData,
 } from '@blendi/shared';
 
+import mongoose from 'mongoose';
+
 import type { IDietMeal, IDietOption } from '../models/DietPlan';
 import { FoodLogModel, type IFoodLog } from '../models/FoodLog';
 import { PRO_REQUIRED_CODE } from '../utils/entitlement.utils';
@@ -128,6 +130,10 @@ const proRequired = () =>
 
 /** Filtro de "é uma marcação da dieta" (o do índice parcial). */
 const DIET_MARK = { source: 'diet_plan' as const };
+
+function toObjectId(id: unknown): mongoose.Types.ObjectId {
+  return id instanceof mongoose.Types.ObjectId ? id : new mongoose.Types.ObjectId(String(id));
+}
 
 /**
  * Igualdade de dietMealId COM o $type do filtro parcial do índice único
@@ -179,19 +185,45 @@ function unchanged(current: StoredFoodLog, mealId: string): MarkDietMealResult {
 /**
  * Opção do último "comi" daquela refeição até `upTo` (S9: pelo índice
  * userId+dietMealId+localDate). null se nunca foi comida.
+ * CP-N4.5: a MESMA consulta do dia da dieta (findLastEatenOptionIds), com uma
+ * refeição só — um lugar para a regra.
  */
 export async function findLastEatenOptionId(userId: unknown, mealId: string, upTo: LocalDate): Promise<string | null> {
-  const last = await FoodLogModel.findOne({
-    userId,
-    ...DIET_MARK,
-    dietMealId: dietMealIdIs(mealId),
-    status: 'eaten',
-    localDate: { $lte: upTo },
-  })
-    .sort({ localDate: -1, updatedAt: -1 })
-    .select({ dietOptionId: 1 })
-    .lean<Pick<IFoodLog, 'dietOptionId'>>();
-  return last?.dietOptionId ?? null;
+  return (await findLastEatenOptionIds(userId, [mealId], upTo)).get(mealId) ?? null;
+}
+
+/**
+ * CP-N4.5 — A opção do último "comi" de CADA refeição até `upTo`, numa
+ * consulta só (antes, uma por refeição no GET /diet-plan/day). Pelo índice
+ * único parcial (userId, dietMealId, localDate): há no máximo uma marcação
+ * por refeição por dia, então "o mais recente" é o de maior localDate (o
+ * updatedAt só desempata o impossível, como antes). Marcação "comi" sem opção
+ * (não acontece hoje) fica de fora, como no findOne de antes ficava null.
+ * Refeição nunca comida: ausente do mapa.
+ */
+export async function findLastEatenOptionIds(
+  userId: unknown,
+  mealIds: readonly string[],
+  upTo: LocalDate
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  if (mealIds.length === 0) return result;
+  const rows = await FoodLogModel.aggregate<{ _id: string; dietOptionId: string | null }>([
+    {
+      $match: {
+        // O aggregate não converte texto em ObjectId (o find converte).
+        userId: toObjectId(userId),
+        ...DIET_MARK,
+        dietMealId: { $in: [...new Set(mealIds)], $type: 'string' },
+        status: 'eaten',
+        localDate: { $lte: upTo },
+      },
+    },
+    { $sort: { dietMealId: 1, localDate: -1, updatedAt: -1 } },
+    { $group: { _id: '$dietMealId', dietOptionId: { $first: '$dietOptionId' } } },
+  ]);
+  for (const row of rows) if (typeof row.dietOptionId === 'string') result.set(row._id, row.dietOptionId);
+  return result;
 }
 
 /** Snapshot de uma opção gravada, pela MESMA conta do app (resposta do item → shared). */
@@ -496,11 +528,16 @@ export async function getDietDay(user: TargetUser, date: LocalDate | undefined, 
   const included = orderDietMealsByTime(
     response.meals.filter(meal => mealAppliesToDayType(meal, dayTypeId) || markByMeal.has(meal.id))
   );
-  const lastEaten = await Promise.all(included.map(meal => findLastEatenOptionId(userId, meal.id, localDate)));
+  // CP-N4.5 — uma consulta para todas as refeições (antes, uma por refeição).
+  const lastEaten = await findLastEatenOptionIds(
+    userId,
+    included.map(meal => meal.id),
+    localDate
+  );
 
-  const meals = included.map((meal, index) => {
+  const meals = included.map(meal => {
     const options = meal.options.map(option => ({ id: option.id, label: option.label }));
-    const last = lastEaten[index] ?? null;
+    const last = lastEaten.get(meal.id) ?? null;
     const lastEatenOptionId = options.some(option => option.id === last) ? last : null;
     const tap = resolveTapOption({ referenceOptionId: meal.referenceOptionId, options }, lastEatenOptionId, isPro);
     const mark = markByMeal.get(meal.id);

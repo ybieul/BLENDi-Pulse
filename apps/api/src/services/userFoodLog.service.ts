@@ -41,6 +41,7 @@ export async function createUserFoodLog(user: TargetUser, input: UserFoodLogData
       mealSlot: input.mealSlot,
       source: 'user_food',
       clientRequestId: input.clientRequestId,
+      ...(input.loggedAt !== undefined && { loggedAt: input.loggedAt }),
       build: async () => {
         const food = toDietFood(await findOwnUserFoodForLog(user._id, input.userFoodId));
         const source = dietItemsToLogSource(

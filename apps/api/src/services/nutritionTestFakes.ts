@@ -267,6 +267,9 @@ export interface FakeDb {
     userFindById: number;
     userUpdateOne: number;
     supplementLogFind: number;
+    /** CP-N4.5 — findOne do FoodLog e o aggregate da última opção comida. */
+    foodLogFindOne: number;
+    foodLogLastEatenAggregate: number;
   };
   /** Próximo create do FoodLog falha com chave duplicada DEPOIS de outro gravar (corrida). */
   raceOnNextCreate: Doc | null;
@@ -291,6 +294,8 @@ const emptyCalls = () => ({
   userFindById: 0,
   userUpdateOne: 0,
   supplementLogFind: 0,
+  foodLogFindOne: 0,
+  foodLogLastEatenAggregate: 0,
 });
 
 export function installNutritionFakes(): FakeDb {
@@ -715,14 +720,15 @@ export function installNutritionFakes(): FakeDb {
     return doc;
   };
 
-  mock.method(FoodLogModel, 'findOne', (filter: Filter) =>
-    chain(sort => {
+  mock.method(FoodLogModel, 'findOne', (filter: Filter) => {
+    db.calls.foodLogFindOne += 1;
+    return chain(sort => {
       const found = db.foodLogs.filter(item => matches(item, filter));
       // CP-N3.3 — com sort (a última opção comida), o primeiro na ordem pedida.
       const [doc] = sort ? sortDocs(found, sort) : found;
       return doc ? clone(doc) : null;
-    })
-  );
+    });
+  });
   mock.method(FoodLogModel, 'find', (filter: Filter) => {
     db.calls.foodLogFind += 1;
     return chain(sort => {
@@ -826,6 +832,27 @@ export function installNutritionFakes(): FakeDb {
   });
   mock.method(FoodLogModel, 'aggregate', async (pipeline: Array<Record<string, Doc>>) => {
     db.calls.aggregate += 1;
+    // CP-N4.5 — a última opção comida de cada refeição: [$match, $sort, $group por $dietMealId com $first].
+    if (pipeline.length === 3 && pipeline[1]?.$sort && pipeline[2]?.$group) {
+      const [match, sortStage, group] = pipeline as [{ $match: Filter }, { $sort: Record<string, 1 | -1> }, { $group: Doc }];
+      if (!(match.$match.userId instanceof mongoose.Types.ObjectId)) throw new Error('fake: userId do $match precisa ser ObjectId');
+      if (group.$group._id !== '$dietMealId') throw new Error('fake: agrupar só por $dietMealId');
+      db.calls.foodLogLastEatenAggregate += 1;
+      const sorted = sortDocs(db.foodLogs.filter(item => matches(item, match.$match)), sortStage.$sort);
+      const rows = new Map<string, Doc>();
+      for (const doc of sorted) {
+        const key = String(doc.dietMealId);
+        if (rows.has(key)) continue;
+        const row: Doc = { _id: key };
+        for (const [field, spec] of Object.entries(group.$group)) {
+          if (field === '_id') continue;
+          const source = String((spec as { $first: string }).$first).replace('$', '');
+          row[field] = doc[source] ?? null;
+        }
+        rows.set(key, row);
+      }
+      return [...rows.values()];
+    }
     const [matchStage, groupStage] = pipeline;
     if (!matchStage?.$match || !groupStage?.$group || pipeline.length !== 2) {
       throw new Error('fake: aggregate só aceita [$match, $group]');
@@ -939,9 +966,35 @@ export function installNutritionFakes(): FakeDb {
   });
   // CP-N4.0 — o check do suplemento (seed de demonstração): findOne + create
   // com o índice único { userId, supplementId, logDate }.
-  mock.method(SupplementLogModel, 'findOne', (filter: Filter) =>
-    chain(() => clone(db.supplementLogs.find(item => matches(item, filter)) ?? null))
-  );
+  // CP-N4.5 — sem .lean() (o check e o desmarcar do controller) devolve um
+  // documento: save() grava os campos de volta e deleteOne() apaga.
+  mock.method(SupplementLogModel, 'findOne', (filter: Filter) => {
+    const query = chain(() => clone(db.supplementLogs.find(item => matches(item, filter)) ?? null));
+    const asDocument = () => {
+      const raw = db.supplementLogs.find(item => matches(item, filter));
+      if (!raw) return null;
+      const fields = () => Object.fromEntries(Object.entries(document).filter(([, value]) => typeof value !== 'function'));
+      const document: Doc = {
+        ...clone(raw),
+        toObject: () => clone(fields()),
+        save: async () => {
+          Object.assign(raw, clone(fields()));
+          return document;
+        },
+        deleteOne: async () => {
+          const index = db.supplementLogs.indexOf(raw);
+          if (index >= 0) db.supplementLogs.splice(index, 1);
+          return { deletedCount: index >= 0 ? 1 : 0 };
+        },
+      };
+      return document;
+    };
+    return Object.assign(query, {
+      exec: () => Promise.resolve(asDocument()),
+      then: (onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) =>
+        Promise.resolve().then(asDocument).then(onFulfilled, onRejected),
+    });
+  });
   mock.method(SupplementLogModel, 'create', async (input: Doc) => {
     if (
       db.supplementLogs.some(

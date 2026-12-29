@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import { AccessibilityInfo } from 'react-native';
-import { dataviz, type WeeklyReportResponse } from '@blendi/shared';
+import { darkDataviz, dataviz, type WeeklyReportResponse } from '@blendi/shared';
 
 
 let mockIsPro = true;
@@ -118,10 +118,10 @@ describe('CP-N4.4 — relatório semanal (Pro)', () => {
     expect(screen.getByTestId('weekly-period')).toHaveTextContent('21 – 27 de dezembro');
     expect(screen.getByTestId('weekly-headline')).toHaveTextContent('Semana constante, 6 de 7 dias registrados.');
     expect(screen.getByTestId('weekly-ring').props.accessibilityLabel).toBe('6 de 7 dias registrados');
-    expect(screen.getByTestId('weekly-tile-kcal').props.accessibilityLabel).toBe('2.050 kcal/dia');
-    expect(screen.getByTestId('weekly-tile-diet').props.accessibilityLabel).toBe('86% da dieta seguida');
-    expect(screen.getByTestId('weekly-tile-protein').props.accessibilityLabel).toBe('130 g proteína/dia');
-    expect(screen.getByTestId('weekly-tile-xp').props.accessibilityLabel).toBe('340 XP na semana');
+    expect(screen.getByTestId('weekly-tile-kcal').props.accessibilityLabel).toBe('Calorias por dia: 2.050 quilocalorias');
+    expect(screen.getByTestId('weekly-tile-diet').props.accessibilityLabel).toBe('Dieta seguida: 86%');
+    expect(screen.getByTestId('weekly-tile-protein').props.accessibilityLabel).toBe('Proteína por dia: 130 gramas');
+    expect(screen.getByTestId('weekly-tile-xp').props.accessibilityLabel).toBe('XP na semana: 340');
     for (const id of ['nutrition', 'diet-map', 'best-day', 'water', 'supplements', 'gamification']) {
       expect(screen.getByTestId(`weekly-${id}`)).toBeTruthy();
     }
@@ -219,6 +219,57 @@ describe('CP-N4.4 — relatório semanal (Pro)', () => {
       ['averageDailyProtein', 'currentStreak', 'streakDate', 'supplementAdherenceRate', 'totalBlends', 'user', 'weekEnd', 'weekStart'].sort(),
     );
     expect(mockPaywall).not.toHaveBeenCalled();
+  });
+});
+
+describe('CP-N4.5 — capa: comparação com a semana passada', () => {
+  const compared = (cover: NonNullable<WeeklyReportResponse['previousWeekComparison']>['cover']) => ({
+    ...proReport(),
+    previousWeekComparison: { avgProteinPerDayDeltaPercent: 0, ...(cover && { cover }) },
+  });
+  // A linha é escondida do leitor (o tile fala por ela): a consulta inclui escondidos.
+  const HIDDEN = { includeHiddenElements: true };
+  const colorOf = (testID: string) => {
+    const style = screen.getByTestId(testID, HIDDEN).props.style as unknown;
+    const flat = (Array.isArray(style) ? style.flat(Infinity) : [style]) as Array<{ color?: string } | undefined>;
+    return flat.reduce<string | undefined>((color, item) => item?.color ?? color, undefined);
+  };
+
+  it('subir é verde só onde subir é bom; descer é neutro (nunca vermelho); kcal sempre neutro; dieta em p.p.', async () => {
+    serve({
+      [WEEK]: compared({ avgCaloriesDeltaPercent: 12.4, dietFollowedDeltaPoints: -3.2, avgProteinDeltaPercent: 8.1, xpEarnedDeltaPercent: 0.3 }),
+      [PREVIOUS_WEEK]: proReport(PREVIOUS_WEEK),
+    });
+    await open();
+    expect(screen.getByTestId('weekly-delta-protein', HIDDEN)).toHaveTextContent('▲ 8% vs semana passada');
+    expect(colorOf('weekly-delta-protein-up')).toBe(darkDataviz.reportDeltaUpMark);
+    expect(colorOf('weekly-delta-protein')).toBe(darkDataviz.reportDeltaUpText);
+    expect(screen.getByTestId('weekly-delta-diet', HIDDEN)).toHaveTextContent('▼ 3 p.p. vs semana passada');
+    expect(colorOf('weekly-delta-diet-down')).toBe(darkDataviz.reportDeltaNeutral);
+    expect(screen.getByTestId('weekly-delta-kcal', HIDDEN)).toHaveTextContent('▲ 12% vs semana passada');
+    expect(colorOf('weekly-delta-kcal-up')).toBe(darkDataviz.reportDeltaNeutral);
+    expect(screen.getByTestId('weekly-delta-xp', HIDDEN)).toHaveTextContent('= igual à semana passada');
+    // Leitor de tela: o número e a comparação numa frase só (a linha fica escondida).
+    expect(screen.getByTestId('weekly-tile-protein').props.accessibilityLabel).toBe(
+      'Proteína por dia: 130 gramas, subiu 8% em relação à semana passada',
+    );
+    expect(screen.getByTestId('weekly-tile-diet').props.accessibilityLabel).toBe(
+      'Dieta seguida: 86%, caiu 3 pontos percentuais em relação à semana passada',
+    );
+    expect(screen.getByTestId('weekly-delta-protein', HIDDEN).props.accessibilityElementsHidden).toBe(true);
+  });
+
+  it('sem comparação (1ª semana, nulo ou relatório antigo): nenhuma linha', async () => {
+    serve({
+      [WEEK]: compared({ avgCaloriesDeltaPercent: null, dietFollowedDeltaPoints: null, avgProteinDeltaPercent: 5, xpEarnedDeltaPercent: null }),
+      [PREVIOUS_WEEK]: proReport(PREVIOUS_WEEK),
+    });
+    await open();
+    expect(screen.queryByTestId('weekly-delta-kcal', HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('weekly-delta-diet', HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('weekly-delta-xp', HIDDEN)).toBeNull();
+    expect(screen.getByTestId('weekly-delta-protein', HIDDEN)).toHaveTextContent('▲ 5% vs semana passada');
+    expect(screen.getByTestId('weekly-tile-kcal').props.accessibilityLabel).toBe('Calorias por dia: 2.050 quilocalorias');
   });
 });
 

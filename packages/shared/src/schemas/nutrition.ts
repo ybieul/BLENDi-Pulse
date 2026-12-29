@@ -219,6 +219,14 @@ export const clientRequestIdSchema = z
 export const mealSlotSchema = z.enum(MEAL_SLOTS, { message: 'errors.validation.invalid_option' });
 
 /**
+ * CP-N4.5 — Hora do toque (ISO 8601), mandada pelo app no registro feito sem
+ * internet (e no online: é a mesma hora). Opcional e TOLERANTE: um valor
+ * ilegível vira ausente, sem 400 (a regra do dia e da folga é do servidor —
+ * resolveLoggedAt). Build antigo, sem o campo: nada muda.
+ */
+export const loggedAtSchema = z.string().datetime({ offset: true }).optional().catch(undefined);
+
+/**
  * CP-N2.1 — Parte bebida de um blend (BLEND_PORTION_FRACTIONS). A MESMA
  * validação no POST /blend-logs e no PATCH /food-logs/:id de um blend.
  */
@@ -232,6 +240,7 @@ export const createFoodLogSchema = z.object({
   mealSlot: mealSlotSchema,
   clientRequestId: clientRequestIdSchema,
   items: foodLogItemsSchema,
+  loggedAt: loggedAtSchema,
 });
 export type CreateFoodLogInput = z.infer<typeof createFoodLogSchema>;
 
@@ -322,6 +331,12 @@ export const foodLogSchema = z.object({
   portionFraction: z.number().nullable().optional(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
+  /**
+   * CP-N4.5 — a hora que VALE para o registro (effectiveLoggedAt: hora do
+   * toque, da marcação ou do fim do blend; senão createdAt). O Diário ordena
+   * por ela. Opcional: respostas de antes não têm (o app cai no createdAt).
+   */
+  loggedAt: isoDateTimeSchema.optional(),
 });
 export type FoodLogResponse = z.infer<typeof foodLogSchema>;
 
@@ -389,6 +404,8 @@ export const hydrationLogEntrySchema = z.object({
    * (sem id) e respostas de antes não têm.
    */
   clientRequestId: z.string().optional(),
+  /** CP-N4.5 — a hora que vale (toque, se aceito; senão createdAt). Opcional: respostas de antes não têm. */
+  loggedAt: isoDateTimeSchema.optional(),
 });
 export type HydrationLogEntry = z.infer<typeof hydrationLogEntrySchema>;
 

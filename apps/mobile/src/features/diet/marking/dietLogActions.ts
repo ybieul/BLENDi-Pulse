@@ -47,6 +47,7 @@ import {
 import { trackEvent } from '../../../services/analytics.service';
 import { generateClientRequestId } from '../../../utils/clientRequestId.utils';
 import { invalidateAfterDiaryChange } from '../../../utils/diaryInvalidation.utils';
+import { loggedAtField } from '../../../utils/loggedAt.utils';
 import { isOfflineNow } from '../../../utils/offlineSubmit.utils';
 import {
   addPendingSavedMealLog,
@@ -112,7 +113,7 @@ export async function logUserFoodOrQueue(
     outcome = queue();
   } else {
     try {
-      outcome = { status: 'saved', foodLog: await postUserFoodLog(body) };
+      outcome = { status: 'saved', foodLog: await postUserFoodLog({ ...body, ...loggedAtField(loggedAt) }) };
     } catch (error) {
       if (!shouldQueueAfterError(error)) throw error;
       outcome = queue();
@@ -169,7 +170,7 @@ export async function logSavedMealOrQueue(
     outcome = queue();
   } else {
     try {
-      outcome = { status: 'saved', foodLog: await postSavedMealLog(input.savedMeal.id, body) };
+      outcome = { status: 'saved', foodLog: await postSavedMealLog(input.savedMeal.id, { ...body, ...loggedAtField(loggedAt) }) };
     } catch (error) {
       if (!shouldQueueAfterError(error)) throw error;
       outcome = queue();

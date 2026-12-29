@@ -192,7 +192,8 @@ export function buildMealGroups(
     if (hidden.has(key)) continue;
     // CP-N3.3 (M4): a marcação que espera na fila vai substituir esta.
     const superseded = log.source === 'diet_plan' && !!log.dietMealId && pendingMarks.has(log.dietMealId);
-    rows.push({ kind: 'food', key, log, mealSlot: log.mealSlot, sortKey: log.createdAt, ...(superseded ? { superseded } : {}) });
+    // CP-N4.5 — pela hora que vale (o servidor manda loggedAt; resposta antiga: createdAt).
+    rows.push({ kind: 'food', key, log, mealSlot: log.mealSlot, sortKey: log.loggedAt ?? log.createdAt, ...(superseded ? { superseded } : {}) });
   }
 
   const seenPending = new Set<string>();

@@ -15,6 +15,9 @@ import {
   WEEKLY_HEADLINE_THRESHOLDS,
   WEEKLY_REPORT_FREE_SECTIONS,
   WEEKLY_REPORT_SECTIONS,
+  WEEKLY_COMPARISON_METRICS,
+  WEEKLY_COMPARISON_TONE,
+  WEEKLY_COMPARISON_UNIT,
 } from './weeklyReportConstants';
 import { WEEKLY_HEADLINES, formatWeeklyHeadline } from './weeklyHeadlines';
 import {
@@ -24,6 +27,9 @@ import {
   weeklyFreeHeadline,
   weeklyHeadline,
   weeklyReportLockedSections,
+  weeklyComparisonDelta,
+  weeklyComparisonTrend,
+  weeklyCoverComparison,
   type WeeklyReportDayFacts,
 } from './weeklyReportRules';
 
@@ -332,5 +338,54 @@ describe('CP-N4.4 — seções do grátis', () => {
       [...WEEKLY_REPORT_SECTIONS].sort()
     );
     assert.ok(!locked.includes('cover') && !locked.includes('nutritionByDay'));
+  });
+});
+
+// ─── CP-N4.5 — comparação com a semana anterior ──────────────────────────────
+
+describe('CP-N4.5 — weeklyCoverComparison', () => {
+  const base = { avgCalories: 2000, dietFollowedPercent: 80, avgProtein: 120, xpEarned: 300 };
+
+  it('kcal, proteína e XP em % da semana anterior; a dieta em pontos', () => {
+    const result = weeklyCoverComparison({ avgCalories: 2100, dietFollowedPercent: 86, avgProtein: 132, xpEarned: 270 }, base);
+    assert.deepEqual(result, {
+      avgCaloriesDeltaPercent: 5,
+      dietFollowedDeltaPoints: 6,
+      avgProteinDeltaPercent: 10,
+      xpEarnedDeltaPercent: -10,
+    });
+  });
+
+  it('sem dado numa das semanas: sem comparação daquele número (as outras ficam)', () => {
+    const result = weeklyCoverComparison({ ...base, dietFollowedPercent: 90 }, { ...base, dietFollowedPercent: null });
+    assert.equal(result.dietFollowedDeltaPoints, null);
+    assert.equal(result.avgProteinDeltaPercent, 0);
+    assert.equal(weeklyCoverComparison({ ...base, avgCalories: null, avgProtein: null }, base).avgCaloriesDeltaPercent, null);
+  });
+
+  it('de 0 para algo não tem %; de 0 para 0 é igual', () => {
+    assert.equal(weeklyCoverComparison({ ...base, xpEarned: 50 }, { ...base, xpEarned: 0 }).xpEarnedDeltaPercent, null);
+    assert.equal(weeklyCoverComparison({ ...base, xpEarned: 0 }, { ...base, xpEarned: 0 }).xpEarnedDeltaPercent, 0);
+  });
+
+  it('guarda com 2 casas', () => {
+    assert.equal(weeklyCoverComparison({ ...base, avgProtein: 121 }, { ...base, avgProtein: 3 }).avgProteinDeltaPercent, 3933.33);
+  });
+});
+
+describe('CP-N4.5 — weeklyComparisonTrend e weeklyComparisonDelta', () => {
+  it('arredonda para inteiro; 0 arredondado é igual', () => {
+    assert.deepEqual(weeklyComparisonTrend(8.4), { direction: 'up', magnitude: 8 });
+    assert.deepEqual(weeklyComparisonTrend(-3.5), { direction: 'down', magnitude: 4 });
+    assert.deepEqual(weeklyComparisonTrend(0.49), { direction: 'equal', magnitude: 0 });
+    assert.deepEqual(weeklyComparisonTrend(-0.2), { direction: 'equal', magnitude: 0 });
+  });
+
+  it('cada métrica lê o seu campo; tom e unidade pela decisão 1', () => {
+    const comparison = { avgCaloriesDeltaPercent: 1, dietFollowedDeltaPoints: 2, avgProteinDeltaPercent: 3, xpEarnedDeltaPercent: null };
+    assert.deepEqual(WEEKLY_COMPARISON_METRICS.map(metric => weeklyComparisonDelta(comparison, metric)), [1, 2, 3, null]);
+    assert.equal(WEEKLY_COMPARISON_TONE.calories, 'neutral');
+    for (const metric of ['diet', 'protein', 'xp'] as const) assert.equal(WEEKLY_COMPARISON_TONE[metric], 'good');
+    assert.equal(WEEKLY_COMPARISON_UNIT.diet, 'points');
   });
 });

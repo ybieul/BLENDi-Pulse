@@ -17,6 +17,7 @@ import {
   weeklyReportLockedSections,
   type LocalDate,
   type WeeklyHeadlineKey,
+  type WeeklyCoverComparison,
   type WeeklyReportCover,
   type WeeklyReportData,
 } from '@blendi/shared';
@@ -28,7 +29,13 @@ import { UserModel } from '../models/User';
 import {
   WEEKLY_REPORT_GENERATOR_VERSION,
 } from '../services/weeklyReportGenerator.service';
-import { needsRegenerationOnRead, regenerateWeeklyReport } from '../services/weeklyReportStore.service';
+import {
+  needsComparisonRefresh,
+  isStaleOnRead,
+  needsRegenerationOnRead,
+  refreshReportComparison,
+  regenerateWeeklyReport,
+} from '../services/weeklyReportStore.service';
 import { ENTITLEMENT_PROJECTION, PRO_REQUIRED_CODE, getEntitlement, type EntitlementSource } from '../utils/entitlement.utils';
 import { sendErrorResponse, VALIDATION_ERROR_CODE, VALIDATION_ERROR_MESSAGE } from '../utils/error.utils';
 import { describeErrorForLog } from '../utils/logSafety.utils';
@@ -67,6 +74,7 @@ function getFirstQueryValue(value: unknown): string | undefined {
 // (mapa dinâmico que cresce com o supplementStack do usuário, o maior dos
 // seis), data.gamification.blendDaysInWeek, previousWeekComparison.avgDailyMlDeltaPercent
 // e .adherenceRateDeltaPercent, e isProAtGeneration no topo do documento.
+// CP-N4.5: previousWeekComparison.cover (os 4 números da capa) vai para todos.
 // O schema armazenado e as interfaces do shared continuam com todos os
 // campos — só a resposta da API é reduzida.
 
@@ -139,10 +147,23 @@ function serializeWeeklyReport(report: WeeklyReportLean, isPro: boolean) {
     ...(report.previousWeekComparison && {
       previousWeekComparison: {
         avgProteinPerDayDeltaPercent: report.previousWeekComparison.avgProteinPerDayDeltaPercent,
+        // CP-N4.5 — a comparação dos 4 números da capa. A capa é visível ao
+        // grátis (decisão 4 do N4.4), então a comparação dela também.
+        ...(report.previousWeekComparison.cover && { cover: coverComparisonOf(report.previousWeekComparison.cover) }),
       },
     }),
     createdAt: report.createdAt.toISOString(),
     ...(lockedSections.length > 0 && { lockedSections }),
+  };
+}
+
+/** Só os 4 campos (o subdocumento gravado pode trazer outros do Mongoose). */
+function coverComparisonOf(cover: WeeklyCoverComparison): WeeklyCoverComparison {
+  return {
+    avgCaloriesDeltaPercent: cover.avgCaloriesDeltaPercent ?? null,
+    dietFollowedDeltaPoints: cover.dietFollowedDeltaPoints ?? null,
+    avgProteinDeltaPercent: cover.avgProteinDeltaPercent ?? null,
+    xpEarnedDeltaPercent: cover.xpEarnedDeltaPercent ?? null,
   };
 }
 
@@ -156,14 +177,42 @@ type ReportReader = EntitlementSource & { _id: unknown; timezone: string };
  * anterior. A gravação só casa se o documento ainda não está na versão nova
  * (duas leituras ao mesmo tempo: a segunda não regrava). Depois, relê (a
  * comparação também foi refeita). Falhou: o guardado, sem erro na rota.
+ * CP-N4.5 — e o marcado para refazer (staleAt) da mesma janela: editar um
+ * dia de semana fechada e abrir o relatório já mostra os números novos.
  */
 async function freshReport(report: WeeklyReportLean, user: ReportReader, now: Date): Promise<WeeklyReportLean> {
-  if (!needsRegenerationOnRead(report, user.timezone, now)) return report;
+  const oldVersion = needsRegenerationOnRead(report, user.timezone, now);
+  // CP-N4.5 — também o marcado para refazer (staleAt): a marca só sai se não
+  // mudou entre a leitura e a gravação (outra edição no meio fica para o job).
+  const stale = !oldVersion && isStaleOnRead(report, user.timezone, now);
+  if (!oldVersion && !stale) return withCoverComparison(report);
   try {
-    await regenerateWeeklyReport(report, now, { generatorVersion: { $ne: WEEKLY_REPORT_GENERATOR_VERSION } }, { clearStale: false });
-    return (await WeeklyReportModel.findById(report._id).lean<WeeklyReportLean>()) ?? report;
+    if (oldVersion) {
+      await regenerateWeeklyReport(report, now, { generatorVersion: { $ne: WEEKLY_REPORT_GENERATOR_VERSION } }, { clearStale: false });
+    } else {
+      await regenerateWeeklyReport(report, now, { staleAt: report.staleAt }, { clearStale: true });
+    }
+    return withCoverComparison((await WeeklyReportModel.findById(report._id).lean<WeeklyReportLean>()) ?? report);
   } catch (err) {
     logger.error('background/task-failed', '[weeklyReport] Regeneration on read failed', describeErrorForLog(err));
+    return report;
+  }
+}
+
+/**
+ * CP-N4.5 — Relatório da versão atual cuja comparação ainda não tem os
+ * números da capa (gravada antes do CP-N4.5, ou a semana anterior não
+ * existia quando foi gerado): recalcula na leitura, sem refazer o relatório
+ * e sem subir a versão do gerador. Só compara com a semana anterior da MESMA
+ * versão (buildPreviousWeekComparison). Falhou: segue sem a comparação nova.
+ */
+async function withCoverComparison(report: WeeklyReportLean): Promise<WeeklyReportLean> {
+  if (report.generatorVersion !== WEEKLY_REPORT_GENERATOR_VERSION || !needsComparisonRefresh(report)) return report;
+  try {
+    const comparison = await refreshReportComparison(report);
+    return comparison ? { ...report, previousWeekComparison: comparison } : report;
+  } catch (err) {
+    logger.error('background/task-failed', '[weeklyReport] Comparison refresh on read failed', describeErrorForLog(err));
     return report;
   }
 }

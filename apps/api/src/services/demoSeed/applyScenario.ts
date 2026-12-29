@@ -17,6 +17,10 @@
 //   stack     → supplementItemSchema → $set do stack → onDayChanged (hoje)
 //   relatório → storeWeeklyReport (o mesmo do job; CP-N4.4: grátis e Pro)
 //
+// CP-N4.5: os registros levam a hora do toque (loggedAt; no blend, o
+// completedAt), como o app manda — o servidor grava pela mesma regra
+// (resolveLoggedAt).
+//
 // O "agora" de cada serviço é o instante simulado da ação (todos recebem
 // `now`): a meta do dia sai da resolução real (tipo de dia, piso), o streak
 // pela tolerância real, o XP pelo dia certo. Onde o código usa o relógio
@@ -47,6 +51,7 @@ import {
   putDietPlanSchema,
   putTargetsSchema,
   resolveBlendEligibilityInstant,
+  resolveLoggedAt,
   supplementItemSchema,
   userFoodLogSchema,
   type LocalDate,
@@ -331,6 +336,7 @@ async function quickLog(ctx: Context, event: Extract<DemoEvent, { type: 'quickLo
     localDate: event.localDate,
     mealSlot: event.mealSlot,
     clientRequestId: event.clientRequestId,
+    loggedAt: event.at.toISOString(),
     items: event.items.map(item => {
       if (item.kind !== 'total') throw new Error('Registro rápido do cenário só com totais.');
       return { name: item.name, calories: item.calories, protein: item.protein, carbs: item.carbs, fat: item.fat };
@@ -343,7 +349,12 @@ async function quickLog(ctx: Context, event: Extract<DemoEvent, { type: 'quickLo
 
 async function savedMealLog(ctx: Context, event: Extract<DemoEvent, { type: 'savedMealLog' }>): Promise<void> {
   if (!ctx.savedMealId) throw new Error('Refeição salva do cenário sem id (setup não rodou).');
-  const data = logSavedMealSchema.parse({ localDate: event.localDate, mealSlot: event.mealSlot, clientRequestId: event.clientRequestId });
+  const data = logSavedMealSchema.parse({
+    localDate: event.localDate,
+    mealSlot: event.mealSlot,
+    clientRequestId: event.clientRequestId,
+    loggedAt: event.at.toISOString(),
+  });
   const result = await logSavedMeal(ctx.user, ctx.savedMealId, data, event.at);
   await effects(ctx, event.localDate, event.at, result.streakEligible ? event.localDate : null);
   await stampFoodLog(ctx, result.foodLog.id, event.at);
@@ -357,6 +368,7 @@ async function userFoodLog(ctx: Context, event: Extract<DemoEvent, { type: 'user
     mealSlot: event.mealSlot,
     localDate: event.localDate,
     clientRequestId: event.clientRequestId,
+    loggedAt: event.at.toISOString(),
   });
   const result = await createUserFoodLog(ctx.user, data, event.at);
   await effects(ctx, event.localDate, event.at, result.streakEligible ? event.localDate : null);
@@ -407,6 +419,7 @@ async function blend(ctx: Context, event: Extract<DemoEvent, { type: 'blend' }>)
     mealSlot: mealSlot ?? 'other',
     portionFraction: portionFraction ?? 1,
     streakEligible,
+    loggedAt: resolveLoggedAt(completedAt, localDate, ctx.user.timezone, now),
     blend: blendFields,
   });
   if (!created) return;
@@ -425,7 +438,12 @@ async function blend(ctx: Context, event: Extract<DemoEvent, { type: 'blend' }>)
 }
 
 async function water(ctx: Context, event: Extract<DemoEvent, { type: 'water' }>): Promise<void> {
-  const data = createHydrationLogSchema.parse({ amountMl: event.amountMl, clientRequestId: event.clientRequestId, localDate: event.localDate });
+  const data = createHydrationLogSchema.parse({
+    amountMl: event.amountMl,
+    clientRequestId: event.clientRequestId,
+    localDate: event.localDate,
+    loggedAt: event.at.toISOString(),
+  });
   const result = await createHydrationLog(ctx.user, data, event.at);
   if (!result.created) return;
   const localDate = result.log.localDate as LocalDate;

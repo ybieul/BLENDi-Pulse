@@ -122,7 +122,8 @@ function toHydrationServiceError(error: unknown): HydrationServiceError {
  */
 export async function logWater(
   amountMl: number = QUICK_WATER_GLASS_ML,
-  ids: HydrationSubmissionIds = createHydrationSubmissionIds(),
+  // CP-N4.5: loggedAt = hora do toque (o servidor só aceita no dia do registro).
+  ids: HydrationSubmissionIds & { loggedAt?: string } = createHydrationSubmissionIds(),
   // CP-N2.3: a fila cancela o envio em andamento no logout.
   request: { signal?: AbortSignal } = {}
 ): Promise<LogWaterResponse> {
@@ -136,6 +137,7 @@ export async function logWater(
         amountMl,
         clientRequestId: ids.clientRequestId,
         localDate: ids.localDate,
+        ...(ids.loggedAt !== undefined ? { loggedAt: ids.loggedAt } : {}),
       },
       request.signal ? { signal: request.signal } : undefined
     );

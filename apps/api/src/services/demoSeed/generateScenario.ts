@@ -115,6 +115,13 @@ export interface GenerateScenarioInput {
   /** Agora: as ações de hoje depois dele ficam de fora. */
   now: Date;
   seed?: string;
+  /**
+   * CP-N4.5 — dias do período (padrão DEMO_PERIOD_DAYS, o do seed). Os testes
+   * de ponta a ponta usam um período curto: a dieta do 1º dia é a versão que
+   * vale nele (a configuração grava a 1ª versão e, se o período começa
+   * depois da troca, já a versão seguinte, no mesmo minuto).
+   */
+  periodDays?: number;
 }
 
 // ─── Aleatório com semente ───────────────────────────────────────────────────
@@ -280,7 +287,7 @@ function waterDrafts(random: () => number): Draft[] {
 /** Gera o cenário inteiro (regras no cabeçalho). */
 export function generateScenario(input: GenerateScenarioInput): DemoScenario {
   const seed = input.seed ?? DEMO_SCENARIO_SEED;
-  const periodDays = DEMO_PERIOD_DAYS;
+  const periodDays = input.periodDays ?? DEMO_PERIOD_DAYS;
   const to = input.today;
   const from = addDays(to, -(periodDays - 1));
   const categories = assignCategories(seed, periodDays);
@@ -305,10 +312,15 @@ export function generateScenario(input: GenerateScenarioInput): DemoScenario {
     const configMinutes = clockMinutes(DEMO_CONFIG_CHANGE_TIME);
 
     // Configuração (antes de qualquer registro do dia).
-    if (daysAgo === periodDays - 1) drafts.push({ minutes: configMinutes, type: 'setup' });
+    const isFirstDay = daysAgo === periodDays - 1;
+    if (isFirstDay) drafts.push({ minutes: configMinutes, type: 'setup' });
     DEMO_DIET_VERSIONS.forEach((version, versionIndex) => {
       if (versionIndex > 0 && version.startsDaysAgo === daysAgo) drafts.push({ minutes: configMinutes, type: 'dietVersion', versionIndex });
     });
+    // CP-N4.5 — período curto que começa depois da troca de versão: a do 1º dia logo após a configuração.
+    if (isFirstDay && dietVersion > 0 && DEMO_DIET_VERSIONS[dietVersion]?.startsDaysAgo !== daysAgo) {
+      drafts.push({ minutes: configMinutes, type: 'dietVersion', versionIndex: dietVersion });
+    }
     const stackChanges = DEMO_SUPPLEMENTS.filter(item => item.addedDaysAgo === daysAgo);
     if (stackChanges.length > 0) {
       const supplements = DEMO_SUPPLEMENTS.filter(item => item.addedDaysAgo === null || item.addedDaysAgo >= daysAgo).map(item => item.key);

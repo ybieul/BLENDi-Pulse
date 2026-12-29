@@ -98,6 +98,13 @@ export interface IFoodLog {
   portionFraction?: number;
   markRequestIds?: string[];
   clientMarkedAt?: Date;
+  /**
+   * CP-N4.5 — hora do toque (registro rápido, alimento, refeição salva; no
+   * blend, o completedAt), gravada só se cair no MESMO dia local do registro
+   * e sem futuro além da folga (resolveLoggedAt). Ausente = vale o createdAt.
+   * Mudar o dia do registro tira o campo (a hora era do outro dia).
+   */
+  loggedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -190,6 +197,8 @@ const foodLogSchema = new mongoose.Schema<IFoodLog>(
       },
     },
     clientMarkedAt: { type: Date, required: false },
+    // CP-N4.5 — hora do toque validada (resolveLoggedAt).
+    loggedAt: { type: Date, required: false },
   },
   {
     collection: 'food_logs',

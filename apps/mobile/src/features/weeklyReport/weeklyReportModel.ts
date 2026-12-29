@@ -7,12 +7,20 @@ import {
   KCAL_PER_GRAM_FAT,
   KCAL_PER_GRAM_PROTEIN,
   PERCENT_SCALE,
+  WEEKLY_COMPARISON_METRICS,
+  WEEKLY_COMPARISON_TONE,
+  WEEKLY_COMPARISON_UNIT,
   WEEKLY_HEADLINE_KEYS,
   WEEKLY_REPORT_FREE_SECTIONS,
   WEEKLY_REPORT_SECTIONS,
   addDays,
+  hydrationSeries,
   isLocalDate,
+  weeklyComparisonDelta,
+  weeklyComparisonTrend,
   type LocalDate,
+  type WeeklyComparisonDirection,
+  type WeeklyComparisonMetric,
   type WeeklyReportBestDayResponse,
   type WeeklyReportDayResponse,
   type WeeklyReportResponse,
@@ -80,6 +88,43 @@ export interface CoverModel {
   /** 2º número: % da dieta seguida, ou dias completos sem dieta. */
   diet: { kind: 'followed'; percent: number } | { kind: 'complete'; days: number } | null;
   xpEarned: number;
+  /**
+   * CP-N4.5 — "vs semana passada" de cada número da capa (só os que têm
+   * comparação). Sem a dieta (dias completos), não há comparação dela.
+   */
+  deltas: Partial<Record<WeeklyComparisonMetric, CoverDelta>>;
+}
+
+/** CP-N4.5 — A linha de comparação de um número da capa. */
+export interface CoverDelta {
+  direction: WeeklyComparisonDirection;
+  /** Inteiro, sem sinal. */
+  magnitude: number;
+  unit: 'percent' | 'points';
+  /** Pinta no verde de sucesso: só subida de número em que subir é bom (decisão 1). */
+  success: boolean;
+}
+
+/** As comparações da capa que a resposta traz (null = sem comparação para o número). */
+export function coverDeltasOf(
+  report: Pick<WeeklyReportResponse, 'previousWeekComparison'>,
+  hasDietPercent: boolean,
+): Partial<Record<WeeklyComparisonMetric, CoverDelta>> {
+  const comparison = report.previousWeekComparison?.cover;
+  if (!comparison) return {};
+  const deltas: Partial<Record<WeeklyComparisonMetric, CoverDelta>> = {};
+  for (const metric of WEEKLY_COMPARISON_METRICS) {
+    if (metric === 'diet' && !hasDietPercent) continue;
+    const delta = weeklyComparisonDelta(comparison, metric);
+    if (delta === null) continue;
+    const trend = weeklyComparisonTrend(delta);
+    deltas[metric] = {
+      ...trend,
+      unit: WEEKLY_COMPARISON_UNIT[metric],
+      success: trend.direction === 'up' && WEEKLY_COMPARISON_TONE[metric] === 'good',
+    };
+  }
+  return deltas;
 }
 
 export function coverOf(report: WeeklyReportResponse): CoverModel {
@@ -98,6 +143,7 @@ export function coverOf(report: WeeklyReportResponse): CoverModel {
           ? { kind: 'followed', percent: cover.dietFollowedPercent }
           : { kind: 'complete', days: cover.completeDays },
       xpEarned: cover.xpEarned,
+      deltas: coverDeltasOf(report, cover.dietFollowedPercent !== null),
     };
   }
   // Relatório antigo (fora da janela de regerar): só o que ele tem.
@@ -110,6 +156,8 @@ export function coverOf(report: WeeklyReportResponse): CoverModel {
     avgProtein: loggedDays > 0 ? data.nutrition.avgProteinPerDay : null,
     diet: null,
     xpEarned: data.gamification.xpEarned,
+    // Relatório antigo: a comparação dele (se houver) é de outra regra.
+    deltas: {},
   };
 }
 
@@ -182,10 +230,23 @@ export interface WaterModel {
   goalMl: number | null;
 }
 
+/**
+ * CP-N4.5 — Média e dias na meta pela MESMA regra do Progresso
+ * (hydrationSeries do shared: média dos dias com água). O `avgDailyMl` da API
+ * (total ÷ 7, o de builds antigos) dava outro número para a mesma semana.
+ */
 export function waterOf(report: WeeklyReportResponse): WaterModel | null {
   const days = report.data.days;
   if (!days) return null;
   const targets = days.map(day => day.targets.hydrationMl ?? 0).filter(target => target > 0);
+  // Semana fechada: nenhum dia é "hoje" (o dia seguinte ao fim).
+  const afterWeek = isLocalDate(report.weekEndDate) ? addDays(report.weekEndDate, 1) : null;
+  const series = afterWeek
+    ? hydrationSeries(
+        days.map(day => ({ localDate: day.localDate as LocalDate, totalMl: day.hydrationMl ?? 0, targetMl: day.targets.hydrationMl ?? 0 })),
+        afterWeek,
+      )
+    : null;
   return {
     ratios: days.map(day => {
       const target = day.targets.hydrationMl ?? 0;
@@ -193,8 +254,8 @@ export function waterOf(report: WeeklyReportResponse): WaterModel | null {
       if (target > 0) return ml / target;
       return ml > 0 ? 1 : null;
     }),
-    goalDays: report.data.hydration.goalHitDays,
-    avgMl: report.data.hydration.avgDailyMl,
+    goalDays: series?.goalDays ?? report.data.hydration.goalHitDays,
+    avgMl: series ? (series.averageMl ?? 0) : report.data.hydration.avgDailyMl,
     goalMl: targets.length > 0 ? targets.reduce((sum, target) => sum + target, 0) / targets.length : null,
   };
 }

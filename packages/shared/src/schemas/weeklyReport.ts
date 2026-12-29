@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { DIET_MAP_CELL_STATUSES, type DietMapCellStatus } from '../weeklyReport/weeklyReportConstants';
+import type { WeeklyCoverComparison } from '../weeklyReport/weeklyReportRules';
 
 export interface WeeklyReportBestDay {
   date: string;
@@ -158,6 +159,12 @@ export interface WeeklyReportComparison {
   avgProteinPerDayDeltaPercent: number;
   avgDailyMlDeltaPercent: number;
   adherenceRateDeltaPercent: number;
+  /**
+   * CP-N4.5 — os 4 números da capa contra a semana anterior (mesma versão do
+   * gerador). Opcional: comparação gravada antes do CP-N4.5 não tem (a rota
+   * completa na leitura).
+   */
+  cover?: WeeklyCoverComparison;
 }
 
 export interface WeeklyReportSummary {
@@ -174,7 +181,7 @@ export interface WeeklyReportSummary {
 // As interfaces acima são o documento GUARDADO; a API responde com um recorte
 // (serializeWeeklyReport, apps/api/src/controllers/weeklyReport.controller.ts)
 // sem calorieGoalHitDays, bySupplementName, blendDaysInWeek, isProAtGeneration
-// e com só avgProteinPerDayDeltaPercent na comparação. O app tipa por aqui.
+// e com só avgProteinPerDayDeltaPercent (CP-N4.5: e a da capa) na comparação. O app tipa por aqui.
 
 
 const localDateTextSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -307,7 +314,20 @@ export const weeklyReportResponseSchema = z.object({
     supplementItems: weeklyReportSupplementItemsSchema.optional(),
     blendCaloriesShare: z.number().nullable().optional(),
   }),
-  previousWeekComparison: z.object({ avgProteinPerDayDeltaPercent: z.number() }).optional(),
+  previousWeekComparison: z
+    .object({
+      avgProteinPerDayDeltaPercent: z.number(),
+      // CP-N4.5 — os 4 números da capa (null = sem comparação para aquele número).
+      cover: z
+        .object({
+          avgCaloriesDeltaPercent: z.number().nullable(),
+          dietFollowedDeltaPoints: z.number().nullable(),
+          avgProteinDeltaPercent: z.number().nullable(),
+          xpEarnedDeltaPercent: z.number().nullable(),
+        })
+        .optional(),
+    })
+    .optional(),
   createdAt: isoDateTimeSchema,
   /**
    * CP-N4.4 — Seções que a conta não vê (grátis): os dados delas não vêm.

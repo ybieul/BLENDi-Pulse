@@ -562,6 +562,9 @@ export function mergeRegeneratedReportData(
   const { currentLevel, currentStreak, levelUpOccurred, xpEarned, missionsCompleted } = previous.gamification;
   return {
     ...fresh,
+    // CP-N4.5 — o XP da capa é o mesmo da gamificação: XP expirado na origem
+    // fica o gravado nos dois (antes a capa refeita caía para 0 e a seção não).
+    ...(xpExpired && fresh.cover && { cover: { ...fresh.cover, xpEarned } }),
     gamification: {
       ...fresh.gamification,
       currentLevel,

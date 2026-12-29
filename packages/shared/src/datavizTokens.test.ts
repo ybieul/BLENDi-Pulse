@@ -164,6 +164,16 @@ for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] a
       }
     });
 
+    it('CP-N4.5 — comparação da capa: seta 3:1, texto da subida e neutro 4,5:1 no bloco de número', () => {
+      for (const surface of hero) {
+        const tile = over(palette.reportHeroTile, surface);
+        assert.ok(contrast(palette.reportDeltaUpMark, tile) >= MARK_MIN, `seta × ${tile}`);
+        assert.ok(contrast(palette.reportDeltaUpText, tile) >= TEXT_MIN, `subiu × ${tile}`);
+        assert.ok(contrast(over(palette.reportDeltaNeutral, tile), tile) >= TEXT_MIN, `neutro × ${tile}`);
+      }
+      assert.notEqual(palette.reportDeltaUpText, palette.reportDeltaNeutral);
+    });
+
     it('anel da capa: dia registrado 3:1 sobre a capa e mais forte que o dia sem registro', () => {
       for (const surface of hero) {
         assert.ok(contrast(palette.ringLogged, surface) >= MARK_MIN, surface);

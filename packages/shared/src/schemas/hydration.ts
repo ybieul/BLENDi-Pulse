@@ -12,7 +12,7 @@ import { z } from 'zod';
 
 import { localDateSchema } from '../dates';
 import { QUICK_WATER_GLASS_ML } from '../planLimits';
-import { clientRequestIdSchema, hydrationLogEntrySchema } from './nutrition';
+import { clientRequestIdSchema, hydrationLogEntrySchema, loggedAtSchema } from './nutrition';
 
 /**
  * 5 litros num registro: cobre o registro manual de um dia inteiro de uma
@@ -38,6 +38,8 @@ export const createHydrationLogSchema = z.object({
   amountMl: amountMlSchema,
   clientRequestId: clientRequestIdSchema.optional(),
   localDate: localDateSchema.optional(),
+  /** CP-N4.5 — hora do toque (resolveLoggedAt no servidor). */
+  loggedAt: loggedAtSchema,
 });
 export type CreateHydrationLogInput = z.input<typeof createHydrationLogSchema>;
 export type CreateHydrationLogData = z.output<typeof createHydrationLogSchema>;

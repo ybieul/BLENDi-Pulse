@@ -52,9 +52,12 @@ import {
   fontSizes,
   fonts,
   fontWeights,
+  sizes,
+  spacing,
 } from "@blendi/shared";
 import type { BlendiModel as SharedBlendiModel, BlendiOwnership, DietaryPreference, UserAllergies, UserGoal } from "@blendi/shared";
 import { hasAllergies, resolveDailyTargets } from "@blendi/shared";
+import { ME_LAYOUT } from "./meScreen.layout";
 
 import { useColors } from "../hooks/useColors";
 import { invalidateAfterGoalChange } from "../utils/diaryInvalidation.utils";
@@ -179,31 +182,31 @@ function SwitchRow({ label, description, value, onValueChange }: SwitchRowProps)
 
   const switchRowStyles = StyleSheet.create({
     row: {
-      minHeight: 68,
+      minHeight: ME_LAYOUT.switchRowMinHeight,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      gap: 12,
+      paddingVertical: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      gap: spacing.lg,
     },
     content: {
       flex: 1,
-      gap: 2,
+      gap: spacing.xs,
     },
     label: {
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: ME_LAYOUT.switchRowLabelFontSize,
       fontWeight: fontWeights.medium,
-      lineHeight: 20,
+      lineHeight: ME_LAYOUT.switchRowLabelLineHeight,
     },
     description: {
       color: colors.overlay.plum[55],
       fontFamily: fonts.body,
-      fontSize: 13,
+      fontSize: fontSizes.sm,
       fontWeight: fontWeights.regular,
-      lineHeight: 18,
+      lineHeight: ME_LAYOUT.switchRowDescriptionLineHeight,
     },
   });
 
@@ -690,7 +693,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
   useEffect(() => {
     const animation = Animated.timing(levelProgressAnim, {
       toValue: levelInfo.progress,
-      duration: 600,
+      duration: ME_LAYOUT.levelProgressDurationMs,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     });
@@ -1233,12 +1236,12 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       backgroundColor: colors.background.primary,
     },
     scrollContent: {
-      paddingBottom: 48,
+      paddingBottom: spacing['6xl'],
     },
 
     // ── Header
     header: {
-      paddingHorizontal: 24,
+      paddingHorizontal: spacing['3xl'],
       width: "100%",
       alignItems: "center",
     },
@@ -1246,32 +1249,32 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       width: "100%",
       flexDirection: "row",
       justifyContent: "flex-start",
-      marginBottom: 12,
+      marginBottom: spacing.lg,
     },
     headerActionsLeft: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
+      gap: ME_LAYOUT.headerActionsLeftGap,
     },
     headerActionButton: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
+      width: ME_LAYOUT.headerActionButtonWidth,
+      height: ME_LAYOUT.headerActionButtonHeight,
+      borderRadius: ME_LAYOUT.headerActionButtonBorderRadius,
       backgroundColor: HEADER_ACTION_BACKGROUND,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: HEADER_ACTION_BORDER,
       alignItems: "center",
       justifyContent: "center",
     },
     headerActionButtonPressed: {
-      opacity: 0.8,
+      opacity: ME_LAYOUT.headerActionButtonPressedOpacity,
     },
     headerActionButtonDisabled: {
-      opacity: 0.72,
+      opacity: ME_LAYOUT.headerActionButtonDisabledOpacity,
     },
     photoWrapper: {
-      width: 116,
-      height: 96,
+      width: ME_LAYOUT.photoWrapperWidth,
+      height: ME_LAYOUT.photoWrapperHeight,
       alignSelf: "center",
       alignItems: "center",
       justifyContent: "flex-start",
@@ -1284,7 +1287,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       width: PROFILE_PHOTO_SIZE,
       height: PROFILE_PHOTO_SIZE,
       borderRadius: PROFILE_PHOTO_SIZE / 2,
-      borderWidth: 2,
+      borderWidth: ME_LAYOUT.photoBorderWidth,
       borderColor: colors.brand.pulse,
     },
     photoLoadingOverlay: {
@@ -1313,10 +1316,10 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       position: "absolute",
       right: 0,
       bottom: 4,
-      borderRadius: 10,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderWidth: 1,
+      borderRadius: ME_LAYOUT.planBadgeBorderRadius,
+      paddingHorizontal: spacing.md,
+      paddingVertical: ME_LAYOUT.planBadgePaddingVertical,
+      borderWidth: sizes.hairline,
     },
     planBadgeFree: {
       backgroundColor: PLAN_BADGE_FREE_BG,
@@ -1329,11 +1332,11 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     planBadgeText: {
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 10,
+      fontSize: ME_LAYOUT.planBadgeTextFontSize,
       fontWeight: fontWeights.medium,
     },
     displayName: {
-      marginTop: 12,
+      marginTop: spacing.lg,
       color: colors.text.primary,
       fontFamily: fonts.display,
       fontSize: fontSizes.xl,
@@ -1341,14 +1344,14 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       textAlign: "center",
     },
     displayEmail: {
-      marginTop: 4,
+      marginTop: spacing.sm,
       color: colors.text.secondary,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
       textAlign: "center",
     },
     memberSince: {
-      marginTop: 4,
+      marginTop: spacing.sm,
       color: colors.text.secondary,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
@@ -1358,61 +1361,61 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
 
     // ── Stats
     statsSection: {
-      marginTop: 24,
-      paddingHorizontal: 16,
+      marginTop: spacing['3xl'],
+      paddingHorizontal: spacing.xl,
     },
     statsGrid: {
-      gap: 10,
+      gap: ME_LAYOUT.statsGridGap,
     },
     statsRow: {
       flexDirection: "row",
-      gap: 8,
+      gap: spacing.md,
     },
 
     // ── Level progress
     levelSection: {
-      marginTop: 16,
-      paddingHorizontal: 16,
+      marginTop: spacing.xl,
+      paddingHorizontal: spacing.xl,
     },
     levelCard: {
       backgroundColor: CARD_BACKGROUND,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: CARD_BORDER,
-      borderRadius: 16,
-      padding: 16,
+      borderRadius: ME_LAYOUT.levelCardBorderRadius,
+      padding: spacing.xl,
     },
     levelCardName: {
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: 16,
+      fontSize: ME_LAYOUT.levelCardNameFontSize,
       fontWeight: fontWeights.bold,
     },
     levelProgressTrack: {
-      marginTop: 10,
+      marginTop: ME_LAYOUT.levelProgressTrackMarginTop,
       width: '100%',
-      height: 8,
-      borderRadius: 4,
+      height: ME_LAYOUT.levelProgressTrackHeight,
+      borderRadius: ME_LAYOUT.levelProgressTrackBorderRadius,
       backgroundColor: LEVEL_PROGRESS_TRACK_COLOR,
       overflow: 'hidden',
     },
     levelProgressFill: {
-      height: 8,
-      borderRadius: 4,
+      height: ME_LAYOUT.levelProgressFillHeight,
+      borderRadius: ME_LAYOUT.levelProgressFillBorderRadius,
       backgroundColor: colors.brand.pulse,
     },
     levelNextCopy: {
-      marginTop: 6,
+      marginTop: ME_LAYOUT.levelNextCopyMarginTop,
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 13,
+      fontSize: fontSizes.sm,
       fontWeight: fontWeights.regular,
       opacity: LEVEL_NEXT_COPY_OPACITY,
     },
 
     // ── Badges
     badgesSection: {
-      marginTop: 24,
-      paddingHorizontal: 16,
+      marginTop: spacing['3xl'],
+      paddingHorizontal: spacing.xl,
     },
     sectionTitle: {
       color: colors.text.primary,
@@ -1421,89 +1424,89 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       fontWeight: fontWeights.bold,
     },
     badgesSubtitle: {
-      marginTop: 4,
+      marginTop: spacing.sm,
       color: colors.text.secondary,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
       opacity: LABEL_OPACITY,
     },
     badgeList: {
-      marginTop: 12,
+      marginTop: spacing.lg,
     },
     badgeColumnWrapper: {
-      gap: 10,
-      marginBottom: 10,
+      gap: ME_LAYOUT.badgeColumnWrapperGap,
+      marginBottom: ME_LAYOUT.badgeColumnWrapperMarginBottom,
     },
 
     // ── Notification preferences
     notificationsSection: {
-      marginTop: 24,
-      paddingHorizontal: 16,
+      marginTop: spacing['3xl'],
+      paddingHorizontal: spacing.xl,
     },
     notificationsSectionHeader: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
-      marginBottom: 8,
+      gap: ME_LAYOUT.notificationsSectionHeaderGap,
+      marginBottom: spacing.md,
     },
     notificationsSectionTitle: {
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: 16,
+      fontSize: ME_LAYOUT.notificationsSectionTitleFontSize,
       fontWeight: fontWeights.bold,
     },
     timeRowTouchable: {
-      borderRadius: 12,
+      borderRadius: borderRadius.md,
     },
     timeRow: {
-      minHeight: 52,
+      minHeight: ME_LAYOUT.timeRowMinHeight,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 12,
-      paddingHorizontal: 12,
+      gap: spacing.lg,
+      paddingHorizontal: spacing.lg,
     },
     timeRowLabel: {
       flex: 1,
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: ME_LAYOUT.timeRowLabelFontSize,
       fontWeight: fontWeights.medium,
-      lineHeight: 20,
+      lineHeight: ME_LAYOUT.timeRowLabelLineHeight,
     },
     timeRowValue: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 6,
+      gap: ME_LAYOUT.timeRowValueGap,
       maxWidth: "52%",
     },
     timeRowValueText: {
       color: VALUE_COLOR,
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: ME_LAYOUT.timeRowValueTextFontSize,
       fontWeight: fontWeights.regular,
-      lineHeight: 20,
+      lineHeight: ME_LAYOUT.timeRowValueTextLineHeight,
       textAlign: "right",
     },
 
     // ── Settings
     settingsSection: {
-      marginTop: 24,
-      paddingHorizontal: 16,
+      marginTop: spacing['3xl'],
+      paddingHorizontal: spacing.xl,
     },
     allergyInvite: {
-      marginBottom: 16,
-      padding: 16,
-      gap: 8,
+      marginBottom: spacing.xl,
+      padding: spacing.xl,
+      gap: spacing.md,
       borderRadius: borderRadius.lg,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.warning[42],
       backgroundColor: colors.overlay.warning[8],
     },
     allergyInviteHeader: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: spacing.md,
     },
     allergyInviteTitle: {
       flex: 1,
@@ -1513,8 +1516,8 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       fontWeight: fontWeights.medium,
     },
     allergyInviteClose: {
-      width: 44,
-      height: 44,
+      width: sizes.touchTarget,
+      height: sizes.touchTarget,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -1522,16 +1525,16 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       color: colors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
-      lineHeight: 20,
+      lineHeight: ME_LAYOUT.allergyInviteBodyLineHeight,
     },
     allergyInviteCta: {
       alignSelf: "flex-start",
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       justifyContent: "center",
-      borderRadius: 12,
-      borderWidth: 1,
+      borderRadius: borderRadius.md,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.warning[42],
-      paddingHorizontal: 16,
+      paddingHorizontal: spacing.xl,
     },
     allergyInviteCtaLabel: {
       color: colors.text.primary,
@@ -1541,7 +1544,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     },
     settingsCard: {
       backgroundColor: CARD_BACKGROUND,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: CARD_BORDER,
       borderRadius: borderRadius.lg,
       overflow: "hidden",
@@ -1551,34 +1554,34 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       fontFamily: fonts.display,
       fontSize: fontSizes.lg,
       fontWeight: fontWeights.bold,
-      paddingHorizontal: 16,
-      paddingTop: 16,
-      paddingBottom: 8,
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.xl,
+      paddingBottom: spacing.md,
     },
     divider: {
-      height: 0.5,
+      height: ME_LAYOUT.dividerHeight,
       backgroundColor: DIVIDER_COLOR,
-      marginHorizontal: 16,
+      marginHorizontal: spacing.xl,
     },
 
     // ── Complete profile (CP-B.1)
     completeProfileSection: {
-      marginTop: 20,
-      paddingHorizontal: 16,
+      marginTop: spacing['2xl'],
+      paddingHorizontal: spacing.xl,
     },
     completeProfileCard: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
+      gap: spacing.lg,
       backgroundColor: COMPLETE_PROFILE_CARD_BG,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: COMPLETE_PROFILE_CARD_BORDER,
       borderRadius: borderRadius.lg,
-      padding: 16,
+      padding: spacing.xl,
     },
     completeProfileTextBlock: {
       flex: 1,
-      gap: 2,
+      gap: spacing.xs,
     },
     completeProfileTitle: {
       color: colors.text.primary,
@@ -1594,27 +1597,27 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
 
     // ── Upgrade
     upgradeSection: {
-      marginTop: 24,
-      paddingHorizontal: 16,
+      marginTop: spacing['3xl'],
+      paddingHorizontal: spacing.xl,
     },
     upgradeCard: {
       backgroundColor: UPGRADE_CARD_BG,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: UPGRADE_CARD_BORDER,
       borderRadius: borderRadius.lg,
-      padding: 20,
-      gap: 12,
+      padding: spacing['2xl'],
+      gap: spacing.lg,
     },
     upgradeTitle: {
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: 18,
+      fontSize: ME_LAYOUT.upgradeTitleFontSize,
       fontWeight: fontWeights.bold,
     },
     benefitRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
+      gap: spacing.md,
     },
     benefitText: {
       color: colors.text.primary,
@@ -1625,14 +1628,14 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
     upgradePrice: {
       color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 13,
+      fontSize: fontSizes.sm,
       opacity: PRICE_OPACITY,
     },
     restoreButton: {
       alignSelf: "center",
-      paddingTop: 2,
-      paddingBottom: 4,
-      paddingHorizontal: 8,
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
     restoreButtonText: {
       color: colors.brand.pulse,
@@ -1643,20 +1646,20 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
 
     // ── Pro card
     proSection: {
-      marginTop: 24,
-      paddingHorizontal: 16,
+      marginTop: spacing['3xl'],
+      paddingHorizontal: spacing.xl,
     },
     proCard: {
       backgroundColor: CARD_BACKGROUND,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: CARD_BORDER,
       borderRadius: borderRadius.lg,
-      padding: 16,
+      padding: spacing.xl,
     },
     proRow: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
+      gap: spacing.lg,
     },
     proTextBlock: {
       flex: 1,
@@ -1668,7 +1671,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       fontWeight: fontWeights.medium,
     },
     proDescription: {
-      marginTop: 2,
+      marginTop: spacing.xs,
       color: colors.text.secondary,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
@@ -1677,15 +1680,15 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
 
     // ── Footer
     footer: {
-      marginTop: 32,
-      paddingHorizontal: 24,
+      marginTop: spacing['4xl'],
+      paddingHorizontal: spacing['3xl'],
       alignItems: "center",
     },
     signOutButton: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      gap: 8,
+      gap: spacing.md,
     },
     signOutText: {
       color: colors.brand.pulse,
@@ -1694,8 +1697,8 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       fontWeight: fontWeights.medium,
     },
     deleteAccountButton: {
-      marginTop: 20,
-      paddingTop: 16,
+      marginTop: spacing['2xl'],
+      paddingTop: spacing.xl,
       borderTopWidth: 1,
       borderTopColor: colors.overlay.plum[10],
       alignItems: "center",
@@ -1708,28 +1711,28 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
       fontWeight: fontWeights.medium,
     },
     versionText: {
-      marginTop: 24,
+      marginTop: spacing['3xl'],
       color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: ME_LAYOUT.versionTextFontSize,
       opacity: VERSION_OPACITY,
     },
     legalRow: {
-      marginTop: 8,
+      marginTop: spacing.md,
       flexDirection: "row",
       alignItems: "center",
     },
     legalLink: {
       color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: ME_LAYOUT.legalLinkFontSize,
       opacity: TERMS_OPACITY,
       textDecorationLine: "underline",
     },
     legalSeparator: {
       color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: ME_LAYOUT.legalSeparatorFontSize,
       opacity: TERMS_OPACITY,
     },
   });
@@ -1762,7 +1765,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
                   }}
                   style={styles.headerActionButton}
                 >
-                  <Ionicons color={HEADER_ACTION_ICON_COLOR} name="chevron-back" size={20} />
+                  <Ionicons color={HEADER_ACTION_ICON_COLOR} name="chevron-back" size={sizes.iconMd} />
                 </Pressable>
               ) : null}
 
@@ -1783,7 +1786,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
                   {isWeeklyShareLoading ? (
                     <ActivityIndicator color={HEADER_ACTION_ICON_COLOR} size="small" />
                   ) : (
-                    <Ionicons color={HEADER_ACTION_ICON_COLOR} name="share-social-outline" size={18} />
+                    <Ionicons color={HEADER_ACTION_ICON_COLOR} name="share-social-outline" size={ME_LAYOUT.iconMedium} />
                   )}
                 </Pressable>
               ) : null}
@@ -1800,7 +1803,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
                     pressed ? styles.headerActionButtonPressed : null,
                   ]}
                 >
-                  <Ionicons color={HEADER_ACTION_ICON_COLOR} name="bar-chart-outline" size={18} />
+                  <Ionicons color={HEADER_ACTION_ICON_COLOR} name="bar-chart-outline" size={ME_LAYOUT.iconMedium} />
                 </Pressable>
               </TutorialAnchor>
             </View>
@@ -1873,12 +1876,12 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
               }}
               style={styles.completeProfileCard}
             >
-              <Ionicons name="alert-circle-outline" size={22} color={colors.feedback.warning} />
+              <Ionicons name="alert-circle-outline" size={ME_LAYOUT.iconLarge} color={colors.feedback.warning} />
               <View style={styles.completeProfileTextBlock}>
                 <Text style={styles.completeProfileTitle}>{t("me.completeProfile.title")}</Text>
                 <Text style={styles.completeProfileDescription}>{t("me.completeProfile.description")}</Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.text.tertiary} />
+              <Ionicons name="chevron-forward" size={ME_LAYOUT.iconMedium} color={colors.text.tertiary} />
             </TouchableOpacity>
           </View>
         ) : null}
@@ -1987,17 +1990,17 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
           {showAllergyInvite ? (
             <View style={styles.allergyInvite} testID="allergy-invite">
               <View style={styles.allergyInviteHeader}>
-                <Ionicons name="shield-checkmark-outline" size={18} color={colors.feedback.warning} />
+                <Ionicons name="shield-checkmark-outline" size={ME_LAYOUT.iconMedium} color={colors.feedback.warning} />
                 <Text style={styles.allergyInviteTitle} accessibilityRole="header">{t("allergies.invite.title")}</Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t("allergies.invite.dismiss")}
-                  hitSlop={8}
+                  hitSlop={spacing.md}
                   onPress={dismissAllergyInvite}
                   style={styles.allergyInviteClose}
                   testID="allergy-invite-dismiss"
                 >
-                  <Ionicons name="close" size={18} color={colors.text.secondary} />
+                  <Ionicons name="close" size={ME_LAYOUT.iconMedium} color={colors.text.secondary} />
                 </Pressable>
               </View>
               <Text style={styles.allergyInviteBody}>{t("allergies.invite.body")}</Text>
@@ -2142,7 +2145,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
           <View style={styles.notificationsSectionHeader}>
             <Ionicons
               name="notifications-outline"
-              size={16}
+              size={sizes.iconSm}
               color={colors.brand.pulse}
             />
             <Text style={styles.notificationsSectionTitle}>
@@ -2186,7 +2189,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
                   </Text>
                   <Ionicons
                     name="chevron-forward"
-                    size={16}
+                    size={sizes.iconSm}
                     color={CHEVRON_COLOR}
                   />
                 </View>
@@ -2202,7 +2205,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
               <View style={styles.proRow}>
                 <Ionicons
                   name="checkmark-circle"
-                  size={20}
+                  size={sizes.iconMd}
                   color={colors.brand.pulse}
                 />
                 <View style={styles.proTextBlock}>
@@ -2227,7 +2230,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
                 <View key={key} style={styles.benefitRow}>
                   <Ionicons
                     name="checkmark-circle"
-                    size={16}
+                    size={sizes.iconSm}
                     color={colors.brand.pulse}
                   />
                   <Text style={styles.benefitText}>
@@ -2272,7 +2275,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<"Me">) {
           >
             <Ionicons
               name="log-out-outline"
-              size={18}
+              size={ME_LAYOUT.iconMedium}
               color={colors.brand.pulse}
             />
             <Text style={styles.signOutText}>

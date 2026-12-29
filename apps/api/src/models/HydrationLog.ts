@@ -27,6 +27,8 @@ export interface IHydrationLog {
    * fuso da conta). Ausente só em registro anterior ao CP-N1.4a (elegível).
    */
   streakEligible?: boolean;
+  /** CP-N4.5 — hora do toque, só se no mesmo dia local e sem futuro além da folga (resolveLoggedAt). */
+  loggedAt?: Date;
   createdAt: Date;
 }
 
@@ -62,6 +64,11 @@ const hydrationLogSchema = new mongoose.Schema<IHydrationLog>(
     },
     streakEligible: {
       type: Boolean,
+      required: false,
+    },
+    // CP-N4.5 — hora do toque validada.
+    loggedAt: {
+      type: Date,
       required: false,
     },
   },

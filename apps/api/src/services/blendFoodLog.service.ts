@@ -137,7 +137,14 @@ function portionOf(blend: { portionFraction?: unknown }): BlendPortionFraction {
 /** Campos do FoodLog de um blend (um item 'serving' com a parte bebida). */
 export function buildBlendFoodLogFields(
   blend: BlendForFoodLog,
-  placement: { localDate: string; mealSlot: MealSlot; clientRequestId: string; streakEligible: boolean }
+  placement: {
+    localDate: string;
+    mealSlot: MealSlot;
+    clientRequestId: string;
+    streakEligible: boolean;
+    /** CP-N4.5 — hora em que o blend terminou, já validada (resolveLoggedAt). */
+    loggedAt?: Date | null;
+  }
 ): Omit<IFoodLog, 'createdAt' | 'updatedAt'> {
   const fraction = portionOf(blend);
   const { items, totals } = buildItemsAndTotals([
@@ -164,6 +171,7 @@ export function buildBlendFoodLogFields(
     clientRequestId: placement.clientRequestId,
     blendLogId: toObjectId(blend._id),
     streakEligible: placement.streakEligible,
+    ...(placement.loggedAt && { loggedAt: placement.loggedAt }),
   };
 }
 
@@ -182,6 +190,8 @@ export interface CreateBlendWithFoodLogInput {
   portionFraction: BlendPortionFraction;
   /** CP-N1.4a — isStreakEligible(localDate, fuso da conta, agora). */
   streakEligible: boolean;
+  /** CP-N4.5 — completedAt aceito por resolveLoggedAt (mesmo dia, sem futuro além da folga). */
+  loggedAt?: Date | null;
   blend: Pick<
     IBlendLog,
     'recipeName' | 'protein' | 'carbs' | 'fat' | 'calories' | 'blendiModel' | 'durationSeconds' | 'rating'
@@ -229,6 +239,7 @@ export async function createBlendWithFoodLog(
             mealSlot: input.mealSlot,
             clientRequestId,
             streakEligible: input.streakEligible,
+            loggedAt: input.loggedAt ?? null,
           }),
         ],
         { session }

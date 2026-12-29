@@ -17,8 +17,18 @@
 // • CP-N2.1: os registros do dia em ordem de hora (o Diário lista) e apagar
 //   um registro do próprio usuário (DELETE /hydration-logs/:id). Sem janela
 //   de datas para apagar — a mesma regra do DELETE /food-logs.
+// • CP-N4.5: a hora do toque (loggedAt) é gravada se cair no dia do registro
+//   (resolveLoggedAt); os registros do dia saem na ordem da hora que VALE
+//   (effectiveLoggedAt), não na do envio.
 
-import { isLocalDate, isStreakEligible, type CreateHydrationLogData, type LocalDate } from '@blendi/shared';
+import {
+  effectiveLoggedAt,
+  isLocalDate,
+  isStreakEligible,
+  resolveLoggedAt,
+  type CreateHydrationLogData,
+  type LocalDate,
+} from '@blendi/shared';
 import mongoose from 'mongoose';
 
 import { HydrationLogModel, type IHydrationLog } from '../models/HydrationLog';
@@ -33,22 +43,30 @@ function toObjectId(id: unknown): mongoose.Types.ObjectId {
   return id instanceof mongoose.Types.ObjectId ? id : new mongoose.Types.ObjectId(String(id));
 }
 
-/** Registros de um dia (mais recente primeiro). */
-export async function findHydrationLogsForDay(userId: unknown, localDate: LocalDate): Promise<StoredHydrationLog[]> {
-  return HydrationLogModel.find({ userId: toObjectId(userId), localDate })
-    .sort({ createdAt: -1 })
-    .lean<StoredHydrationLog[]>();
+type TimedLog = Pick<StoredHydrationLog, '_id' | 'createdAt' | 'loggedAt'>;
+
+/** CP-N4.5 — pela hora que vale (empate: _id, a ordem de gravação). */
+function byLoggedAt(a: TimedLog, b: TimedLog): number {
+  return effectiveLoggedAt(a).getTime() - effectiveLoggedAt(b).getTime() || String(a._id).localeCompare(String(b._id));
 }
 
+/** Registros de um dia (mais recente primeiro, pela hora que vale). */
+export async function findHydrationLogsForDay(userId: unknown, localDate: LocalDate): Promise<StoredHydrationLog[]> {
+  const logs = await HydrationLogModel.find({ userId: toObjectId(userId), localDate })
+    .sort({ createdAt: -1 })
+    .lean<StoredHydrationLog[]>();
+  return logs.sort((a, b) => byLoggedAt(b, a));
+}
+
+export type HydrationEntry = Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt' | 'clientRequestId' | 'loggedAt'>;
+
 /** CP-N2.1 — Registros de um dia em ordem de hora (mais antigo primeiro), só os campos da resposta. */
-export async function findHydrationEntriesForDay(
-  userId: unknown,
-  localDate: LocalDate
-): Promise<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt' | 'clientRequestId'>>> {
-  return HydrationLogModel.find({ userId: toObjectId(userId), localDate })
+export async function findHydrationEntriesForDay(userId: unknown, localDate: LocalDate): Promise<HydrationEntry[]> {
+  const entries = await HydrationLogModel.find({ userId: toObjectId(userId), localDate })
     .sort({ createdAt: 1, _id: 1 })
-    .select({ amountMl: 1, createdAt: 1, clientRequestId: 1 })
-    .lean<Array<Pick<StoredHydrationLog, '_id' | 'amountMl' | 'createdAt' | 'clientRequestId'>>>();
+    .select({ amountMl: 1, createdAt: 1, clientRequestId: 1, loggedAt: 1 })
+    .lean<HydrationEntry[]>();
+  return entries.sort(byLoggedAt);
 }
 
 export const HYDRATION_LOG_ERROR_CODES = {
@@ -134,6 +152,8 @@ export async function createHydrationLog(
   const localDate = input.localDate ?? today;
   if (input.localDate !== undefined) assertWithinWindow(input.localDate, user.timezone, now);
 
+  // CP-N4.5 — hora do toque: só no dia do registro e sem futuro além da folga.
+  const loggedAt = resolveLoggedAt(input.loggedAt, localDate, user.timezone, now);
   let log: StoredHydrationLog;
   try {
     const doc = await HydrationLogModel.create({
@@ -141,6 +161,7 @@ export async function createHydrationLog(
       amountMl: input.amountMl,
       localDate,
       ...(clientRequestId !== undefined && { clientRequestId }),
+      ...(loggedAt && { loggedAt }),
       streakEligible: isStreakEligible(localDate, user.timezone, now),
     });
     log = doc.toObject() as StoredHydrationLog;

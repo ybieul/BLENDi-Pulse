@@ -2317,7 +2317,24 @@
       "xp": "XP na semana",
       "noValue": "–",
       "percent": "{{value}}%",
-      "grams": "{{value}} g"
+      "grams": "{{value}} g",
+      "kcalA11y": "Calorias por dia",
+      "kcalValueA11y": "{{value}} quilocalorias",
+      "dietA11y": "Dieta seguida",
+      "proteinA11y": "Proteína por dia",
+      "gramsA11y": "{{value}} gramas",
+      "xpA11y": "XP na semana",
+      "noValueA11y": "sem dado",
+      "delta": {
+        "up": "▲ {{value}} vs semana passada",
+        "down": "▼ {{value}} vs semana passada",
+        "equal": "= igual à semana passada",
+        "points": "{{value}} p.p.",
+        "upA11y": "subiu {{value}} em relação à semana passada",
+        "downA11y": "caiu {{value}} em relação à semana passada",
+        "equalA11y": "igual à semana passada",
+        "pointsA11y": "{{value}} pontos percentuais"
+      }
     },
     "nutrition": {
       "title": "Nutrição por dia",
@@ -3506,6 +3523,7 @@
       "step1": "A frase é escolhida por regras fixas a partir dos seus registros, sem inteligência artificial e sem julgar a semana.",
       "step2": "O anel tem {{days}} partes, uma por dia. Parte cheia: dia com algum registro.",
       "step3": "As médias usam só os dias registrados. Relatórios das últimas {{weeks}} semanas são atualizados com as regras novas quando você abre.",
+      "step4": "A linha embaixo de cada número compara com a semana anterior: calorias, proteína e XP em % sobre a semana anterior; a dieta em pontos percentuais (de 80% para 86% são 6 p.p.). Aparece só quando a semana anterior tem o mesmo número. Verde é subida de proteína, dieta ou XP; calorias ficam sempre neutras, porque subir ou descer não é bom nem ruim por si só.",
       "note": "Os números de nutrição são estimativas a partir do que você registrou."
     },
     "weeklyNutrition": {

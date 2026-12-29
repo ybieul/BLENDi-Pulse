@@ -100,6 +100,15 @@ export interface DatavizPalette {
   reportHeroTextSecondary: string;
   reportHeroTile: string;
   reportHeroTileBorder: string;
+  /**
+   * CP-N4.5 — linha "vs semana passada" sob cada número da capa. Subida boa:
+   * a seta ▲ no verde de sucesso clareado (marca, ≥ 3:1 sobre o plum) e o
+   * texto num verde bem claro (≥ 4,5:1 — o feedback.success puro não passa
+   * nem como marca). NEUTRO: descida, igual e kcal.
+   */
+  reportDeltaUpMark: string;
+  reportDeltaUpText: string;
+  reportDeltaNeutral: string;
   /** Anel de 7 partes: dia registrado e dia sem registro. */
   ringLogged: string;
   ringEmpty: string;
@@ -172,6 +181,9 @@ export const darkDataviz: DatavizPalette = {
   reportHeroTextSecondary: 'rgba(255,255,255,0.9)',
   reportHeroTile: 'rgba(255,255,255,0.1)',
   reportHeroTileBorder: 'rgba(255,255,255,0.16)',
+  reportDeltaUpMark: '#86efac',
+  reportDeltaUpText: '#ecfdf3',
+  reportDeltaNeutral: '#ffffff',
   ringLogged: '#fff0fc',
   ringEmpty: 'rgba(255,255,255,0.2)',
   goalTick: '#ffffff',
@@ -238,6 +250,9 @@ export const lightDataviz: DatavizPalette = {
   reportHeroTextSecondary: 'rgba(255,255,255,0.9)',
   reportHeroTile: 'rgba(255,255,255,0.12)',
   reportHeroTileBorder: 'rgba(255,255,255,0.18)',
+  reportDeltaUpMark: '#86efac',
+  reportDeltaUpText: '#ecfdf3',
+  reportDeltaNeutral: '#ffffff',
   ringLogged: '#ffffff',
   ringEmpty: 'rgba(255,255,255,0.24)',
   goalTick: '#2b1429',
@@ -348,6 +363,8 @@ export const dataviz = {
     headlineSize: 26,
     headlineLineHeight: 31,
     headlineLines: 4,
+    /** CP-N4.5 — linha "vs semana passada" sob cada número da capa (quebra em até 2 linhas com texto maior). */
+    deltaLines: 2,
     /** Brilho da capa: canto de baixo à esquerda. */
     glowOriginX: 0.1,
     glowOriginY: 0.95,

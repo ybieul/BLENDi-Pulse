@@ -2317,7 +2317,24 @@
       "xp": "XP this week",
       "noValue": "–",
       "percent": "{{value}}%",
-      "grams": "{{value}} g"
+      "grams": "{{value}} g",
+      "kcalA11y": "Calories per day",
+      "kcalValueA11y": "{{value}} kilocalories",
+      "dietA11y": "Diet followed",
+      "proteinA11y": "Protein per day",
+      "gramsA11y": "{{value}} grams",
+      "xpA11y": "XP this week",
+      "noValueA11y": "no data",
+      "delta": {
+        "up": "▲ {{value}} vs last week",
+        "down": "▼ {{value}} vs last week",
+        "equal": "= same as last week",
+        "points": "{{value}} pts",
+        "upA11y": "up {{value}} from last week",
+        "downA11y": "down {{value}} from last week",
+        "equalA11y": "same as last week",
+        "pointsA11y": "{{value}} percentage points"
+      }
     },
     "nutrition": {
       "title": "Nutrition by day",
@@ -3506,6 +3523,7 @@
       "step1": "The sentence is picked by fixed rules from what you logged, with no artificial intelligence and no judgment of your week.",
       "step2": "The ring has {{days}} parts, one per day. A filled part is a day with something logged.",
       "step3": "Averages use only the days you logged. Reports from the last {{weeks}} weeks are updated to the new rules when you open them.",
+      "step4": "The line under each number compares it with the previous week: calories, protein and XP as a % of the previous week; the diet in percentage points (from 80% to 86% is 6 pts). It only shows when the previous week has the same number. Green means protein, diet or XP went up; calories always stay neutral, since going up or down isn't good or bad on its own.",
       "note": "Nutrition numbers are estimates based on what you logged."
     },
     "weeklyNutrition": {

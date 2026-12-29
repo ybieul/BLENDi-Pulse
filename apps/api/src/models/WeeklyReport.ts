@@ -390,6 +390,20 @@ const weeklyReportComparisonSchema = new mongoose.Schema<WeeklyReportComparison>
       type: Number,
       required: [true, 'errors.validation.required'],
     },
+    // CP-N4.5 — os 4 números da capa (null = sem comparação para aquele
+    // número). Campos tipados (não Mixed): um valor torto é recusado aqui.
+    cover: {
+      type: new mongoose.Schema(
+        {
+          avgCaloriesDeltaPercent: { type: Number, default: null },
+          dietFollowedDeltaPoints: { type: Number, default: null },
+          avgProteinDeltaPercent: { type: Number, default: null },
+          xpEarnedDeltaPercent: { type: Number, default: null },
+        },
+        { _id: false }
+      ),
+      required: false,
+    },
   },
   {
     _id: false,

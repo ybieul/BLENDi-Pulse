@@ -252,7 +252,8 @@ async function postWater(account: Account, amountMl: number, localDate?: LocalDa
   if (result.status === 201) {
     // Contrato (sem schema de resposta no shared): as chaves de sempre.
     assert.deepEqual(Object.keys(result.body?.data ?? {}), ['log', 'totalMl', 'goalMl', 'xpAwarded', 'leveledUp', 'newLevel']);
-    assert.deepEqual(Object.keys(result.body?.data?.log as Doc), ['id', 'amountMl', 'createdAt']);
+    // CP-N4.5: + loggedAt (a hora que vale; aditivo — o app antigo ignora).
+    assert.deepEqual(Object.keys(result.body?.data?.log as Doc), ['id', 'amountMl', 'createdAt', 'loggedAt']);
   }
   return result;
 }

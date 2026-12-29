@@ -32,6 +32,9 @@ const NEW_FILES = [
   'packages/shared/src/weeklyReport/weeklyReportRules.ts',
   'packages/shared/src/weeklyReport/weeklyHeadlines.ts',
   'apps/api/src/services/weeklyReportStore.service.ts',
+  // CP-N4.5 — hora do toque.
+  'packages/shared/src/dates/loggedAt.ts',
+  `${MOBILE}/utils/loggedAt.utils.ts`,
 ];
 const CHANGED_FILES = [
   `${MOBILE}/screens/DiaryScreen.tsx`,
@@ -86,6 +89,20 @@ const CHANGED_FILES = [
   'apps/api/src/services/notificationContent.service.ts',
   'packages/shared/src/schemas/weeklyReport.ts',
   'packages/shared/src/weeklyReport/weeklyReportConstants.ts',
+  // CP-N4.5 — fechamento do bloco 4: as duas telas que tinham ficado de fora
+  // (medidas antigas) e os arquivos alterados pela comparação, pelo loggedAt e
+  // pela consulta única do dia da dieta.
+  `${MOBILE}/screens/MeScreen.tsx`,
+  `${MOBILE}/components/queue/PendingQueueNotice.tsx`,
+  `${MOBILE}/services/hydration.service.ts`,
+  `${MOBILE}/features/diet/marking/dietLogActions.ts`,
+  'packages/shared/src/schemas/hydration.ts',
+  'packages/shared/src/schemas/dietMarking.ts',
+  'packages/shared/src/diet/dietAdherence.ts',
+  'apps/api/src/models/FoodLog.ts',
+  'apps/api/src/models/HydrationLog.ts',
+  'apps/api/src/services/userFoodLog.service.ts',
+  'apps/api/src/services/savedMeal.service.ts',
 ];
 
 /** Tira comentários e textos (datas, chaves e testIDs têm dígitos legítimos). */
@@ -159,5 +176,20 @@ describe('CP-N4.1 — guarda contra valor escrito à mão', () => {
       assert.doesNotMatch(read(path), /\bFREE_HISTORY_DAYS\b/, path);
     }
     assert.match(read('apps/api/src/controllers/nutrition.controller.ts'), /\bcanReadDay\(/);
+  });
+
+  it('CP-N4.5 — a hora de um registro sai de uma função só, e o dia da dieta não consulta por refeição', () => {
+    for (const path of ['nutrition', 'hydration', 'foodLog'].map(name => `apps/api/src/services/${name}.service.ts`)) {
+      assert.match(read(path), /\beffectiveLoggedAt\(/, path);
+    }
+    assert.match(read('packages/shared/src/progress/progressRules.ts'), /\beffectiveLoggedAt\(/);
+    assert.match(read('packages/shared/src/diet/dietAdherence.ts'), /\beffectiveLoggedAt\(/);
+    // Ninguém volta a escolher a hora à mão (clientMarkedAt ?? createdAt).
+    for (const path of ['packages/shared/src/progress/progressRules.ts', 'apps/api/src/services/nutrition.service.ts']) {
+      assert.doesNotMatch(codeOf(read(path)), /clientMarkedAt\s*\?\?\s*\w*\.?createdAt/, path);
+    }
+    const dietDay = read('apps/api/src/services/dietMealLog.service.ts');
+    assert.match(dietDay, /\bfindLastEatenOptionIds\(/);
+    assert.doesNotMatch(dietDay, /Promise\.all\([^)]*findLastEatenOptionId\(/);
   });
 });

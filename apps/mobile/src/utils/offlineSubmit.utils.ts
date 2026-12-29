@@ -18,6 +18,7 @@ import { logWater, type LogWaterResponse } from '../services/hydration.service';
 import { checkSupplement, uncheckSupplement } from '../services/supplementStack.service';
 import { useNetworkStore } from '../store/network.store';
 import type { HydrationSubmissionIds } from './hydrationSubmission.utils';
+import { loggedAtField } from './loggedAt.utils';
 import {
   addPendingFoodLog,
   addPendingHydrationLog,
@@ -45,7 +46,7 @@ export async function createFoodLogOrQueue(
     return { status: 'queued' };
   }
   try {
-    return { status: 'saved', result: await createFoodLog(input) };
+    return { status: 'saved', result: await createFoodLog({ ...input, ...loggedAtField(loggedAt) }) };
   } catch (error) {
     if (!shouldQueueAfterError(error)) throw error;
     addPendingFoodLog(input, loggedAt);
@@ -64,7 +65,7 @@ export async function logWaterOrQueue(
     return { status: 'queued' };
   }
   try {
-    return { status: 'saved', result: await logWater(amountMl, ids) };
+    return { status: 'saved', result: await logWater(amountMl, { ...ids, ...loggedAtField(loggedAt) }) };
   } catch (error) {
     if (!shouldQueueAfterError(error)) throw error;
     addPendingHydrationLog(body, loggedAt);

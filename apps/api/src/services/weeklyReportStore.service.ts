@@ -18,6 +18,7 @@ import {
   type LocalDate,
   type WeeklyReportComparison,
   type WeeklyReportData,
+  weeklyCoverComparison,
 } from '@blendi/shared';
 
 import { ActivityDayModel } from '../models/ActivityDay';
@@ -69,11 +70,25 @@ export async function buildPreviousWeekComparison(
     return undefined;
   }
 
+  const currentCover = data.cover;
+  const previousCover = previousReport.data.cover;
   return {
     avgProteinPerDayDeltaPercent: percentDelta(data.nutrition.avgProteinPerDay, previousReport.data.nutrition.avgProteinPerDay),
     avgDailyMlDeltaPercent: percentDelta(data.hydration.avgDailyMl, previousReport.data.hydration.avgDailyMl),
     adherenceRateDeltaPercent: percentDelta(data.supplements.adherenceRate, previousReport.data.supplements.adherenceRate),
+    // CP-N4.5 — os 4 números da capa (regra no shared). Só com a capa nas duas semanas.
+    ...(currentCover && previousCover && { cover: weeklyCoverComparison(currentCover, previousCover) }),
   };
+}
+
+/**
+ * CP-N4.5 — Comparação gravada antes do CP-N4.5 (sem os números da capa), ou
+ * relatório gravado quando a semana anterior ainda não existia/era de outra
+ * versão: a rota recalcula na leitura (uma consulta à semana anterior, sem
+ * refazer o relatório e sem subir a versão do gerador) e grava se mudou.
+ */
+export function needsComparisonRefresh(report: { data: WeeklyReportData; previousWeekComparison?: WeeklyReportComparison }): boolean {
+  return Boolean(report.data.cover) && !report.previousWeekComparison?.cover;
 }
 
 /**
@@ -156,6 +171,22 @@ export async function regenerateWeeklyReport(
   return data;
 }
 
+/**
+ * CP-N4.5 — Recalcula e grava a comparação de UM relatório (o da leitura).
+ * Devolve a comparação (ou undefined: semana anterior ausente ou de outra
+ * versão). Não grava nada quando não há comparação.
+ */
+export async function refreshReportComparison(report: {
+  _id: unknown;
+  userId: unknown;
+  weekStartDate: string;
+  data: WeeklyReportData;
+}): Promise<WeeklyReportComparison | undefined> {
+  const comparison = await buildPreviousWeekComparison(report.userId, report.weekStartDate, report.data);
+  if (comparison) await WeeklyReportModel.updateOne({ _id: report._id }, { $set: { previousWeekComparison: comparison } });
+  return comparison;
+}
+
 /** Recalcula a comparação do relatório da semana seguinte (se existe). */
 export async function refreshNextWeekComparison(userId: unknown, weekStartDate: string): Promise<void> {
   const nextWeekStartDate = addDays(weekStartDate as LocalDate, DAYS_PER_WEEK);
@@ -190,6 +221,16 @@ export function needsRegenerationOnRead(
     (report.generatorVersion ?? 0) < WEEKLY_REPORT_GENERATOR_VERSION &&
     report.weekStartDate >= oldestRegenerableWeekStart(timezone, nowUtc)
   );
+}
+
+/**
+ * CP-N4.5 — Relatório recente marcado para refazer (staleAt: um registro de
+ * uma semana já fechada mudou)? A leitura refaz na hora, em vez de mostrar os
+ * números antigos até o job da hora seguinte (o Progresso já mostra os novos).
+ * Mesma janela da regeneração por versão.
+ */
+export function isStaleOnRead(report: { weekStartDate: string; staleAt?: Date | null }, timezone: string, nowUtc: Date): boolean {
+  return report.staleAt instanceof Date && report.weekStartDate >= oldestRegenerableWeekStart(timezone, nowUtc);
 }
 
 /**

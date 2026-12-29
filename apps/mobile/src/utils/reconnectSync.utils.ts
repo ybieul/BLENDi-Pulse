@@ -41,6 +41,7 @@ import {
   type PendingLog,
   type PendingLogType,
 } from './pendingBlends.utils';
+import { loggedAtField } from './loggedAt.utils';
 import { classifyQueueError } from './queueErrors.utils';
 import { formatQueueDay } from './queueDay.utils';
 
@@ -127,16 +128,18 @@ function toCreateBlendLogInput(pendingBlend: PendingBlendLog): CreateBlendLogInp
 async function sendPendingLog(item: PendingLog, signal: AbortSignal): Promise<DietMealLogResponse | null> {
   const type = pendingLogType(item);
   switch (type) {
+    // CP-N4.5 — a hora do toque guardada na fila vai como loggedAt (item de
+    // build antigo sem a hora: não inventa, o servidor usa a do envio).
     case 'food': {
       const food = item as Extract<PendingLog, { type: 'food' }>;
-      await createFoodLog(food.body, { signal });
+      await createFoodLog({ ...food.body, ...loggedAtField(food.loggedAt) }, { signal });
       return null;
     }
     case 'hydration': {
       const water = item as Extract<PendingLog, { type: 'hydration' }>;
       await logWater(
         water.body.amountMl,
-        { clientRequestId: water.body.clientRequestId, localDate: water.body.localDate },
+        { clientRequestId: water.body.clientRequestId, localDate: water.body.localDate, ...loggedAtField(water.loggedAt) },
         { signal },
       );
       return null;
@@ -147,12 +150,12 @@ async function sendPendingLog(item: PendingLog, signal: AbortSignal): Promise<Di
     }
     case 'user_food_log': {
       const food = item as Extract<PendingLog, { type: 'user_food_log' }>;
-      await postUserFoodLog(food.body, { signal });
+      await postUserFoodLog({ ...food.body, ...loggedAtField(food.loggedAt) }, { signal });
       return null;
     }
     case 'saved_meal_log': {
       const meal = item as Extract<PendingLog, { type: 'saved_meal_log' }>;
-      await postSavedMealLog(meal.savedMealId, meal.body, { signal });
+      await postSavedMealLog(meal.savedMealId, { ...meal.body, ...loggedAtField(meal.loggedAt) }, { signal });
       return null;
     }
     case 'blend':

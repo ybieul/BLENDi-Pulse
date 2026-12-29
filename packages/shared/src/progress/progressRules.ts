@@ -4,6 +4,7 @@
 // parâmetro.
 
 import {
+  effectiveLoggedAt,
   HOURS_PER_DAY,
   MINUTES_PER_HOUR,
   addDays,
@@ -123,6 +124,8 @@ export interface MealRhythmEntry {
   createdAt: Date;
   /** Instante do toque (marcação da dieta), inclusive feita sem internet. */
   clientMarkedAt?: Date | null;
+  /** CP-N4.5 — hora do toque já validada (registro rápido, alimento, refeição salva, blend). */
+  loggedAt?: Date | null;
 }
 
 export interface MealRhythm {
@@ -141,12 +144,13 @@ const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
 /**
  * Minuto do dia em que o registro foi feito, ou null quando essa hora não diz
  * quando a pessoa comeu: "Pulei" e registro feito em outro dia (retroativo ou
- * adiantado). O instante é um só — clientMarkedAt quando existe, senão
- * createdAt — e é ELE que precisa cair no dia do registro, no fuso da conta.
+ * adiantado). O instante é um só — CP-N4.5: effectiveLoggedAt (loggedAt ??
+ * clientMarkedAt ?? createdAt) — e é ELE que precisa cair no dia do registro,
+ * no fuso da conta.
  */
 export function mealRhythmMinute(entry: MealRhythmEntry, timeZone: string): number | null {
   if (entry.status === 'skipped') return null;
-  const minutes = wallMinutesFromLocalDate(entry.localDate, entry.clientMarkedAt ?? entry.createdAt, timeZone);
+  const minutes = wallMinutesFromLocalDate(entry.localDate, effectiveLoggedAt(entry), timeZone);
   return minutes >= 0 && minutes < MINUTES_PER_DAY ? minutes : null;
 }
 
