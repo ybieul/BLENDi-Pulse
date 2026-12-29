@@ -185,7 +185,8 @@
       "ingredientsTitle": "Ingredientes",
       "stepsTitle": "Passo a passo",
       "estimatesNote": "Os valores nutricionais são estimativas.",
-      "noIngredients": "Não tem esses ingredientes? Fotografe sua geladeira"
+      "noIngredients": "Não tem esses ingredientes? Fotografe sua geladeira",
+      "position": "{{current}} de {{total}}"
     },
     "pantryCard": {
       "title": "O que tem na sua geladeira?",
@@ -1366,7 +1367,22 @@
     "caloriesOver": "kcal acima",
     "caloriesRingA11yRemaining": "{{label}}: restam {{value}} {{unit}}. {{current}} de {{target}} {{unit}}",
     "caloriesRingA11yOver": "{{label}}: {{value}} {{unit}} acima da meta. {{current}} de {{target}} {{unit}}",
-    "dayLoadError": "Não conseguimos carregar o seu dia."
+    "dayLoadError": "Não conseguimos carregar o seu dia.",
+    "greetingShort": {
+      "morning": "Bom dia,",
+      "afternoon": "Boa tarde,",
+      "evening": "Boa noite,"
+    },
+    "xpTotal": "{{xp}} XP",
+    "hero": {
+      "overline": "Seu dia",
+      "macroOf": "{{current}} de {{target}} g",
+      "ofTarget": "de {{target}} kcal",
+      "overlineDayType": "Seu dia · {{dayType}}"
+    },
+    "missionsCount": "{{done}} de {{total}}",
+    "streakWeekA11y": "{{days}} dias seguidos. Nesta semana: {{active}} de {{total}} dias com registro.",
+    "levelA11y": "{{level}}, {{xp}}"
   },
   "missions": {
     "makeBlend": {
@@ -1404,7 +1420,11 @@
     "makeBlendFromFavorite": {
       "title": "Bata uma receita salva",
       "description": "Bata hoje uma das suas receitas salvas para completar esta missão."
-    }
+    },
+    "progressOf": "{{progress}} de {{requirement}}",
+    "done": "Feita",
+    "xpReward": "+{{xp}} XP",
+    "rowA11y": "{{title}}. {{progress}}. {{xp}}"
   },
   "blend": {
     "ready": "Pronto para bater",
@@ -2249,6 +2269,17 @@
         "dismiss": "Entendi",
         "dismissA11y": "Fechar aviso"
       }
+    },
+    "today": {
+      "title": "Metas de hoje",
+      "titleDayType": "Metas de hoje · {{dayType}}",
+      "fromToday": "vale a partir de hoje",
+      "calories": "Calorias",
+      "protein": "Proteína",
+      "carbs": "Carboidratos",
+      "fat": "Gordura",
+      "water": "Água",
+      "tileA11y": "{{label}}: {{value}} {{unit}}"
     }
   },
   "nutritionGoals": {
@@ -2618,6 +2649,13 @@
     },
     "locked": {
       "message": "Este dia é mais antigo que o histórico do plano grátis."
+    },
+    "hero": {
+      "overline": "Consumido",
+      "ofTarget": "de {{target}} kcal",
+      "remaining": "faltam {{value}}",
+      "over": "{{value}} acima",
+      "macroOf": "{{value}} / {{target}} g"
     }
   },
   "register": {
@@ -2679,6 +2717,10 @@
       "chooseA11y": "Registrar {{name}}",
       "change": "Escolher outra refeição",
       "notComputable": "Algum item desta refeição não tem conta. Corrija em Refeições salvas para registrar."
+    },
+    "copy": {
+      "title": "Copiar de outro dia",
+      "a11y": "Copiar registros de outro dia para este dia"
     }
   },
   "queue": {
@@ -2735,7 +2777,8 @@
     "failed": "Não deu para copiar agora. Tente de novo.",
     "proLocked": "Recurso Pro",
     "proLockedHint": "Abre a tela do Pulse Pro",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "pickSourceTitle": "Copiar de qual dia?"
   },
   "diet": {
     "title": "Minha dieta",
@@ -3248,7 +3291,10 @@
       "fat": "Gorduras",
       "grams": "{{value}} g",
       "quickLog": "Registrar refeição"
-    }
+    },
+    "progress": "{{done}} de {{total}}",
+    "hint": "Toque para marcar · segure para ½, trocar ou pular",
+    "next": "Próxima"
   },
   "deviation": {
     "title": "Comi algo diferente",
@@ -3576,6 +3622,15 @@
       "step1": "O streak e o nível são os do momento em que o relatório foi gerado.",
       "step2": "O XP e as missões somam só os desta semana.",
       "note": "Atualizar o relatório depois não muda o streak e o nível guardados."
+    },
+    "homeDay": {
+      "topic": "o card do seu dia",
+      "title": "Seu dia",
+      "what": "O que você já registrou hoje perto das metas do dia: calorias, proteína, carboidratos, gordura e água.",
+      "step1": "O número do anel é a meta de calorias do dia menos as calorias que você registrou hoje. Se você passar da meta, ele mostra quanto passou.",
+      "step2": "A meta do dia vem de Minhas metas: a que o BLENDi calcula, a da sua dieta ou a que você definiu. Com tipos de dia, vale a meta do tipo de hoje.",
+      "step3": "Cada barra é o que você registrou do macro dividido pela meta do macro. A barra fica cheia quando você chega na meta.",
+      "note": "Os valores nutricionais são estimativas e recomeçam todo dia."
     }
   },
   "progress": {

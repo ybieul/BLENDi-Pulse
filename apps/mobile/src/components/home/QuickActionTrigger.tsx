@@ -6,17 +6,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 import {
-  colors,
   fontSizes,
   fonts,
   fontWeights,
+  sizes,
   spacing,
+  surface,
   QUICK_WATER_GLASS_ML,
 } from '@blendi/shared';
+import { AppIcon } from '../surface/icons';
 import { TutorialAnchor } from '../../features/tutorial/TutorialAnchor';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -25,14 +26,7 @@ import type { AppTabNavigationProp } from '../../navigation/types';
 import { useBlendStore } from '../../store/blend.store';
 import { useNetworkStore } from '../../store/network.store';
 
-const BUTTON_GAP = 12;
-const BUTTON_HEIGHT = 52;
-const BUTTON_RADIUS = 14;
-const WATER_ICON_COLOR = colors.overlay.info[80];
-const WATER_CONFIRMATION_DISTANCE = -20;
-const WATER_CONFIRMATION_DURATION = 600;
-const WATER_ICON_SCALE_UP = 1.4;
-const WATER_OFFLINE_ICON_SIZE = 10;
+const { motion } = surface;
 
 export interface QuickActionTriggerProps {
   onLogWater: () => void | Promise<void>;
@@ -42,9 +36,8 @@ export function QuickActionTrigger({
   onLogWater,
 }: QuickActionTriggerProps) {
   const colors = useColors();
-  const BUTTON_BACKGROUND = colors.overlay.plum[7];
-  const BUTTON_BORDER = colors.overlay.plum[10];
-  const WATER_OFFLINE_ICON_COLOR = colors.overlay.plum[82];
+  const palette = colors.surface;
+  const WATER_ICON_COLOR = palette.tones.water.fg;
 
   const { t } = useAppTranslation();
   const { displayVolume } = useUnits();
@@ -85,17 +78,13 @@ export function QuickActionTrigger({
 
     Animated.sequence([
       Animated.spring(waterScale, {
-        toValue: WATER_ICON_SCALE_UP,
-        stiffness: 320,
-        damping: 16,
-        mass: 0.45,
+        toValue: motion.waterIconScale,
+        ...motion.waterSpringUp,
         useNativeDriver: true,
       }),
       Animated.spring(waterScale, {
         toValue: 1,
-        stiffness: 260,
-        damping: 18,
-        mass: 0.4,
+        ...motion.waterSpringDown,
         useNativeDriver: true,
       }),
     ]).start();
@@ -103,12 +92,12 @@ export function QuickActionTrigger({
     Animated.parallel([
       Animated.timing(waterConfirmationOpacity, {
         toValue: 0,
-        duration: WATER_CONFIRMATION_DURATION,
+        duration: motion.waterConfirmMs,
         useNativeDriver: true,
       }),
       Animated.timing(waterConfirmationTranslateY, {
-        toValue: WATER_CONFIRMATION_DISTANCE,
-        duration: WATER_CONFIRMATION_DURATION,
+        toValue: -motion.waterConfirmDistance,
+        duration: motion.waterConfirmMs,
         useNativeDriver: true,
       }),
     ]).start();
@@ -116,7 +105,7 @@ export function QuickActionTrigger({
     offlineIndicatorTimeoutRef.current = setTimeout(() => {
       setShowOfflineIndicator(false);
       offlineIndicatorTimeoutRef.current = null;
-    }, WATER_CONFIRMATION_DURATION);
+    }, motion.waterConfirmMs);
   };
 
   const handleLogWaterPress = () => {
@@ -140,53 +129,7 @@ export function QuickActionTrigger({
 
   const waterConfirmationText = displayVolume(QUICK_WATER_GLASS_ML);
 
-  const styles = StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: BUTTON_GAP,
-    },
-    // CP-C2: o flex do botão foi para o invólucro da âncora (mesmo layout).
-    buttonSlot: {
-      flex: 1,
-    },
-    button: {
-      height: BUTTON_HEIGHT,
-      borderRadius: BUTTON_RADIUS,
-      borderWidth: 1,
-      borderColor: BUTTON_BORDER,
-      backgroundColor: BUTTON_BACKGROUND,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xl,
-      overflow: 'visible',
-    },
-    buttonContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.md,
-    },
-    buttonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    waterConfirmation: {
-      position: 'absolute',
-      top: -spacing.lg,
-      alignSelf: 'center',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    waterConfirmationText: {
-      color: WATER_ICON_COLOR,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
-    },
-  });
+  const buttonColors = { backgroundColor: colors.dataviz.card, borderColor: colors.dataviz.cardBorder };
 
   return (
     <View style={styles.row}>
@@ -194,7 +137,7 @@ export function QuickActionTrigger({
         <Pressable
           onPress={handleLogWaterPress}
           accessibilityRole="button"
-          style={styles.button}
+          style={[styles.button, buttonColors]}
         >
           <Animated.View
             pointerEvents="none"
@@ -206,23 +149,21 @@ export function QuickActionTrigger({
               },
             ]}
           >
-            <Text style={styles.waterConfirmationText}>
+            <Text style={[styles.waterConfirmationText, { color: WATER_ICON_COLOR }]}>
               {waterConfirmationText === '—' ? waterConfirmationText : `+${waterConfirmationText}`}
             </Text>
             {showOfflineIndicator ? (
-              <Ionicons
-                name="cloud-offline-outline"
-                size={WATER_OFFLINE_ICON_SIZE}
-                color={WATER_OFFLINE_ICON_COLOR}
-              />
+              <AppIcon name="offline" size={sizes.iconXs} color={colors.text.secondary} />
             ) : null}
           </Animated.View>
 
           <View style={styles.buttonContent}>
             <Animated.View style={{ transform: [{ scale: waterScale }] }}>
-              <Ionicons name="water-outline" size={18} color={WATER_ICON_COLOR} />
+              <AppIcon name="water" size={sizes.iconMd} color={WATER_ICON_COLOR} />
             </Animated.View>
-            <Text style={styles.buttonLabel}>{t('home.logWater')}</Text>
+            <Text style={[styles.buttonLabel, { color: colors.text.primary }]} numberOfLines={1}>
+              {t('home.logWater')}
+            </Text>
           </View>
         </Pressable>
       </TutorialAnchor>
@@ -231,11 +172,11 @@ export function QuickActionTrigger({
         <Pressable
           onPress={handleBlendPress}
           accessibilityRole="button"
-          style={styles.button}
+          style={[styles.button, buttonColors]}
         >
           <View style={styles.buttonContent}>
-            <Ionicons name="flash-outline" size={18} color={colors.brand.pulse} />
-            <Text style={styles.buttonLabel}>
+            <AppIcon name="blend" size={sizes.iconMd} color={palette.tones.pink.fg} />
+            <Text style={[styles.buttonLabel, { color: colors.text.primary }]} numberOfLines={1}>
               {lastBlend !== null ? t('home.lastBlend') : t('home.startBlend')}
             </Text>
           </View>
@@ -244,3 +185,47 @@ export function QuickActionTrigger({
     </View>
   );
 }
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  // CP-C2: o flex do botão foi para o invólucro da âncora (mesmo layout).
+  buttonSlot: {
+    flex: 1,
+  },
+  button: {
+    minHeight: surface.button.secondaryHeight,
+    borderRadius: surface.button.secondaryRadius,
+    borderWidth: sizes.hairline,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    overflow: 'visible',
+  },
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+  },
+  buttonLabel: {
+    flexShrink: 1,
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    fontWeight: fontWeights.bold,
+  },
+  waterConfirmation: {
+    position: 'absolute',
+    top: -spacing.lg,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  waterConfirmationText: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.bold,
+  },
+});

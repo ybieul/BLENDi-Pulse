@@ -124,6 +124,8 @@ function toastMessage(): string | undefined {
 
 function deps(overrides: Partial<Parameters<typeof runCopy>[1]> = {}) {
   return {
+    // CP-R1 (ajuste 10): de onde veio a cópia (aqui, o Diário).
+    entry: 'diary' as const,
     isPro: true,
     openPaywall: jest.fn(),
     onProRevoked: jest.fn(() => Promise.resolve()),
@@ -166,8 +168,8 @@ describe('CP-N2.3 — copiar', () => {
     });
     expect(d.invalidate).toHaveBeenCalledWith(TODAY);
     expect(mockTrackEvent.mock.calls).toEqual([
-      ['meal_logged', { source: 'copy' }],
-      ['meal_logged', { source: 'copy' }],
+      ['meal_logged', { source: 'copy', entry: 'diary' }],
+      ['meal_logged', { source: 'copy', entry: 'diary' }],
     ]);
     expect(toastMessage()).toContain('copy.done');
   });

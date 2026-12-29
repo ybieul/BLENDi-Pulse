@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+// CP-R1 — redesign (mockup Diário): card do kit com "Água" e "x de y", os
+// copos (cada um = 1/10 da meta, cheio de baixo para cima), os copos do dia
+// (children: DiaryWaterEntries) e o botão "+250 ml" no tom da água. O
+// gráfico dos últimos 7 dias continua embaixo, menor. Comportamento igual:
+// o botão SEMPRE registra (quem recebe decide entre enviar e a fila), a
+// confirmação "+250 ml" sobe e a nuvem riscada aparece sem internet.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
   Easing,
@@ -7,17 +13,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import Svg, { Rect } from 'react-native-svg';
 
-import {
-  colors,
-  fonts,
-  fontSizes,
-  fontWeights,
-  spacing,
-  QUICK_WATER_GLASS_ML,
-} from '@blendi/shared';
+import { fonts, fontWeights, sizes, spacing, surface, QUICK_WATER_GLASS_ML } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
@@ -27,26 +25,14 @@ import { useAuthStore } from '../../store/auth.store';
 import { useNetworkStore } from '../../store/network.store';
 import type { HydrationHistoryDailyBreakdownItem } from '../../services/hydration.service';
 import { StaleDataIndicator } from '../ui/StaleDataIndicator';
+import { AppIcon } from '../surface/icons';
+import { SectionHeader } from '../surface/ScreenTitle';
+import { SurfaceCard } from '../surface/SurfaceCard';
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
-const PROGRESS_FILL = colors.overlay.info[70];
-const BAR_DEFAULT_FILL = colors.overlay.info[60];
-const BAR_GOAL_FILL = colors.overlay.success[70];
-const LABEL_OPACITY = 0.5;
-const WATER_ICON_COLOR = colors.overlay.info[80];
-const WATER_CONFIRMATION_DISTANCE = -20;
-const WATER_CONFIRMATION_DURATION = 600;
-const WATER_ICON_SCALE_UP = 1.4;
-const WATER_OFFLINE_ICON_SIZE = 10;
-const CARD_RADIUS = 16;
-const PROGRESS_RADIUS = 4;
-const PROGRESS_HEIGHT = 8;
-const QUICK_LOG_BUTTON_HEIGHT = 48;
-const CHART_MAX_BAR_HEIGHT = 60;
-const CHART_BAR_WIDTH = 16;
 const HISTORY_DAYS = 7;
-const BAR_ANIMATION_DURATION = 500;
+const DROPS = Array.from({ length: surface.water.drops }, (_, index) => index);
 
 export interface HydrationSectionProps {
   todayTotal: number;
@@ -56,6 +42,8 @@ export interface HydrationSectionProps {
   dataUpdatedAt: number;
   /** `isPending` da mutation de log de água — desabilita o botão enquanto uma chamada está em voo. */
   isLogWaterPending?: boolean;
+  /** CP-R1 — copos do dia (lista), dentro do card, acima do botão. */
+  children?: ReactNode;
 }
 
 function clampProgress(current: number, target: number): number {
@@ -106,14 +94,11 @@ export function HydrationSection({
   history7Days,
   dataUpdatedAt,
   isLogWaterPending = false,
+  children,
 }: HydrationSectionProps) {
   const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[6];
-  const CARD_BORDER = colors.overlay.plum[8];
-  const PROGRESS_TRACK = colors.overlay.plum[8];
-  const BUTTON_BACKGROUND = colors.overlay.plum[7];
-  const BUTTON_BORDER = colors.overlay.plum[10];
-  const WATER_OFFLINE_ICON_COLOR = colors.overlay.plum[82];
+  const palette = colors.surface;
+  const water = palette.tones.water;
 
   const { t } = useAppTranslation();
   const { formatWeekdayShort } = useDateFormat();
@@ -123,7 +108,6 @@ export function HydrationSection({
   // CP-N2.3a: o MESMO critério da fila (isOfflineNow em offlineSubmit.utils):
   // desconectado OU internet inalcançável.
   const isOffline = useNetworkStore((state) => !state.isConnected || !state.isInternetReachable);
-  const progressAnimation = useRef(new Animated.Value(0)).current;
   const waterScale = useRef(new Animated.Value(1)).current;
   const waterConfirmationOpacity = useRef(new Animated.Value(0)).current;
   const waterConfirmationTranslateY = useRef(new Animated.Value(0)).current;
@@ -132,12 +116,16 @@ export function HydrationSection({
   const barAnimations = useRef(
     Array.from({ length: HISTORY_DAYS }, () => new Animated.Value(0))
   ).current;
-  const hasMounted = useRef(false);
   const hasMountedBars = useRef(false);
 
   const progress = clampProgress(todayTotal, dailyTarget);
-  const progressText = `${displayHydration(todayTotal)} / ${displayHydration(dailyTarget)}`;
+  const progressText = t('home.hydrationBar', {
+    current: displayHydration(todayTotal),
+    target: displayHydration(dailyTarget),
+  });
   const quickLogAmount = displayHydration(QUICK_WATER_GLASS_ML);
+  const quickLogText = quickLogAmount === '—' ? quickLogAmount : `+${quickLogAmount}`;
+  const isGoalReached = dailyTarget > 0 && todayTotal >= dailyTarget;
   const chartData = useMemo(
     () => buildTrailingSevenDays(history7Days, historyTimezone),
     [history7Days, historyTimezone]
@@ -146,31 +134,6 @@ export function HydrationSection({
     () => Math.max(...chartData.map((item) => item.totalMl), 0),
     [chartData]
   );
-
-  useEffect(() => {
-    let progressAnimationHandle: Animated.CompositeAnimation | null = null;
-
-    progressAnimation.stopAnimation();
-
-    if (!hasMounted.current) {
-      hasMounted.current = true;
-      progressAnimation.setValue(0);
-    }
-
-    progressAnimationHandle = Animated.timing(progressAnimation, {
-      toValue: progress,
-      duration: 450,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-
-    progressAnimationHandle.start();
-
-    return () => {
-      progressAnimationHandle?.stop();
-      progressAnimation.stopAnimation();
-    };
-  }, [progress, progressAnimation]);
 
   useEffect(() => {
     let animation: Animated.CompositeAnimation | null = null;
@@ -189,12 +152,12 @@ export function HydrationSection({
     animation = Animated.parallel(
       chartData.map((item, index) => {
         const targetHeight = maxPeriodTotal > 0
-          ? (item.totalMl / maxPeriodTotal) * CHART_MAX_BAR_HEIGHT
+          ? (item.totalMl / maxPeriodTotal) * surface.water.chartHeight
           : 0;
 
         return Animated.timing(barAnimations[index], {
           toValue: targetHeight,
-          duration: BAR_ANIMATION_DURATION,
+          duration: surface.motion.levelBarMs,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: false,
         });
@@ -237,17 +200,13 @@ export function HydrationSection({
 
     Animated.sequence([
       Animated.spring(waterScale, {
-        toValue: WATER_ICON_SCALE_UP,
-        stiffness: 320,
-        damping: 16,
-        mass: 0.45,
+        toValue: surface.motion.waterIconScale,
+        ...surface.motion.waterSpringUp,
         useNativeDriver: true,
       }),
       Animated.spring(waterScale, {
         toValue: 1,
-        stiffness: 260,
-        damping: 18,
-        mass: 0.4,
+        ...surface.motion.waterSpringDown,
         useNativeDriver: true,
       }),
     ]).start();
@@ -255,12 +214,12 @@ export function HydrationSection({
     Animated.parallel([
       Animated.timing(waterConfirmationOpacity, {
         toValue: 0,
-        duration: WATER_CONFIRMATION_DURATION,
+        duration: surface.motion.waterConfirmMs,
         useNativeDriver: true,
       }),
       Animated.timing(waterConfirmationTranslateY, {
-        toValue: WATER_CONFIRMATION_DISTANCE,
-        duration: WATER_CONFIRMATION_DURATION,
+        toValue: -surface.motion.waterConfirmDistance,
+        duration: surface.motion.waterConfirmMs,
         useNativeDriver: true,
       }),
     ]).start();
@@ -268,14 +227,12 @@ export function HydrationSection({
     offlineIndicatorTimeoutRef.current = setTimeout(() => {
       setShowOfflineIndicator(false);
       offlineIndicatorTimeoutRef.current = null;
-    }, WATER_CONFIRMATION_DURATION);
+    }, surface.motion.waterConfirmMs);
   };
 
   // CP-N2.3a: o botão SEMPRE registra. Quem decide entre enviar e guardar na
   // fila é quem recebe onLogWater (logWaterOrQueue no Diário), e o aviso
-  // "Salvo — será enviado quando houver internet" vem de lá. Antes, sem
-  // internet, este componente (herdado do Track) mostrava "ação requer
-  // conexão" e retornava antes — a fila nunca era chamada.
+  // "Salvo — será enviado quando houver internet" vem de lá.
   // A nuvem riscada ao lado do "+250 ml" continua: diz que o copo foi
   // guardado no aparelho, sem impedir nada.
   const handleLogWater = () => {
@@ -283,226 +240,158 @@ export function HydrationSection({
     void onLogWater();
   };
 
-  const styles = StyleSheet.create({
-    card: {
-      borderRadius: CARD_RADIUS,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      backgroundColor: CARD_BACKGROUND,
-      padding: spacing.xl,
-      gap: spacing.lg,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-    },
-    headerBlock: {
-      position: 'relative',
-      paddingBottom: spacing.lg,
-    },
-    title: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 16,
-      fontWeight: fontWeights.bold,
-      lineHeight: 20,
-    },
-    progressText: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-      opacity: 0.85,
-    },
-    staleIndicatorAnchor: {
-      position: 'relative',
-      width: '100%',
-      minHeight: 12,
-    },
-    progressTrack: {
-      height: PROGRESS_HEIGHT,
-      borderRadius: PROGRESS_RADIUS,
-      backgroundColor: PROGRESS_TRACK,
-      overflow: 'hidden',
-    },
-    progressFill: {
-      height: '100%',
-      borderRadius: PROGRESS_RADIUS,
-      backgroundColor: PROGRESS_FILL,
-    },
-    logButton: {
-      height: QUICK_LOG_BUTTON_HEIGHT,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: BUTTON_BORDER,
-      backgroundColor: BUTTON_BACKGROUND,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xl,
-      overflow: 'visible',
-    },
-    logButtonContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.md,
-    },
-    logButtonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    waterConfirmation: {
-      position: 'absolute',
-      top: -spacing.lg,
-      alignSelf: 'center',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    waterConfirmationText: {
-      color: WATER_ICON_COLOR,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
-    },
-    metaRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-    },
-    metaLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-      opacity: LABEL_OPACITY,
-    },
-    goalReachedLabel: {
-      color: colors.feedback.success,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-    },
-    historyRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-    },
-    barColumn: {
-      flex: 1,
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    barLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 10,
-      fontWeight: fontWeights.regular,
-      opacity: LABEL_OPACITY,
-    },
-  });
+  // Cada copo = 1/drops da meta: cheio, parcial (de baixo para cima) ou vazio.
+  const dropFill = (index: number) => Math.max(0, Math.min(progress * surface.water.drops - index, 1));
 
   return (
-    <View style={styles.card}>
-      <View style={styles.headerBlock}>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>{t('track.hydration')}</Text>
-          <Text style={styles.progressText}>{progressText}</Text>
-        </View>
-        <View style={styles.staleIndicatorAnchor}>
-          <StaleDataIndicator dataUpdatedAt={dataUpdatedAt} />
-        </View>
-      </View>
-
-      <View style={styles.progressTrack}>
-        <Animated.View
-          style={[
-            styles.progressFill,
-            {
-              width: progressAnimation.interpolate({
-                inputRange: [0, 1],
-                outputRange: ['0%', '100%'],
-              }),
-            },
-          ]}
-        />
-      </View>
-
-      <Pressable
-        testID="hydration-log-water"
-        accessibilityRole="button"
-        disabled={isLogWaterPending}
-        onPress={handleLogWater}
-        style={styles.logButton}
-      >
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.waterConfirmation,
-            {
-              opacity: waterConfirmationOpacity,
-              transform: [{ translateY: waterConfirmationTranslateY }],
-            },
-          ]}
-        >
-          <Text style={styles.waterConfirmationText}>
-            {quickLogAmount === '—' ? quickLogAmount : `+${quickLogAmount}`}
+    <SurfaceCard>
+      <SectionHeader
+        title={t('track.hydration')}
+        right={
+          <Text style={[styles.progressText, { color: palette.textMuted }]} numberOfLines={1}>
+            {progressText}
           </Text>
-          {showOfflineIndicator ? (
-            <Ionicons
-              name="cloud-offline-outline"
-              size={WATER_OFFLINE_ICON_SIZE}
-              color={WATER_OFFLINE_ICON_COLOR}
-            />
+        }
+      />
+      <View style={styles.staleIndicatorAnchor}>
+        <StaleDataIndicator dataUpdatedAt={dataUpdatedAt} />
+      </View>
+
+      <View
+        style={styles.drops}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${t('track.hydration')}. ${progressText}`}
+        {...(dailyTarget > 0 && {
+          accessibilityValue: { min: 0, max: dailyTarget, now: Math.max(0, Math.min(todayTotal, dailyTarget)) },
+        })}
+        testID="hydration-drops"
+      >
+        {DROPS.map((index) => {
+          const fill = dropFill(index);
+          return (
+            <View key={index} style={[styles.drop, { backgroundColor: palette.track }]}>
+              {fill > 0 ? (
+                <View style={[styles.dropFill, { flex: fill, backgroundColor: water.fg }]} />
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+
+      {children}
+
+      <View style={styles.actionRow}>
+        <View style={styles.meta}>
+          <Text style={[styles.metaLabel, { color: palette.textMuted }]}>{t('track.last7Days')}</Text>
+          {isGoalReached ? (
+            <Text style={[styles.goalReachedLabel, { color: palette.tones.green.fg }]}>{t('track.goalReached')}</Text>
           ) : null}
-        </Animated.View>
-
-        <View style={styles.logButtonContent}>
-          <Animated.View style={{ transform: [{ scale: waterScale }] }}>
-            <Ionicons name="water-outline" size={18} color={WATER_ICON_COLOR} />
-          </Animated.View>
-          <Text style={styles.logButtonLabel}>{t('track.logWater')}</Text>
         </View>
-      </Pressable>
-
-      <View style={styles.metaRow}>
-        <Text style={styles.metaLabel}>{t('track.last7Days')}</Text>
-        {todayTotal >= dailyTarget ? (
-          <Text style={styles.goalReachedLabel}>{t('track.goalReached')}</Text>
-        ) : null}
+        <Pressable
+          testID="hydration-log-water"
+          accessibilityRole="button"
+          accessibilityLabel={`${t('track.logWater')} ${quickLogText}`}
+          accessibilityState={{ disabled: isLogWaterPending }}
+          disabled={isLogWaterPending}
+          onPress={handleLogWater}
+          hitSlop={LOG_HIT_SLOP}
+          style={({ pressed }) => [styles.logButton, { backgroundColor: water.bg }, pressed && styles.pressed]}
+        >
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.waterConfirmation,
+              {
+                opacity: waterConfirmationOpacity,
+                transform: [{ translateY: waterConfirmationTranslateY }],
+              },
+            ]}
+          >
+            <Text style={[styles.waterConfirmationText, { color: water.fg }]}>{quickLogText}</Text>
+            {showOfflineIndicator ? (
+              <AppIcon name="offline" size={sizes.iconXs} color={palette.textMuted} />
+            ) : null}
+          </Animated.View>
+          <Animated.View style={{ transform: [{ scale: waterScale }] }}>
+            <AppIcon name="water" size={sizes.iconSm} color={water.fg} />
+          </Animated.View>
+          <Text style={[styles.logButtonLabel, { color: water.fg }]}>{quickLogText}</Text>
+        </Pressable>
       </View>
 
       <View style={styles.historyRow}>
         {chartData.map((item, index) => {
           const animatedHeight = barAnimations[index];
-          const barColor = item.totalMl >= dailyTarget ? BAR_GOAL_FILL : BAR_DEFAULT_FILL;
+          const barColor = dailyTarget > 0 && item.totalMl >= dailyTarget ? palette.tones.green.fg : water.fg;
 
           return (
             <View key={item.date} style={styles.barColumn}>
-              <Svg width={CHART_BAR_WIDTH} height={CHART_MAX_BAR_HEIGHT}>
+              <Svg width={surface.water.chartBarWidth} height={surface.water.chartHeight}>
                 <AnimatedRect
                   x={0}
-                  width={CHART_BAR_WIDTH}
-                  rx={4}
+                  width={surface.water.chartBarWidth}
+                  rx={surface.water.chartBarRadius}
                   fill={barColor}
                   height={animatedHeight}
                   y={animatedHeight.interpolate({
-                    inputRange: [0, CHART_MAX_BAR_HEIGHT],
-                    outputRange: [CHART_MAX_BAR_HEIGHT, 0],
+                    inputRange: [0, surface.water.chartHeight],
+                    outputRange: [surface.water.chartHeight, 0],
                   })}
                 />
               </Svg>
-              <Text style={styles.barLabel}>{formatWeekdayShort(item.date)}</Text>
+              <Text style={[styles.barLabel, { color: palette.textMuted }]}>{formatWeekdayShort(item.date)}</Text>
             </View>
           );
         })}
       </View>
-    </View>
+    </SurfaceCard>
   );
 }
+
+// Botão compacto (36 pt) + respiro = 44 pt de toque.
+const LOG_HIT_SLOP = {
+  top: (sizes.touchTarget - surface.button.compactHeight) / 2,
+  bottom: (sizes.touchTarget - surface.button.compactHeight) / 2,
+};
+
+const styles = StyleSheet.create({
+  progressText: { fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+  staleIndicatorAnchor: { position: 'relative', minHeight: spacing.md },
+  drops: { flexDirection: 'row', gap: spacing.sm },
+  drop: {
+    flex: 1,
+    height: surface.water.dropHeight,
+    borderRadius: surface.water.dropRadius,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  dropFill: { width: '100%' },
+  actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  meta: { flex: 1, minWidth: 0, gap: spacing.xs },
+  metaLabel: { fontFamily: fonts.body, fontSize: surface.type.caption },
+  goalReachedLabel: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
+  logButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: surface.button.compactHeight,
+    paddingHorizontal: surface.button.compactPaddingX,
+    borderRadius: surface.button.compactRadius,
+    overflow: 'visible',
+  },
+  pressed: { transform: [{ scale: surface.motion.pressScale }] },
+  logButtonLabel: { fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+  waterConfirmation: {
+    position: 'absolute',
+    top: -spacing.lg,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  waterConfirmationText: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
+  historyRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.sm },
+  barColumn: { flex: 1, alignItems: 'center', gap: spacing.xs },
+  barLabel: { fontFamily: fonts.body, fontSize: surface.type.caption },
+});

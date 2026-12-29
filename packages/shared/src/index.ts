@@ -78,6 +78,7 @@ export * from './progress/progressRules';
 // CP-N4.2 — Minha dieta, Água e Suplementos (regras puras).
 export * from './progress/progressSeries';
 export * from './datavizTokens';
+export * from './surfaceTokens';
 export type { HistoryQuery, SupplementCheckInput, SupplementItem, UpdateSupplementStackInput } from './schemas/supplementStack';
 export type {
   CalculateMacrosInput,

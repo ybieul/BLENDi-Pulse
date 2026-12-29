@@ -31,6 +31,7 @@ import {
   DIET_FORMATS,
   DIET_SOURCES,
   FOOD_LOG_SOURCES,
+  MEAL_COPY_ENTRIES,
   MEAL_OPTIONS,
   PAYWALL_TRIGGERS,
   SHARE_CARD_TYPES,
@@ -216,7 +217,9 @@ export const ANALYTICS_EVENTS = {
   meal_marked: { source: 'app', properties: { option: enumOf(MEAL_OPTIONS), on_time: bool } },
   meal_skipped: { source: 'app', properties: {} },
   // CP-N2.2 — registro manual pelo botão "+ Registrar" ou pelo "+" da refeição.
-  meal_logged: { source: 'app', properties: { source: enumOf(FOOD_LOG_SOURCES) } },
+  // CP-R1 — `entry` (só na cópia, source 'copy'): de onde a pessoa copiou.
+  // Propriedade nova e opcional: os eventos de antes continuam iguais.
+  meal_logged: { source: 'app', properties: { source: enumOf(FOOD_LOG_SOURCES), entry: enumOf(MEAL_COPY_ENTRIES) } },
   // CP-N2.1 — enviado pelo Diário ao tocar "Desfazer" (sem dado do registro).
   log_undone: { source: 'app', properties: {} },
   ai_quota_shown: { source: 'app', planned: true, properties: { feature: enumOf(AI_FEATURES) } },

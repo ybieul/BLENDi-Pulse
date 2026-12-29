@@ -19,18 +19,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
 import {
   BACKDATE_MAX_DAYS,
   DAYS_PER_WEEK,
   QUICK_WATER_GLASS_ML,
   addDays,
-  fontSizes,
   fonts,
   fontWeights,
   sizes,
   spacing,
-  borderRadius,
+  surface,
   type FoodLogResponse,
   type HydrationLogEntry,
   type LocalDate,
@@ -97,6 +95,8 @@ import { DiaryEditSheet } from './DiaryEditSheet';
 import { DiaryMealsSection } from './DiaryMealsSection';
 import { DiarySummaryCard } from './DiarySummaryCard';
 import { DiaryWaterEntries } from './DiaryWaterEntries';
+import { AppIcon } from '../surface/icons';
+import { SurfaceCard } from '../surface/SurfaceCard';
 
 export interface DiaryDayViewProps {
   today: LocalDate;
@@ -124,7 +124,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
   const hidden = useHiddenDiaryKeys();
   const pendingLogs = usePendingLogs();
   const userId = useAuthStore(state => state.user?.id ?? null);
-  const { copy, isCopying, isPro } = useCopyLogs(onOpenPaywall);
+  const { copy, isCopying, isPro } = useCopyLogs(onOpenPaywall, 'diary');
 
   // ── Dia navegado (segue o "hoje" na virada da meia-noite) ─────────────────
   const planIsPro = useIsPro();
@@ -386,41 +386,67 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
     if (!readOnly) void weekQuery.refetch();
   }, [dayQuery, isToday, readOnly, stackQuery, weekQuery]);
 
+  // CP-R1 — redesign (mockup Diário): respiros, cards e textos pelo kit.
+  const palette = colors.surface;
   const styles = StyleSheet.create({
-    content: { paddingHorizontal: spacing.xl, paddingBottom: spacing['4xl'], gap: spacing['2xl'] },
-    sectionTitle: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
+    content: {
+      paddingHorizontal: surface.screen.paddingX,
+      paddingBottom: surface.screen.bottomGap,
+      gap: surface.card.gap,
+    },
+    sectionTitle: {
+      color: colors.text.primary,
+      fontFamily: fonts.display,
+      fontSize: surface.type.sectionTitle,
+      lineHeight: surface.type.sectionTitleLineHeight,
+      fontWeight: fontWeights.bold,
+    },
     stateBox: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing['4xl'] },
-    stateText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.md, textAlign: 'center' },
+    stateText: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body, textAlign: 'center' },
     retry: {
+      minHeight: sizes.touchTarget,
+      justifyContent: 'center',
       paddingHorizontal: spacing['2xl'],
-      paddingVertical: spacing.md,
-      borderRadius: borderRadius.full,
+      borderRadius: surface.button.secondaryRadius,
       borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[15],
+      borderColor: palette.fieldBorder,
     },
-    retryText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
-    pastCard: {
-      padding: spacing.xl,
-      borderRadius: borderRadius.lg,
-      backgroundColor: colors.overlay.plum[6],
+    retryText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    pastValue: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.stat, fontWeight: fontWeights.bold },
+    pastHint: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
+    manageLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
       gap: spacing.sm,
+      alignSelf: 'flex-start',
+      minHeight: sizes.touchTarget,
     },
-    pastValue: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: fontSizes.lg },
-    pastHint: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    manageLink: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start', paddingVertical: spacing.sm },
-    manageText: { color: colors.brand.pulse, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
-    dayMenu: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-end', minHeight: sizes.touchTarget, paddingHorizontal: spacing.sm },
+    manageText: { color: palette.accentText, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    dayMenu: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      minHeight: surface.button.dashedHeight,
+      paddingHorizontal: spacing.lg,
+      borderRadius: surface.button.dashedRadius,
+      borderWidth: surface.stroke.dashed,
+      borderStyle: 'dashed',
+      borderColor: palette.dashed,
+    },
     readOnly: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.lg,
-      padding: spacing.lg,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.overlay.plum[6],
+      padding: surface.inner.padding,
+      borderRadius: surface.inner.radius,
+      backgroundColor: palette.inner,
+      borderWidth: sizes.hairline,
+      borderColor: palette.divider,
     },
     readOnlyTexts: { flex: 1, gap: spacing.xs },
-    readOnlyTitle: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
-    dayMenuText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    readOnlyTitle: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    dayMenuText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
   });
 
   const renderBody = () => {
@@ -456,7 +482,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
       <>
         {readOnly ? (
           <View style={styles.readOnly} testID="diary-read-only" accessible>
-            <Ionicons name="eye-outline" size={sizes.iconMd} color={colors.text.secondary} />
+            <AppIcon name="readOnly" size={sizes.iconMd} color={palette.textMuted} />
             <View style={styles.readOnlyTexts}>
               <Text style={styles.readOnlyTitle}>{t('diary.readOnly.title')}</Text>
               <Text style={styles.pastHint}>{t('diary.readOnly.message', { days: BACKDATE_MAX_DAYS })}</Text>
@@ -483,7 +509,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
             onPress={handleCopyDay}
             style={styles.dayMenu}
           >
-            <Ionicons name={isPro ? 'copy-outline' : 'lock-closed-outline'} size={sizes.iconXs} color={colors.text.secondary} />
+            <AppIcon name={isPro ? 'copy' : 'lock'} size={sizes.iconSm} color={colors.text.primary} />
             <Text style={styles.dayMenuText}>{t('copy.dayTo')}</Text>
           </Pressable>
         ) : null}
@@ -503,9 +529,9 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
         />
 
         <TutorialAnchor id="track.hydration">
-          <View style={{ gap: spacing.lg }}>
+          <View>
             {readOnly ? (
-              <View style={styles.pastCard} testID="diary-past-water">
+              <SurfaceCard testID="diary-past-water">
                 <Text style={styles.sectionTitle} accessibilityRole="header">
                   {t('track.hydration')}
                 </Text>
@@ -517,7 +543,10 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
                       })
                     : t('diary.water.pastTotalNoTarget', { total: displayVolume(waterTotal) })}
                 </Text>
-              </View>
+                {waterEntries ? (
+                  <DiaryWaterEntries entries={waterEntries} pending={pendingWater} onDeletePending={handleDeletePendingWater} />
+                ) : null}
+              </SurfaceCard>
             ) : (
               <HydrationSection
                 todayTotal={waterTotal}
@@ -526,16 +555,17 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
                 history7Days={weekQuery.data?.dailyBreakdown ?? []}
                 dataUpdatedAt={dayQuery.dataUpdatedAt}
                 isLogWaterPending={isLogWaterPending}
-              />
+              >
+                {waterEntries ? (
+                  <DiaryWaterEntries
+                    entries={waterEntries}
+                    onDelete={handleDeleteWater}
+                    pending={pendingWater}
+                    onDeletePending={handleDeletePendingWater}
+                  />
+                ) : null}
+              </HydrationSection>
             )}
-            {waterEntries ? (
-              <DiaryWaterEntries
-                entries={waterEntries}
-                onDelete={readOnly ? undefined : handleDeleteWater}
-                pending={pendingWater}
-                onDeletePending={handleDeletePendingWater}
-              />
-            ) : null}
           </View>
         </TutorialAnchor>
 
@@ -550,7 +580,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
               isCheckPending={isSupplementPending || stackQuery.isPlaceholderData}
             />
           ) : (
-            <View style={styles.pastCard} testID="diary-past-supplements">
+            <SurfaceCard testID="diary-past-supplements">
               <Text style={styles.sectionTitle} accessibilityRole="header">
                 {t('diary.supplements.title')}
               </Text>
@@ -563,11 +593,11 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
               <Text style={styles.pastHint}>{t('diary.supplements.pastHint')}</Text>
               {readOnly ? null : (
                 <Pressable accessibilityRole="button" onPress={onManageStack} style={styles.manageLink}>
-                  <Ionicons name="settings-outline" size={sizes.iconXs} color={colors.brand.pulse} />
+                  <AppIcon name="settings" size={sizes.iconXs} color={palette.accentText} />
                   <Text style={styles.manageText}>{t('diary.supplements.manage')}</Text>
                 </Pressable>
               )}
-            </View>
+            </SurfaceCard>
           )}
         </TutorialAnchor>
       </>

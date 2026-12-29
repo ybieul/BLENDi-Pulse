@@ -18,22 +18,26 @@
 //   • Sair com alteração → "Descartar alterações?" (beforeRemove).
 // B4: nada aqui filtra B/C nem tipos de dia do rascunho — o cadeado é só toque.
 // Nenhum nome/valor da dieta vai para log ou analytics.
+// CP-R1 — redesign (mockup Minha dieta): título grande com "Listas" no voltar,
+// total do dia × metas no card de destaque (barras de P/C/G quando há meta),
+// refeições em cards com a coluna do horário e os selos A★/B, "+ Adicionar
+// refeição" tracejado e Salvar com o botão principal do kit. Mesmos dados,
+// ações, testIDs e âncoras.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { WithInfo } from '../../../components/ui/InfoButton';
 import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import {
   DIET_AUTHORS,
   DIET_DEFAULT_DAY_TYPE_ID,
   DIET_MEALS_MAX,
-  fontSizes,
   fonts,
   fontWeights,
   sizes,
   spacing,
+  surface,
   textLines,
   type DietAuthor,
   type DietMealTotals,
@@ -77,6 +81,14 @@ import {
 } from '../model/dietPlanView';
 import { translateValidationMessage } from '../model/validationMessages';
 import { TutorialAnchor } from '../../tutorial/TutorialAnchor';
+import { DashedButton, PrimaryButton } from '../../../components/surface/Buttons';
+import { AppIcon } from '../../../components/surface/icons';
+import { IconSquare } from '../../../components/surface/IconSquare';
+import { ListRowTime } from '../../../components/surface/ListRow';
+import { OptionTag } from '../../../components/surface/Pills';
+import { ProgressBar } from '../../../components/surface/Progress';
+import { Overline, SurfaceHero } from '../../../components/surface/SurfaceHero';
+import { SurfaceCard } from '../../../components/surface/SurfaceCard';
 import { useTutorialScrollRef } from '../../tutorial/useTutorialScrollRef';
 
 const NUTRIENT_LABEL_KEYS = {
@@ -324,34 +336,42 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
     [handleSave, navigation, openMeal],
   );
 
+  const palette = colors.surface;
   const localStyles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background.primary },
-    content: { paddingHorizontal: spacing.xl, paddingBottom: spacing['5xl'], gap: spacing.xl },
+    content: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing['5xl'], gap: surface.card.gap },
     footer: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
+      paddingHorizontal: surface.screen.paddingX,
+      paddingTop: surface.bottomBar.paddingTop,
       paddingBottom: insets.bottom + spacing.xl,
       borderTopWidth: sizes.hairline,
-      borderTopColor: colors.overlay.plum[10],
+      borderTopColor: palette.divider,
       backgroundColor: colors.background.primary,
     },
     emptyBox: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing['3xl'] },
     emptyTitle: {
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: fontSizes['2xl'],
-      fontWeight: fontWeights.bold,
+      fontSize: surface.type.sheetTitle,
+      lineHeight: surface.type.sheetTitleLineHeight,
+      fontWeight: fontWeights.extrabold,
       textAlign: 'center',
     },
-    emptySubtitle: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.md, textAlign: 'center' },
+    emptySubtitle: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body, textAlign: 'center' },
     fullWidth: { alignSelf: 'stretch' },
     menuItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: sizes.control },
+    heroLabel: { color: palette.heroTextSecondary, fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
+    heroBars: { flexDirection: 'row', gap: spacing.lg },
+    heroBar: { flex: 1 },
+    sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
+    sectionCount: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
   });
 
   // ── Estados de carga ──────────────────────────────────────────────────────
   const header = (
     <DietScreenHeader
       title={t('diet.screens.dietPlan')}
+      backLabel={t('diary.segments.lists')}
       onBack={() => navigation.goBack()}
       testID="diet-plan-header"
       right={
@@ -363,7 +383,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
             onPress={() => setMenuVisible(true)}
             style={styles.iconButton}
           >
-            <Ionicons name="ellipsis-horizontal" size={sizes.iconLg} color={colors.text.primary} />
+            <AppIcon name="more" size={sizes.iconLg} color={colors.text.primary} />
           </Pressable>
         ) : null
       }
@@ -425,7 +445,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
     >
       <View style={styles.section}>
         <Pressable testID="diet-plan-menu-targets" accessibilityRole="button" onPress={openTargets} style={localStyles.menuItem}>
-          <Ionicons name="flag-outline" size={sizes.iconMd} color={colors.text.primary} />
+          <AppIcon name="targets" size={sizes.iconMd} color={colors.text.primary} />
           <Text style={styles.buttonText}>{t('diet.plan.menuTargets')}</Text>
         </Pressable>
         <Pressable
@@ -435,7 +455,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
           onPress={openDayTypes}
           style={localStyles.menuItem}
         >
-          <Ionicons name="calendar-outline" size={sizes.iconMd} color={colors.text.primary} />
+          <AppIcon name="dayTypes" size={sizes.iconMd} color={colors.text.primary} />
           <Text style={[styles.buttonText, styles.grow]}>{t('diet.plan.menuDayTypes')}</Text>
           {isPro ? null : <ProLockBadge testID="diet-plan-menu-day-types-lock" />}
         </Pressable>
@@ -446,7 +466,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
             onPress={confirmDeactivate}
             style={localStyles.menuItem}
           >
-            <Ionicons name="trash-outline" size={sizes.iconMd} color={colors.feedback.error} />
+            <AppIcon name="trash" size={sizes.iconMd} color={colors.feedback.error} />
             <Text style={[styles.buttonText, styles.error]}>{t('diet.plan.menuDeactivate')}</Text>
           </Pressable>
         ) : null}
@@ -462,7 +482,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
           {/* CP-N3.5 — âncora do tutorial (sem dieta): os dois formatos. */}
           <TutorialAnchor id="diet.planEmpty">
           <View style={localStyles.emptyBox} testID="diet-plan-empty">
-            <Ionicons name="restaurant-outline" size={sizes.iconHero} color={colors.overlay.pulse[35]} />
+            <IconSquare icon="dietMeal" tone="plum" size="hero" />
             <WithInfo info={<InfoTopicButton name="dietFormats" />}>
               <Text style={localStyles.emptyTitle} accessibilityRole="header">
                 {t('diet.plan.emptyTitle')}
@@ -533,7 +553,9 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
                   onPress={() => selectDayType(type.id)}
                   style={[styles.chip, selected && styles.chipSelected]}
                 >
-                  {locked ? <Ionicons name="lock-closed" size={sizes.iconXs} color={colors.brand.pulse} /> : null}
+                  {locked ? (
+                    <AppIcon name="lock" size={sizes.iconXs} color={selected ? palette.pillOnText : palette.accentText} />
+                  ) : null}
                   <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{dayTypeLabel(type)}</Text>
                 </Pressable>
               );
@@ -545,29 +567,45 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
 
         {/* Total do dia do tipo selecionado e metas declaradas ao lado. */}
         <TutorialAnchor id="diet.planTotals">
-        <View style={styles.card} testID="diet-plan-day-totals">
-          <WithInfo info={<InfoTopicButton name="declaredTargets" />}>
-            <Text style={styles.sectionTitle} accessibilityRole="header">{t('diet.plan.dayTotalTitle')}</Text>
+        <SurfaceHero size="md" testID="diet-plan-day-totals">
+          <WithInfo info={<InfoTopicButton name="declaredTargets" color={palette.heroText} />}>
+            <Overline>{t('diet.plan.dayTotalTitle')}</Overline>
           </WithInfo>
           <NutrientTotalsRow
             totals={mealsTotals}
             variant="emphasis"
+            tone="hero"
             label={t('diet.plan.dayTotalTitle')}
             testID="diet-plan-day-total"
           />
           {declaredTargets ? (
             <View style={styles.section}>
-              <Text style={styles.label}>{t('diet.plan.targetsTitle')}</Text>
+              <Text style={localStyles.heroLabel}>{t('diet.plan.targetsTitle')}</Text>
               <NutrientTotalsRow
                 totals={declaredTargets}
                 variant="compact"
+                tone="hero"
                 label={t('diet.plan.targetsTitle')}
                 testID="diet-plan-targets"
               />
-              {differences ? <TargetDifferenceRow differences={differences} /> : null}
+              {mealsTotals ? (
+                <View style={localStyles.heroBars} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  {HERO_MACROS.map(({ key, color }) => (
+                    <View key={key} style={localStyles.heroBar}>
+                      <ProgressBar
+                        fraction={declaredTargets[key] > 0 ? mealsTotals[key] / declaredTargets[key] : 0}
+                        color={palette[color]}
+                        track={palette.heroTrack}
+                        height={surface.bar.macroSm}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {differences ? <TargetDifferenceRow differences={differences} tone="hero" /> : null}
             </View>
           ) : null}
-        </View>
+        </SurfaceHero>
         </TutorialAnchor>
 
         {/* Problemas do último salvar: aponta a refeição/campo. */}
@@ -595,7 +633,11 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
 
         {/* Refeições do tipo de dia, por horário. */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('diet.plan.mealsTitle')}</Text>
+          <View style={localStyles.sectionRow}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              {t('diet.plan.mealsTitle')}
+            </Text>
+          </View>
           {dayMeals.length === 0 ? (
             <Text style={styles.note} testID="diet-plan-no-meals">
               {t('diet.plan.noMealsForDayType')}
@@ -617,27 +659,20 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
               {t('diet.plan.mealsLimit', { max: DIET_MEALS_MAX })}
             </Text>
           ) : (
-            <Pressable testID="diet-plan-add-meal" accessibilityRole="button" onPress={addMealAndOpen} style={styles.button}>
-              <Text style={styles.linkText}>{t('diet.plan.addMeal')}</Text>
-            </Pressable>
+            <DashedButton testID="diet-plan-add-meal" label={t('diet.plan.addMeal')} onPress={addMealAndOpen} size="lg" />
           )}
         </View>
       </ScrollView>
 
       {isDirty ? (
         <View style={localStyles.footer}>
-          <Pressable
+          <PrimaryButton
             testID="diet-plan-save"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isSaving, busy: isSaving }}
+            label={t(isSaving ? 'diet.plan.saving' : 'diet.plan.save')}
             disabled={isSaving}
+            loading={isSaving}
             onPress={handleSave}
-            style={[styles.button, styles.primary, isSaving && styles.disabled]}
-          >
-            <Text style={[styles.buttonText, styles.primaryText]}>
-              {t(isSaving ? 'diet.plan.saving' : 'diet.plan.save')}
-            </Text>
-          </Pressable>
+          />
         </View>
       ) : null}
       {menu}
@@ -663,9 +698,11 @@ function AuthorChip({ author, selected }: { author: DietAuthor; selected: boolea
   );
 }
 
-function TargetDifferenceRow({ differences }: { differences: TargetDifferences }) {
+function TargetDifferenceRow({ differences, tone = 'default' }: { differences: TargetDifferences; tone?: 'default' | 'hero' }) {
   const { t } = useAppTranslation();
   const styles = useDietFormStyles();
+  const palette = useColors().surface;
+  const noteStyle = tone === 'hero' ? [styles.note, { color: palette.heroTextSecondary }] : styles.note;
   const { formatCount } = useFormatNumbers();
   return (
     <View style={styles.chips} testID="diet-plan-target-diff">
@@ -689,7 +726,7 @@ function TargetDifferenceRow({ differences }: { differences: TargetDifferences }
               : t('diet.plan.diffEvenA11y', { nutrient });
         return (
           <View key={key} accessible accessibilityLabel={a11y} testID={`diet-plan-target-diff-${key}`}>
-            <Text style={styles.note}>{t('diet.plan.diffLine', { nutrient, diff: text })}</Text>
+            <Text style={noteStyle}>{t('diet.plan.diffLine', { nutrient, diff: text })}</Text>
           </View>
         );
       })}
@@ -731,7 +768,9 @@ function MealCard({
   const a11yLabel = sentencesText([t('diet.plan.mealA11y', { name, time }), totalsText, ...optionTexts]);
 
   const localStyles = StyleSheet.create({
-    time: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: fontSizes.sm },
+    row: { flexDirection: 'row', gap: spacing.lg },
+    body: { flex: 1, minWidth: 0, gap: spacing.sm },
+    name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
     badge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   });
 
@@ -742,14 +781,13 @@ function MealCard({
       accessibilityLabel={a11yLabel}
       accessibilityHint={t('diet.plan.mealHint')}
       onPress={onPress}
-      style={styles.card}
     >
-      <View style={styles.rowHeader}>
-        <Text style={localStyles.time}>{time}</Text>
-        <Text style={[styles.buttonText, styles.grow]} numberOfLines={textLines.double}>
+      <SurfaceCard size="sm" style={localStyles.row}>
+      <ListRowTime value={time} wide />
+      <View style={localStyles.body}>
+        <Text style={localStyles.name} numberOfLines={textLines.double}>
           {name}
         </Text>
-      </View>
       <NutrientTotalsRow totals={reference} variant="compact" testID={`diet-plan-meal-${meal.id}-total`} />
       <View style={styles.chips}>
         {meal.options.map(option => {
@@ -757,8 +795,7 @@ function MealCard({
           const locked = !isPro && isProLockedOptionLabel(option.label);
           return (
             <View key={option.id} style={localStyles.badge} testID={`diet-plan-meal-${meal.id}-option-${option.label}`}>
-              {isReference ? <Ionicons name="star" size={sizes.iconXs} color={colors.brand.pulse} /> : null}
-              <Text style={styles.chipText}>{t(`diet.options.${option.label}`)}</Text>
+              <OptionTag label={t(`diet.optionLetters.${option.label}`)} main={isReference} />
               {locked ? (
                 <ProLockBadge
                   iconOnly
@@ -780,6 +817,15 @@ function MealCard({
           {t('diet.plan.mealNeedsReview')}
         </Text>
       ) : null}
+      </View>
+      </SurfaceCard>
     </Pressable>
   );
 }
+
+/** Barras do card de destaque: consumo planejado × meta declarada. */
+const HERO_MACROS = [
+  { key: 'protein', color: 'heroProtein' },
+  { key: 'carbs', color: 'heroCarbs' },
+  { key: 'fat', color: 'heroFat' },
+] as const;

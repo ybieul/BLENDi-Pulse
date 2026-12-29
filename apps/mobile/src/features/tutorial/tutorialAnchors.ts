@@ -10,7 +10,8 @@ export const TUTORIAL_ANCHOR_IDS = [
   'home.header',
   'home.logWater',
   'home.quickBlend',
-  'home.rings',
+  // CP-R1: hero do dia (anéis viraram barras); home.rings se aposentou (CP-D2).
+  'home.goals',
   'home.streak',
   'home.missions',
   'home.protocols',

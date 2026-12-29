@@ -5,7 +5,7 @@
 // Erro por campo só depois que a pessoa digitou algo no campo.
 
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { borderRadius, fontSizes, fonts, layoutFractions, sizes, spacing } from '@blendi/shared';
+import { fontSizes, fonts, layoutFractions, sizes, spacing, surface } from '@blendi/shared';
 
 import { keyboardAccessoryId } from '../../../components/ui/NumericKeyboardAccessory';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
@@ -63,17 +63,18 @@ export function ManualTargetsPanel({
     field: { flexBasis: layoutFractions.halfColumn, flexGrow: 1, gap: spacing.sm },
     label: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     input: {
-      minHeight: sizes.touchTarget,
-      paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.md,
+      minHeight: Math.max(sizes.touchTarget, surface.field.height),
+      paddingHorizontal: surface.field.paddingX,
+      borderRadius: surface.field.radius,
       borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[12],
+      borderColor: colors.surface.fieldBorder,
+      backgroundColor: colors.surface.field,
       color: colors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
     },
     inputError: { borderColor: colors.feedback.error },
-    derived: { color: colors.text.tertiary, fontFamily: fonts.body, fontSize: fontSizes.xs },
+    derived: { color: colors.surface.textMuted, fontFamily: fonts.body, fontSize: fontSizes.xs },
     error: { color: colors.feedback.error, fontFamily: fonts.body, fontSize: fontSizes.xs },
   });
 

@@ -9,19 +9,21 @@
 //     cadeado nos tipos (paywall 'pro_feature', pelo mecanismo da dieta).
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   DIET_TARGETS_BASIS,
-  borderRadius,
   fontSizes,
   fonts,
   fontWeights,
+  lineHeights,
   opacities,
   sizes,
   spacing,
+  surface,
   type DietTargetsBasis,
 } from '@blendi/shared';
 
+import { PrimaryButton, Radio, SurfaceCard } from '../../../components/surface';
 import { WithInfo } from '../../../components/ui/InfoButton';
 import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
@@ -37,6 +39,9 @@ import {
 } from '../model/targetsView';
 import { TargetWarningBox } from './TargetWarningBox';
 
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
+
 export interface DietTargetsPanelProps {
   diet: DietPreviews | null;
   basis: DietTargetsBasis;
@@ -49,60 +54,26 @@ export interface DietTargetsPanelProps {
 
 export function DietTargetsPanel({ diet, basis, isPro, disabled, onSelectBasis, onOpenDiet, onLockedPress }: DietTargetsPanelProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
 
-  const styles = StyleSheet.create({
-    panel: { gap: spacing.md },
-    card: {
-      padding: spacing.lg,
-      gap: spacing.md,
-      borderRadius: borderRadius.lg,
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.overlay.plum[4],
-    },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
-    note: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    option: {
-      minHeight: sizes.touchTarget,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.lg,
-      padding: spacing.lg,
-      borderRadius: borderRadius.md,
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[12],
-    },
-    optionSelected: { borderColor: colors.brand.pulse, backgroundColor: colors.overlay.pulse[12] },
-    disabled: { opacity: opacities.disabled },
-    optionTexts: { flex: 1, gap: spacing.xs },
-    optionTitle: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
-    value: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: fontSizes.md },
-    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    rowName: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    rowValue: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: fontSizes.sm },
-    button: {
-      minHeight: sizes.control,
-      paddingHorizontal: spacing.xl,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.brand.pulse,
-    },
-    buttonText: { color: colors.text.inverse, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
-    link: { minHeight: sizes.touchTarget, justifyContent: 'center' },
-    linkText: { color: colors.brand.pulse, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
-  });
+  const text = {
+    title: { color: colors.text.primary },
+    note: { color: palette.textMuted },
+    noteOnSelected: { color: colors.text.secondary },
+    value: { color: colors.text.primary },
+    rowName: { color: colors.text.primary },
+    rowValue: { color: colors.text.secondary },
+    link: { color: palette.accentText },
+  };
 
   if (!diet) {
     return (
-      <View style={styles.card} testID="targets-diet-empty">
-        <Text style={styles.note}>{t('targets.diet.noDiet')}</Text>
-        <Pressable accessibilityRole="button" onPress={onOpenDiet} style={styles.button} testID="targets-diet-create">
-          <Text style={styles.buttonText}>{t('targets.diet.createDiet')}</Text>
-        </Pressable>
-      </View>
+      <SurfaceCard style={styles.card} testID="targets-diet-empty">
+        <Text style={[styles.note, text.note]}>{t('targets.diet.noDiet')}</Text>
+        <PrimaryButton label={t('targets.diet.createDiet')} onPress={onOpenDiet} testID="targets-diet-create" />
+      </SurfaceCard>
     );
   }
 
@@ -127,15 +98,34 @@ export function DietTargetsPanel({ diet, basis, isPro, disabled, onSelectBasis, 
   const rows = visibleDietDayTypes(diet, isPro);
   const showRows = isPro && diet.dayTypes.length > 1;
 
+  // Base da meta (mockup): rádio, nome, número e a dica, lado a lado.
+  const renderOptionContent = (value: DietTargetsBasis, title: string, amount: string, isSelected: boolean) => (
+    <>
+      <Radio selected={isSelected} />
+      <Text style={[styles.optionTitle, text.title]}>{title}</Text>
+      <Text
+        maxFontSizeMultiplier={surface.type.maxFontScale}
+        style={[styles.value, text.value]}
+        testID={`targets-diet-basis-${value}-value`}
+      >
+        {amount}
+      </Text>
+      {/* Marcado: dica em text.secondary (textMuted não passa 4,5:1 sobre o degradê no claro). */}
+      {value === 'calculated' ? (
+        <Text style={[styles.note, isSelected ? text.noteOnSelected : text.note]}>{t('targets.diet.calculatedHint')}</Text>
+      ) : null}
+    </>
+  );
+
   return (
     <View style={styles.panel} testID="targets-diet-panel">
-      <View style={styles.card}>
+      <SurfaceCard style={styles.card}>
         <WithInfo info={<InfoTopicButton name="targetsBasis" />}>
-          <Text accessibilityRole="header" style={styles.title}>
+          <Text accessibilityRole="header" style={[styles.title, text.title]}>
             {t('targets.diet.basisTitle')}
           </Text>
         </WithInfo>
-        <View accessibilityRole="radiogroup" style={styles.panel}>
+        <View accessibilityRole="radiogroup" style={styles.options}>
           {DIET_TARGETS_BASIS.map(value => {
             const preview = dietPreviewFor(diet, value);
             const isSelected = value === basis;
@@ -149,38 +139,40 @@ export function DietTargetsPanel({ diet, basis, isPro, disabled, onSelectBasis, 
                 accessibilityState={{ checked: isSelected, disabled }}
                 disabled={disabled}
                 onPress={() => onSelectBasis(value)}
-                style={[styles.option, isSelected ? styles.optionSelected : null, disabled && !isSelected ? styles.disabled : null]}
+                style={[styles.optionShell, disabled && !isSelected ? styles.disabled : null]}
                 testID={`targets-diet-basis-${value}`}
               >
-                <Ionicons
-                  color={isSelected ? colors.brand.pulse : colors.text.tertiary}
-                  name={isSelected ? 'radio-button-on' : 'radio-button-off'}
-                  size={sizes.iconMd}
-                />
-                <View style={styles.optionTexts}>
-                  <Text style={styles.optionTitle}>{title}</Text>
-                  {value === 'calculated' ? <Text style={styles.note}>{t('targets.diet.calculatedHint')}</Text> : null}
-                </View>
-                <Text style={styles.value} testID={`targets-diet-basis-${value}-value`}>
-                  {amount}
-                </Text>
+                {isSelected ? (
+                  <LinearGradient
+                    colors={palette.optionOn.colors}
+                    end={GRADIENT_END}
+                    start={GRADIENT_START}
+                    style={[styles.option, styles.optionSelected, { borderColor: palette.optionOnBorder }]}
+                  >
+                    {renderOptionContent(value, title, amount, true)}
+                  </LinearGradient>
+                ) : (
+                  <View style={[styles.option, { borderColor: palette.optionOffBorder }]}>
+                    {renderOptionContent(value, title, amount, false)}
+                  </View>
+                )}
               </Pressable>
             );
           })}
         </View>
         {differenceText ? (
-          <Text style={styles.note} testID="targets-diet-difference">
+          <Text style={[styles.note, text.note]} testID="targets-diet-difference">
             {differenceText}
           </Text>
         ) : null}
-      </View>
+      </SurfaceCard>
 
       {warnings.incomplete ? <TargetWarningBox message={t('targets.diet.incomplete')} testID="targets-diet-incomplete" /> : null}
       {warnings.aboveCap ? <TargetWarningBox message={t('targets.diet.aboveCap')} testID="targets-diet-above-cap" /> : null}
 
       {showRows ? (
-        <View style={styles.card} testID="targets-diet-day-types">
-          <Text accessibilityRole="header" style={styles.title}>
+        <SurfaceCard style={styles.card} testID="targets-diet-day-types">
+          <Text accessibilityRole="header" style={[styles.title, text.title]}>
             {t('targets.diet.dayTypesTitle')}
           </Text>
           {rows.map(row => {
@@ -194,25 +186,51 @@ export function DietTargetsPanel({ diet, basis, isPro, disabled, onSelectBasis, 
                 style={styles.row}
                 testID={`targets-diet-day-type-${row.dayTypeId}`}
               >
-                <Text style={styles.rowName}>{row.name}</Text>
-                <Text style={styles.rowValue}>{basis === 'declared' ? declared : calculated}</Text>
+                <Text style={[styles.rowName, text.rowName]}>{row.name}</Text>
+                <Text style={[styles.rowValue, text.rowValue]}>{basis === 'declared' ? declared : calculated}</Text>
               </View>
             );
           })}
-        </View>
+        </SurfaceCard>
       ) : null}
 
       {/* Grátis: cadeado nos tipos de dia (com ou sem tipos cadastrados). */}
       {!isPro ? (
         <View style={styles.row} testID="targets-diet-day-types-locked">
-          <Text style={styles.rowName}>{t('targets.diet.lockedDayTypes')}</Text>
+          <Text style={[styles.rowName, text.rowName]}>{t('targets.diet.lockedDayTypes')}</Text>
           <ProLockBadge iconOnly onPress={onLockedPress} testID="targets-diet-day-types-lock" />
         </View>
       ) : null}
 
       <Pressable accessibilityRole="link" onPress={onOpenDiet} style={styles.link} testID="targets-diet-open">
-        <Text style={styles.linkText}>{t('targets.diet.openDiet')}</Text>
+        <Text style={[styles.linkText, text.link]}>{t('targets.diet.openDiet')}</Text>
       </Pressable>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  panel: { gap: spacing.md },
+  card: { gap: spacing.md },
+  title: { fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
+  note: { fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.snug },
+  options: { flexDirection: 'row', gap: spacing.md },
+  optionShell: { flex: 1 },
+  option: {
+    flex: 1,
+    minHeight: sizes.touchTarget,
+    gap: spacing.sm,
+    padding: surface.option.padding,
+    borderRadius: surface.option.radius,
+    borderWidth: sizes.hairline,
+  },
+  optionSelected: { borderWidth: surface.stroke.selected },
+  disabled: { opacity: opacities.disabled },
+  optionTitle: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+  value: { fontFamily: fonts.mono, fontSize: fontSizes.lg, fontWeight: fontWeights.medium },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  rowName: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.sm },
+  rowValue: { fontFamily: fonts.mono, fontSize: fontSizes.sm },
+  link: { minHeight: sizes.touchTarget, justifyContent: 'center' },
+  linkText: { fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
+});

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Progresso — 30 dias</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=DM+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+.info{width:44px;height:44px;margin:-12px -12px -12px 0;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+@keyframes rise{from{transform:scaleY(.2);opacity:.4}to{transform:scaleY(1);opacity:1}}
+.bar{transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion: reduce){.bar{animation:none}}
+</style>
+</helmet>
+<div style="width:390px;min-height:3120px;box-sizing:border-box;background:radial-gradient(120% 40% at 50% 0%, #4a1f46 0%, #2b1429 55%, #241022 100%);font-family:'DM Sans',sans-serif;color:#ffffff;padding:56px 20px 48px;display:flex;flex-direction:column;gap:18px">
+
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h1 style="margin:0;font-family:Syne,sans-serif;font-weight:800;font-size:30px;letter-spacing:-0.5px">Diário</h1>
+      <span style="font-size:13px;color:#d9c6d6">22 de dezembro</span>
+    </div>
+    <div style="display:flex;gap:4px;padding:4px;background:rgba(255,255,255,0.06);border-radius:14px">
+      <button style="flex:1;height:36px;border:0;border-radius:10px;background:transparent;color:#d9c6d6;font:500 14px 'DM Sans',sans-serif">Dia</button>
+      <button style="flex:1;height:36px;border:0;border-radius:10px;background:#ffffff;color:#2b1429;font:700 14px 'DM Sans',sans-serif">Progresso</button>
+      <button style="flex:1;height:36px;border:0;border-radius:10px;background:transparent;color:#d9c6d6;font:500 14px 'DM Sans',sans-serif">Listas</button>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button style="height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:transparent;color:#d9c6d6;font:500 13px 'DM Sans',sans-serif">7 dias</button>
+      <button style="height:32px;padding:0 14px;border-radius:999px;border:1px solid #c86bbf;background:rgba(200,107,191,0.18);color:#ffffff;font:700 13px 'DM Sans',sans-serif">30 dias</button>
+      <button style="height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:transparent;color:#d9c6d6;font:500 13px 'DM Sans',sans-serif">3 meses</button>
+      <span style="margin-left:auto;align-self:center;font-size:12px;color:#c9b3c6">23 nov – 22 dez</span>
+    </div>
+  </div>
+
+  <!-- RESUMO -->
+  <section style="position:relative;overflow:hidden;border-radius:24px;padding:22px 20px;background:linear-gradient(160deg,#5a2755 0%,#3d1f3b 60%);border:1px solid rgba(255,255,255,0.08)">
+    <div style="position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(232,140,222,0.35),rgba(232,140,222,0) 70%)"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;position:relative">
+      <span style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#e6cfe3;font-weight:700">Resumo do período</span>
+      <button class="info" aria-label="Saiba mais sobre o resumo do período"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e6cfe3" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="display:flex;align-items:flex-end;gap:10px;margin-top:10px;position:relative">
+      <span style="font-family:Syne,sans-serif;font-weight:800;font-size:52px;line-height:1;letter-spacing:-1.5px">1.912</span>
+      <span style="font-size:14px;color:#e6cfe3;padding-bottom:7px">kcal por dia, em média</span>
+    </div>
+    <div style="margin-top:6px;font-size:13px;color:#e6cfe3;position:relative">Meta média 1.929 kcal · <span style="color:#7fe0a6;font-weight:700">99% da meta</span></div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px;position:relative">
+      <div style="padding:12px;border-radius:16px;background:rgba(0,0,0,0.18)"><div style="font-family:Syne,sans-serif;font-weight:700;font-size:22px">28<span style="font-size:13px;color:#d9c6d6">/30</span></div><div style="font-size:11.5px;color:#e6cfe3;margin-top:2px">dias registrados</div></div>
+      <div style="padding:12px;border-radius:16px;background:rgba(0,0,0,0.18)"><div style="font-family:Syne,sans-serif;font-weight:700;font-size:22px">19</div><div style="font-size:11.5px;color:#e6cfe3;margin-top:2px">metas batidas</div></div>
+      <div style="padding:12px;border-radius:16px;background:rgba(0,0,0,0.18)"><div style="font-family:Syne,sans-serif;font-weight:700;font-size:22px">81%</div><div style="font-size:11.5px;color:#e6cfe3;margin-top:2px">da dieta seguida</div></div>
+    </div>
+  </section>
+
+  <!-- CALORIAS -->
+  <section style="border-radius:24px;padding:20px 18px 16px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Calorias por dia</h2>
+      <button class="info" aria-label="Saiba mais sobre calorias por dia"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 14px;font-size:12.5px;color:#d9c6d6">A faixa mostra a meta de cada dia. Toque num dia para abrir o Diário.</p>
+    <div style="position:relative;height:150px;display:flex;align-items:flex-end;gap:3px;border-bottom:1px solid rgba(255,255,255,0.12)">
+      <sc-for list="{{kcal}}" as="b" hint-placeholder-count="30">
+        <div style="position:relative;flex:1;height:150px">
+          <div style="position:absolute;left:-1px;right:-1px;bottom:{{b.bandBottom}}px;height:{{b.bandH}}px;background:rgba(255,255,255,0.07);border-top:1px solid rgba(255,255,255,0.22);border-bottom:1px solid rgba(255,255,255,0.22)"></div>
+          <div class="bar" style="position:absolute;left:1px;right:1px;bottom:0;height:{{b.h}}px;border-radius:4px 4px 1px 1px;background:{{b.fill}};border:{{b.border}};box-sizing:border-box;animation-delay:{{b.delay}}"></div>
+          <sc-if value="{{b.selected}}" hint-placeholder-val="{{false}}">
+            <div style="position:absolute;left:50%;bottom:{{b.tipBottom}}px;transform:translateX(-50%);white-space:nowrap;padding:6px 9px;border-radius:10px;background:#ffffff;color:#2b1429;font-size:11.5px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,0.35)">Sex 19 · 2.240 / 2.100</div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#c9b3c6"><span>23 nov</span><span>1 dez</span><span>8 dez</span><span>15 dez</span><span>22 dez</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;font-size:12px;color:#e6cfe3">
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#e8a6e1"></span>Na faixa</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#f5b14a"></span>Acima</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#8a5a85"></span>Abaixo</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;border:1px dashed #c9b3c6;box-sizing:border-box"></span>Sem registro</span>
+    </div>
+  </section>
+
+  <!-- MACROS -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Macros</h2>
+      <button class="info" aria-label="Saiba mais sobre macros"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 16px;font-size:12.5px;color:#d9c6d6">Cada traço é um dia. Quanto mais claro, mais perto da meta.</p>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <sc-for list="{{macros}}" as="m" hint-placeholder-count="3">
+        <div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">
+            <span style="font-size:14px;font-weight:700">{{m.name}}</span>
+            <span style="font-size:12.5px;color:#d9c6d6"><span style="font-family:Syne,sans-serif;font-weight:700;font-size:17px;color:{{m.accent}}">{{m.pct}}</span> · {{m.avg}} de {{m.target}}</span>
+          </div>
+          <div style="display:flex;gap:2px;height:34px;align-items:stretch">
+            <sc-for list="{{m.cells}}" as="c" hint-placeholder-count="30">
+              <div style="flex:1;border-radius:3px;background:{{c.bg}};box-shadow:{{c.glow}}"></div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <!-- CONSTÂNCIA (calendário 3 meses) -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Constância</h2>
+      <button class="info" aria-label="Saiba mais sobre constância"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 14px;font-size:12.5px;color:#d9c6d6">Últimas 13 semanas. O tamanho e o brilho do ponto mostram como foi o dia.</p>
+    <div style="display:flex;gap:6px">
+      <div style="display:flex;flex-direction:column;justify-content:space-between;font-size:10.5px;color:#c9b3c6;padding:2px 0;width:14px"><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span><span>D</span></div>
+      <div style="flex:1;display:grid;grid-template-columns:repeat(13,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,20px);gap:3px">
+        <sc-for list="{{cal}}" as="d" hint-placeholder-count="91">
+          <div style="display:flex;align-items:center;justify-content:center">
+            <div style="width:{{d.size}}px;height:{{d.size}}px;border-radius:50%;background:{{d.bg}};box-shadow:{{d.glow}};border:{{d.border}};box-sizing:border-box"></div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin:8px 0 0 20px;font-size:11px;color:#c9b3c6"><span>out</span><span>nov</span><span>dez</span></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:11.5px;color:#e6cfe3">
+      <span>Sem registro</span>
+      <span style="width:6px;height:6px;border-radius:50%;border:1px solid #8a6a86"></span>
+      <span style="width:8px;height:8px;border-radius:50%;background:#6e3d69"></span>
+      <span style="width:11px;height:11px;border-radius:50%;background:#a3549b"></span>
+      <span style="width:14px;height:14px;border-radius:50%;background:#e08fd8"></span>
+      <span style="width:16px;height:16px;border-radius:50%;background:#fde7fa;box-shadow:0 0 10px rgba(253,231,250,0.8)"></span>
+      <span>Dia completo</span>
+    </div>
+  </section>
+
+  <!-- RITMO DAS REFEIÇÕES (mapa de calor polar) -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Ritmo das refeições</h2>
+      <button class="info" aria-label="Saiba mais sobre ritmo das refeições"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 6px;font-size:12.5px;color:#d9c6d6">O relógio de 24 horas mostra quando você come. Cada anel é um dia da semana, de segunda (dentro) a domingo (fora).</p>
+    <div style="display:flex;justify-content:center">
+      <svg width="320" height="320" viewBox="0 0 320 320" role="img" aria-label="Mapa de calor das refeições por hora e dia da semana. Pico entre 12h e 13h.">
+        <defs><radialGradient id="core" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#5a2755"></stop><stop offset="100%" stop-color="#3d1f3b"></stop></radialGradient></defs>
+        <circle cx="160" cy="160" r="46" fill="url(#core)"></circle>
+        <sc-for list="{{polar}}" as="p" hint-placeholder-count="168">
+          <path d="{{p.d}}" fill="{{p.fill}}" stroke="#3d1f3b" stroke-width="1.2"></path>
+        </sc-for>
+        <text x="160" y="153" text-anchor="middle" font-family="Syne" font-weight="800" font-size="20" fill="#ffffff">12h</text>
+        <text x="160" y="172" text-anchor="middle" font-family="DM Sans" font-size="11" fill="#e6cfe3">horário de pico</text>
+        <text x="160" y="12" text-anchor="middle" font-family="DM Sans" font-size="11" fill="#d9c6d6">0h</text>
+        <text x="314" y="164" text-anchor="end" font-family="DM Sans" font-size="11" fill="#d9c6d6">6h</text>
+        <text x="160" y="316" text-anchor="middle" font-family="DM Sans" font-size="11" fill="#d9c6d6">12h</text>
+        <text x="6" y="164" font-family="DM Sans" font-size="11" fill="#d9c6d6">18h</text>
+      </svg>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:6px">
+      <div style="flex:1;padding:12px;border-radius:16px;background:rgba(255,255,255,0.05)"><div style="font-size:11.5px;color:#d9c6d6">Café da manhã</div><div style="font-family:Syne,sans-serif;font-weight:700;font-size:17px;margin-top:2px">7h40 <span style="font-size:12px;color:#d9c6d6;font-family:'DM Sans',sans-serif;font-weight:500">em média</span></div></div>
+      <div style="flex:1;padding:12px;border-radius:16px;background:rgba(255,255,255,0.05)"><div style="font-size:11.5px;color:#d9c6d6">Última refeição</div><div style="font-family:Syne,sans-serif;font-weight:700;font-size:17px;margin-top:2px">21h10 <span style="font-size:12px;color:#d9c6d6;font-family:'DM Sans',sans-serif;font-weight:500">em média</span></div></div>
+    </div>
+  </section>
+
+  <!-- ADERÊNCIA -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Minha dieta</h2>
+      <button class="info" aria-label="Saiba mais sobre a aderência à dieta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="display:flex;align-items:center;gap:18px;margin-top:14px">
+      <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="81% das refeições da dieta seguidas: 64% comidas, 17% em parte, 9% diferentes, 10% puladas">
+        <defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#3d1f3b"></rect><line x1="0" y1="0" x2="0" y2="5" stroke="#b898b4" stroke-width="2"></line></pattern></defs>
+        <circle cx="66" cy="66" r="52" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="16"></circle>
+        <sc-for list="{{donut}}" as="s" hint-placeholder-count="4">
+          <circle cx="66" cy="66" r="52" fill="none" stroke="{{s.stroke}}" stroke-width="16" stroke-dasharray="{{s.dash}}" stroke-dashoffset="{{s.offset}}" transform="rotate(-90 66 66)"></circle>
+        </sc-for>
+        <text x="66" y="68" text-anchor="middle" font-family="Syne" font-weight="800" font-size="28" fill="#ffffff">81%</text>
+        <text x="66" y="86" text-anchor="middle" font-family="DM Sans" font-size="10.5" fill="#e6cfe3">seguida</text>
+      </svg>
+      <div style="flex:1;display:flex;flex-direction:column;gap:9px;font-size:13px">
+        <div style="display:flex;justify-content:space-between"><span style="display:flex;align-items:center;gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:#fde7fa"></span>Comi</span><b>64%</b></div>
+        <div style="display:flex;justify-content:space-between"><span style="display:flex;align-items:center;gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:#c86bbf"></span>Em parte (¼ ½ ¾)</span><b>17%</b></div>
+        <div style="display:flex;justify-content:space-between"><span style="display:flex;align-items:center;gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:#f5b14a"></span>Comi diferente</span><b>9%</b></div>
+        <div style="display:flex;justify-content:space-between"><span style="display:flex;align-items:center;gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:repeating-linear-gradient(45deg,#b898b4 0 2px,#3d1f3b 2px 4px)"></span>Pulei</span><b>10%</b></div>
+      </div>
+    </div>
+    <div style="margin-top:18px;font-size:12.5px;color:#d9c6d6">Por refeição</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+      <sc-for list="{{meals}}" as="r" hint-placeholder-count="4">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="width:92px;font-size:13px">{{r.name}}</span>
+          <div style="flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden"><div style="width:{{r.w}};height:8px;border-radius:99px;background:linear-gradient(90deg,#9a4893,#f0a8e8)"></div></div>
+          <span style="width:36px;text-align:right;font-size:13px;font-weight:700">{{r.pct}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="margin-top:18px;padding:14px;border-radius:16px;background:rgba(255,255,255,0.05)">
+      <div style="display:flex;justify-content:space-between;font-size:13px"><span>Calorias que vieram dos blends</span><b>16%</b></div>
+      <div style="display:flex;height:12px;border-radius:99px;overflow:hidden;margin-top:10px"><div style="width:84%;background:#9a4893"></div><div style="width:16%;background:repeating-linear-gradient(135deg,#fde7fa 0 3px,#c86bbf 3px 6px)"></div></div>
+      <div style="display:flex;gap:14px;margin-top:8px;font-size:11.5px;color:#e6cfe3"><span>■ Refeições</span><span>▨ Blends (listrado)</span></div>
+    </div>
+  </section>
+
+  <!-- ÁGUA -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Água</h2>
+      <button class="info" aria-label="Saiba mais sobre água"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="margin:6px 0 14px"><span style="font-family:Syne,sans-serif;font-weight:800;font-size:30px;white-space:nowrap">2,3 L</span><div style="font-size:13px;color:#d9c6d6;margin-top:2px">por dia, em média · meta 2,5 L · 21 dias na meta</div></div>
+    <div style="position:relative;display:flex;gap:3px;height:84px;align-items:flex-end">
+      <div style="position:absolute;left:0;right:0;bottom:70px;border-top:1px dashed rgba(127,200,255,0.6)"></div>
+      <sc-for list="{{water}}" as="w" hint-placeholder-count="30">
+        <div style="flex:1;height:84px;border-radius:99px;background:rgba(127,200,255,0.08);position:relative;overflow:hidden">
+          <div style="position:absolute;left:0;right:0;bottom:0;height:{{w.h}}px;background:linear-gradient(180deg,#a9dcff,#3b82f6);border-radius:99px;opacity:{{w.op}}"></div>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:#c9b3c6"><span>23 nov</span><span>linha = meta</span><span>22 dez</span></div>
+  </section>
+
+  <!-- SUPLEMENTOS -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Suplementos</h2>
+      <button class="info" aria-label="Saiba mais sobre suplementos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 14px;font-size:12.5px;color:#d9c6d6">Cada ponto é um dia. Antes de entrar no seu stack, o dia não conta.</p>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <sc-for list="{{supps}}" as="s" hint-placeholder-count="3">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><b>{{s.name}}</b><span style="color:#d9c6d6">{{s.note}}</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;height:12px">
+            <sc-for list="{{s.dots}}" as="o" hint-placeholder-count="30">
+              <span style="width:{{o.size}}px;height:{{o.size}}px;border-radius:50%;background:{{o.bg}};border:{{o.border}};box-sizing:border-box;box-shadow:{{o.glow}}"></span>
+            </sc-for>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":3120}}'>
+class Component extends DCLogic {
+  renderVals() {
+    let seed = 42;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const MAXK = 2700, H = 150;
+    const px = (v) => Math.round(v / MAXK * H);
+    const kcal = [];
+    for (let i = 0; i < 30; i++) {
+      const dow = (i + 0) % 7; // 0 = dom 23 nov
+      const training = dow === 1 || dow === 3 || dow === 5;
+      const target = training ? 2100 : 1800;
+      const missing = i === 6 || i === 17;
+      const v = missing ? 0 : Math.round(target * (0.78 + rnd() * 0.36));
+      const ratio = v / target;
+      let fill = '#e8a6e1', border = '0';
+      if (missing) { fill = 'transparent'; border = '1px dashed #c9b3c6'; }
+      else if (ratio > 1.1) fill = '#f5b14a';
+      else if (ratio < 0.9) fill = '#8a5a85';
+      kcal.push({
+        h: missing ? 10 : px(v), fill, border,
+        bandBottom: px(target * 0.9), bandH: px(target * 0.2),
+        selected: i === 26, tipBottom: px(v) + 10,
+        delay: (i * 18) + 'ms'
+      });
+    }
+    kcal[26].h = px(2240); kcal[26].fill = '#f5b14a'; kcal[26].tipBottom = px(2240) + 10;
+
+    const ramp = ['#4f2a4d', '#6e3d69', '#8f4c88', '#b45fab', '#d98ad0', '#f4c4ee', '#fde7fa'];
+    const cell = (p) => {
+      const k = Math.max(0, Math.min(6, Math.round((p - 0.4) / 0.6 * 6)));
+      return { bg: ramp[k], glow: k >= 6 ? '0 0 8px rgba(253,231,250,0.55)' : 'none' };
+    };
+    const macro = (name, accent, avg, target, unit, bias) => {
+      const cells = [];
+      for (let i = 0; i < 30; i++) {
+        if (i === 6 || i === 17) { cells.push({ bg: 'rgba(255,255,255,0.05)', glow: 'none' }); continue; }
+        cells.push(cell(Math.min(1, bias + rnd() * (1 - bias) + 0.05)));
+      }
+      return { name, accent, pct: Math.round(avg / target * 100) + '%', avg: avg + ' ' + unit, target: target + ' ' + unit, cells };
+    };
+    const macros = [
+      macro('Proteína', '#f0a8e8', 138, 150, 'g', 0.6),
+      macro('Carboidratos', '#ffd08a', 214, 230, 'g', 0.5),
+      macro('Gordura', '#9fd8ff', 61, 64, 'g', 0.55)
+    ];
+
+    const cal = [];
+    for (let i = 0; i < 91; i++) {
+      const r = rnd();
+      let lvl = r < 0.08 ? 0 : r < 0.18 ? 1 : r < 0.36 ? 2 : r < 0.66 ? 3 : 4;
+      if (i > 87) lvl = 4;
+      const sizes = [7, 9, 12, 15, 17];
+      const bgs = ['transparent', '#6e3d69', '#a3549b', '#e08fd8', '#fde7fa'];
+      cal.push({
+        size: sizes[lvl], bg: bgs[lvl],
+        border: lvl === 0 ? '1px solid #8a6a86' : '0',
+        glow: lvl === 4 ? '0 0 10px rgba(253,231,250,0.7)' : lvl === 3 ? '0 0 6px rgba(224,143,216,0.45)' : 'none'
+      });
+    }
+
+    const polar = [];
+    const cx = 160, cy = 160, r0 = 50, ring = 13;
+    const meal = (h) => {
+      const peaks = [[7.6, 1.0, 0.8], [12.5, 1.0, 1.0], [16, 0.9, 0.55], [20.5, 1.1, 0.8]];
+      let v = 0; peaks.forEach(([c, w, a]) => { v += a * Math.exp(-Math.pow((h - c) / w, 2)); }); return v;
+    };
+    const polarRamp = ['#46213f', '#62305c', '#86407e', '#a8519f', '#cc72c2', '#eda6e5', '#fff0fc'];
+    const pt = (rad, a) => [cx + rad * Math.sin(a), cy - rad * Math.cos(a)];
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        const a0 = h / 24 * Math.PI * 2 + 0.02, a1 = (h + 1) / 24 * Math.PI * 2 - 0.02;
+        const ri = r0 + d * ring, ro = ri + ring - 1.5;
+        const weekend = d >= 5;
+        let v = meal(weekend ? h - 1.2 : h + 0.5) * (0.75 + rnd() * 0.4);
+        const k = Math.max(0, Math.min(6, Math.floor(v * 6.2)));
+        const [x0, y0] = pt(ri, a0), [x1, y1] = pt(ro, a0), [x2, y2] = pt(ro, a1), [x3, y3] = pt(ri, a1);
+        const f = (n) => n.toFixed(2);
+        polar.push({
+          d: `M${f(x0)} ${f(y0)} L${f(x1)} ${f(y1)} A${ro} ${ro} 0 0 1 ${f(x2)} ${f(y2)} L${f(x3)} ${f(y3)} A${ri} ${ri} 0 0 0 ${f(x0)} ${f(y0)} Z`,
+          fill: polarRamp[k]
+        });
+      }
+    }
+
+    const C = 2 * Math.PI * 52;
+    const parts = [[0.64, '#fde7fa'], [0.17, '#c86bbf'], [0.09, '#f5b14a'], [0.10, 'url(#hatch)']];
+    let acc = 0;
+    const donut = parts.map(([p, stroke]) => {
+      const seg = { stroke, dash: `${(p * C - 2).toFixed(1)} ${C.toFixed(1)}`, offset: (-acc * C).toFixed(1) };
+      acc += p; return seg;
+    });
+    const meals = [
+      { name: 'Café', pct: '92%', w: '92%' },
+      { name: 'Almoço', pct: '86%', w: '86%' },
+      { name: 'Lanche', pct: '64%', w: '64%' },
+      { name: 'Jantar', pct: '79%', w: '79%' }
+    ];
+
+    const water = [];
+    for (let i = 0; i < 30; i++) {
+      const v = i === 6 || i === 17 ? 0.15 : 0.6 + rnd() * 0.55;
+      water.push({ h: Math.round(Math.min(1.2, v) / 1.2 * 84), op: v >= 1 ? 1 : 0.75 });
+    }
+
+    const supp = (name, note, startAt, rate) => {
+      const dots = [];
+      for (let i = 0; i < 30; i++) {
+        if (i < startAt) { dots.push({ size: 3, bg: 'rgba(255,255,255,0.22)', border: '0', glow: 'none' }); continue; }
+        const ok = rnd() < rate;
+        dots.push(ok
+          ? { size: 8, bg: '#f0a8e8', border: '0', glow: '0 0 6px rgba(240,168,232,0.6)' }
+          : { size: 8, bg: 'transparent', border: '1.5px solid #8a6a86', glow: 'none' });
+      }
+      return { name, note, dots };
+    };
+    const supps = [
+      supp('Creatina', '27 de 30 dias · 9 seguidos', 0, 0.9),
+      supp('Whey', '22 de 30 dias', 0, 0.74),
+      supp('Vitamina D', '11 de 12 dias · desde 11 dez', 18, 0.92)
+    ];
+
+    return { kcal, macros, cal, polar, donut, meals, water, supps };
+  }
+}
+</script>
+</body>
+</html>

@@ -35,10 +35,13 @@ export {
   isStreakEligible,
   longestStreakRun,
   resolveBlendEligibilityInstant,
+  streakWeekDays,
 } from './streak';
 export type {
   PendingLogEligibilityInput,
   PendingLogEligibilityKind,
   StoredStreak,
   StreakComputation,
+  StreakWeekDay,
+  StreakWeekDayState,
 } from './streak';

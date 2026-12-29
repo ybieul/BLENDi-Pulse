@@ -17,6 +17,12 @@
 // Refeição criada e largada em branco sai do rascunho ao fechar o editor.
 // CP-N3.3 (Tarefa 8): apagar refeição/opção já marcada HOJE avisa que a
 // marcação continua no Diário (useTodayDietMarks; sem dado → confirmação normal).
+// CP-R1 — redesign (mockup Editor de refeição): título do editor com "Minha
+// dieta" no voltar, nome e horário lado a lado (o horário continua no
+// TimeWheelSheet), abas de opção (escolhida em destaque, "+" tracejado),
+// "Por totais | Por alimentos" no segmentado do kit, total no card de
+// destaque e Salvar fixo embaixo com o botão principal. Os ⓘ continuam nos
+// mesmos campos; campos, validação e testIDs iguais.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -32,18 +38,24 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   DIET_DEFAULT_DAY_TYPE_ID,
   DIET_ITEMS_PER_OPTION_MAX,
   DIET_MEAL_NAME_MAX_LENGTH,
   DIET_OPTIONS_PER_MEAL_MAX,
+  fonts,
+  fontWeights,
   sizes,
   spacing,
+  surface,
+  textLines,
 } from '@blendi/shared';
 
 import { TimeWheelSheet } from '../../../components/ui/TimeWheelSheet';
+import { PrimaryButton } from '../../../components/surface/Buttons';
+import { AppIcon } from '../../../components/surface/icons';
+import { Overline, SurfaceHero } from '../../../components/surface/SurfaceHero';
 import { WithInfo } from '../../../components/ui/InfoButton';
 import { InfoTopicButton } from '../../../components/ui/infoTopics';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
@@ -167,21 +179,44 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
     [formatDecimal, t],
   );
 
+  const palette = colors.surface;
+  const primaryColor = palette.primary.colors[palette.primary.colors.length - 1];
   const localStyles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background.primary },
-    content: { paddingHorizontal: spacing.xl, paddingBottom: spacing['5xl'], gap: spacing.xl },
+    content: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing['5xl'], gap: spacing.xl },
     footer: {
       flexDirection: 'row',
       gap: spacing.md,
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
+      paddingHorizontal: surface.screen.paddingX,
+      paddingTop: surface.bottomBar.paddingTop,
       paddingBottom: insets.bottom + spacing.xl,
       borderTopWidth: sizes.hairline,
-      borderTopColor: colors.overlay.plum[10],
+      borderTopColor: palette.divider,
       backgroundColor: colors.background.primary,
     },
+    nameTimeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+    nameColumn: { flex: 1, minWidth: 0 },
+    timeColumn: { width: surface.editor.timeWidth },
     tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, alignItems: 'center' },
-    timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    timeText: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: surface.type.body, fontWeight: fontWeights.medium },
+    tab: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      minHeight: surface.editor.optionHeight,
+      minWidth: surface.editor.optionAltWidth,
+      paddingHorizontal: spacing.lg,
+      borderRadius: surface.inner.radius,
+      borderWidth: sizes.hairline,
+      borderColor: palette.fieldBorder,
+      backgroundColor: palette.field,
+    },
+    tabSelected: { flexGrow: 1, backgroundColor: primaryColor, borderColor: primaryColor },
+    tabDashed: { borderWidth: surface.stroke.dashed, borderStyle: 'dashed', borderColor: palette.dashed, backgroundColor: undefined },
+    tabText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    tabTextSelected: { color: palette.primaryText },
   });
 
   if (!draft || !meal || !mealId) {
@@ -339,12 +374,15 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
     >
       <DietScreenHeader
         title={meal.name.trim().length > 0 ? meal.name : t('diet.screens.mealEditor')}
+        backLabel={t('diet.screens.dietPlan')}
+        variant="editor"
         onBack={() => navigation.goBack()}
         testID="diet-meal-header"
       />
       <ScrollView ref={scrollRef} contentContainerStyle={localStyles.content} keyboardShouldPersistTaps="handled">
-        {/* Nome */}
-        <View onLayout={registerField('name')}>
+        {/* Nome e horário lado a lado (CP-R1). */}
+        <View style={localStyles.nameTimeRow}>
+        <View onLayout={registerField('name')} style={localStyles.nameColumn}>
           <Text style={styles.label}>{t('diet.mealEditor.nameLabel')}</Text>
           <TextInput
             testID="diet-meal-name"
@@ -366,7 +404,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
         </View>
 
         {/* Horário */}
-        <View style={styles.section}>
+        <View style={localStyles.timeColumn}>
           <WithInfo info={<InfoTopicButton name="mealTime" />}>
             <Text style={styles.label}>{t('diet.mealEditor.timeLabel')}</Text>
           </WithInfo>
@@ -382,8 +420,9 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
               onPress={openTimeSheet}
               style={[styles.input, styles.grow, styles.rowHeader]}
             >
-              <Ionicons name="time-outline" size={sizes.iconMd} color={colors.text.secondary} />
-              <Text style={styles.buttonText}>{timeText ?? t('diet.plan.mealNoTime')}</Text>
+              <Text style={localStyles.timeText} numberOfLines={textLines.single}>
+                {timeText ?? t('diet.plan.mealNoTime')}
+              </Text>
             </Pressable>
             {meal.time ? (
               <Pressable
@@ -393,11 +432,12 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                 onPress={() => dispatch({ type: 'updateMeal', mealId, patch: { time: null } })}
                 style={styles.iconButton}
               >
-                <Ionicons name="close-circle-outline" size={sizes.iconMd} color={colors.text.secondary} />
+                <AppIcon name="clear" size={sizes.iconMd} color={palette.textMuted} />
               </Pressable>
             ) : null}
           </View>
           {timeError ? <Text style={styles.fieldError}>{translate(timeError)}</Text> : null}
+        </View>
         </View>
 
         {/* Tipos de dia (grátis: só "Todos os dias"). */}
@@ -431,7 +471,9 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                   onPress={() => toggleDayType(type.id)}
                   style={[styles.chip, checked && styles.chipSelected]}
                 >
-                  {locked ? <Ionicons name="lock-closed" size={sizes.iconXs} color={colors.brand.pulse} /> : null}
+                  {locked ? (
+                    <AppIcon name="lock" size={sizes.iconXs} color={checked ? palette.pillOnText : palette.accentText} />
+                  ) : null}
                   <Text style={[styles.chipText, checked && styles.chipTextSelected]}>{dayTypeLabel(type)}</Text>
                 </Pressable>
               );
@@ -465,16 +507,23 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                   accessibilityState={{ selected }}
                   accessibilityLabel={a11y}
                   onPress={() => setSelectedOptionId(item.id)}
-                  style={[styles.chip, selected && styles.chipSelected]}
+                  style={[localStyles.tab, selected && localStyles.tabSelected]}
                 >
+                  <Text style={[localStyles.tabText, selected && localStyles.tabTextSelected]}>
+                    {t(`diet.optionLetters.${item.label}`)}
+                  </Text>
                   {reference ? (
-                    <Ionicons name="star" size={sizes.iconXs} color={selected ? colors.text.inverse : colors.brand.pulse} />
+                    <AppIcon name="star" size={sizes.iconSm} color={selected ? palette.primaryText : palette.accentText} />
                   ) : null}
-                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{t(`diet.options.${item.label}`)}</Text>
+                  {reference && selected ? (
+                    <Text style={[localStyles.tabText, localStyles.tabTextSelected]} numberOfLines={textLines.single}>
+                      {t('diet.mealEditor.reference')}
+                    </Text>
+                  ) : null}
                   {locked ? (
-                    <Ionicons name="lock-closed" size={sizes.iconXs} color={selected ? colors.text.inverse : colors.brand.pulse} />
+                    <AppIcon name="lock" size={sizes.iconXs} color={selected ? palette.primaryText : palette.accentText} />
                   ) : null}
-                  {hasIssues ? <Ionicons name="alert-circle" size={sizes.iconXs} color={colors.feedback.error} /> : null}
+                  {hasIssues ? <AppIcon name="error" size={sizes.iconXs} color={colors.feedback.error} /> : null}
                 </Pressable>
               );
             })}
@@ -484,9 +533,9 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                 accessibilityRole="button"
                 accessibilityLabel={t('diet.mealEditor.addOptionA11y')}
                 onPress={addOption}
-                style={styles.chip}
+                style={[localStyles.tab, localStyles.tabDashed]}
               >
-                <Text style={styles.linkText}>{t('diet.mealEditor.addOption')}</Text>
+                <Text style={localStyles.tabText}>{t('diet.mealEditor.addOption')}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -511,11 +560,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
               }}
               style={[styles.chip, isReference && styles.chipSelected]}
             >
-              <Ionicons
-                name={isReference ? 'star' : 'star-outline'}
-                size={sizes.iconSm}
-                color={isReference ? colors.text.inverse : colors.brand.pulse}
-              />
+              <AppIcon name={isReference ? 'star' : 'starOutline'} size={sizes.iconSm} color={isReference ? palette.pillOnText : palette.accentText} />
               <Text style={[styles.chipText, isReference && styles.chipTextSelected]}>{t('diet.mealEditor.reference')}</Text>
             </Pressable>
             <View style={styles.grow} />
@@ -527,7 +572,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                 onPress={confirmRemoveOption}
                 style={styles.iconButton}
               >
-                <Ionicons name="trash-outline" size={sizes.iconMd} color={colors.text.secondary} />
+                <AppIcon name="trash" size={sizes.iconMd} color={palette.textMuted} />
               </Pressable>
             ) : null}
           </View>
@@ -569,14 +614,16 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
         </View>
 
         {/* Total da refeição (opção de referência). */}
-        <View style={styles.card}>
-          <Text style={styles.label}>{t('diet.mealEditor.mealTotal')}</Text>
+        <SurfaceHero size="sm" glow={false}>
+          <Overline>{t('diet.mealEditor.mealTotal')}</Overline>
           <NutrientTotalsRow
             totals={mealTotals?.totals ?? null}
             label={t('diet.mealEditor.mealTotal')}
+            variant="emphasis"
+            tone="hero"
             testID="diet-meal-total"
           />
-        </View>
+        </SurfaceHero>
 
         {showErrors && mealIssues.length > 0 ? (
           <Text style={styles.error} testID="diet-meal-review" accessibilityLiveRegion="polite">
@@ -590,14 +637,7 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
       </ScrollView>
 
       <View style={localStyles.footer}>
-        <Pressable
-          testID="diet-meal-done"
-          accessibilityRole="button"
-          onPress={handleDone}
-          style={[styles.button, styles.primary, styles.grow]}
-        >
-          <Text style={[styles.buttonText, styles.primaryText]}>{t('diet.mealEditor.done')}</Text>
-        </Pressable>
+        <PrimaryButton testID="diet-meal-done" label={t('diet.mealEditor.done')} onPress={handleDone} style={styles.grow} />
       </View>
 
       <TimeWheelSheet

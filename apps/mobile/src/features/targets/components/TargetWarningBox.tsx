@@ -3,11 +3,12 @@
 // incompleta/teto, consentimento) ou informativa (vale a partir de hoje, sem
 // internet). O leitor de tela ouve o aviso como alerta (âmbar) ou texto.
 // Só tokens do tema (o teste-guarda cobre features/targets/**).
+// CP-R1 — Cores do aviso do redesign (surface.warning*) e ícone do kit.
 
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, sizes, spacing } from '@blendi/shared';
+import { fontSizes, fonts, lineHeights, sizes, spacing, surface } from '@blendi/shared';
 
+import { AppIcon } from '../../../components/surface';
 import { useColors } from '../../../hooks/useColors';
 
 export interface TargetWarningBoxProps {
@@ -18,40 +19,40 @@ export interface TargetWarningBoxProps {
 
 export function TargetWarningBox({ message, tone = 'warning', testID }: TargetWarningBoxProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const isWarning = tone === 'warning';
-  const styles = StyleSheet.create({
-    box: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      padding: spacing.lg,
-      borderRadius: borderRadius.md,
-      borderWidth: sizes.hairline,
-      borderColor: isWarning ? colors.overlay.warning[34] : colors.overlay.plum[12],
-      backgroundColor: isWarning ? colors.overlay.warning[12] : colors.overlay.plum[6],
-    },
-    text: {
-      flex: 1,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-  });
 
   return (
     <View
       accessible
       accessibilityRole={isWarning ? 'alert' : 'text'}
       accessibilityLabel={message}
-      style={styles.box}
+      style={[
+        styles.box,
+        isWarning
+          ? { borderColor: palette.warningBorder, backgroundColor: palette.warningBg }
+          : { borderColor: palette.divider, backgroundColor: palette.inner },
+      ]}
       testID={testID}
     >
-      <Ionicons
-        color={isWarning ? colors.feedback.warning : colors.text.tertiary}
-        name={isWarning ? 'alert-circle-outline' : 'information-circle-outline'}
+      <AppIcon
+        color={isWarning ? palette.warningIcon : palette.textMuted}
+        name={isWarning ? 'alert' : 'info'}
         size={sizes.iconMd}
       />
-      <Text style={styles.text}>{message}</Text>
+      <Text style={[styles.text, { color: colors.text.secondary }]}>{message}</Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  box: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: surface.inner.radius,
+    borderWidth: sizes.hairline,
+  },
+  text: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.snug },
+});

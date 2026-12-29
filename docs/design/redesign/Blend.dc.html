@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Blend — timer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+input{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:900px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="padding:50px 20px 60px;display:flex;flex-direction:column;gap:18px;align-items:stretch">
+    <div style="display:flex;align-items:center;gap:6px;margin-left:-10px">
+      <button aria-label="Voltar" style="width:44px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.text}}" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      <span style="font-size:14px;color:{{t.text2}}">Pulse AI</span>
+    </div>
+
+    <div><div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;font-weight:700;color:{{t.text3}}">BLENDi Pro+ · 400 ml</div><h1 style="margin:6px 0 0;font-family:Syne,sans-serif;font-weight:800;font-size:26px;letter-spacing:-0.4px;line-height:1.15">Chocolate proteico sem lactose</h1></div>
+    <div style="display:flex;gap:4px;padding:4px;background:{{t.segBg}};border-radius:14px">
+      <span style="flex:1;height:36px;border-radius:10px;background:{{t.pillOn}};color:{{t.pillOnText}};font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center">Timer</span>
+      <span style="flex:1;height:36px;border-radius:10px;color:{{t.text2}};font-size:14px;display:flex;align-items:center;justify-content:center">Passos</span>
+    </div>
+    <div style="display:flex;justify-content:center;position:relative;margin-top:6px">
+      <div style="position:absolute;top:30px;width:250px;height:250px;border-radius:50%;background:radial-gradient(circle,rgba(240,168,232,0.30),rgba(240,168,232,0) 70%)"></div>
+      <svg width="290" height="290" viewBox="0 0 290 290" role="img" aria-label="Batendo, 42 segundos de 60">
+        <circle cx="145" cy="145" r="122" fill="none" stroke="{{t.track}}" stroke-width="18"></circle>
+        <circle cx="145" cy="145" r="122" fill="none" stroke="url(#{{t.gid}})" stroke-width="18" stroke-linecap="round" stroke-dasharray="537 767" transform="rotate(-90 145 145)"></circle>
+        <defs><linearGradient id="{{t.gid}}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f0a8e8"></stop><stop offset="100%" stop-color="#9a4893"></stop></linearGradient></defs>
+        <text x="145" y="140" text-anchor="middle" font-family="DM Mono" font-weight="500" font-size="54" fill="{{t.text}}">00:42</text>
+        <text x="145" y="172" text-anchor="middle" font-family="DM Sans" font-size="15" fill="{{t.text2}}">Batendo… · faltam 18 s</text>
+      </svg>
+    </div>
+    <div style="display:flex;justify-content:center;gap:6px"><span style="width:28px;height:6px;border-radius:99px;background:#c86bbf"></span><span style="width:28px;height:6px;border-radius:99px;background:#c86bbf"></span><span style="width:28px;height:6px;border-radius:99px;background:{{t.track}}"></span></div>
+    <div style="text-align:center;font-size:13.5px;color:{{t.text2}}">Passo 2 de 3 · bata até ficar cremoso</div>
+    <div style="display:flex;gap:12px;margin-top:6px">
+      <button style="flex:1;height:58px;border-radius:20px;border:1px solid {{t.border}};background:{{t.card}};color:{{t.text}};font-size:15px;font-weight:700">Pulsar</button>
+      <button style="flex:1.4;height:58px;border-radius:20px;border:0;background:linear-gradient(135deg,#c86bbf,#9a4893);color:#ffffff;font-size:15px;font-weight:700">Parar</button>
+    </div>
+    <section style="border-radius:22px;padding:14px 16px;background:{{t.card}};border:1px solid {{t.border}};display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;color:{{t.text2}}">Vai para o Diário</span><span style="font-size:13.5px;font-weight:700">Lanche · 390 kcal · 41 g P</span></section>
+  </div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)', field: 'rgba(255,255,255,0.06)', sheet: '#4f2a4d', dim: 'rgba(18,6,16,0.62)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)',
+      pillOn: '#ffffff', pillOnText: '#2b1429', segBg: 'rgba(255,255,255,0.06)', accentText: '#f6c2ef', accentBg: 'rgba(240,168,232,0.14)',
+      tab: 'rgba(36,16,34,0.96)', chat: 'rgba(255,255,255,0.06)'
+    };
+    const light = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)', field: '#ffffff', sheet: '#ffffff', dim: 'rgba(43,20,41,0.38)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)',
+      pillOn: '#2b1429', pillOnText: '#ffffff', segBg: 'rgba(43,20,41,0.05)', accentText: '#7d3577', accentBg: 'rgba(154,72,147,0.10)',
+      tab: 'rgba(255,255,255,0.97)', chat: '#f5f5f7'
+    };
+        dark.gid = 'blendDark'; light.gid = 'blendLight';
+    const data = {};
+
+    const themes = [dark, light];
+    
+    return Object.assign({ themes }, data);
+  }
+}
+</script>
+</body>
+</html>

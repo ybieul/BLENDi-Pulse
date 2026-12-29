@@ -187,7 +187,9 @@ beforeEach(() => {
 afterEach(() => clearAllPendingBlends());
 
 describe('CP-N3.3 — Painel do "+"', () => {
-  it('com dieta: 6 opções nesta ordem, todas do mesmo tamanho; a da dieta é a próxima pendente', () => {
+  // CP-R1 — o mockup aprovado põe a refeição da dieta num cartão de destaque
+  // em cima; as outras 5 seguem iguais entre si (grade de 2 colunas).
+  it('com dieta: 6 opções nesta ordem; as da grade do mesmo tamanho; a da dieta é a próxima pendente', () => {
     mockDayState.mockReturnValue(readyState([dayMeal('m1', '07:00', MARK), dayMeal('m2', '12:30'), dayMeal('m3', '19:00')]));
     renderWithClient(<Harness />);
     const rows = screen.getAllByTestId(/^register-option-/);
@@ -199,7 +201,7 @@ describe('CP-N3.3 — Painel do "+"', () => {
       'register-option-water',
       'register-option-blend',
     ]);
-    const [first, ...others] = rows.map(row => JSON.stringify(row.props.style));
+    const [, first, ...others] = rows.map(row => JSON.stringify(row.props.style));
     others.forEach(style => expect(style).toBe(first));
     const label = String(rows[0]?.props.accessibilityLabel);
     expect(label).toContain('register.dietMeal.title');
@@ -554,12 +556,13 @@ describe('CP-N3.3 — revisão do "+"', () => {
     expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'dietMark.errors.generic' }));
   });
 
-  it('B-1 — subtítulo em uma linha (com reticências); o texto inteiro fica no rótulo falado', () => {
+  // CP-R1 (ajuste 4, aprovado): até 2 linhas como no mockup (antes 1).
+  it('B-1 — subtítulo em até duas linhas (com reticências); o texto inteiro fica no rótulo falado', () => {
     mockDayState.mockReturnValue(readyState([dayMeal('m2', '12:30')]));
     renderWithClient(<Harness />);
     for (const id of ['dietMeal', 'quick', 'userFood', 'savedMeal', 'water', 'blend']) {
       const subtitle = screen.getByTestId(`register-subtitle-${id}`);
-      expect(subtitle.props.numberOfLines).toBe(textLines.single);
+      expect(subtitle.props.numberOfLines).toBe(textLines.double);
       expect(subtitle.props.ellipsizeMode).toBe('tail');
     }
     const full = String(screen.getByTestId('register-subtitle-dietMeal').props.children);

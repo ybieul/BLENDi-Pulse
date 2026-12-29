@@ -24,11 +24,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   MEAL_SLOTS,
-  borderRadius,
-  fontSizes,
   fonts,
   fontWeights,
+  sizes,
   spacing,
+  surface,
+  surfaceShadows,
   type BlendPortionFraction,
   type FoodLogResponse,
   type LocalDate,
@@ -160,63 +161,85 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
     }
   };
 
+  // CP-R1 — redesign: folha, campos, pílulas e botões do kit (mesmos nomes de
+  // estilo; campos e validação iguais). Resolve a pendência de fonte do R0.
+  const palette = colors.surface;
   const styles = StyleSheet.create({
     root: { flex: 1, justifyContent: 'flex-end' },
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.overlay.black[45] },
+    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: palette.dim },
     sheet: {
       maxHeight: '90%',
-      borderTopLeftRadius: borderRadius.lg * 2,
-      borderTopRightRadius: borderRadius.lg * 2,
-      backgroundColor: colors.background.primary,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
+      borderTopLeftRadius: surface.register.sheetRadius,
+      borderTopRightRadius: surface.register.sheetRadius,
+      backgroundColor: palette.sheet,
+      borderWidth: sizes.hairline,
+      borderColor: palette.sheetBorder,
+      ...surfaceShadows.sheet,
     },
-    content: { padding: spacing['3xl'], gap: spacing.xl, paddingBottom: insets.bottom + spacing['3xl'] },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.xl, fontWeight: fontWeights.bold },
-    label: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm, marginBottom: spacing.sm },
+    content: { padding: surface.screen.paddingX, gap: spacing.xl, paddingBottom: insets.bottom + spacing['3xl'] },
+    title: {
+      color: colors.text.primary,
+      fontFamily: fonts.display,
+      fontSize: surface.type.sheetTitle,
+      lineHeight: surface.type.sheetTitleLineHeight,
+      letterSpacing: surface.type.sheetTitleLetterSpacing,
+      fontWeight: fontWeights.extrabold,
+    },
+    label: {
+      color: palette.textMuted,
+      fontFamily: fonts.body,
+      fontSize: surface.type.caption,
+      fontWeight: fontWeights.bold,
+      marginBottom: spacing.sm,
+    },
     input: {
-      minHeight: 44,
-      paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[12],
+      minHeight: surface.field.height,
+      paddingHorizontal: surface.field.paddingX,
+      borderRadius: surface.field.radius,
+      borderWidth: sizes.hairline,
+      borderColor: palette.fieldBorder,
+      backgroundColor: palette.field,
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: fontSizes.md,
+      fontSize: surface.type.body,
     },
     inputError: { borderColor: colors.feedback.error },
-    error: { color: colors.feedback.error, fontFamily: fonts.body, fontSize: fontSizes.xs, marginTop: spacing.sm },
+    error: { color: colors.feedback.error, fontFamily: fonts.body, fontSize: surface.type.caption, marginTop: spacing.sm },
     numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
     numberField: { flexBasis: '45%', flexGrow: 1 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
     chip: {
-      minHeight: 36,
-      paddingHorizontal: spacing.lg,
+      minHeight: surface.pill.heightSm,
+      paddingHorizontal: surface.pill.paddingXSm,
       justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[12],
+      borderRadius: surface.pill.heightSm / 2,
+      borderWidth: sizes.hairline,
+      borderColor: palette.pillOffBorder,
     },
-    chipSelected: { backgroundColor: colors.brand.pulse, borderColor: colors.brand.pulse },
-    chipText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    chipTextSelected: { color: colors.text.inverse, fontWeight: fontWeights.bold },
-    warning: { color: colors.feedback.warning, fontFamily: fonts.body, fontSize: fontSizes.xs },
-    note: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    chipSelected: { backgroundColor: palette.pillOn, borderColor: palette.pillOn },
+    chipText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.medium },
+    chipTextSelected: { color: palette.pillOnText, fontFamily: fonts.body, fontWeight: fontWeights.bold },
+    warning: { color: palette.tones.amber.fg, fontFamily: fonts.body, fontSize: surface.type.caption },
+    note: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
     actions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.md },
     button: {
       flex: 1,
-      minHeight: 48,
-      borderRadius: borderRadius.full,
+      minHeight: surface.button.secondaryHeight,
+      borderRadius: surface.button.secondaryRadius,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[12],
+      borderWidth: sizes.hairline,
+      borderColor: palette.fieldBorder,
+      backgroundColor: palette.field,
     },
-    primary: { backgroundColor: colors.brand.pulse, borderColor: colors.brand.pulse },
-    buttonText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
-    primaryText: { color: colors.text.inverse },
-    deleteButton: { alignSelf: 'center', paddingVertical: spacing.md, paddingHorizontal: spacing.xl },
-    deleteText: { color: colors.feedback.error, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
+    primary: {
+      backgroundColor: palette.primary.colors[palette.primary.colors.length - 1],
+      borderColor: palette.primary.colors[palette.primary.colors.length - 1],
+    },
+    buttonText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    primaryText: { color: palette.primaryText },
+    deleteButton: { alignSelf: 'center', minHeight: sizes.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.xl },
+    deleteText: { color: colors.feedback.error, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
   });
 
   const renderChip = (key: string, label: string, selected: boolean, onPress: () => void, a11y?: string) => (
@@ -227,6 +250,7 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
       accessibilityState={{ selected, checked: selected }}
       accessibilityLabel={a11y ?? label}
       onPress={onPress}
+      hitSlop={CHIP_HIT_SLOP}
       style={[styles.chip, selected && styles.chipSelected]}
     >
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
@@ -358,3 +382,9 @@ export function DiaryEditSheet({ log, today, onClose, onDelete }: DiaryEditSheet
     </Modal>
   );
 }
+
+// Pílula de 36 pt + respiro em cima e embaixo = 44 pt de toque.
+const CHIP_HIT_SLOP = {
+  top: (sizes.touchTarget - surface.pill.heightSm) / 2,
+  bottom: (sizes.touchTarget - surface.pill.heightSm) / 2,
+};

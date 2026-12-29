@@ -6,6 +6,8 @@ import { render, screen, within } from '@testing-library/react-native';
 
 import { lightColors } from '@blendi/shared';
 
+// CP-R1 (ajuste 3): o ⓘ do hero abre uma folha que pede SafeAreaProvider; aqui o alvo é o anel.
+jest.mock('./homeDayInfo', () => ({ HomeDayInfoButton: () => null }));
 jest.mock('../../hooks/useColors', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
   const { lightColors: palette } = require('@blendi/shared');
@@ -39,6 +41,8 @@ function renderCalories(consumed: number, calorieGoalHit?: boolean) {
   );
 }
 
+// CP-R1: cores do hero (heroGoalReached/heroRing/heroOver), legíveis sobre o
+// plum nos dois temas; a regra de quando cada uma aparece é a mesma.
 function calorieArcColor(): unknown {
   const arcs = within(screen.getByTestId('home-calories-ring')).UNSAFE_getAllByType(RingArc);
   return arcs[0]?.props.color;
@@ -67,21 +71,21 @@ describe('CP-N3.4 — getCalorieRingState com o hit do servidor', () => {
 describe('CP-N3.4 — cor do anel grande', () => {
   it('hit true antes de 100% → verde', () => {
     renderCalories(1900, true);
-    expect(calorieArcColor()).toBe(lightColors.feedback.success);
+    expect(calorieArcColor()).toBe(lightColors.surface.heroGoalReached);
   });
 
   it('hit false na meta exata → cor normal (não verde)', () => {
     renderCalories(2000, false);
-    expect(calorieArcColor()).toBe(lightColors.brand.pulse);
+    expect(calorieArcColor()).toBe(lightColors.surface.heroRing.colors[0]);
   });
 
   it('sem o campo → verde ao chegar em 100% (como antes)', () => {
     renderCalories(2000);
-    expect(calorieArcColor()).toBe(lightColors.feedback.success);
+    expect(calorieArcColor()).toBe(lightColors.surface.heroGoalReached);
   });
 
   it('acima com hit true → âmbar', () => {
     renderCalories(2300, true);
-    expect(calorieArcColor()).toBe(lightColors.feedback.warning);
+    expect(calorieArcColor()).toBe(lightColors.surface.heroOver);
   });
 });

@@ -14,11 +14,11 @@ import {
   type AccessibilityActionEvent,
   type AccessibilityState,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { fontSizes, fonts, fontWeights, sizes, spacing, surface } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { AppIcon } from '../surface/icons';
 
 const SWIPE_DELETE_THRESHOLD = 88;
 const SWIPE_START_DISTANCE = 12;
@@ -63,15 +63,19 @@ export function SwipeToDeleteRow({
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          onDeleteRef.current !== undefined
-          && Math.abs(gesture.dx) > SWIPE_START_DISTANCE
-          && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+          onDeleteRef.current !== undefined &&
+          Math.abs(gesture.dx) > SWIPE_START_DISTANCE &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
         onPanResponderMove: (_event, gesture) => {
           translateX.setValue(Math.min(0, gesture.dx));
         },
         onPanResponderRelease: (_event, gesture) => {
           if (gesture.dx <= -SWIPE_DELETE_THRESHOLD) {
-            Animated.timing(translateX, { toValue: -600, duration: 160, useNativeDriver: true }).start(() => {
+            Animated.timing(translateX, {
+              toValue: -surface.motion.swipeOutDistance,
+              duration: surface.motion.swipeOutMs,
+              useNativeDriver: true,
+            }).start(() => {
               onDeleteRef.current?.();
               translateX.setValue(0);
             });
@@ -83,7 +87,7 @@ export function SwipeToDeleteRow({
           Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
         },
       }),
-    [translateX],
+    [translateX]
   );
 
   const activate = extraActions.find(action => action.name === 'activate');
@@ -107,7 +111,7 @@ export function SwipeToDeleteRow({
   const onPress = onEdit ?? activate?.onAction;
 
   const styles = StyleSheet.create({
-    container: { borderRadius: borderRadius.md, overflow: 'hidden' },
+    container: { borderRadius: surface.inner.radiusSm, overflow: 'hidden' },
     behind: {
       ...StyleSheet.absoluteFillObject,
       backgroundColor: colors.feedback.error,
@@ -122,20 +126,28 @@ export function SwipeToDeleteRow({
       fontSize: fontSizes.sm,
       fontWeight: fontWeights.bold,
     },
-    front: { backgroundColor: colors.background.primary },
+    // CP-R1 — as linhas agora ficam dentro de cards do kit: a frente tem a cor do card.
+    front: { backgroundColor: colors.dataviz.card },
   });
 
   return (
     <View style={styles.container}>
       {onDelete ? (
-        <View style={styles.behind} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View
+          style={styles.behind}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
           <View style={styles.behindContent}>
-            <Ionicons name="trash-outline" size={18} color={colors.text.inverse} />
+            <AppIcon name="trash" size={sizes.iconSm} color={colors.text.inverse} />
             <Text style={styles.behindLabel}>{t('diary.actions.delete')}</Text>
           </View>
         </View>
       ) : null}
-      <Animated.View style={[styles.front, { transform: [{ translateX }] }]} {...panResponder.panHandlers}>
+      <Animated.View
+        style={[styles.front, { transform: [{ translateX }] }]}
+        {...panResponder.panHandlers}
+      >
         <Pressable
           testID={testID}
           onPress={onPress}

@@ -325,7 +325,8 @@ describe('CP-N4.4 — estados', () => {
   it('erro: aviso com tentar de novo', async () => {
     mockDates.mockRejectedValue(new Error('rede'));
     await open();
-    expect(screen.getByTestId('weekly-error')).toBeTruthy();
+    // CP-R1 (ajuste 8): o estado de erro depende do tempo da consulta; esperar por ele.
+    expect(await screen.findByTestId('weekly-error')).toBeTruthy();
     serve();
     fireEvent.press(screen.getByText('Tentar novamente'));
     await settle();

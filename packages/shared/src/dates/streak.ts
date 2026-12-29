@@ -23,7 +23,7 @@ import {
   BLEND_COMPLETED_AT_MAX_FUTURE_MINUTES,
   STREAK_GRACE_HOUR,
 } from '../planLimits';
-import { diffDays, isLocalDate, localHour, todayLocalDate, type LocalDate } from './localDate';
+import { addDays, diffDays, isLocalDate, localHour, todayLocalDate, weekStartLocalDate, type LocalDate } from './localDate';
 
 /**
  * true se um registro do dia `localDate`, gravado no instante `now`, conta
@@ -176,4 +176,37 @@ export interface PendingLogEligibilityInput {
 export function isPendingLogStreakEligible(item: PendingLogEligibilityInput, timeZone: string, now: Date): boolean {
   const instant = item.kind === 'blend' ? resolveBlendEligibilityInstant(item.completedAt, now) : now;
   return isStreakEligible(item.localDate, timeZone, instant);
+}
+
+// ── CP-R1 — Pontos da semana no card de streak da Home ────────────────────────
+
+export type StreakWeekDayState = 'done' | 'today' | 'todayDone' | 'missed' | 'future';
+
+export interface StreakWeekDay {
+  localDate: LocalDate;
+  state: StreakWeekDayState;
+}
+
+/**
+ * Os 7 dias da semana de `today` (segunda a domingo, como weekStartLocalDate)
+ * marcados a partir do streak que o app já tem — sem dado novo do servidor:
+ * • com registro hoje, o streak são os `streakDays` dias que terminam hoje;
+ * • sem registro hoje, são os que terminam ontem (o streak vivo vale até ontem).
+ * Dia passado dentro dessa janela → 'done'; fora → 'missed'; depois de hoje →
+ * 'future'; hoje → 'todayDone' (com registro) ou 'today'. É um retrato do
+ * streak, não um histórico: um dia ativo antes de uma quebra aparece 'missed'.
+ */
+export function streakWeekDays(streakDays: number, todayActive: boolean, today: LocalDate): StreakWeekDay[] {
+  const days = Math.max(0, Math.floor(Number.isFinite(streakDays) ? streakDays : 0));
+  const lastActive = todayActive ? today : addDays(today, -1);
+  const firstActive = addDays(lastActive, -(days - 1));
+  const monday = weekStartLocalDate(today);
+  return Array.from({ length: 7 }, (_, index) => {
+    const localDate = addDays(monday, index);
+    const offset = diffDays(today, localDate);
+    if (offset > 0) return { localDate, state: 'future' };
+    if (offset === 0) return { localDate, state: todayActive ? 'todayDone' : 'today' };
+    const inStreak = days > 0 && diffDays(firstActive, localDate) >= 0 && diffDays(localDate, lastActive) >= 0;
+    return { localDate, state: inStreak ? 'done' : 'missed' };
+  });
 }

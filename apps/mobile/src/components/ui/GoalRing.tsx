@@ -65,6 +65,19 @@ export interface GoalRingProps {
    * passou (como antes). false: nem comemora nem fica verde.
    */
   celebrate?: boolean;
+  /**
+   * CP-R1 — cores para um fundo forte (hero da Home, plum nos dois temas).
+   * Sem ela, as cores de sempre (relatório semanal e onboarding não mudam).
+   */
+  appearance?: GoalRingAppearance;
+}
+
+export interface GoalRingAppearance {
+  track: string;
+  text: string;
+  label: string;
+  over: string;
+  reached: string;
 }
 
 function clampProgress(current: number, target: number): number {
@@ -108,19 +121,19 @@ export function GoalRing({
   centerValue,
   isOver = false,
   celebrate,
+  appearance,
 }: GoalRingProps) {
   const themeColors = useColors();
-  const TRACK_STROKE = themeColors.overlay.plum[8];
+  const TRACK_STROKE = appearance?.track ?? themeColors.overlay.plum[8];
+  const TEXT_COLOR = appearance?.text ?? themeColors.text.primary;
+  const OVER_COLOR = appearance?.over ?? themeColors.feedback.warning;
+  const REACHED_COLOR = appearance?.reached ?? themeColors.feedback.success;
 
   const { formatDecimal } = useFormatNumbers();
   const progress = clampProgress(current, target);
   const isComplete = progress >= 1;
   const celebrates = !isOver && (celebrate ?? isComplete);
-  const ringColor = isOver
-    ? themeColors.feedback.warning
-    : celebrates
-      ? themeColors.feedback.success
-      : color;
+  const ringColor = isOver ? OVER_COLOR : celebrates ? REACHED_COLOR : color;
 
   const { circumference } = getRingGeometry(size, strokeWidth);
   const targetDashOffset = circumference * (1 - progress);
@@ -210,7 +223,7 @@ export function GoalRing({
       lineHeight: fontSizes['3xl'],
     },
     centerValue: {
-      color: isOver ? themeColors.feedback.warning : themeColors.text.primary,
+      color: isOver ? OVER_COLOR : TEXT_COLOR,
       fontFamily: fonts.display,
       fontSize: centerFontSize,
       fontWeight: fontWeights.bold,
@@ -236,15 +249,15 @@ export function GoalRing({
     },
     label: {
       marginTop: 2,
-      color: themeColors.text.primary,
+      color: appearance?.label ?? themeColors.text.primary,
       fontFamily: fonts.body,
       fontSize: 11,
       fontWeight: fontWeights.regular,
-      opacity: LABEL_OPACITY,
+      opacity: appearance ? 1 : LABEL_OPACITY,
     },
     centerLabel: {
       fontSize: fontSizes.sm,
-      opacity: 0.8,
+      opacity: appearance ? 1 : 0.8,
     },
   });
 

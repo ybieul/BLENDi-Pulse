@@ -21,12 +21,13 @@ function mockResolveKey(locale: LocaleName, key: string): string {
   return typeof value === 'string' ? value : key;
 }
 
-jest.mock('../../hooks/useColors', () => ({
-  useColors: () => ({
-    overlay: { plum: { 4: '#000', 7: '#000', 10: '#000' } },
-    text: { primary: '#000' },
-  }),
-}));
+// CP-R1: os cards usam a paleta do redesign (colors.surface): tema real.
+jest.mock('../../hooks/useColors', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
+  const { lightColors } = require('@blendi/shared');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- hoisting do jest
+  return { useColors: () => lightColors };
+});
 
 jest.mock('../../hooks/useAppTranslation', () => ({
   useAppTranslation: () => ({
@@ -34,6 +35,7 @@ jest.mock('../../hooks/useAppTranslation', () => ({
   }),
 }));
 
+import { APP_ICONS } from '../surface/icons';
 import { QuickProtocolCards, type QuickProtocol } from './QuickProtocolCards';
 
 // Palavras que remetem a bebida alcoólica (en e pt-BR).
@@ -77,9 +79,10 @@ describe('protocolo rápido Praia e Refrescos', () => {
 
     expect(beach?.title).toBe(mockLocales[locale].home.protocols.beach_cocktails.name);
     expect(beach?.prompt).toBe(mockLocales[locale].home.protocolPrompts.beach_cocktails);
-    expect(beach?.icon).toBe('sunny-outline');
+    // CP-R1: o card guarda o nome da ação; o glifo vem do mapa único de ícones.
+    expect(beach && APP_ICONS[beach.icon]).toBe('sunny-outline');
     for (const protocol of protocols) {
-      expect(protocol.icon).not.toMatch(/wine|beer|^bar-|cafe/);
+      expect(APP_ICONS[protocol.icon]).not.toMatch(/wine|beer|^bar-|cafe/);
     }
   });
 });

@@ -2,57 +2,39 @@
 // registros manuais e o que mais entrar no diário), com a meta do dia.
 //   • anel grande: calorias restantes; passou da meta → "X kcal acima" em
 //     âmbar (nunca vermelho), anel cheio, sem comemoração;
-//   • três menores: proteína, carboidrato e gordura com número/meta;
-//   • barra de água, como antes.
+//   • P/C/G em barras com número/meta e, no rodapé, consumido/meta e água.
+// CP-R1 — redesign: tudo num card de destaque (hero plum, nos dois temas).
+// A água ficou como texto com a gota (verde ao bater a meta), sem barra.
 // Meta 0 (conta sem meta) mostra o consumido e nunca conta como batida.
 // CP-N3.4 (B6) — "meta batida" de calorias é do SERVIDOR (day.calorieGoal.hit:
 // faixa do objetivo E nunca abaixo do piso). O anel só comemora (e só diz
 // "meta atingida") com hit true; abaixo do piso não há comemoração, mesmo
 // com o consumido igual à meta. Sem o hit (quem não passa), a conta local.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  InteractionManager,
-  LayoutChangeEvent,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import {
   fontSizes,
   fonts,
   fontWeights,
+  sizes,
   spacing,
+  surface,
   type NutrientTotals,
 } from '@blendi/shared';
-import {
-  GOAL_RING_ANIMATION_DURATION,
-  HOME_INTERACTION_DELAY,
-} from '../../config/cache.config';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { useUnits } from '../../hooks/useUnits';
 import { StaleDataIndicator } from '../ui/StaleDataIndicator';
 import { GoalRing } from '../ui/GoalRing';
+import { AppIcon } from '../surface/icons';
+import { HeroHeader, Overline, SurfaceHero } from '../surface/SurfaceHero';
+import { HomeDayInfoButton } from './homeDayInfo';
+import { ProgressBar } from '../surface/Progress';
 
-const HYDRATION_TEXT_OPACITY = 0.6;
-const HYDRATION_BAR_HEIGHT = 6;
-const HYDRATION_BAR_RADIUS = 3;
-const HYDRATION_BAR_SPACING = 20;
-/** Recuo lateral da seção na Home (24 de cada lado) e espaço entre os anéis. */
-const SECTION_HORIZONTAL_PADDING = 24;
-const SMALL_RING_GAP = 12;
-const SMALL_RING_MAX_SIZE = 100;
-const CALORIE_RING_MAX_SIZE = 184;
-const CALORIE_RING_STROKE = 12;
-const GOAL_RING_ANIMATION_DURATION_MS: number = GOAL_RING_ANIMATION_DURATION;
-const HOME_INTERACTION_DELAY_MS: number = HOME_INTERACTION_DELAY;
+/** Recuo lateral da Home e respiro do hero: o anel divide a largura com as barras. */
+const RING_WIDTH_SHARE = 0.45;
 
 export interface GoalRingsSectionProps {
   /** Consumido no dia (já sem o que está sendo apagado no Diário). */
@@ -68,23 +50,23 @@ export interface GoalRingsSectionProps {
    * usa passa false (o hit do servidor é do dia sem esconder nada).
    */
   calorieGoalHit?: boolean;
+  /** CP-R1 — tipo de dia de hoje ("Treino"); null/ausente = sem tipo de dia. */
+  dayTypeName?: string | null;
 }
 
-function clampProgress(current: number, target: number): number {
-  if (target <= 0) {
-    return 0;
-  }
-
+function fractionOf(current: number, target: number): number {
+  if (!(target > 0)) return 0;
   return Math.max(0, Math.min(current / target, 1));
 }
 
-/** Tamanho dos anéis pela largura da tela: cabem os três lado a lado em 320 pt. */
-export function getGoalRingSizes(windowWidth: number): { calories: number; macro: number } {
-  const available = Math.max(0, windowWidth - SECTION_HORIZONTAL_PADDING * 2);
-  return {
-    calories: Math.min(CALORIE_RING_MAX_SIZE, Math.floor(available * 0.6)),
-    macro: Math.min(SMALL_RING_MAX_SIZE, Math.floor((available - SMALL_RING_GAP * 2) / 3)),
-  };
+/**
+ * CP-R1 — Tamanho do anel de calorias pela largura da tela: no máximo o do
+ * mockup (150 pt) e nunca mais que ~45% da largura útil do hero, para as
+ * barras de P/C/G caberem ao lado em 320 pt.
+ */
+export function getGoalRingSize(windowWidth: number): number {
+  const available = Math.max(0, windowWidth - surface.screen.paddingX * 2 - surface.hero.paddingX * 2);
+  return Math.min(surface.ring.size, Math.floor(available * RING_WIDTH_SHARE));
 }
 
 export type CalorieRingStatus = 'remaining' | 'reached' | 'over' | 'noTarget';
@@ -118,25 +100,21 @@ export function GoalRingsSection({
   hydrationTarget,
   dataUpdatedAt,
   calorieGoalHit,
+  dayTypeName,
 }: GoalRingsSectionProps) {
   const colors = useColors();
-  const HYDRATION_TRACK_COLOR = colors.overlay.plum[8];
-  // CP-L1: mesma cor de meta batida da barra do Track (overlay.success[70]).
-  const HYDRATION_FILL_COLOR = colors.overlay.info[70];
-  const HYDRATION_GOAL_FILL_COLOR = colors.overlay.success[70];
-
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const { formatCount, formatDecimal } = useFormatNumbers();
+  const { displayHydration } = useUnits();
   const { width: windowWidth } = useWindowDimensions();
-  const ringSizes = getGoalRingSizes(windowWidth);
+  const ringSize = getGoalRingSize(windowWidth);
 
-  // CP-L1a: rótulo do leitor de tela de cada anel, no formato de número do
-  // idioma e com "meta atingida" como na barra de água.
-  const ringAccessibilityLabel = (label: string, current: number, target: number, unit: string) => {
+  // CP-L1a: rótulo do leitor de tela de cada macro, no formato de número do
+  // idioma e com "meta atingida" como na água.
+  const macroAccessibilityLabel = (label: string, current: number, target: number, unit: string) => {
     const values = { label, current: formatDecimal(current), target: formatDecimal(target), unit };
-    return target > 0 && current >= target
-      ? t('home.ringA11yGoalReached', values)
-      : t('home.ringA11y', values);
+    return target > 0 && current >= target ? t('home.ringA11yGoalReached', values) : t('home.ringA11y', values);
   };
 
   const calorieState = getCalorieRingState(totals.calories, targets.calories, calorieGoalHit);
@@ -161,73 +139,13 @@ export function GoalRingsSection({
     return t('home.ringA11y', values);
   };
 
-  const macroRings = [
-    { key: 'protein', label: t('home.proteinRing') },
-    { key: 'carbs', label: t('home.carbsRing') },
-    { key: 'fat', label: t('home.fatRing') },
+  const macros = [
+    { key: 'protein', label: t('home.proteinRing'), color: palette.heroProtein },
+    { key: 'carbs', label: t('home.carbsRing'), color: palette.heroCarbs },
+    { key: 'fat', label: t('home.fatRing'), color: palette.heroFat },
   ] as const;
-  const { displayHydration } = useUnits();
-  const [hydrationTrackWidth, setHydrationTrackWidth] = useState(0);
-  const hydrationProgress = useMemo(
-    () => clampProgress(hydrationCurrent, hydrationTarget),
-    [hydrationCurrent, hydrationTarget]
-  );
-  const hydrationAnimatedProgress = useRef(new Animated.Value(0)).current;
-  const hasMounted = useRef(false);
-
-  useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    let hydrationAnimation: Animated.CompositeAnimation | null = null;
-
-    if (!hasMounted.current) {
-      hasMounted.current = true;
-      hydrationAnimatedProgress.setValue(0);
-    }
-
-    const interactionTask = InteractionManager.runAfterInteractions(() => {
-      timeoutId = setTimeout(() => {
-        hydrationAnimation = Animated.timing(hydrationAnimatedProgress, {
-          toValue: hydrationProgress,
-          duration: GOAL_RING_ANIMATION_DURATION_MS,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        });
-
-        hydrationAnimation.start();
-      }, HOME_INTERACTION_DELAY_MS);
-    });
-
-    return () => {
-      interactionTask.cancel();
-      if (timeoutId !== null) {
-        clearTimeout(timeoutId);
-      }
-      hydrationAnimation?.stop();
-      hydrationAnimatedProgress.stopAnimation();
-    };
-  }, [hydrationAnimatedProgress, hydrationProgress]);
-
-  const handleHydrationTrackLayout = (event: LayoutChangeEvent) => {
-    const nextWidth = event.nativeEvent.layout.width;
-    setHydrationTrackWidth((currentWidth) => (
-      currentWidth === nextWidth ? currentWidth : nextWidth
-    ));
-  };
 
   const isHydrationGoalReached = hydrationTarget > 0 && hydrationCurrent >= hydrationTarget;
-
-  // A cor acompanha a animação da largura: fica verde quando a barra chega
-  // ao fim (progresso 1 = meta batida), sem animação nova.
-  const hydrationAnimatedColor = hydrationAnimatedProgress.interpolate({
-    inputRange: [0, 0.999, 1],
-    outputRange: [HYDRATION_FILL_COLOR, HYDRATION_FILL_COLOR, HYDRATION_GOAL_FILL_COLOR],
-  });
-
-  const hydrationAnimatedWidth = hydrationAnimatedProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, hydrationTrackWidth],
-  });
-
   const hydrationLabelValues = {
     current: displayHydration(hydrationCurrent),
     target: displayHydration(hydrationTarget),
@@ -237,129 +155,82 @@ export function GoalRingsSection({
     ? t('home.hydrationBarGoalReached', hydrationLabelValues)
     : hydrationProgressLabel;
 
-  const styles = StyleSheet.create({
-    section: {
-      width: '100%',
-      position: 'relative',
-    },
-    ringsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    caloriesRow: {
-      alignItems: 'center',
-      marginBottom: spacing.xl,
-    },
-    macroRingSlot: {
-      flex: 1,
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    macroLabel: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-    },
-    hydrationRow: {
-      marginTop: HYDRATION_BAR_SPACING,
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    hydrationTrackWrapper: {
-      flex: 1,
-      marginLeft: spacing.md,
-      marginRight: spacing.md,
-    },
-    hydrationTrack: {
-      height: HYDRATION_BAR_HEIGHT,
-      borderRadius: HYDRATION_BAR_RADIUS,
-      backgroundColor: HYDRATION_TRACK_COLOR,
-      overflow: 'hidden',
-    },
-    hydrationFill: {
-      height: HYDRATION_BAR_HEIGHT,
-      borderRadius: HYDRATION_BAR_RADIUS,
-    },
-    hydrationText: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.regular,
-      opacity: HYDRATION_TEXT_OPACITY,
-    },
-    staleIndicatorAnchor: {
-      position: 'relative',
-      alignSelf: 'center',
-      width: '100%',
-      minHeight: spacing.xl,
-      marginTop: spacing.sm,
-    },
-  });
-
   return (
     <View style={styles.section}>
-      <View style={styles.caloriesRow} testID="home-calories-ring">
-        <GoalRing
-          current={totals.calories}
-          target={targets.calories}
-          centerValue={formatCount(calorieState.value)}
-          label={caloriesCaption}
-          isOver={isCaloriesOver}
-          celebrate={calorieGoalHit === undefined ? undefined : calorieState.status === 'reached'}
-          accessibilityLabel={caloriesAccessibilityLabel()}
-          size={ringSizes.calories}
-          strokeWidth={CALORIE_RING_STROKE}
-        />
-      </View>
+      <SurfaceHero size="lg" testID="home-day-hero">
+        <HeroHeader accessory={<HomeDayInfoButton color={palette.heroText} />}>
+          <Overline>{dayTypeName ? t('home.hero.overlineDayType', { dayType: dayTypeName }) : t('home.hero.overline')}</Overline>
+        </HeroHeader>
 
-      <View style={styles.ringsRow}>
-        {macroRings.map(({ key, label }) => (
-          <View key={key} style={styles.macroRingSlot} testID={`home-${key}-ring`}>
+        <View style={styles.ringRow}>
+          <View testID="home-calories-ring">
             <GoalRing
-              current={totals[key]}
-              target={targets[key]}
-              label=""
-              accessibilityLabel={ringAccessibilityLabel(label, totals[key], targets[key], t('common.units.grams'))}
-              size={ringSizes.macro}
+              current={totals.calories}
+              target={targets.calories}
+              centerValue={formatCount(calorieState.value)}
+              label={caloriesCaption}
+              isOver={isCaloriesOver}
+              celebrate={calorieGoalHit === undefined ? undefined : calorieState.status === 'reached'}
+              accessibilityLabel={caloriesAccessibilityLabel()}
+              size={ringSize}
+              strokeWidth={surface.ring.stroke}
+              color={palette.heroRing.colors[0]}
+              appearance={{
+                track: palette.heroTrack,
+                text: palette.heroText,
+                label: palette.heroTextSecondary,
+                over: palette.heroOver,
+                reached: palette.heroGoalReached,
+              }}
             />
-            {/* O nome fica embaixo ("Carboidratos" não cabe dentro do anel em
-                tela estreita); o leitor de tela já o ouve no próprio anel. */}
-            <Text
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              numberOfLines={1}
-              style={styles.macroLabel}
-            >
-              {label}
-            </Text>
           </View>
-        ))}
-      </View>
 
-      <View
-        accessibilityLabel={hydrationAccessibilityLabel}
-        style={styles.hydrationRow}
-        testID="home-hydration-bar"
-      >
-        <Ionicons name="water-outline" size={14} color={colors.feedback.info} />
-
-        <View style={styles.hydrationTrackWrapper}>
-          <View onLayout={handleHydrationTrackLayout} style={styles.hydrationTrack}>
-            <Animated.View
-              style={[
-                styles.hydrationFill,
-                { width: hydrationAnimatedWidth, backgroundColor: hydrationAnimatedColor },
-              ]}
-            />
+          <View style={styles.macros}>
+            {macros.map(({ key, label, color }) => (
+              <View
+                key={key}
+                testID={`home-${key}-ring`}
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={macroAccessibilityLabel(label, totals[key], targets[key], t('common.units.grams'))}
+                // Como o anel de antes: mínimo/máximo/atual para o leitor anunciar o percentual.
+                {...(targets[key] > 0 && {
+                  accessibilityValue: { min: 0, max: targets[key], now: Math.max(0, Math.min(totals[key], targets[key])) },
+                })}
+                style={styles.macro}
+              >
+                <View style={styles.macroHeader}>
+                  <Text style={[styles.macroName, { color: palette.heroText }]} numberOfLines={1}>
+                    {label}
+                  </Text>
+                  <Text style={[styles.macroValue, { color: palette.heroTextSecondary }]} numberOfLines={1}>
+                    {t('home.hero.macroOf', { current: formatDecimal(totals[key]), target: formatDecimal(targets[key]) })}
+                  </Text>
+                </View>
+                <ProgressBar fraction={fractionOf(totals[key], targets[key])} color={color} track={palette.heroTrack} />
+              </View>
+            ))}
           </View>
         </View>
 
-        <Text style={styles.hydrationText}>
-          {hydrationProgressLabel}
-        </Text>
-      </View>
+        <View style={[styles.footer, { borderTopColor: palette.heroDivider }]}>
+          <Text style={[styles.footerText, { color: palette.heroTextSecondary }]} numberOfLines={1}>
+            <Text style={[styles.footerStrong, { color: palette.heroText }]}>{formatCount(totals.calories)}</Text>
+            {` ${t('home.hero.ofTarget', { target: formatCount(targets.calories) })}`}
+          </Text>
+          <View accessible accessibilityLabel={hydrationAccessibilityLabel} style={styles.water} testID="home-hydration-bar">
+            <AppIcon
+              name="water"
+              size={sizes.iconXs}
+              color={isHydrationGoalReached ? palette.heroGoalReached : palette.heroWater}
+              testID="home-hydration-icon"
+            />
+            <Text style={[styles.footerText, styles.footerStrong, { color: palette.heroText }]} numberOfLines={1}>
+              {hydrationProgressLabel}
+            </Text>
+          </View>
+        </View>
+      </SurfaceHero>
 
       <View style={styles.staleIndicatorAnchor}>
         <StaleDataIndicator dataUpdatedAt={dataUpdatedAt} />
@@ -367,3 +238,28 @@ export function GoalRingsSection({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  section: { gap: spacing.sm },
+  ringRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
+  macros: { flex: 1, minWidth: 0, gap: spacing.lg },
+  macro: { gap: spacing.sm },
+  macroHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.sm },
+  macroName: { flexShrink: 1, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+  macroValue: { flexShrink: 0, fontFamily: fonts.body, fontSize: surface.type.caption },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingTop: spacing.lg,
+    borderTopWidth: sizes.hairline,
+  },
+  footerText: { flexShrink: 1, fontFamily: fonts.body, fontSize: fontSizes.sm },
+  footerStrong: { fontFamily: fonts.body, fontWeight: fontWeights.bold },
+  water: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
+  staleIndicatorAnchor: {
+    alignSelf: 'center',
+    minHeight: spacing.xl,
+  },
+});

@@ -6,7 +6,7 @@
 // Tema, i18n, área segura, fundo animado, API, toast e store de auth são
 // mockados (mesmo padrão de OnboardingMacrosScreen.test.tsx). O React Query é o
 // real (QueryClient de teste), para poder observar as invalidações. Os cards de
-// dieta, o AuthInput e o AuthButton são os reais.
+// dieta, o quadro de meta (GoalTileInput) e o botão são os reais.
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -54,7 +54,7 @@ jest.mock('../utils/toast.utils', () => ({
   showToast: (...args: unknown[]) => mockShowToast(...args),
 }));
 
-import { AuthInput } from '../components/ui/AuthInput';
+import { GoalTileInput } from '../components/surface';
 import { QUERY_KEYS } from '../config/cache.config';
 import { NutritionGoalsScreen } from './NutritionGoalsScreen';
 
@@ -79,6 +79,9 @@ const PROTEIN_LABEL = 'onboarding.proteinPlaceholder';
 const KCAL_LABEL = 'onboarding.caloriesPlaceholder';
 const HYDRATION_LABEL = 'nutritionGoals.hydrationLabel';
 const HYDRATION_LABEL_IMPERIAL = 'nutritionGoals.hydrationLabelImperial';
+// CP-R1 (ajuste 2): o quadro mostra o rótulo curto e a unidade à parte; o
+// rótulo completo (com a unidade) continua sendo o falado (accessibilityLabel).
+const TILE_LABELS = ['targets.today.protein', 'targets.today.carbs', 'targets.today.calories', 'targets.today.water'];
 const RANGE = {
   protein: 'errors.validation.number_range:{"min":10,"max":800}',
   carbs: 'errors.validation.number_range:{"min":0,"max":1500}',
@@ -197,9 +200,11 @@ describe('NutritionGoalsScreen — conteúdo e valores iniciais', () => {
     expect(getByText('nutritionGoals.title')).toBeTruthy();
     expect(getByText('nutritionGoals.subtitle')).toBeTruthy();
     expect(inputs()).toHaveLength(4);
-    for (const label of [PROTEIN_LABEL, 'onboarding.carbTarget', KCAL_LABEL, HYDRATION_LABEL]) {
-      expect(getByText(label)).toBeTruthy();
+    // Rótulo do quadro: visível, mas fora do leitor de tela (o campo já fala o rótulo completo).
+    for (const label of TILE_LABELS) {
+      expect(getByText(label, { includeHiddenElements: true })).toBeTruthy();
     }
+    expect(getByText('targets.today.title')).toBeTruthy();
     expect(getByText('nutritionGoals.recalcNotice')).toBeTruthy();
     expect(getByText('nutritionGoals.dietTitle')).toBeTruthy();
     expect(getByRole('button', SAVE)).toBeTruthy();
@@ -207,10 +212,7 @@ describe('NutritionGoalsScreen — conteúdo e valores iniciais', () => {
     const tree = JSON.stringify(toJSON());
     const order = [
       'nutritionGoals.title',
-      PROTEIN_LABEL,
-      'onboarding.carbTarget',
-      KCAL_LABEL,
-      HYDRATION_LABEL,
+      ...TILE_LABELS,
       'nutritionGoals.recalcNotice',
       'nutritionGoals.dietTitle',
     ].map((text) => tree.indexOf(text));
@@ -331,8 +333,8 @@ describe('NutritionGoalsScreen — validação com os limites do shared', () => 
     expect(utils.getByText(RANGE.protein)).toBeTruthy();
 
     utils.type(utils.protein, '160');
-    // O AuthInput esmaece o erro antes de tirá-lo da árvore; o que a tela decide é a prop `error`.
-    expect(utils.UNSAFE_getAllByType(AuthInput)[0]?.props.error).toBeUndefined();
+    // O que a tela decide é a prop `error` do campo.
+    expect(utils.UNSAFE_getAllByType(GoalTileInput)[0]?.props.error).toBeUndefined();
     expect(utils.getByRole('button', SAVE)).not.toBeDisabled();
   });
 
@@ -1002,7 +1004,7 @@ describe('NutritionGoalsScreen — teclado e responsividade', () => {
     });
   });
 
-  it('cada campo tem rótulo de acessibilidade (o rótulo flutuante do AuthInput não é lido pelo leitor de tela)', () => {
+  it('cada campo tem rótulo de acessibilidade (o rótulo visível do quadro não é lido pelo leitor de tela)', () => {
     const { inputs } = renderScreen();
 
     expect(inputs().map((input) => propOf(input, 'accessibilityLabel'))).toEqual([
@@ -1013,7 +1015,7 @@ describe('NutritionGoalsScreen — teclado e responsividade', () => {
     ]);
   });
 
-  it('fonte do sistema ampliada: os campos herdam o teto de escala padrão do AuthInput (a tela não define o seu)', () => {
+  it('fonte do sistema ampliada: os campos herdam o teto de escala padrão do quadro (a tela não define o seu)', () => {
     const { inputs } = renderScreen();
 
     for (const input of inputs()) {
@@ -1067,7 +1069,8 @@ describe('NutritionGoalsScreen — hidratação, sistema métrico (sem mudança)
     await pressSave(utils);
 
     expect(mockApiPatch).toHaveBeenCalledWith('/users/me', { dailyHydrationTarget: 3000 });
-    expect(utils.getByText(HYDRATION_LABEL)).toBeTruthy();
+    expect(propOf(utils.hydration, 'accessibilityLabel')).toBe(HYDRATION_LABEL);
+    expect(within(utils.getByTestId('goal-field-dailyHydrationTarget')).getByText('ml', { includeHiddenElements: true })).toBeTruthy();
     expect(utils.queryByText(HYDRATION_LABEL_IMPERIAL)).toBeNull();
   });
 
@@ -1086,7 +1089,8 @@ describe('NutritionGoalsScreen — hidratação, sistema métrico (sem mudança)
     const utils = renderScreen();
 
     expect(utils.hydration.props.value).toBe('2500');
-    expect(utils.getByText(HYDRATION_LABEL)).toBeTruthy();
+    expect(propOf(utils.hydration, 'accessibilityLabel')).toBe(HYDRATION_LABEL);
+    expect(within(utils.getByTestId('goal-field-dailyHydrationTarget')).getByText('ml', { includeHiddenElements: true })).toBeTruthy();
   });
 });
 
@@ -1105,7 +1109,7 @@ describe('NutritionGoalsScreen — hidratação, sistema imperial (fl oz)', () =
 
     expect(utils.hydration.props.value).toBe('84.5');
     expect(utils.hydration.props.keyboardType).toBe('decimal-pad');
-    expect(utils.getByText(HYDRATION_LABEL_IMPERIAL)).toBeTruthy();
+    expect(within(utils.getByTestId('goal-field-dailyHydrationTarget')).getByText('fl oz', { includeHiddenElements: true })).toBeTruthy();
     expect(utils.queryByText(HYDRATION_LABEL)).toBeNull();
     expect(propOf(utils.hydration, 'accessibilityLabel')).toBe(HYDRATION_LABEL_IMPERIAL);
   });

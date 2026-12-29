@@ -345,7 +345,8 @@ describe('CP-N2.1 — Diário', () => {
     );
     const utils = renderDiary();
     const summary = await waitFor(() => utils.getByTestId('diary-summary'));
-    expect(within(summary).getByText(/diary\.summary\.kcalOf/).props.children).toContain('"target":"1.750"');
+    // CP-R1: o hero mostra o número grande e "de X kcal" (diary.hero.ofTarget); a meta é a mesma do dia.
+    expect(within(summary).getByText(/diary\.hero\.ofTarget/).props.children).toContain('"target":"1.750"');
   });
 
   it('dia passado: suplementos só leitura ("X de Y doses"); hoje: o stack com check', async () => {

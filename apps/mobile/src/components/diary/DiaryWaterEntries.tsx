@@ -1,16 +1,17 @@
 // CP-N2.1 — Copos do dia (hora + quantidade), do mais antigo ao mais novo.
 // Água não se edita: só apaga (deslizar ou ação do leitor de tela).
 // API sem `entries` (anterior ao CP-N2.1): a lista não aparece, só o total.
+// CP-R1 — dentro do card da água (redesign): linhas no bloco interno do kit.
 
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, sizes, spacing, type HydrationLogEntry } from '@blendi/shared';
+import { fonts, fontWeights, sizes, spacing, surface, type HydrationLogEntry } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
 import { useUnits } from '../../hooks/useUnits';
 import type { PendingHydrationLog } from '../../utils/pendingBlends.utils';
+import { AppIcon } from '../surface/icons';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
 export interface DiaryWaterEntriesProps {
@@ -28,27 +29,29 @@ export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePen
   const { formatTime } = useDateFormat();
   const { displayHydration } = useUnits();
 
+  const palette = colors.surface;
   const styles = StyleSheet.create({
-    list: { gap: spacing.md },
-    title: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    list: { gap: spacing.sm },
+    title: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.lg,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.overlay.plum[6],
+      gap: spacing.md,
+      minHeight: sizes.touchTarget,
+      paddingHorizontal: surface.inner.padding,
+      borderRadius: surface.inner.radiusSm,
+      backgroundColor: palette.inner,
     },
-    text: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    empty: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    text: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body },
+    empty: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
     badge: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xs,
-      borderRadius: borderRadius.full,
-      backgroundColor: colors.overlay.plum[8],
+      paddingHorizontal: surface.pill.tagPaddingX,
+      minHeight: surface.pill.tagHeight,
+      justifyContent: 'center',
+      borderRadius: surface.pill.tagRadius,
+      backgroundColor: palette.track,
     },
-    badgeText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.xs },
+    badgeText: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.caption },
   });
 
   if (entries.length === 0 && pending.length === 0) {
@@ -72,7 +75,7 @@ export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePen
             onDelete={onDelete ? () => onDelete(entry) : undefined}
           >
             <View style={styles.row}>
-              <Ionicons name="water-outline" size={sizes.iconSm} color={colors.brand.pulse} />
+              <AppIcon name="water" size={sizes.iconSm} color={palette.tones.water.fg} />
               <Text style={styles.text}>{t('diary.water.entry', { amount, time })}</Text>
             </View>
           </SwipeToDeleteRow>
@@ -90,7 +93,7 @@ export function DiaryWaterEntries({ entries, onDelete, pending = [], onDeletePen
             onDelete={onDeletePending ? () => onDeletePending(item.clientRequestId) : undefined}
           >
             <View style={styles.row}>
-              <Ionicons name="water-outline" size={sizes.iconSm} color={colors.text.secondary} />
+              <AppIcon name="water" size={sizes.iconSm} color={palette.textMuted} />
               <Text style={styles.text}>{t('diary.water.entry', { amount, time })}</Text>
               <View style={styles.badge} testID="diary-water-pending-badge">
                 <Text style={styles.badgeText}>{pendingText}</Text>

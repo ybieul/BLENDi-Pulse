@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pantry Scanner — itens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+input{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:1180px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="padding:58px 20px 200px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;gap:4px;padding:4px;background:{{t.segBg}};border-radius:14px">
+      <span style="flex:1;height:38px;border-radius:10px;background:transparent;color:{{t.text2}};font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center">Pulse AI</span>
+      <span style="flex:1;height:38px;border-radius:10px;background:{{t.pillOn}};color:{{t.pillOnText}};font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center">Pantry Scanner</span>
+    </div>
+
+    <section style="height:170px;border-radius:24px;position:relative;overflow:hidden;background:linear-gradient(160deg,#5a6b4a,#3a4232 60%,#22281e)">
+      <div style="position:absolute;left:24px;top:30px;width:70px;height:100px;border-radius:10px;background:rgba(255,255,255,0.28)"></div><div style="position:absolute;left:110px;top:56px;width:58px;height:74px;border-radius:30px;background:rgba(255,220,120,0.55)"></div><div style="position:absolute;left:184px;top:40px;width:84px;height:90px;border-radius:14px;background:rgba(255,120,120,0.4)"></div>
+      <span style="position:absolute;left:12px;bottom:12px;padding:6px 10px;border-radius:99px;background:rgba(0,0,0,0.5);color:#ffffff;font-size:12px;font-weight:700">Foto da geladeira</span>
+      <span style="position:absolute;right:12px;bottom:12px;padding:6px 10px;border-radius:99px;background:rgba(255,255,255,0.85);color:#2b1429;font-size:12px;font-weight:700">Tirar outra</span>
+    </section>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Encontramos 7 itens</h2><span style="font-size:12.5px;color:{{t.text2}}">5 marcados</span></div>
+    <section style="border-radius:22px;padding:4px 14px;background:{{t.card}};border:1px solid {{t.border}}">
+      <sc-for list="{{items}}" as="i" hint-placeholder-count="5">
+        <div style="display:flex;align-items:center;gap:12px;min-height:50px;border-top:{{i.top}}">
+          <span style="width:24px;height:24px;border-radius:8px;background:{{i.bg}};border:{{i.border}};box-sizing:border-box;display:flex;align-items:center;justify-content:center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2b1429" stroke-width="3.2" style="opacity:{{i.check}}" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+          <span style="flex:1;font-size:14.5px;font-weight:600">{{i.name}}</span>
+          <sc-if value="{{i.allergy}}" hint-placeholder-val="{{false}}"><span style="padding:4px 8px;border-radius:99px;background:rgba(239,68,68,0.14);color:#ef4444;font-size:11.5px;font-weight:800">Alergia</span></sc-if>
+        </div>
+      </sc-for>
+    </section>
+    <div><div style="font-size:12px;color:{{t.text2}};font-weight:700;margin-bottom:8px">Líquido</div><div style="display:flex;gap:8px;flex-wrap:wrap"><span style="height:36px;padding:0 14px;border-radius:99px;background:{{t.pillOn}};color:{{t.pillOnText}};font-size:13px;font-weight:700;display:flex;align-items:center">Leite vegetal</span><span style="height:36px;padding:0 14px;border-radius:99px;border:1px solid {{t.border}};font-size:13px;display:flex;align-items:center;color:{{t.text2}}">Água</span><span style="height:36px;padding:0 14px;border-radius:99px;border:1px solid {{t.border}};font-size:13px;display:flex;align-items:center;color:{{t.text2}}">Suco</span></div></div>
+    <div><div style="font-size:12px;color:{{t.text2}};font-weight:700;margin-bottom:8px">Algum pedido?</div><div style="height:48px;border-radius:14px;background:{{t.field}};border:1px solid {{t.border}};padding:0 14px;display:flex;align-items:center;font-size:14px;color:{{t.text3}}">Ex.: bem gelado, com mais proteína</div></div>
+  </div>
+  <div style="position:absolute;left:0;right:0;bottom:96px;padding:14px 20px;background:{{t.screenSolid}};border-top:1px solid {{t.border}}"><button style="width:100%;height:54px;border-radius:18px;border:0;background:linear-gradient(135deg,#c86bbf,#9a4893);color:#ffffff;font-size:15px;font-weight:700">Criar shake · 2 de 3 scans este mês</button></div>
+
+  <nav style="position:absolute;left:0;right:0;bottom:0;height:96px;background:{{t.tab}};border-top:1px solid {{t.border}};display:flex;align-items:flex-start;justify-content:space-around;padding-top:12px;box-sizing:border-box">
+    <sc-for list="{{t.tabs}}" as="b" hint-placeholder-count="5">
+      <sc-if value="{{b.center}}" hint-placeholder-val="{{false}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:-30px">
+          <span style="width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#c86bbf,#9a4893);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 5px {{t.screenSolid}},0 12px 26px rgba(154,72,147,0.45)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"></path></svg></span>
+          <span style="font-size:11px;font-weight:700;color:{{t.text}}">Registrar</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{b.plain}}" hint-placeholder-val="{{true}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px;width:60px">
+          <span style="width:24px;height:24px;border-radius:8px;border:2px solid {{b.color}};box-sizing:border-box;background:{{b.fill}}"></span>
+          <span style="font-size:11px;font-weight:{{b.weight}};color:{{b.color}}">{{b.label}}</span>
+        </div>
+      </sc-if>
+    </sc-for>
+  </nav>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)', field: 'rgba(255,255,255,0.06)', sheet: '#4f2a4d', dim: 'rgba(18,6,16,0.62)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)',
+      pillOn: '#ffffff', pillOnText: '#2b1429', segBg: 'rgba(255,255,255,0.06)', accentText: '#f6c2ef', accentBg: 'rgba(240,168,232,0.14)',
+      tab: 'rgba(36,16,34,0.96)', chat: 'rgba(255,255,255,0.06)'
+    };
+    const light = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)', field: '#ffffff', sheet: '#ffffff', dim: 'rgba(43,20,41,0.38)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)',
+      pillOn: '#2b1429', pillOnText: '#ffffff', segBg: 'rgba(43,20,41,0.05)', accentText: '#7d3577', accentBg: 'rgba(154,72,147,0.10)',
+      tab: 'rgba(255,255,255,0.97)', chat: '#f5f5f7'
+    };
+        const sep = '1px solid rgba(168,136,165,0.16)';
+    const it = (name, on, allergy, i) => ({ name, allergy, top: i ? sep : '0', bg: on ? '#fde7fa' : 'transparent', border: on ? '0' : '1.5px solid #a888a5', check: on ? 1 : 0 });
+    const data = { items: [ it('Morangos',1,false,0), it('Bananas',1,false,1), it('Iogurte grego',0,true,1), it('Espinafre',1,false,1), it('Aveia',1,false,1), it('Pasta de amendoim',1,false,1), it('Queijo (não vai em shake)',0,false,1) ] };
+
+    const themes = [dark, light];
+    const labels = ['Início','Diário',null,'Pulse AI','Perfil'];
+    themes.forEach(t => { t.tabs = labels.map((l,i) => l === null ? {plain:false, center:true} : {plain:true, center:false, label:l, color: i === 3 ? '#c86bbf' : t.text3, fill: i === 3 ? 'rgba(200,107,191,0.25)' : 'transparent', weight: i === 3 ? '800' : '500'}); });
+    return Object.assign({ themes }, data);
+  }
+}
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // apps/mobile/src/features/diet/today/TodayCard.tsx
-// CP-N3.3 (Tarefa 3) — Card "Hoje" da Home, entre os anéis (home.rings) e a
+// CP-N3.3 (Tarefa 3) — Card "Hoje" da Home, entre o card do dia (home.goals) e a
 // sequência (home.streak). Três estados:
 //
 // • Com dieta (formatos com refeições): até HOME_TODAY_CARD_MAX_MEALS
@@ -28,18 +28,19 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import {
+  DIET_PORTION_FULL,
   HOME_TODAY_CARD_MAX_MEALS,
-  borderRadius,
   fontSizes,
   fonts,
   fontWeights,
+  isDietPortionFraction,
   localHour,
   mealSlotForLocalHour,
   selectTodayCardMeals,
   sizes,
   spacing,
+  surface,
   textLines,
   type LocalDate,
   type NutrientTotals,
@@ -63,6 +64,11 @@ import { findDayOption, type DietDayMealView } from '../marking/dietDayView';
 import { useDietDayView } from '../marking/useDietDay';
 import { useDietMarkTexts } from '../marking/useDietMarkTexts';
 import { useDietMealMarker } from '../marking/useDietMealMarker';
+import { DIET_PORTION_LABELS } from '../marking/dietMarkLabels';
+import { CompactButton } from '../../../components/surface/Buttons';
+import { IconSquare } from '../../../components/surface/IconSquare';
+import { ListRowTime } from '../../../components/surface/ListRow';
+import { SurfaceCard } from '../../../components/surface/SurfaceCard';
 import { notifyTutorialAnchorLayout } from '../../tutorial/tutorialRegistry';
 import { clearTodayInviteDismissal, dismissTodayInvite, useTodayInviteDismissed } from './todayInvite';
 
@@ -112,52 +118,46 @@ export function TodayCard({ style }: TodayCardProps) {
   const [sheetMealId, setSheetMealId] = useState<string | null>(null);
   const inviteDismissed = useTodayInviteDismissed(userId);
 
+  const palette = colors.surface;
   const styles = StyleSheet.create({
+    card: { gap: spacing.sm },
     header: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'baseline',
       justifyContent: 'space-between',
       gap: spacing.md,
     },
     title: {
+      flexShrink: 1,
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: fontSizes.md,
+      fontSize: surface.type.sectionTitle,
+      lineHeight: surface.type.sectionTitleLineHeight,
       fontWeight: fontWeights.bold,
     },
+    headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
+    count: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    seeAll: { minHeight: sizes.touchTarget, justifyContent: 'center' },
+    seeAllText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+    hint: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.caption, marginTop: -spacing.md },
     reserved: { minHeight: sizes.control * HOME_TODAY_CARD_MAX_MEALS },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.md,
+      gap: spacing.lg,
       minHeight: sizes.control,
-      paddingVertical: spacing.sm,
+      paddingVertical: surface.list.rowPaddingY,
+      borderTopWidth: sizes.hairline,
+      borderTopColor: palette.divider,
     },
-    time: {
-      color: colors.text.secondary,
-      fontFamily: fonts.mono,
-      fontSize: fontSizes.xs,
-      minWidth: sizes.iconXl,
-    },
-    name: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md },
-    nameDone: { color: colors.text.secondary },
-    badge: {
-      minWidth: sizes.iconMd,
-      paddingHorizontal: spacing.sm,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      backgroundColor: colors.overlay.plum[8],
-    },
-    badgeText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
-    },
-    kcal: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: fontSizes.xs },
-    state: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.xs },
+    texts: { flex: 1, minWidth: 0, gap: spacing.xs },
+    name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
+    detail: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: surface.type.caption },
+    partial: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: palette.partialFill },
+    partialText: { color: palette.partialText, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
     macros: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
     macro: { gap: spacing.xs },
+    state: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.xs },
     macroValue: {
       color: colors.text.primary,
       fontFamily: fonts.mono,
@@ -233,6 +233,53 @@ export function TodayCard({ style }: TodayCardProps) {
     [marker, pressRow, today]
   );
 
+  // CP-R1 — a primeira pendente (as pendentes vêm primeiro, por horário) é a
+  // "Próxima": ganha o botão Marcar, que faz o mesmo que tocar na linha.
+  const nextMealId = meals.find(meal => meal.mark === null)?.meal.id ?? null;
+  const dayMeals = view ? view.meals.filter(meal => meal.meal.inDayType) : [];
+  const doneCount = dayMeals.filter(meal => meal.mark !== null).length;
+
+  /** Fração comida (¼ ½ ¾) de uma marcação "em parte"; null = inteira ou sem porção. */
+  const partialFraction = (meal: DietDayMealView): number | null => {
+    const fraction = meal.mark?.portionFraction ?? null;
+    return isDietPortionFraction(fraction) && fraction !== DIET_PORTION_FULL ? fraction : null;
+  };
+
+  const renderTrailing = (meal: DietDayMealView) => {
+    const idBase = `${TEST_ID}-meal-${meal.meal.id}`;
+    if (meal.mark) {
+      if (meal.mark.phase !== 'server' || meal.mark.status === 'skipped') return null;
+      const fraction = partialFraction(meal);
+      if (fraction !== null && isDietPortionFraction(fraction)) {
+        return (
+          <View testID={`${idBase}-done`}>
+            <IconSquare size="md" colors={{ bg: palette.track, fg: palette.partialText }}>
+              <View style={[styles.partial, { height: surface.square.md.size * fraction }]} />
+              <Text style={styles.partialText} maxFontSizeMultiplier={surface.type.maxFontScale}>
+                {t(DIET_PORTION_LABELS[fraction].label)}
+              </Text>
+            </IconSquare>
+          </View>
+        );
+      }
+      return (
+        <View testID={`${idBase}-done`}>
+          <IconSquare size="md" colors={{ bg: palette.markedBg, fg: palette.markedText }} icon="check" />
+        </View>
+      );
+    }
+    if (meal.meal.id === nextMealId) {
+      return (
+        <CompactButton
+          label={t('dietMark.actions.mark')}
+          onPress={() => marker.tap(meal, today)}
+          testID={`${idBase}-mark`}
+        />
+      );
+    }
+    return <IconSquare size="md" dashed testID={`${idBase}-pending`} />;
+  };
+
   const renderRow = (meal: DietDayMealView) => {
     const option = meal.mark ? findDayOption(meal.meal, meal.mark.optionId) : meal.tapOption;
     const totals = meal.mark ? meal.mark.totals : (meal.tapOption?.totals ?? null);
@@ -250,6 +297,25 @@ export function TodayCard({ style }: TodayCardProps) {
           { name: 'more', label: t('dietMark.actions.more') },
         ];
     const busy = meal.mark?.phase === 'sending';
+    const kcal = totals && meal.mark?.status !== 'skipped' ? t('dietMark.kcal', { value: formatKcal(totals.calories) }) : null;
+    // Linha de baixo: marcada → o estado ("Opção A · ½", "Pulei", "Aguardando
+    // envio"…); pendente → "Próxima" (só a primeira), a opção e as kcal.
+    const detailParts = meal.mark
+      ? [
+          meal.mark.phase === 'queued'
+            ? t('dietMark.status.pendingSync')
+            : meal.mark.phase === 'sending'
+              ? t('dietMark.status.sending')
+              : texts.markStateText(meal, meal.mark),
+          meal.mark.phase === 'server' ? kcal : null,
+        ]
+      : [
+          meal.meal.id === nextMealId ? t('dietToday.next') : null,
+          option ? t('dietMark.optionName', { letter: texts.optionLetter(option.label) }) : null,
+          kcal,
+        ];
+    const detail = detailParts.filter((part): part is string => Boolean(part)).join(t('dietMark.separator'));
+    const showsStateText = meal.mark !== null && !(meal.mark.phase === 'server' && meal.mark.status !== 'skipped');
     return (
       <Pressable
         key={meal.meal.id}
@@ -263,49 +329,48 @@ export function TodayCard({ style }: TodayCardProps) {
         accessibilityActions={actions}
         onAccessibilityAction={event => onRowAction(meal, event)}
       >
-        <Text style={styles.time}>{time ?? ''}</Text>
-        <Text style={[styles.name, done && styles.nameDone]} numberOfLines={textLines.single}>
-          {meal.meal.name}
-        </Text>
-        {option && meal.mark?.status !== 'skipped' && meal.mark?.status !== 'deviated' ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{texts.optionLetter(option.label)}</Text>
-          </View>
-        ) : null}
-        {totals && meal.mark?.status !== 'skipped' ? (
-          <Text style={styles.kcal}>
-            {t('dietMark.kcal', { value: formatKcal(totals.calories) })}
+        <ListRowTime value={time ?? ''} />
+        <View style={styles.texts}>
+          <Text style={styles.name} numberOfLines={textLines.single}>
+            {meal.meal.name}
           </Text>
-        ) : null}
-        {meal.mark ? (
-          meal.mark.phase === 'server' && meal.mark.status !== 'skipped' ? (
-            <Ionicons
-              name="checkmark-circle"
-              size={sizes.iconMd}
-              color={colors.brand.pulse}
-              testID={`${TEST_ID}-meal-${meal.meal.id}-done`}
-            />
-          ) : (
-            <Text style={styles.state} testID={`${TEST_ID}-meal-${meal.meal.id}-state`}>
-              {meal.mark.phase === 'queued'
-                ? t('dietMark.status.pendingSync')
-                : meal.mark.phase === 'sending'
-                  ? t('dietMark.status.sending')
-                  : texts.markStateText(meal, meal.mark)}
+          {detail ? (
+            <Text
+              style={styles.detail}
+              numberOfLines={textLines.single}
+              testID={showsStateText ? `${TEST_ID}-meal-${meal.meal.id}-state` : undefined}
+            >
+              {detail}
             </Text>
-          )
-        ) : (
-          <Ionicons name="ellipse-outline" size={sizes.iconMd} color={colors.text.secondary} />
-        )}
+          ) : null}
+        </View>
+        {renderTrailing(meal)}
       </Pressable>
     );
   };
 
-  const header = (
+  const header = (withProgress: boolean) => (
     <View style={styles.header}>
       <Text style={styles.title} accessibilityRole="header">
         {t('dietToday.title')}
       </Text>
+      {withProgress ? (
+        <View style={styles.headerRight}>
+          <Text style={styles.count} testID={`${TEST_ID}-progress`}>
+            {t('dietToday.progress', { done: doneCount, total: dayMeals.length })}
+            {t('dietMark.separator')}
+          </Text>
+          <Pressable
+            testID={`${TEST_ID}-see-all`}
+            accessibilityRole="button"
+            onPress={openDiaryToday}
+            hitSlop={SEE_ALL_HIT_SLOP}
+            style={styles.seeAll}
+          >
+            <Text style={styles.seeAllText}>{t('dietToday.seeAll')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -313,8 +378,9 @@ export function TodayCard({ style }: TodayCardProps) {
   if (status === 'noDiet') {
     if (inviteDismissed) return null;
     return (
-      <View style={[form.card, style]} onLayout={remeasureAnchorsBelow} testID={`${TEST_ID}-invite`}>
-        {header}
+      <View style={style} onLayout={remeasureAnchorsBelow} testID={`${TEST_ID}-invite`}>
+        <SurfaceCard style={styles.card}>
+        {header(false)}
         <Text style={form.note}>{t('dietToday.invite.body')}</Text>
         <View style={styles.actionsRow}>
           <Pressable
@@ -336,6 +402,7 @@ export function TodayCard({ style }: TodayCardProps) {
             <Text style={form.buttonText}>{t('dietToday.invite.notNow')}</Text>
           </Pressable>
         </View>
+        </SurfaceCard>
       </View>
     );
   }
@@ -352,8 +419,9 @@ export function TodayCard({ style }: TodayCardProps) {
       </View>
     );
     return (
-      <View style={[form.card, style]} onLayout={remeasureAnchorsBelow} testID={`${TEST_ID}-goals`}>
-        {header}
+      <View style={style} onLayout={remeasureAnchorsBelow} testID={`${TEST_ID}-goals`}>
+        <SurfaceCard style={styles.card}>
+        {header(false)}
         <Text style={form.note}>
           {t('dietToday.goals.left', { value: formatKcal(left.calories) })}
         </Text>
@@ -366,6 +434,7 @@ export function TodayCard({ style }: TodayCardProps) {
         >
           <Text style={form.buttonText}>{t('dietToday.goals.quickLog')}</Text>
         </Pressable>
+        </SurfaceCard>
       </View>
     );
   }
@@ -377,10 +446,12 @@ export function TodayCard({ style }: TodayCardProps) {
     if (inviteDismissed && !plan) return null;
     return (
       <View
-        style={[form.card, styles.reserved, style]} onLayout={remeasureAnchorsBelow}
+        style={style}
+        onLayout={remeasureAnchorsBelow}
         testID={`${TEST_ID}-${status === 'unavailable' ? 'unavailable' : 'loading'}`}
       >
-        {header}
+        <SurfaceCard style={[styles.card, styles.reserved]}>
+        {header(false)}
         {status === 'unavailable' ? (
           <>
             <Text style={form.note}>{t('dietToday.unavailable')}</Text>
@@ -389,27 +460,25 @@ export function TodayCard({ style }: TodayCardProps) {
             </Pressable>
           </>
         ) : null}
+        </SurfaceCard>
       </View>
     );
   }
 
   // ── Com dieta ─────────────────────────────────────────────────────────────
   return (
-    <View style={[form.card, style]} onLayout={remeasureAnchorsBelow} testID={TEST_ID}>
-      {header}
-      {meals.length === 0 ? (
-        <Text style={form.note}>{t('dietToday.empty')}</Text>
-      ) : (
-        meals.map(renderRow)
-      )}
-      <Pressable
-        testID={`${TEST_ID}-see-all`}
-        accessibilityRole="button"
-        onPress={openDiaryToday}
-        style={form.iconButton}
-      >
-        <Text style={form.linkText}>{t('dietToday.seeAll')}</Text>
-      </Pressable>
+    <View style={style} onLayout={remeasureAnchorsBelow} testID={TEST_ID}>
+      <SurfaceCard style={styles.card}>
+        {header(true)}
+        {meals.length === 0 ? (
+          <Text style={form.note}>{t('dietToday.empty')}</Text>
+        ) : (
+          <>
+            <Text style={styles.hint}>{t('dietToday.hint')}</Text>
+            <View>{meals.map(renderRow)}</View>
+          </>
+        )}
+      </SurfaceCard>
       <DietMarkSheet
         visible={sheetView !== null}
         view={sheetView}
@@ -423,3 +492,5 @@ export function TodayCard({ style }: TodayCardProps) {
     </View>
   );
 }
+
+const SEE_ALL_HIT_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: spacing.sm };

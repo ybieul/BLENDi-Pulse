@@ -252,7 +252,7 @@ describe('CP-C2 — regras de texto do roteiro (Jon)', () => {
   });
 
   it('nutrição como estimativa nas etapas que falam de valores', () => {
-    for (const id of ['home.rings', 'pulseAi.input', 'diet.planTotals', 'diet.previewTotal']) {
+    for (const id of ['home.goals', 'pulseAi.input', 'diet.planTotals', 'diet.previewTotal']) {
       assert.match(step(id).text.en.body, /estimate/i, id);
       assert.match(step(id).text['pt-BR'].body, /estimativa/i, id);
     }
@@ -301,6 +301,9 @@ const V3_STEP_IDS = [
   'me.preferences', 'me.replay', 'me.planPro', 'me.planFree', 'end.done',
 ];
 
+/** CP-R1 — etapas que entraram na versão 5 do roteiro. */
+const V5_STEP_IDS = ['home.goals'];
+
 function parsedContent() {
   const parsed = parseTutorialContent(TUTORIAL_CONTENT);
   assert.ok(parsed);
@@ -308,8 +311,8 @@ function parsedContent() {
 }
 
 describe('CP-N3.5 — roteiro v4', () => {
-  it('contentVersion 4 e schemaVersion atual', () => {
-    assert.equal(TUTORIAL_CONTENT.contentVersion, 4);
+  it('contentVersion 5 (CP-R1) e schemaVersion atual', () => {
+    assert.equal(TUTORIAL_CONTENT.contentVersion, 5);
     assert.equal(TUTORIAL_CONTENT.schemaVersion, TUTORIAL_SCHEMA_VERSION);
   });
 
@@ -338,13 +341,37 @@ describe('CP-N3.5 — roteiro v4', () => {
     assert.deepEqual(only, ['end.done', 'home.welcome']);
   });
 
-  it('nenhum id do v3 sumiu; id aposentado nunca volta; ids novos entram na versão 4', () => {
+  it('nenhum id do v3 sumiu sem ir para as aposentadas; id aposentado nunca volta; ids novos entram na 4 ou na 5', () => {
     const ids = new Set(parsedContent().steps.map(item => item.id));
-    for (const id of V3_STEP_IDS) assert.ok(ids.has(id), `${id} saiu do roteiro: mova para TUTORIAL_RETIRED_STEP_IDS`);
+    const retired = new Set<string>(TUTORIAL_RETIRED_STEP_IDS);
+    for (const id of V3_STEP_IDS) {
+      assert.ok(ids.has(id) || retired.has(id), `${id} saiu do roteiro: mova para TUTORIAL_RETIRED_STEP_IDS`);
+    }
     for (const id of TUTORIAL_RETIRED_STEP_IDS) assert.equal(ids.has(id), false, id);
     for (const item of parsedContent().steps) {
-      if (!V3_STEP_IDS.includes(item.id)) assert.equal(item.addedInVersion, 4, item.id);
+      if (V3_STEP_IDS.includes(item.id)) continue;
+      // CP-R1: home.goals (no lugar de home.rings) entrou na versão 5.
+      assert.equal(item.addedInVersion, V5_STEP_IDS.includes(item.id) ? 5 : 4, item.id);
     }
+  });
+
+  // CP-R1 — anéis viraram barras no hero da Home: id e âncora novos (CP-D2).
+  it('home.rings aposentado e home.goals no lugar, com âncora nova e o texto do card do dia', () => {
+    const steps = parsedContent().steps;
+    assert.ok((TUTORIAL_RETIRED_STEP_IDS as readonly string[]).includes('home.rings'));
+    assert.equal(steps.some(item => item.id === 'home.rings' || item.anchor === 'home.rings'), false);
+    const goals = steps.find(item => item.id === 'home.goals');
+    assert.equal(goals?.anchor, 'home.goals');
+    assert.match(goals?.text['pt-BR'].body ?? '', /barras de proteína, carboidratos e gordura/);
+    assert.match(goals?.text.en.body ?? '', /bars for protein, carbs and fat/);
+    assert.doesNotMatch(goals?.text['pt-BR'].body ?? '', /anéis/);
+  });
+
+  it('home.streak: a sequência conta qualquer registro do dia, não só blend', () => {
+    const streak = parsedContent().steps.find(item => item.id === 'home.streak');
+    assert.match(streak?.text['pt-BR'].body ?? '', /refeição, blend, água ou suplemento/);
+    assert.match(streak?.text.en.body ?? '', /a meal, a blend, water or a supplement/);
+    assert.doesNotMatch(streak?.text['pt-BR'].body ?? '', /um blend por dia|sem blend/);
   });
 
   it('etapas da dieta: sem dieta vê os formatos, com dieta vê o card Hoje e a tela', () => {
@@ -402,9 +429,12 @@ describe('CP-N3.5 — builds antigos (schemaVersion 1)', () => {
     );
     const byId = new Map(current.steps.map(item => [item.id, item]));
     for (const item of legacy.steps) assert.deepEqual(item.text, byId.get(item.id)!.text, item.id);
-    // Todos os ids que o app antigo mostrava continuam lá (progresso compatível).
+    // Todos os ids que o app antigo mostrava continuam lá, menos os aposentados
+    // (CP-R1: home.rings). O aposentado some do tour do app antigo (como no
+    // CP-D2), mas o progresso continua compatível: a API aceita o id no PATCH.
     const legacyIds = new Set(legacy.steps.map(item => item.id));
-    for (const id of V3_STEP_IDS) assert.ok(legacyIds.has(id), id);
+    const retired = new Set<string>(TUTORIAL_RETIRED_STEP_IDS);
+    for (const id of V3_STEP_IDS) assert.equal(legacyIds.has(id), !retired.has(id), id);
   });
 
   it('versão pelo cabeçalho: ausente/inválido/antigo = 1; atual ou maior = atual', () => {

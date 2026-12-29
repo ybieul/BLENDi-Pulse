@@ -1,9 +1,9 @@
 // CP-N2.1 — ‹ data › com "Hoje". Limites: hoje (sem futuro) e `oldest`, o dia
 // mais antigo que o plano abre (CP-N4.1; padrão: a janela de escrita).
+// CP-R1 — redesign: setas e título compactos (mockup Diário), cores do kit.
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { addDays, borderRadius, fontSizes, fonts, fontWeights, opacities, sizes, spacing, textLines, type LocalDate } from '@blendi/shared';
+import { addDays, fonts, fontWeights, opacities, sizes, spacing, surface, textLines, type LocalDate } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -13,6 +13,7 @@ import {
   canGoToPreviousDay,
   diaryDateTitle,
 } from '../../features/diary/diaryDay.utils';
+import { AppIcon } from '../surface/icons';
 
 export interface DiaryDateNavigatorProps {
   date: LocalDate;
@@ -32,12 +33,12 @@ export function DiaryDateNavigator({ date, today, oldest, onChange }: DiaryDateN
   const canPrevious = canGoToPreviousDay(date, today, oldest);
   const canNext = canGoToNextDay(date, today);
 
+  const palette = colors.surface;
   const styles = StyleSheet.create({
-    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     arrow: {
       width: sizes.touchTarget,
       height: sizes.touchTarget,
-      borderRadius: borderRadius.full,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -46,23 +47,22 @@ export function DiaryDateNavigator({ date, today, oldest, onChange }: DiaryDateN
       flex: 1,
       textAlign: 'center',
       color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.lg,
+      fontFamily: fonts.body,
+      fontSize: surface.type.body,
       fontWeight: fontWeights.bold,
     },
     todayButton: {
-      paddingHorizontal: spacing.lg,
-      minHeight: spacing['4xl'],
+      paddingHorizontal: surface.pill.paddingXSm,
+      minHeight: surface.pill.heightSm,
       justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      borderWidth: sizes.hairline,
-      borderColor: colors.brand.pulse,
+      borderRadius: surface.button.compactRadius,
+      backgroundColor: palette.accentBg,
     },
     todayLabel: {
-      color: colors.brand.pulse,
+      color: palette.accentText,
       fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
+      fontSize: surface.type.body,
+      fontWeight: fontWeights.bold,
     },
     todaySlot: { minWidth: spacing['7xl'], alignItems: 'flex-end' },
   });
@@ -79,7 +79,7 @@ export function DiaryDateNavigator({ date, today, oldest, onChange }: DiaryDateN
         style={[styles.arrow, !canPrevious && styles.arrowDisabled]}
         hitSlop={spacing.sm}
       >
-        <Ionicons name="chevron-back" size={sizes.iconLg} color={colors.text.primary} />
+        <AppIcon name="back" size={sizes.iconMd} color={colors.text.primary} />
       </Pressable>
 
       <Text
@@ -102,7 +102,7 @@ export function DiaryDateNavigator({ date, today, oldest, onChange }: DiaryDateN
         style={[styles.arrow, !canNext && styles.arrowDisabled]}
         hitSlop={spacing.sm}
       >
-        <Ionicons name="chevron-forward" size={sizes.iconLg} color={colors.text.primary} />
+        <AppIcon name="forward" size={sizes.iconMd} color={colors.text.primary} />
       </Pressable>
 
       <View style={styles.todaySlot}>

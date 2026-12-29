@@ -22,7 +22,7 @@ import type { TutorialContentInput } from '../schemas/tutorial';
  * antigo que ainda mostra a etapa não perde o "visto" (senão o modo novidades
  * reabriria a cada sessão). Ao tirar uma etapa do roteiro, o id vem para cá.
  */
-export const TUTORIAL_RETIRED_STEP_IDS = ['home.dailyRecipe', 'pulseAi.pantry', 'pulseAi.pantryPro'] as const;
+export const TUTORIAL_RETIRED_STEP_IDS = ['home.dailyRecipe', 'pulseAi.pantry', 'pulseAi.pantryPro', 'home.rings'] as const;
 
 export const TUTORIAL_CONTENT: TutorialContentInput = {
   schemaVersion: 2,
@@ -38,7 +38,14 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
   // de home.welcome, home.rings, track.history, track.shoppingLists,
   // me.goals, me.replay e end.done; `order` renumerado por tema. Nenhum id
   // saiu. Builds antigos recebem a conversão toLegacyTutorialContent.
-  contentVersion: 4,
+  // 5 (CP-R1): o hero da Home trocou os anéis de macro por barras (card do
+  // dia com calorias, barras de macro e água). Regra do CP-D2: âncora que
+  // muda de forma se aposenta. home.rings saiu (TUTORIAL_RETIRED_STEP_IDS) e
+  // entrou home.goals, com âncora nova: o app antigo, que ainda tem os anéis,
+  // não conhece a âncora e pula a etapa em vez de mostrar o texto novo sobre
+  // a tela antiga. Texto de home.streak corrigido (a sequência conta qualquer
+  // registro do dia, não só blend).
+  contentVersion: 5,
   whatsNewIntro: {
     en: {
       title: 'What Is New',
@@ -125,20 +132,21 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       },
     },
     {
-      id: 'home.rings',
+      id: 'home.goals',
       order: 50,
       screen: 'Home',
       topic: 'home',
-      anchor: 'home.rings',
-      addedInVersion: 1,
+      // Âncora nova (CP-R1): o app antigo, com os anéis, pula a etapa.
+      anchor: 'home.goals',
+      addedInVersion: 5,
       text: {
         en: {
-          title: 'Your Daily Rings',
-          body: 'The rings compare your protein, carbs, calories and water with your daily targets. They fill as you log meals, blends and water and start over every day. Nutrition values are estimates. Change your targets in Me, under My Goals.',
+          title: 'Your Day',
+          body: 'This card shows how many calories you still have for today, with bars for protein, carbs and fat and your water below. They fill as you log meals, blends and water and start over every day. Nutrition values are estimates. Change your targets in Me, under My Goals.',
         },
         'pt-BR': {
-          title: 'Seus anéis do dia',
-          body: 'Os anéis comparam proteína, carboidratos, calorias e água com as suas metas do dia. Eles enchem conforme você registra refeições, blends e água e recomeçam todo dia. Os valores nutricionais são estimativas. Mude as metas em Perfil, em Minhas metas.',
+          title: 'Seu dia',
+          body: 'Este card mostra quantas calorias ainda faltam hoje, com barras de proteína, carboidratos e gordura e a sua água embaixo. Elas enchem conforme você registra refeições, blends e água e recomeçam todo dia. Os valores nutricionais são estimativas. Mude as metas em Perfil, em Minhas metas.',
         },
       },
     },
@@ -152,11 +160,11 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       text: {
         en: {
           title: 'Your Streak',
-          body: 'Your streak counts the days in a row with at least one logged blend. Log one blend a day to keep it going. If a whole day passes without a blend, it starts again from zero.',
+          body: 'Your streak counts the days in a row with at least one log: a meal, a blend, water or a supplement. Log something every day to keep it going. If a whole day passes without any log, it starts again from zero.',
         },
         'pt-BR': {
           title: 'Sua sequência',
-          body: 'A sequência conta os dias seguidos com pelo menos um blend registrado. Registre um blend por dia para mantê-la. Se um dia inteiro passar sem blend, ela volta para zero.',
+          body: 'A sequência conta os dias seguidos com pelo menos um registro: refeição, blend, água ou suplemento. Registre algo todo dia para mantê-la. Se um dia inteiro passar sem nenhum registro, ela volta para zero.',
         },
       },
     },

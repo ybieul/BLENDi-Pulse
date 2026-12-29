@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { dataviz, darkDataviz, lightDataviz, type DatavizPalette } from './datavizTokens';
+import { darkSurface, lightSurface, surface, surfaceShadows, type SurfacePalette } from './surfaceTokens';
 
 // ─── Cores ───────────────────────────────────────────────────────────────────
 
@@ -375,6 +376,8 @@ export interface Colors {
   decorative: typeof decorative;
   /** CP-N4.1 — superfícies, séries e escalas dos gráficos (datavizTokens.ts). */
   dataviz: DatavizPalette;
+  /** CP-R1 — superfícies do redesign: hero, controles, folha, abas (surfaceTokens.ts). */
+  surface: SurfacePalette;
 }
 
 /** Tema claro (fundo branco, superfícies cinza claro). */
@@ -388,6 +391,7 @@ export const lightColors: Colors = {
   thirdParty,
   decorative,
   dataviz: lightDataviz,
+  surface: lightSurface,
   text: lightText,
   background: lightBackground,
   overlay: { ...sharedOverlay, plum: overlayPlumBase, white: overlayWhiteBase },
@@ -404,6 +408,7 @@ export const darkColors: Colors = {
   thirdParty,
   decorative,
   dataviz: darkDataviz,
+  surface: darkSurface,
   text: darkText,
   background: darkBackground,
   // Direção invertida: no escuro, `.plum` passa a resolver pra escala branca
@@ -604,6 +609,8 @@ export const tokens = {
   sheetMotion,
   timeWheel,
   dataviz,
+  surface,
+  surfaceShadows,
 } as const;
 
 // ─── Tipos inferidos ──────────────────────────────────────────────────────────

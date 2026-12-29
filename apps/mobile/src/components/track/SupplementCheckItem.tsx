@@ -7,11 +7,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
 import {
-  borderRadius,
   fonts,
   fontSizes,
   fontWeights,
@@ -19,14 +17,17 @@ import {
   opacities,
   sizes,
   spacing,
+  surface,
 } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import type { SupplementStackRow } from '../../features/diary/supplementQueue.utils';
+import { AppIcon } from '../surface/icons';
 
-const SECONDARY_TEXT_OPACITY = 0.6;
-const CHECK_CIRCLE_SIZE = spacing['2xl'] + spacing.md;
-const CHECK_CIRCLE_BORDER_WIDTH = spacing.xs;
+// CP-R1 — check quadrado do kit (mockup Diário): 26 pt + hitSlop = 44+ de toque.
+const CHECK_CIRCLE_SIZE = surface.square.xs.size;
+const CHECK_CIRCLE_RADIUS = surface.square.xs.radius;
+const CHECK_CIRCLE_BORDER_WIDTH = surface.stroke.radio;
 const ITEM_HEIGHT = spacing['7xl'];
 const ITEM_PADDING = spacing.lg + spacing.xs;
 const CHECK_ICON_SIZE = sizes.iconSm;
@@ -72,9 +73,11 @@ export function SupplementCheckItem({
   isCheckPending = false,
 }: SupplementCheckItemProps) {
   const colors = useColors();
-  const CONTAINER_BACKGROUND = colors.overlay.plum[6];
-  const CONTAINER_BORDER = colors.overlay.plum[8];
-  const UNCHECKED_BORDER = colors.overlay.plum[25];
+  // CP-R1 — bloco interno do kit; marcado = fundo e check da marcação.
+  const palette = colors.surface;
+  const CONTAINER_BACKGROUND = palette.inner;
+  const CONTAINER_BORDER = palette.divider;
+  const UNCHECKED_BORDER = palette.radioOff;
 
   const { t } = useAppTranslation();
   const rawDailyTargetCount = (supplement as { dailyTargetCount?: unknown }).dailyTargetCount;
@@ -170,7 +173,7 @@ export function SupplementCheckItem({
       flexDirection: 'row',
       alignItems: 'center',
       minHeight: ITEM_HEIGHT,
-      borderRadius: borderRadius.md,
+      borderRadius: surface.inner.radius,
       borderWidth: sizes.hairline,
       borderColor: CONTAINER_BORDER,
       backgroundColor: CONTAINER_BACKGROUND,
@@ -189,13 +192,13 @@ export function SupplementCheckItem({
     checkCircle: {
       width: CHECK_CIRCLE_SIZE,
       height: CHECK_CIRCLE_SIZE,
-      borderRadius: CHECK_CIRCLE_SIZE / 2,
+      borderRadius: CHECK_CIRCLE_RADIUS,
       borderWidth: CHECK_CIRCLE_BORDER_WIDTH,
       alignItems: 'center',
       justifyContent: 'center',
     },
     countInsideText: {
-      color: colors.text.primary,
+      color: palette.markedText,
       fontFamily: fonts.body,
       fontSize: COUNT_INSIDE_SIZE,
       fontWeight: fontWeights.bold,
@@ -213,12 +216,11 @@ export function SupplementCheckItem({
       lineHeight: NAME_LINE_HEIGHT,
     },
     metaText: {
-      color: colors.text.primary,
+      color: palette.textMuted,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
       fontWeight: fontWeights.regular,
       lineHeight: META_LINE_HEIGHT,
-      opacity: SECONDARY_TEXT_OPACITY,
     },
     rightZone: {
       width: RIGHT_ZONE_WIDTH,
@@ -234,11 +236,11 @@ export function SupplementCheckItem({
       opacity: opacities.disabled,
     },
     progressCountTextPartial: {
-      color: colors.brand.pulse,
+      color: palette.accentText,
       opacity: FULL_OPACITY,
     },
     progressCountTextComplete: {
-      color: colors.feedback.success,
+      color: palette.tones.green.fg,
       opacity: FULL_OPACITY,
     },
     rightRow: {
@@ -272,18 +274,18 @@ export function SupplementCheckItem({
               {
                 borderColor: progressValue.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [UNCHECKED_BORDER, colors.brand.pulse],
+                  outputRange: [UNCHECKED_BORDER, palette.markedBg],
                 }),
                 backgroundColor: progressValue.interpolate({
                   inputRange: [0, 1],
-                  outputRange: ['transparent', colors.brand.pulse],
+                  outputRange: ['transparent', palette.markedBg],
                 }),
                 transform: [{ scale: progressScale }],
               },
             ]}
           >
             {isComplete ? (
-              <Ionicons name="checkmark" size={CHECK_ICON_SIZE} color={colors.text.primary} />
+              <AppIcon name="check" size={CHECK_ICON_SIZE} color={palette.markedText} />
             ) : consumedTodayCount > 0 ? (
               <Text style={styles.countInsideText}>{consumedTodayCount}</Text>
             ) : null}
@@ -303,13 +305,13 @@ export function SupplementCheckItem({
 
       <View style={[styles.rightZone, styles.rightRow]}>
         {supplement.pendingSync ? (
-          <Ionicons
+          <View
             testID={`supplement-pending-${supplement.supplementId}`}
-            name="cloud-offline-outline"
-            size={sizes.iconSm}
-            color={colors.text.secondary}
+            accessible
             accessibilityLabel={t('track.supplementPendingSync')}
-          />
+          >
+            <AppIcon name="offline" size={sizes.iconSm} color={palette.textMuted} />
+          </View>
         ) : null}
         <Animated.Text
           numberOfLines={1}

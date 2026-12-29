@@ -1,3 +1,5 @@
+// CP-R1 — redesign (mockup Diário): card do kit, título da seção com a
+// contagem à direita e "Gerenciar" como link; itens no bloco interno.
 import { useEffect, useRef } from 'react';
 import {
   Animated,
@@ -11,20 +13,16 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
-import {
-  fonts,
-  fontSizes,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
+import { fonts, fontWeights, sizes, spacing, surface } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import type { SupplementStackItem } from '../../services/supplementStack.service';
+import { SurfaceCard } from '../surface/SurfaceCard';
 import { SupplementCheckItem } from './SupplementCheckItem';
 
-const EMPTY_TEXT_OPACITY = 0.6;
-const PROGRESS_OPACITY = 0.6;
 const COMPLETION_SCALE = 1.15;
+// Link de texto: respiro até 44 pt de toque.
+const LINK_HIT_SLOP = { top: spacing.md, bottom: spacing.md, left: spacing.sm, right: spacing.sm };
 
 function triggerSuccessHaptic() {
   if (Platform.OS === 'web') {
@@ -51,7 +49,7 @@ function ItemSeparator() {
 
 const separatorStyles = StyleSheet.create({
   separator: {
-    height: spacing.md,
+    height: spacing.sm,
   },
 });
 
@@ -63,8 +61,7 @@ export function MyStackSection({
   isCheckPending = false,
 }: MyStackSectionProps) {
   const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[6];
-  const CARD_BORDER = colors.overlay.plum[8];
+  const palette = colors.surface;
 
   const { t } = useAppTranslation();
   const progressScale = useRef(new Animated.Value(1)).current;
@@ -81,16 +78,12 @@ export function MyStackSection({
       Animated.sequence([
         Animated.spring(progressScale, {
           toValue: COMPLETION_SCALE,
-          stiffness: 320,
-          damping: 16,
-          mass: 0.45,
+          ...surface.motion.waterSpringUp,
           useNativeDriver: true,
         }),
         Animated.spring(progressScale, {
           toValue: 1,
-          stiffness: 280,
-          damping: 18,
-          mass: 0.4,
+          ...surface.motion.waterSpringDown,
           useNativeDriver: true,
         }),
       ]).start();
@@ -117,14 +110,6 @@ export function MyStackSection({
   );
 
   const styles = StyleSheet.create({
-    card: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      backgroundColor: CARD_BACKGROUND,
-      padding: spacing.xl,
-      gap: spacing.lg,
-    },
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -140,26 +125,24 @@ export function MyStackSection({
     title: {
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: 16,
+      fontSize: surface.type.sectionTitle,
+      lineHeight: surface.type.sectionTitleLineHeight,
       fontWeight: fontWeights.bold,
-      lineHeight: 20,
     },
     progressText: {
-      color: colors.text.primary,
+      color: palette.textMuted,
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: surface.type.body,
       fontWeight: fontWeights.medium,
-      opacity: PROGRESS_OPACITY,
     },
     progressTextComplete: {
-      color: colors.feedback.success,
-      opacity: 1,
+      color: palette.tones.green.fg,
     },
     manageButton: {
-      color: colors.brand.pulse,
+      color: palette.accentText,
       fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
+      fontSize: surface.type.body,
+      fontWeight: fontWeights.bold,
     },
     emptyState: {
       flexDirection: 'row',
@@ -169,26 +152,27 @@ export function MyStackSection({
     },
     emptyText: {
       flex: 1,
-      color: colors.text.primary,
+      color: palette.textMuted,
       fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-      opacity: EMPTY_TEXT_OPACITY,
+      fontSize: surface.type.body,
+      lineHeight: surface.type.bodyLineHeight,
     },
     addLink: {
-      color: colors.brand.pulse,
+      color: palette.accentText,
       fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
+      fontSize: surface.type.body,
+      fontWeight: fontWeights.bold,
     },
+    link: { minHeight: sizes.iconMd, justifyContent: 'center' },
   });
 
   return (
-    <View style={styles.card}>
+    <SurfaceCard>
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>{t('track.myStack')}</Text>
+          <Text style={styles.title} accessibilityRole="header">
+            {t('track.myStack')}
+          </Text>
           {totalCount > 0 ? (
             <Animated.Text
               style={[
@@ -202,7 +186,7 @@ export function MyStackSection({
           ) : null}
         </View>
 
-        <Pressable accessibilityRole="button" onPress={onManage}>
+        <Pressable accessibilityRole="button" onPress={onManage} hitSlop={LINK_HIT_SLOP} style={styles.link}>
           <Text style={styles.manageButton}>{t('track.manageStack')}</Text>
         </Pressable>
       </View>
@@ -210,7 +194,7 @@ export function MyStackSection({
       {totalCount === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyText}>{t('track.noSupplements')}</Text>
-          <Pressable accessibilityRole="button" onPress={onManage}>
+          <Pressable accessibilityRole="button" onPress={onManage} hitSlop={LINK_HIT_SLOP} style={styles.link}>
             <Text style={styles.addLink}>{t('track.addSupplement')}</Text>
           </Pressable>
         </View>
@@ -223,6 +207,6 @@ export function MyStackSection({
           ItemSeparatorComponent={ItemSeparator}
         />
       )}
-    </View>
+    </SurfaceCard>
   );
 }

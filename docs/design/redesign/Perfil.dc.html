@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Perfil</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+input{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:1460px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="padding:58px 20px 130px;display:flex;flex-direction:column;gap:16px">
+    <section style="position:relative;overflow:hidden;border-radius:28px;padding:22px 20px;background:{{t.hero}};border:1px solid {{t.heroBorder}};color:{{t.heroText}}">
+      <div style="position:absolute;right:-70px;top:-70px;width:220px;height:220px;border-radius:50%;background:{{t.heroGlow}}"></div>
+      <div style="display:flex;align-items:center;gap:16px;position:relative">
+        <svg width="86" height="86" viewBox="0 0 86 86" aria-hidden="true"><circle cx="43" cy="43" r="39" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="5"></circle><circle cx="43" cy="43" r="39" fill="none" stroke="#ffd08a" stroke-width="5" stroke-linecap="round" stroke-dasharray="152 245" transform="rotate(-90 43 43)"></circle><circle cx="43" cy="43" r="31" fill="#c86bbf"></circle><text x="43" y="50" text-anchor="middle" font-family="Syne" font-weight="800" font-size="20" fill="#ffffff">GB</text></svg>
+        <div style="flex:1">
+          <div style="font-family:Syne,sans-serif;font-weight:800;font-size:24px;letter-spacing:-0.4px">Gabriel Barboza</div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="padding:3px 9px;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#2b1429;font-size:10.5px;font-weight:800;letter-spacing:0.8px">PRO</span><span style="font-size:13px;color:{{t.heroText2}}">BLENDi Pro+</span></div>
+          <div style="font-size:12.5px;color:{{t.heroText2}};margin-top:8px">Nível 7 · faltam 380 XP para o 8</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px;position:relative">
+        <div style="padding:12px;border-radius:16px;background:rgba(0,0,0,0.18)"><div style="font-family:Syne,sans-serif;font-weight:800;font-size:22px">12</div><div style="font-size:11.5px;color:{{t.heroText2}}">dias seguidos</div></div>
+        <div style="padding:12px;border-radius:16px;background:rgba(0,0,0,0.18)"><div style="font-family:Syne,sans-serif;font-weight:800;font-size:22px">27</div><div style="font-size:11.5px;color:{{t.heroText2}}">blends</div></div>
+        <div style="padding:12px;border-radius:16px;background:rgba(0,0,0,0.18)"><div style="font-family:Syne,sans-serif;font-weight:800;font-size:22px">1.240</div><div style="font-size:11.5px;color:{{t.heroText2}}">XP total</div></div>
+      </div>
+    </section>
+
+    <button style="border:1px solid {{t.border}};border-radius:22px;padding:16px;background:{{t.card}};display:flex;align-items:center;gap:14px;text-align:left;color:{{t.text}}">
+      <span style="width:46px;height:46px;border-radius:15px;background:{{t.accentBg}};display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.accentText}}" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-linecap="round"></path></svg></span>
+      <span style="flex:1"><span style="display:block;font-family:Syne,sans-serif;font-weight:700;font-size:16px">Relatório semanal</span><span style="display:block;font-size:12.5px;color:{{t.text2}};margin-top:3px">Semana constante, proteína quase lá.</span></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.text2}}" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    </button>
+
+    <section style="border-radius:22px;padding:16px;background:{{t.card}};border:1px solid {{t.border}}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:17px">Conquistas</h2><span style="font-size:12.5px;color:{{t.text2}}">9 de 24</span></div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px">
+        <sc-for list="{{badges}}" as="b" hint-placeholder-count="5"><div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:58px"><span style="width:52px;height:52px;border-radius:18px;background:{{b.bg}};border:{{b.border}};box-sizing:border-box;box-shadow:{{b.glow}};display:flex;align-items:center;justify-content:center;font-family:Syne,sans-serif;font-weight:800;font-size:16px;color:{{b.color}}">{{b.mark}}</span><span style="font-size:10.5px;color:{{t.text2}};text-align:center;line-height:1.2">{{b.name}}</span></div></sc-for>
+      </div>
+    </section>
+
+    <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+      <div>
+        <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;font-weight:700;color:{{t.text3}};margin:6px 4px 8px">{{g.title}}</div>
+        <section style="border-radius:22px;background:{{t.card}};border:1px solid {{t.border}};overflow:hidden">
+          <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+            <div style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-top:{{r.top}}">
+              <span style="width:32px;height:32px;border-radius:10px;background:{{r.bg}};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:{{r.color}}">{{r.mark}}</span>
+              <span style="flex:1;font-size:15px;font-weight:600">{{r.name}}</span>
+              <span style="font-size:13px;color:{{t.text2}}">{{r.value}}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{t.text3}}" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </div>
+          </sc-for>
+        </section>
+      </div>
+    </sc-for>
+    <div style="text-align:center;font-size:12px;color:{{t.text3}};margin-top:4px">BLENDi Pulse 1.0.0</div>
+  </div>
+
+  <nav style="position:absolute;left:0;right:0;bottom:0;height:96px;background:{{t.tab}};border-top:1px solid {{t.border}};display:flex;align-items:flex-start;justify-content:space-around;padding-top:12px;box-sizing:border-box">
+    <sc-for list="{{t.tabs}}" as="b" hint-placeholder-count="5">
+      <sc-if value="{{b.center}}" hint-placeholder-val="{{false}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:-30px">
+          <span style="width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#c86bbf,#9a4893);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 5px {{t.screenSolid}},0 12px 26px rgba(154,72,147,0.45)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"></path></svg></span>
+          <span style="font-size:11px;font-weight:700;color:{{t.text}}">Registrar</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{b.plain}}" hint-placeholder-val="{{true}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px;width:60px">
+          <span style="width:24px;height:24px;border-radius:8px;border:2px solid {{b.color}};box-sizing:border-box;background:{{b.fill}}"></span>
+          <span style="font-size:11px;font-weight:{{b.weight}};color:{{b.color}}">{{b.label}}</span>
+        </div>
+      </sc-if>
+    </sc-for>
+  </nav>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":1460}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)', field: 'rgba(255,255,255,0.06)', sheet: '#4f2a4d', dim: 'rgba(18,6,16,0.62)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)',
+      pillOn: '#ffffff', pillOnText: '#2b1429', segBg: 'rgba(255,255,255,0.06)', accentText: '#f6c2ef', accentBg: 'rgba(240,168,232,0.14)',
+      tab: 'rgba(36,16,34,0.96)', chat: 'rgba(255,255,255,0.06)'
+    };
+    const light = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)', field: '#ffffff', sheet: '#ffffff', dim: 'rgba(43,20,41,0.38)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)',
+      pillOn: '#2b1429', pillOnText: '#ffffff', segBg: 'rgba(43,20,41,0.05)', accentText: '#7d3577', accentBg: 'rgba(154,72,147,0.10)',
+      tab: 'rgba(255,255,255,0.97)', chat: '#f5f5f7'
+    };
+        const sep = '1px solid rgba(168,136,165,0.16)';
+    const row = (name, value, mark, color, i) => ({ name, value, mark, color, bg: color.replace('rgb','rgba').replace(')',',0.16)'), top: i ? sep : '0' });
+    const data = {
+      badges: [
+        { name: '7 dias', mark: '7', bg: 'linear-gradient(135deg,#ffd08a,#f59e0b)', color: '#2b1429', border: '0', glow: '0 0 14px rgba(245,158,11,0.4)' },
+        { name: '1ª dieta', mark: 'D', bg: 'linear-gradient(135deg,#f0a8e8,#9a4893)', color: '#ffffff', border: '0', glow: '0 0 14px rgba(240,168,232,0.35)' },
+        { name: '25 blends', mark: '25', bg: 'linear-gradient(135deg,#a9dcff,#3b82f6)', color: '#ffffff', border: '0', glow: 'none' },
+        { name: '30 dias', mark: '30', bg: 'transparent', color: '#a888a5', border: '1.5px dashed rgba(168,136,165,0.6)', glow: 'none' },
+        { name: 'Semana perfeita', mark: '★', bg: 'transparent', color: '#a888a5', border: '1.5px dashed rgba(168,136,165,0.6)', glow: 'none' }
+      ],
+      groups: [
+        { title: 'Nutrição', rows: [ row('Minhas metas','Seguir minha dieta','M','rgb(200,107,191)',0), row('Alergias','Leite','A','rgb(239,68,68)',1), row('Preferências de dieta','Sem açúcar','P','rgb(34,163,90)',1) ] },
+        { title: 'App', rows: [ row('Tema','Automático','T','rgb(154,72,147)',0), row('Idioma','Português','I','rgb(59,130,246)',1), row('Unidades','Métrico','U','rgb(245,158,11)',1), row('Daily Pulse','08:00','D','rgb(200,107,191)',1) ] },
+        { title: 'Conta', rows: [ row('Tutoriais','7 temas','?','rgb(59,130,246)',0), row('Privacidade','Dados de saúde aceitos','S','rgb(34,163,90)',1), row('Plano','Pulse Pro anual','P','rgb(245,158,11)',1) ] }
+      ]
+    };
+
+    const themes = [dark, light];
+    const labels = ['Início','Diário',null,'Pulse AI','Perfil'];
+    themes.forEach(t => { t.tabs = labels.map((l,i) => l === null ? {plain:false, center:true} : {plain:true, center:false, label:l, color: i === 4 ? '#c86bbf' : t.text3, fill: i === 4 ? 'rgba(200,107,191,0.25)' : 'transparent', weight: i === 4 ? '800' : '500'}); });
+    return Object.assign({ themes }, data);
+  }
+}
+</script>
+</body>
+</html>

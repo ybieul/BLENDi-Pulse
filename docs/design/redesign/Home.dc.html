@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Home — escuro e claro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:2100px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="padding:58px 20px 130px;display:flex;flex-direction:column;gap:18px">
+
+    <!-- Saudação -->
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="flex:1">
+        <div style="font-size:14px;color:{{t.text2}}">Boa tarde,</div>
+        <div style="font-family:Syne,sans-serif;font-weight:800;font-size:30px;letter-spacing:-0.6px;line-height:1.1">Gabriel</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+          <span style="font-size:12px;font-weight:700;color:{{t.text}}">Nível 7</span>
+          <div style="width:84px;height:6px;border-radius:99px;background:{{t.track}};overflow:hidden"><div style="width:62%;height:6px;border-radius:99px;background:linear-gradient(90deg,#9a4893,#f0a8e8)"></div></div>
+          <span style="font-size:11.5px;color:{{t.text2}}">1.240 XP</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+        <div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#c86bbf,#6e2f69);display:flex;align-items:center;justify-content:center;color:#ffffff;font-family:Syne,sans-serif;font-weight:800;font-size:17px;box-shadow:0 0 0 3px {{t.screenSolid}},0 0 0 5px rgba(240,168,232,0.5)">GB</div>
+        <span style="padding:3px 9px;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#2b1429;font-size:10.5px;font-weight:800;letter-spacing:0.8px">PRO</span>
+      </div>
+    </div>
+
+    <!-- Ações rápidas -->
+    <div style="display:flex;gap:10px">
+      <button style="flex:1;height:48px;border-radius:16px;border:1px solid {{t.border}};background:{{t.card}};color:{{t.text}};display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5fb4ff" stroke-width="2" aria-hidden="true"><path d="M12 3s-6 7-6 11a6 6 0 0012 0c0-4-6-11-6-11z" stroke-linejoin="round"></path></svg>
+        + 250 ml de água
+      </button>
+      <button style="flex:1;height:48px;border-radius:16px;border:1px solid {{t.border}};background:{{t.card}};color:{{t.text}};display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:700">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f0a8e8" stroke-width="2" aria-hidden="true"><path d="M7 4h10l-1.5 9h-7L7 4zM9.5 13l-.5 7h6l-.5-7" stroke-linejoin="round"></path></svg>
+        Blend rápido
+      </button>
+    </div>
+
+    <!-- Anéis do dia -->
+    <section style="position:relative;overflow:hidden;border-radius:28px;padding:22px 20px;background:{{t.hero}};border:1px solid {{t.heroBorder}}">
+      <div style="position:absolute;right:-70px;top:-70px;width:220px;height:220px;border-radius:50%;background:{{t.heroGlow}}"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;position:relative">
+        <span style="font-size:12px;letter-spacing:1.3px;text-transform:uppercase;font-weight:700;color:{{t.heroText2}}">Seu dia · Treino</span>
+        <button aria-label="Saiba mais sobre os anéis do dia" style="width:44px;height:44px;margin:-12px -12px -12px 0;border:0;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.heroText2}}" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+      </div>
+      <div style="display:flex;align-items:center;gap:18px;margin-top:10px;position:relative">
+        <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="Calorias: 1.460 de 2.100, faltam 640">
+          <circle cx="75" cy="75" r="62" fill="none" stroke="{{t.heroTrack}}" stroke-width="13"></circle>
+          <circle cx="75" cy="75" r="62" fill="none" stroke="url(#{{t.gradId}})" stroke-width="13" stroke-linecap="round" stroke-dasharray="{{ringDash}}" transform="rotate(-90 75 75)"></circle>
+          <defs><linearGradient id="{{t.gradId}}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f0a8e8"></stop><stop offset="100%" stop-color="#9a4893"></stop></linearGradient></defs>
+          <text x="75" y="72" text-anchor="middle" font-family="Syne" font-weight="800" font-size="32" fill="{{t.heroText}}">640</text>
+          <text x="75" y="92" text-anchor="middle" font-family="DM Sans" font-size="12" fill="{{t.heroText2}}">kcal restantes</text>
+        </svg>
+        <div style="flex:1;display:flex;flex-direction:column;gap:13px">
+          <sc-for list="{{macros}}" as="m" hint-placeholder-count="3">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;color:{{t.heroText}}"><b>{{m.name}}</b><span style="color:{{t.heroText2}}">{{m.value}}</span></div>
+              <div style="height:7px;border-radius:99px;background:{{t.heroTrack}};margin-top:6px;overflow:hidden"><div style="width:{{m.w}};height:7px;border-radius:99px;background:{{m.color}}"></div></div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid {{t.heroDivider}};position:relative;font-size:13px;color:{{t.heroText2}}">
+        <span><b style="color:{{t.heroText}}">1.460</b> de 2.100 kcal</span>
+        <span style="display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5fb4ff" stroke-width="2.2" aria-hidden="true"><path d="M12 3s-6 7-6 11a6 6 0 0012 0c0-4-6-11-6-11z"></path></svg><b style="color:{{t.heroText}}">1,6</b> de 2,5 L</span>
+      </div>
+    </section>
+
+    <!-- Hoje (dieta) -->
+    <section style="border-radius:24px;padding:18px 18px 8px;background:{{t.card}};border:1px solid {{t.border}}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Hoje na dieta</h2>
+        <span style="font-size:12.5px;color:{{t.text2}}">2 de 4 · <b style="color:{{t.text}}">Ver dieta</b></span>
+      </div>
+      <div style="font-size:12px;color:{{t.text3}};margin-top:4px">Toque para marcar · segure para ½, trocar ou pular</div>
+      <div style="display:flex;flex-direction:column;margin-top:10px">
+        <sc-for list="{{meals}}" as="r" hint-placeholder-count="4">
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid {{t.divider}}">
+            <div style="width:42px;font-family:'DM Mono',monospace;font-size:12.5px;color:{{t.text2}}">{{r.time}}</div>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:15px;font-weight:700;color:{{t.text}}">{{r.name}}</div>
+              <div style="font-size:12px;color:{{t.text2}};margin-top:2px">{{r.detail}}</div>
+            </div>
+            <sc-if value="{{r.done}}" hint-placeholder-val="{{false}}">
+              <span style="width:34px;height:34px;border-radius:12px;background:#fde7fa;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2b1429" stroke-width="2.6" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+            </sc-if>
+            <sc-if value="{{r.half}}" hint-placeholder-val="{{false}}">
+              <span style="width:34px;height:34px;border-radius:12px;background:{{t.track}};position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center"><span style="position:absolute;left:0;right:0;bottom:0;height:50%;background:#c86bbf"></span><span style="position:relative;font-size:13px;font-weight:800;color:#ffffff">½</span></span>
+            </sc-if>
+            <sc-if value="{{r.next}}" hint-placeholder-val="{{false}}">
+              <button style="height:36px;padding:0 14px;border-radius:12px;border:0;background:linear-gradient(135deg,#c86bbf,#9a4893);color:#ffffff;font-size:13px;font-weight:700">Marcar</button>
+            </sc-if>
+            <sc-if value="{{r.later}}" hint-placeholder-val="{{false}}">
+              <span style="width:34px;height:34px;border-radius:12px;border:1.5px dashed {{t.text3}};box-sizing:border-box"></span>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <!-- Streak -->
+    <section style="border-radius:24px;padding:18px;background:{{t.card}};border:1px solid {{t.border}};display:flex;align-items:center;gap:16px">
+      <div style="width:58px;height:58px;border-radius:18px;background:{{t.streakBg}};display:flex;align-items:center;justify-content:center">
+        <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 4.5 5.5 4.5 10a4.5 4.5 0 01-9 0c0-2 1-3.5 2-4.5 0 1.5.8 2.5 1.8 2.8C11 8 11 5 12 2z" fill="#f59e0b"></path><path d="M12 13c.6 1.2 1.8 1.9 1.8 3.4a1.8 1.8 0 01-3.6 0c0-.8.4-1.4.9-1.8.1.6.4 1 .9 1.1-.2-1-.2-1.8 0-2.7z" fill="#ffe3b8"></path></svg>
+      </div>
+      <div style="flex:1">
+        <div style="display:flex;align-items:baseline;gap:6px"><span style="font-family:Syne,sans-serif;font-weight:800;font-size:28px;line-height:1">12</span><span style="font-size:14px;font-weight:700">dias seguidos</span></div>
+        <div style="display:flex;gap:6px;margin-top:10px">
+          <sc-for list="{{week}}" as="d" hint-placeholder-count="7">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+              <span style="width:24px;height:24px;border-radius:50%;background:{{d.bg}};border:{{d.border}};box-sizing:border-box;box-shadow:{{d.glow}}"></span>
+              <span style="font-size:10.5px;color:{{t.text2}};font-weight:{{d.weight}}">{{d.l}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </section>
+
+    <!-- Missões -->
+    <section style="border-radius:24px;padding:18px;background:{{t.card}};border:1px solid {{t.border}}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Missões de hoje</h2>
+        <span style="font-size:12.5px;color:{{t.text2}}">1 de 3</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+        <sc-for list="{{missions}}" as="m" hint-placeholder-count="3">
+          <div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:{{t.inner}}">
+            <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+              <circle cx="19" cy="19" r="15" fill="none" stroke="{{t.track}}" stroke-width="4"></circle>
+              <circle cx="19" cy="19" r="15" fill="none" stroke="{{m.color}}" stroke-width="4" stroke-linecap="round" stroke-dasharray="{{m.dash}}" transform="rotate(-90 19 19)"></circle>
+            </svg>
+            <div style="flex:1">
+              <div style="font-size:14px;font-weight:700;text-decoration:{{m.strike}};color:{{m.titleColor}}">{{m.title}}</div>
+              <div style="font-size:12px;color:{{t.text2}};margin-top:2px">{{m.progress}}</div>
+            </div>
+            <span style="padding:5px 10px;border-radius:99px;background:{{t.xpBg}};color:{{t.xpText}};font-size:12px;font-weight:800">+{{m.xp}} XP</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <div>
+      <h2 style="margin:4px 0 12px;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Quick Start</h2>
+      <div style="display:flex;gap:12px;margin-right:-20px">
+        <sc-for list="{{protocols}}" as="p" hint-placeholder-count="3">
+          <div style="flex:0 0 148px;height:150px;border-radius:22px;padding:14px;box-sizing:border-box;background:{{p.bg}};position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end">
+            <div style="position:absolute;right:-26px;top:-26px;width:96px;height:96px;border-radius:50%;background:rgba(255,255,255,0.16)"></div>
+            <div style="position:absolute;left:14px;top:14px;width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,0.22);display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M7 4h10l-1.5 9h-7L7 4zM9.5 13l-.5 7h6l-.5-7" stroke-linejoin="round"></path></svg></div>
+            <div style="color:#ffffff;font-family:Syne,sans-serif;font-weight:700;font-size:16px;line-height:1.15;position:relative">{{p.name}}</div>
+            <div style="color:rgba(255,255,255,0.88);font-size:12px;margin-top:4px;position:relative">{{p.meta}}</div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+
+    <!-- Receitas do dia -->
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin:4px 0 12px">
+        <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Receitas do dia</h2>
+        <span style="font-size:12.5px;color:{{t.text2}}">1 de 3</span>
+      </div>
+      <div style="border-radius:26px;overflow:hidden;background:{{t.card}};border:1px solid {{t.border}}">
+        <div style="height:150px;position:relative;background:linear-gradient(140deg,#f6c06a 0%,#e88f6a 45%,#b8578f 100%);overflow:hidden">
+          <div style="position:absolute;left:50%;top:22px;width:86px;height:118px;margin-left:-43px;border-radius:14px 14px 30px 30px;background:rgba(255,255,255,0.28);border:2px solid rgba(255,255,255,0.55)"></div>
+          <div style="position:absolute;left:50%;top:60px;width:86px;height:80px;margin-left:-43px;border-radius:4px 4px 30px 30px;background:rgba(255,236,200,0.85)"></div>
+          <div style="position:absolute;left:30px;bottom:-30px;width:90px;height:90px;border-radius:50%;background:rgba(255,255,255,0.18)"></div>
+          <span style="position:absolute;left:14px;top:14px;padding:5px 10px;border-radius:99px;background:rgba(43,20,41,0.55);color:#ffffff;font-size:11.5px;font-weight:700">Recuperação</span>
+        </div>
+        <div style="padding:16px 16px 18px">
+          <div style="font-family:Syne,sans-serif;font-weight:700;font-size:18px;line-height:1.2">Banana, aveia e cacau</div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+            <span style="padding:6px 10px;border-radius:99px;background:{{t.inner}};font-size:12.5px"><b>32 g</b> proteína</span>
+            <span style="padding:6px 10px;border-radius:99px;background:{{t.inner}};font-size:12.5px"><b>420</b> kcal</span>
+            <span style="padding:6px 10px;border-radius:99px;background:{{t.inner}};font-size:12.5px"><b>380</b> ml</span>
+          </div>
+          <div style="display:flex;justify-content:center;gap:6px;margin-top:14px"><span style="width:18px;height:6px;border-radius:99px;background:#c86bbf"></span><span style="width:6px;height:6px;border-radius:99px;background:{{t.track}}"></span><span style="width:6px;height:6px;border-radius:99px;background:{{t.track}}"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Geladeira -->
+    <section style="position:relative;overflow:hidden;border-radius:24px;padding:18px;background:{{t.fridge}};border:1px solid {{t.border}};display:flex;align-items:center;gap:14px">
+      <div style="flex:1">
+        <div style="font-family:Syne,sans-serif;font-weight:700;font-size:17px;line-height:1.2">O que tem na sua geladeira?</div>
+        <div style="font-size:13px;color:{{t.text2}};margin-top:6px;line-height:1.4">Fotografe e o Pulse AI monta um shake com o que você tem.</div>
+      </div>
+      <button aria-label="Abrir o Pantry Scanner" style="width:56px;height:56px;border-radius:18px;border:0;background:linear-gradient(135deg,#c86bbf,#9a4893);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(154,72,147,0.35)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" stroke-linejoin="round"></path><circle cx="12" cy="13" r="3.5"></circle></svg></button>
+    </section>
+  </div>
+
+  <!-- Barra de abas -->
+  <nav style="position:absolute;left:0;right:0;bottom:0;height:96px;background:{{t.tab}};border-top:1px solid {{t.border}};display:flex;align-items:flex-start;justify-content:space-around;padding-top:12px;box-sizing:border-box">
+    <sc-for list="{{t.tabs}}" as="b" hint-placeholder-count="5">
+      <sc-if value="{{b.center}}" hint-placeholder-val="{{false}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:-30px">
+          <span style="width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#c86bbf,#9a4893);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 5px {{t.screenSolid}},0 12px 26px rgba(154,72,147,0.45)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"></path></svg></span>
+          <span style="font-size:11px;font-weight:700;color:{{t.text}}">Registrar</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{b.plain}}" hint-placeholder-val="{{true}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px;width:60px">
+          <span style="width:24px;height:24px;border-radius:8px;border:2px solid {{b.color}};box-sizing:border-box;background:{{b.fill}}"></span>
+          <span style="font-size:11px;font-weight:{{b.weight}};color:{{b.color}}">{{b.label}}</span>
+        </div>
+      </sc-if>
+    </sc-for>
+  </nav>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":2100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      gradId: 'ringDark', screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)', heroDivider: 'rgba(255,255,255,0.12)',
+      streakBg: 'rgba(245,177,74,0.14)', xpBg: 'rgba(240,168,232,0.14)', xpText: '#f6c2ef',
+      fridge: 'linear-gradient(135deg,#3d1f3b 0%,#4f2a4d 100%)', tab: 'rgba(36,16,34,0.96)'
+    };
+    const light = {
+      gradId: 'ringLight', screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)', heroDivider: 'rgba(255,255,255,0.18)',
+      streakBg: 'rgba(245,158,11,0.12)', xpBg: 'rgba(154,72,147,0.10)', xpText: '#7d3577',
+      fridge: 'linear-gradient(135deg,#f9eef8 0%,#f1e1ef 100%)', tab: 'rgba(255,255,255,0.97)'
+    };
+    const C = 2 * Math.PI * 62;
+    const ringDash = `${(0.695 * C).toFixed(1)} ${C.toFixed(1)}`;
+    const macros = [
+      { name: 'Proteína', value: '118 de 175 g', w: '67%', color: '#f0a8e8' },
+      { name: 'Carbo', value: '182 de 260 g', w: '70%', color: '#ffc46e' },
+      { name: 'Gordura', value: '41 de 68 g', w: '60%', color: '#7fc8ff' }
+    ];
+    const meals = [
+      { time: '07:30', name: 'Café da manhã', detail: 'Opção A · 520 kcal', done: true, half: false, next: false, later: false },
+      { time: '12:30', name: 'Almoço', detail: 'Metade · 340 de 680 kcal', done: false, half: true, next: false, later: false },
+      { time: '16:00', name: 'Lanche da tarde', detail: 'Próxima · 310 kcal', done: false, half: false, next: true, later: false },
+      { time: '20:00', name: 'Jantar', detail: '590 kcal', done: false, half: false, next: false, later: true }
+    ];
+    const letters = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    const week = letters.map((l, i) => {
+      const today = i === 2, done = i < 2;
+      return {
+        l, weight: today ? '800' : '500',
+        bg: done ? '#f59e0b' : today ? 'linear-gradient(135deg,#ffd08a,#f59e0b)' : 'transparent',
+        border: done || today ? '0' : '1.5px dashed rgba(168,136,165,0.6)',
+        glow: today ? '0 0 12px rgba(245,158,11,0.55)' : 'none'
+      };
+    });
+    const mC = 2 * Math.PI * 15;
+    const mission = (title, progress, p, xp, color, done) => ({
+      title, progress, xp, color,
+      dash: `${(p * mC).toFixed(1)} ${mC.toFixed(1)}`,
+      strike: done ? 'line-through' : 'none',
+      titleColor: done ? '#a888a5' : 'inherit'
+    });
+    const missions = [
+      mission('Marcar o café da manhã da dieta', 'Feita', 1, 20, '#22c55e', true),
+      mission('Bater 80% da proteína', '118 de 140 g', 0.84, 30, '#f0a8e8', false),
+      mission('Beber 2 L de água', '1,6 de 2 L', 0.8, 20, '#5fb4ff', false)
+    ];
+    const protocols = [
+      { name: 'Pré-treino', meta: '3 receitas', icon: '⚡', bg: 'linear-gradient(150deg,#c86bbf,#7a3572)' },
+      { name: 'Recuperação', meta: '4 receitas', icon: '↺', bg: 'linear-gradient(150deg,#c4651c,#8f3612)' },
+      { name: 'Praia e Refrescos', meta: '3 receitas', icon: '☀', bg: 'linear-gradient(150deg,#2f6fd8,#1f3f99)' }
+    ];
+    const makeTabs = (t) => [
+      { plain: true, center: false, label: 'Início', color: '#c86bbf', fill: 'rgba(200,107,191,0.25)', weight: '800' },
+      { plain: true, center: false, label: 'Diário', color: t.text3, fill: 'transparent', weight: '500' },
+      { plain: false, center: true },
+      { plain: true, center: false, label: 'Pulse AI', color: t.text3, fill: 'transparent', weight: '500' },
+      { plain: true, center: false, label: 'Perfil', color: t.text3, fill: 'transparent', weight: '500' }
+    ];
+    const themes = [dark, light];
+    dark.tabs = makeTabs(dark); light.tabs = makeTabs(light);
+    return { themes, ringDash, macros, meals, week, missions, protocols };
+  }
+}
+</script>
+</body>
+</html>

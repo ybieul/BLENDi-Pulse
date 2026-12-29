@@ -17,6 +17,12 @@ export interface CopyDayPickerSheetProps {
   fromDate: LocalDate;
   onPick: (toDate: LocalDate) => void;
   onClose: () => void;
+  /**
+   * CP-R1 — título da folha (padrão "Copiar para qual dia?"). O "+" usa a
+   * mesma lista no sentido contrário ("Copiar de qual dia?"): `fromDate` é o
+   * dia que NÃO aparece na lista (o de origem no Diário; o de destino no "+").
+   */
+  title?: string;
 }
 
 /** Dias que podem receber a cópia (puro, testável). */
@@ -29,7 +35,7 @@ export function copyTargetDays(today: LocalDate, fromDate: LocalDate): LocalDate
   return days;
 }
 
-export function CopyDayPickerSheet({ visible, today, fromDate, onPick, onClose }: CopyDayPickerSheetProps) {
+export function CopyDayPickerSheet({ visible, today, fromDate, onPick, onClose, title }: CopyDayPickerSheetProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatDate } = useDateFormat();
@@ -65,7 +71,7 @@ export function CopyDayPickerSheet({ visible, today, fromDate, onPick, onClose }
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="none">
         <Pressable style={styles.sheet} onPress={() => undefined} accessibilityViewIsModal testID="copy-day-picker">
           <Text style={styles.title} accessibilityRole="header">
-            {t('copy.pickDayTitle')}
+            {title ?? t('copy.pickDayTitle')}
           </Text>
           <ScrollView>
             {visible

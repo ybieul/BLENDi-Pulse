@@ -185,7 +185,8 @@
       "ingredientsTitle": "Ingredients",
       "stepsTitle": "Steps",
       "estimatesNote": "Nutrition values are estimates.",
-      "noIngredients": "Don't have these ingredients? Photograph your fridge"
+      "noIngredients": "Don't have these ingredients? Photograph your fridge",
+      "position": "{{current}} of {{total}}"
     },
     "pantryCard": {
       "title": "What's in your fridge?",
@@ -1366,7 +1367,22 @@
     "caloriesOver": "kcal over",
     "caloriesRingA11yRemaining": "{{label}}: {{value}} {{unit}} left. {{current}} of {{target}} {{unit}}",
     "caloriesRingA11yOver": "{{label}}: {{value}} {{unit}} over the goal. {{current}} of {{target}} {{unit}}",
-    "dayLoadError": "We couldn't load your day."
+    "dayLoadError": "We couldn't load your day.",
+    "greetingShort": {
+      "morning": "Good morning,",
+      "afternoon": "Good afternoon,",
+      "evening": "Good evening,"
+    },
+    "xpTotal": "{{xp}} XP",
+    "hero": {
+      "overline": "Your day",
+      "macroOf": "{{current}} of {{target}} g",
+      "ofTarget": "of {{target}} kcal",
+      "overlineDayType": "Your day · {{dayType}}"
+    },
+    "missionsCount": "{{done}} of {{total}}",
+    "streakWeekA11y": "{{days}}-day streak. This week: {{active}} of {{total}} days logged.",
+    "levelA11y": "{{level}}, {{xp}}"
   },
   "missions": {
     "makeBlend": {
@@ -1404,7 +1420,11 @@
     "makeBlendFromFavorite": {
       "title": "Blend a saved recipe",
       "description": "Blend one of your saved recipes today to complete this mission."
-    }
+    },
+    "progressOf": "{{progress}} of {{requirement}}",
+    "done": "Done",
+    "xpReward": "+{{xp}} XP",
+    "rowA11y": "{{title}}. {{progress}}. {{xp}}"
   },
   "blend": {
     "ready": "Ready to blend",
@@ -2249,6 +2269,17 @@
         "dismiss": "Got it",
         "dismissA11y": "Close notice"
       }
+    },
+    "today": {
+      "title": "Today's targets",
+      "titleDayType": "Today's targets · {{dayType}}",
+      "fromToday": "applies from today",
+      "calories": "Calories",
+      "protein": "Protein",
+      "carbs": "Carbs",
+      "fat": "Fat",
+      "water": "Water",
+      "tileA11y": "{{label}}: {{value}} {{unit}}"
     }
   },
   "nutritionGoals": {
@@ -2618,6 +2649,13 @@
     },
     "locked": {
       "message": "This day is older than the free plan history."
+    },
+    "hero": {
+      "overline": "Consumed",
+      "ofTarget": "of {{target}} kcal",
+      "remaining": "{{value}} left",
+      "over": "{{value}} over",
+      "macroOf": "{{value}} / {{target}} g"
     }
   },
   "register": {
@@ -2679,6 +2717,10 @@
       "chooseA11y": "Log {{name}}",
       "change": "Choose another meal",
       "notComputable": "Some item in this meal can't be calculated. Fix it in Saved meals to log it."
+    },
+    "copy": {
+      "title": "Copy from another day",
+      "a11y": "Copy logs from another day to this day"
     }
   },
   "queue": {
@@ -2735,7 +2777,8 @@
     "failed": "Couldn't copy right now. Try again.",
     "proLocked": "Pro feature",
     "proLockedHint": "Opens the Pulse Pro screen",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "pickSourceTitle": "Copy from which day?"
   },
   "diet": {
     "title": "My diet",
@@ -3248,7 +3291,10 @@
       "fat": "Fat",
       "grams": "{{value}} g",
       "quickLog": "Log a meal"
-    }
+    },
+    "progress": "{{done}} of {{total}}",
+    "hint": "Tap to mark · hold for ½, swap or skip",
+    "next": "Next"
   },
   "deviation": {
     "title": "I ate something different",
@@ -3576,6 +3622,15 @@
       "step1": "Streak and level are the ones from when the report was created.",
       "step2": "XP and missions add up only this week's.",
       "note": "Updating the report later does not change the saved streak and level."
+    },
+    "homeDay": {
+      "topic": "your day card",
+      "title": "Your Day",
+      "what": "What you logged today next to the targets of the day: calories, protein, carbs, fat and water.",
+      "step1": "The number in the ring is the calorie target of the day minus the calories you logged today. If you go over the target, it shows by how much.",
+      "step2": "The target of the day comes from My Goals: the one BLENDi calculates, the one from your diet or the one you set. With day types, the target of today's type applies.",
+      "step3": "Each bar is what you logged of the macro divided by the macro target. The bar is full when you reach the target.",
+      "note": "Nutrition values are estimates and start over every day."
     }
   },
   "progress": {

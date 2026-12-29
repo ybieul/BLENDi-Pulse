@@ -1,15 +1,17 @@
 // CP-N2.3 — "Igual a ontem?" no Dia de hoje (regras em
 // features/copy/sameAsYesterday.utils). Grátis: o botão aparece com cadeado
 // e abre o paywall (quem chama decide pelo useCopyLogs).
+// CP-R1 — redesign (mockup Diário): cartão tracejado com o ícone de copiar,
+// "Igual a ontem?" e o resumo; "Copiar o dia" e "Agora não" continuam.
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { fonts, fontWeights, opacities, sizes, spacing, surface } from '@blendi/shared';
 
 import type { YesterdaySummary } from '../../features/copy/sameAsYesterday.utils';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
+import { AppIcon } from '../surface/icons';
 
 export interface SameAsYesterdayCardProps {
   summary: YesterdaySummary;
@@ -24,31 +26,33 @@ export function SameAsYesterdayCard({ summary, isPro, isCopying, onCopy, onDismi
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
 
+  const palette = colors.surface;
   const styles = StyleSheet.create({
     card: {
-      padding: spacing.xl,
+      padding: surface.card.paddingSm,
       gap: spacing.md,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[12],
-      backgroundColor: colors.overlay.plum[5],
+      borderRadius: surface.card.radiusSm,
+      borderWidth: surface.stroke.dashed,
+      borderStyle: 'dashed',
+      borderColor: palette.dashed,
     },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
-    summary: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    title: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    summary: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
     actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
     primary: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: 44,
-      paddingHorizontal: spacing.xl,
-      borderRadius: borderRadius.full,
-      backgroundColor: colors.brand.pulse,
+      minHeight: sizes.touchTarget,
+      paddingHorizontal: surface.button.compactPaddingX,
+      borderRadius: surface.button.compactRadius,
+      backgroundColor: palette.accentBg,
     },
-    primaryText: { color: colors.text.inverse, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
-    secondary: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
-    secondaryText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    disabled: { opacity: 0.5 },
+    primaryText: { color: palette.accentText, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    secondary: { minHeight: sizes.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.md },
+    secondaryText: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
+    disabled: { opacity: opacities.disabled },
   });
 
   const summaryText = t('copy.sameAsYesterday.summary', { count: summary.count, kcal: formatCount(summary.kcal) });
@@ -56,9 +60,12 @@ export function SameAsYesterdayCard({ summary, isPro, isCopying, onCopy, onDismi
 
   return (
     <View style={styles.card} testID="same-as-yesterday">
-      <Text style={styles.title} accessibilityRole="header">
-        {t('copy.sameAsYesterday.title')}
-      </Text>
+      <View style={styles.titleRow}>
+        <AppIcon name="copy" size={sizes.iconSm} color={colors.text.primary} />
+        <Text style={styles.title} accessibilityRole="header">
+          {t('copy.sameAsYesterday.title')}
+        </Text>
+      </View>
       <Text style={styles.summary}>{summaryText}</Text>
       <View style={styles.actions}>
         <Pressable
@@ -71,7 +78,7 @@ export function SameAsYesterdayCard({ summary, isPro, isCopying, onCopy, onDismi
           onPress={onCopy}
           style={[styles.primary, isCopying && styles.disabled]}
         >
-          {isPro ? null : <Ionicons name="lock-closed" size={14} color={colors.text.inverse} testID="same-as-yesterday-lock" />}
+          {isPro ? null : <AppIcon name="lock" size={sizes.iconXs} color={palette.accentText} testID="same-as-yesterday-lock" />}
           <Text style={styles.primaryText}>{t('copy.sameAsYesterday.action')}</Text>
         </Pressable>
         <Pressable testID="same-as-yesterday-dismiss" accessibilityRole="button" onPress={onDismiss} style={styles.secondary}>

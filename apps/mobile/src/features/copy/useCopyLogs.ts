@@ -9,7 +9,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { LocalDate, MealSlot } from '@blendi/shared';
+import type { LocalDate, MealCopyEntry, MealSlot } from '@blendi/shared';
 
 import i18n from '../../locales/i18n';
 import { invalidateProStatus, useIsPro } from '../../hooks/useIsPro';
@@ -34,6 +34,8 @@ export type CopyResult = 'copied' | 'nothing' | 'paywall' | 'offline' | 'failed'
 export async function runCopy(
   request: CopyRequest,
   deps: {
+    /** CP-R1 — de onde a pessoa copiou (meal_logged {source:'copy', entry}). */
+    entry: MealCopyEntry;
     isPro: boolean;
     openPaywall: () => void;
     onProRevoked: () => Promise<void>;
@@ -61,7 +63,7 @@ export async function runCopy(
       showToast({ message: String(i18n.t('copy.nothing')), forceCustom: true });
       return 'nothing';
     }
-    for (let index = 0; index < result.count; index += 1) trackEvent('meal_logged', { source: 'copy' });
+    for (let index = 0; index < result.count; index += 1) trackEvent('meal_logged', { source: 'copy', entry: deps.entry });
     showToast({ message: String(i18n.t('copy.done', { count: result.count })), forceCustom: true });
     await deps.invalidate(request.toDate);
     return 'copied';
@@ -77,8 +79,11 @@ export async function runCopy(
   }
 }
 
-/** `openPaywall`: quem tem a navegação abre o paywall com o gatilho 'pro_feature' (utils/paywall.utils). */
-export function useCopyLogs(openPaywall: () => void): { copy: (request: CopyRequest) => Promise<CopyResult>; isCopying: boolean; isPro: boolean } {
+/**
+ * `openPaywall`: quem tem a navegação abre o paywall com o gatilho 'pro_feature' (utils/paywall.utils).
+ * `entry` (CP-R1): o ponto de origem da cópia, para o meal_logged.
+ */
+export function useCopyLogs(openPaywall: () => void, entry: MealCopyEntry): { copy: (request: CopyRequest) => Promise<CopyResult>; isCopying: boolean; isPro: boolean } {
   const isPro = useIsPro();
   const queryClient = useQueryClient();
   const [isCopying, setIsCopying] = useState(false);
@@ -92,6 +97,7 @@ export function useCopyLogs(openPaywall: () => void): { copy: (request: CopyRequ
       setIsCopying(true);
       try {
         return await runCopy(request, {
+          entry,
           isPro,
           openPaywall,
           onProRevoked: () => invalidateProStatus(queryClient),
@@ -103,7 +109,7 @@ export function useCopyLogs(openPaywall: () => void): { copy: (request: CopyRequ
         setIsCopying(false);
       }
     },
-    [isPro, openPaywall, queryClient],
+    [entry, isPro, openPaywall, queryClient],
   );
 
   return { copy, isCopying, isPro };

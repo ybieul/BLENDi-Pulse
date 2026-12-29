@@ -15,18 +15,23 @@
 // • CP-N2.3a: o segmento só volta para Dia ao TROCAR DE ABA. Abrir o
 //   detalhe de uma lista, o Gerenciar stack, o Relatório ou o Upgrade (e
 //   voltar) mantém o segmento — antes, qualquer perda de foco zerava.
+// • CP-R1 — redesign: título grande do kit (ScreenTitle) e o segmentado único
+//   do kit. O fundo (aurora) e o botão do Relatório ficam como estavam: são
+//   também do Progresso (bloco 4), que esta rodada não mexe; o ícone do botão
+//   só passou a vir do mapa único (o mesmo glifo).
 
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, oldestWritableDate, sizes, spacing, type LocalDate } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, oldestWritableDate, sizes, spacing, surface, type LocalDate } from '@blendi/shared';
 
 import { AuroraBackground } from '../components/ui/AuroraBackground';
 import { DiaryDayView } from '../components/diary/DiaryDayView';
 import { DiarySegmentedControl } from '../components/diary/DiarySegmentedControl';
+import { AppIcon } from '../components/surface/icons';
+import { ScreenTitle } from '../components/surface/ScreenTitle';
 import { bindDiaryUndoQueryClient, flushDiaryDeletions } from '../features/diary/diaryUndo';
 import { ListsIndex } from '../features/diet/components/ListsIndex';
 import { useAppTranslation } from '../hooks/useAppTranslation';
@@ -129,8 +134,12 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
 
   const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background.primary },
-    header: { paddingTop: insets.top + spacing.xl, paddingHorizontal: spacing.xl, gap: spacing.lg, paddingBottom: spacing.lg },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes['2xl'], fontWeight: fontWeights.bold },
+    header: {
+      paddingTop: insets.top + surface.screen.topGap,
+      paddingHorizontal: surface.screen.paddingX,
+      gap: surface.screen.gap,
+      paddingBottom: surface.screen.gap,
+    },
     body: { flex: 1 },
     reportButton: {
       minHeight: sizes.control,
@@ -152,9 +161,7 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
     <View style={styles.root}>
       <AuroraBackground intensity="reduced" />
       <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header">
-          {t('track.title')}
-        </Text>
+        <ScreenTitle title={t('track.title')} />
         <DiarySegmentedControl value={segment} onChange={handleSegment} />
       </View>
 
@@ -183,12 +190,12 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
                 onPress={handleWeeklyReport}
                 style={styles.reportButton}
               >
-                <Ionicons name="document-text-outline" size={sizes.iconMd} color={colors.brand.pulse} />
+                <AppIcon name="report" size={sizes.iconMd} color={colors.brand.pulse} />
                 <View style={styles.reportTexts}>
                   <Text style={styles.reportTitle}>{t('diary.progress.weeklyReport')}</Text>
                   <Text style={styles.reportHint}>{t('diary.progress.weeklyReportHint')}</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={sizes.iconMd} color={colors.text.secondary} />
+                <AppIcon name="forward" size={sizes.iconMd} color={colors.text.secondary} />
               </Pressable>
             }
           />

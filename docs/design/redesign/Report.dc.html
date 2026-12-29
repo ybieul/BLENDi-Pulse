@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Relatório semanal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+.info{width:44px;height:44px;margin:-12px -12px -12px 0;border:0;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+</style>
+</helmet>
+<div style="width:390px;min-height:2060px;box-sizing:border-box;background:radial-gradient(130% 34% at 50% 0%, #5a2755 0%, #2b1429 60%, #241022 100%);font-family:'DM Sans',sans-serif;color:#ffffff;padding:52px 20px 40px;display:flex;flex-direction:column;gap:18px">
+
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <button aria-label="Voltar" style="width:44px;height:44px;margin-left:-10px;border:0;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    <span style="font-size:13px;color:#e6cfe3">15 – 21 de dezembro</span>
+    <button aria-label="Compartilhar semana" style="width:44px;height:44px;margin-right:-10px;border:0;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.9" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+  </div>
+
+  <!-- CAPA -->
+  <section style="position:relative;border-radius:28px;padding:26px 22px 22px;overflow:hidden;background:linear-gradient(150deg,#7a3572 0%,#4a1f46 55%,#3d1f3b 100%);border:1px solid rgba(255,255,255,0.1)">
+    <div style="position:absolute;left:-40px;bottom:-80px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(253,231,250,0.22),rgba(253,231,250,0) 70%)"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;position:relative">
+      <span style="font-size:12px;letter-spacing:1.4px;text-transform:uppercase;font-weight:700;color:#f3dff0">Sua semana</span>
+      <button class="info" aria-label="Saiba mais sobre a nota da semana"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f3dff0" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <h1 style="margin:10px 0 0;font-family:Syne,sans-serif;font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-0.8px;position:relative">Semana constante, proteína quase lá.</h1>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:20px;position:relative">
+      <svg width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="6 de 7 dias registrados">
+        <sc-for list="{{week}}" as="w" hint-placeholder-count="7">
+          <path d="{{w.d}}" fill="none" stroke="{{w.stroke}}" stroke-width="9" stroke-linecap="round"></path>
+        </sc-for>
+        <text x="48" y="52" text-anchor="middle" font-family="Syne" font-weight="800" font-size="24" fill="#ffffff">6/7</text>
+        <text x="48" y="67" text-anchor="middle" font-family="DM Sans" font-size="9.5" fill="#f3dff0">dias</text>
+      </svg>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;flex:1">
+        <div><div style="font-family:Syne,sans-serif;font-weight:700;font-size:20px">1.874</div><div style="font-size:11.5px;color:#f3dff0">kcal por dia</div></div>
+        <div><div style="font-family:Syne,sans-serif;font-weight:700;font-size:20px">84%</div><div style="font-size:11.5px;color:#f3dff0">da dieta seguida</div></div>
+        <div><div style="font-family:Syne,sans-serif;font-weight:700;font-size:20px">132 g</div><div style="font-size:11.5px;color:#f3dff0">proteína por dia</div></div>
+        <div><div style="font-family:Syne,sans-serif;font-weight:700;font-size:20px">+340</div><div style="font-size:11.5px;color:#f3dff0">XP na semana</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- NUTRIÇÃO POR DIA -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Nutrição por dia</h2>
+      <button class="info" aria-label="Saiba mais sobre nutrição por dia"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 14px;font-size:12.5px;color:#d9c6d6">Calorias de cada dia, divididas por macro. O traço branco é a meta do dia.</p>
+    <div style="display:flex;gap:10px;align-items:flex-end;height:180px">
+      <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+          <div style="position:relative;width:100%;height:150px;display:flex;flex-direction:column;justify-content:flex-end">
+            <div style="position:absolute;left:-3px;right:-3px;bottom:{{d.tick}}px;height:2px;border-radius:2px;background:#ffffff"></div>
+            <sc-if value="{{d.empty}}" hint-placeholder-val="{{false}}">
+              <div style="height:24px;border-radius:10px;border:1px dashed #c9b3c6"></div>
+            </sc-if>
+            <div style="height:{{d.f}}px;background:#7fc8ff;border-radius:10px 10px 3px 3px"></div>
+            <div style="height:{{d.c}}px;background:#ffc46e;margin-top:2px;border-radius:3px"></div>
+            <div style="height:{{d.p}}px;background:#f0a8e8;margin-top:2px;border-radius:3px 3px 10px 10px"></div>
+          </div>
+          <span style="font-size:11.5px;color:{{d.labelColor}};font-weight:{{d.weight}}">{{d.label}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:14px;margin-top:14px;font-size:12px;color:#e6cfe3">
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#f0a8e8"></span>Proteína</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#ffc46e"></span>Carbo</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:3px;background:#7fc8ff"></span>Gordura</span>
+    </div>
+  </section>
+
+  <!-- MAPA DA DIETA -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Mapa da dieta</h2>
+      <button class="info" aria-label="Saiba mais sobre o mapa da dieta"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <p style="margin:4px 0 14px;font-size:12.5px;color:#d9c6d6">Cada refeição planejada, dia a dia. O preenchimento mostra quanto você comeu.</p>
+    <div style="display:grid;grid-template-columns:62px repeat(7,minmax(0,1fr));gap:6px;align-items:center">
+      <span></span>
+      <sc-for list="{{dayLetters}}" as="l" hint-placeholder-count="7"><span style="text-align:center;font-size:11.5px;color:#d9c6d6">{{l}}</span></sc-for>
+      <sc-for list="{{grid}}" as="g" hint-placeholder-count="32">
+        <sc-if value="{{g.isLabel}}" hint-placeholder-val="{{false}}"><span style="font-size:12.5px">{{g.text}}</span></sc-if>
+        <sc-if value="{{g.isCell}}" hint-placeholder-val="{{true}}">
+          <div aria-label="{{g.aria}}" style="aspect-ratio:1;border-radius:12px;position:relative;overflow:hidden;background:{{g.bg}};border:{{g.border}};box-sizing:border-box">
+            <div style="position:absolute;left:0;right:0;bottom:0;height:{{g.fill}};background:{{g.fillBg}}"></div>
+            <span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:{{g.glyphColor}}">{{g.glyph}}</span>
+          </div>
+        </sc-if>
+      </sc-for>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;font-size:11.5px;color:#e6cfe3">
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:4px;background:#fde7fa"></span>Comi</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:4px;background:linear-gradient(0deg,#c86bbf 50%,rgba(255,255,255,0.06) 50%)"></span>Em parte</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:4px;background:#f5b14a"></span>Diferente</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:4px;border:1.5px dashed #b898b4;box-sizing:border-box"></span>Pulei</span>
+    </div>
+  </section>
+
+  <!-- DESTAQUE -->
+  <section style="border-radius:24px;padding:20px 18px;background:linear-gradient(135deg,#3d1f3b,#4f2a4d);border:1px solid rgba(240,168,232,0.25)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Melhor dia</h2>
+      <button class="info" aria-label="Saiba mais sobre o melhor dia"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="display:flex;align-items:center;gap:16px;margin-top:12px">
+      <div style="width:64px;height:64px;border-radius:20px;background:#fde7fa;color:#2b1429;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:11px;font-weight:700">QUA</span><span style="font-family:Syne,sans-serif;font-weight:800;font-size:24px;line-height:1">17</span></div>
+      <div style="flex:1;font-size:13.5px;line-height:1.45;color:#f3dff0">Todas as 4 refeições da dieta, 151 g de proteína e 2,6 L de água. Meta de calorias batida dentro da faixa.</div>
+    </div>
+  </section>
+
+  <!-- ÁGUA E SUPLEMENTOS -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Água</h2>
+      <button class="info" aria-label="Saiba mais sobre água na semana"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:14px">
+      <sc-for list="{{drops}}" as="w" hint-placeholder-count="7">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+          <svg width="36" height="46" viewBox="0 0 36 46" role="img" aria-label="{{w.aria}}">
+            <defs><clipPath id="{{w.id}}"><path d="M18 2C18 2 4 18 4 29a14 14 0 0028 0C32 18 18 2 18 2z"></path></clipPath></defs>
+            <path d="M18 2C18 2 4 18 4 29a14 14 0 0028 0C32 18 18 2 18 2z" fill="rgba(127,200,255,0.10)" stroke="rgba(127,200,255,0.45)" stroke-width="1.2"></path>
+            <rect x="0" y="{{w.y}}" width="36" height="46" fill="#5fb4ff" clip-path="url(#{{w.id}})"></rect>
+          </svg>
+          <span style="font-size:11px;color:#d9c6d6">{{w.label}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="margin-top:12px;font-size:13px;color:#e6cfe3">5 de 7 dias na meta de 2,5 L · média 2,4 L</div>
+  </section>
+
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Suplementos</h2>
+      <button class="info" aria-label="Saiba mais sobre suplementos na semana"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px">
+      <sc-for list="{{suppRings}}" as="s" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px;border-radius:18px;background:rgba(255,255,255,0.04)">
+          <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="{{s.aria}}">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="7"></circle>
+            <circle cx="32" cy="32" r="26" fill="none" stroke="#f0a8e8" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{s.dash}}" transform="rotate(-90 32 32)"></circle>
+            <text x="32" y="37" text-anchor="middle" font-family="Syne" font-weight="800" font-size="15" fill="#ffffff">{{s.value}}</text>
+          </svg>
+          <span style="font-size:12.5px;font-weight:700">{{s.name}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <!-- CONQUISTAS -->
+  <section style="border-radius:24px;padding:20px 18px;background:#3d1f3b;border:1px solid rgba(255,255,255,0.06)">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:18px">Streak e XP</h2>
+      <button class="info" aria-label="Saiba mais sobre streak e XP"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9c6d6" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v5.5M12 7.6v.2" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <div style="flex:1;padding:14px;border-radius:18px;background:rgba(245,177,74,0.12);border:1px solid rgba(245,177,74,0.3)"><div style="font-family:Syne,sans-serif;font-weight:800;font-size:26px;color:#ffd08a">12</div><div style="font-size:12px;color:#f3dff0">dias seguidos</div></div>
+      <div style="flex:1;padding:14px;border-radius:18px;background:rgba(240,168,232,0.10);border:1px solid rgba(240,168,232,0.28)"><div style="font-family:Syne,sans-serif;font-weight:800;font-size:26px;color:#f0a8e8">+340</div><div style="font-size:12px;color:#f3dff0">XP · nível 7</div></div>
+      <div style="flex:1;padding:14px;border-radius:18px;background:rgba(127,200,255,0.10);border:1px solid rgba(127,200,255,0.28)"><div style="font-family:Syne,sans-serif;font-weight:800;font-size:26px;color:#9fd8ff">9</div><div style="font-size:12px;color:#f3dff0">missões</div></div>
+    </div>
+  </section>
+
+  <a href="#" style="height:54px;border-radius:18px;background:#ffffff;color:#2b1429;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2b1429" stroke-width="2" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6" stroke-linecap="round" stroke-linejoin="round"></path></svg>Compartilhar minha semana</a>
+  <p style="margin:-6px 0 0;text-align:center;font-size:11.5px;color:#c9b3c6">Calorias e peso ficam ocultos no card, a menos que você escolha mostrar.</p>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const cx = 48, cy = 48, r = 40;
+    const pt = (a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+    const logged = [true, true, true, true, false, true, true];
+    const week = logged.map((ok, i) => {
+      const a0 = i / 7 * Math.PI * 2 + 0.22, a1 = (i + 1) / 7 * Math.PI * 2 - 0.22;
+      const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+      return { d: `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`, stroke: ok ? '#fde7fa' : 'rgba(255,255,255,0.18)' };
+    });
+
+    const MAX = 2500, H = 150;
+    const raw = [
+      ['S', 2050, 2100, 0.30], ['T', 1760, 1800, 0.28], ['Q', 2120, 2100, 0.29],
+      ['Q', 1830, 1800, 0.27], ['S', 0, 2100, 0], ['S', 2280, 1800, 0.22], ['D', 1690, 1800, 0.26]
+    ];
+    const days = raw.map(([label, k, t, pShare], i) => {
+      const tot = Math.round(k / MAX * H);
+      const p = Math.round(tot * pShare), f = Math.round(tot * 0.28), c = Math.max(0, tot - p - f - 4);
+      return { label, p, c, f, tick: Math.round(t / MAX * H), empty: k === 0, labelColor: i === 2 ? '#ffffff' : '#d9c6d6', weight: i === 2 ? '700' : '500' };
+    });
+
+    const dayLetters = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+    const plan = {
+      'Café': ['eat', 'eat', 'eat', 'eat', 'none', 'half', 'eat'],
+      'Almoço': ['eat', 'diff', 'eat', 'eat', 'none', 'eat', 'eat'],
+      'Lanche': ['q3', 'eat', 'eat', 'skip', 'none', 'skip', 'half'],
+      'Jantar': ['eat', 'eat', 'eat', 'diff', 'none', 'eat', 'q3']
+    };
+    const st = {
+      eat: { bg: '#fde7fa', border: '0', fill: '0%', fillBg: 'transparent', glyph: '', glyphColor: '#2b1429', aria: 'comi' },
+      half: { bg: 'rgba(255,255,255,0.06)', border: '0', fill: '50%', fillBg: '#c86bbf', glyph: '½', glyphColor: '#ffffff', aria: 'comi metade' },
+      q3: { bg: 'rgba(255,255,255,0.06)', border: '0', fill: '75%', fillBg: '#c86bbf', glyph: '¾', glyphColor: '#ffffff', aria: 'comi três quartos' },
+      diff: { bg: '#f5b14a', border: '0', fill: '0%', fillBg: 'transparent', glyph: '≈', glyphColor: '#2b1429', aria: 'comi diferente' },
+      skip: { bg: 'transparent', border: '1.5px dashed #b898b4', fill: '0%', fillBg: 'transparent', glyph: '', glyphColor: '#ffffff', aria: 'pulei' },
+      none: { bg: 'rgba(255,255,255,0.03)', border: '0', fill: '0%', fillBg: 'transparent', glyph: '·', glyphColor: '#8a6a86', aria: 'sem registro' }
+    };
+    const grid = [];
+    Object.keys(plan).forEach((meal) => {
+      grid.push({ isLabel: true, isCell: false, text: meal });
+      plan[meal].forEach((s, i) => grid.push(Object.assign({ isLabel: false, isCell: true, text: '' }, st[s], { aria: meal + ', ' + dayLetters[i] + ': ' + st[s].aria })));
+    });
+
+    const liters = [2.6, 2.5, 2.6, 2.1, 1.4, 2.7, 2.5];
+    const drops = liters.map((l, i) => {
+      const frac = Math.min(1, l / 2.5);
+      return { id: 'drop' + i, y: Math.round(46 - frac * 44), label: dayLetters[i], aria: dayLetters[i] + ': ' + String(l).replace('.', ',') + ' litros' };
+    });
+
+    const C = 2 * Math.PI * 26;
+    const suppRings = [['Creatina', 7, 7], ['Whey', 5, 7], ['Vitamina D', 6, 7]].map(([name, a, b]) => ({
+      name, value: a + '/' + b, dash: `${(a / b * C).toFixed(1)} ${C.toFixed(1)}`, aria: name + ': ' + a + ' de ' + b + ' dias'
+    }));
+
+    return { week, days, dayLetters, grid, drops, suppRings };
+  }
+}
+</script>
+</body>
+</html>

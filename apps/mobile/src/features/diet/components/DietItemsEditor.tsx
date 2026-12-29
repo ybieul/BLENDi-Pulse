@@ -1,5 +1,7 @@
 // apps/mobile/src/features/diet/components/DietItemsEditor.tsx
 // CP-N3.2 — Editor dos itens de UMA opção da dieta ou de UMA refeição salva.
+// CP-R1 — "Por totais | Por alimentos" no segmentado único do kit e
+// "+ Adicionar alimento" tracejado; o resto do visual vem de useDietFormStyles.
 // Usado pelo editor de refeição (agente A) e pelo editor de refeição salva (B).
 //
 // Dois modos (decisão da Tarefa 3):
@@ -21,7 +23,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { DashedButton } from '../../../components/surface/Buttons';
+import { AppIcon } from '../../../components/surface/icons';
+import { SegmentedControl } from '../../../components/surface/SegmentedControl';
 import {
   caloriesFromMacros,
   computeItemNutrients,
@@ -174,26 +178,19 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
           ) : (
             <Text style={styles.label}>{t('diet.items.modeLabel')}</Text>
           )}
-          <View style={styles.chips} accessibilityRole="radiogroup">
-            {(['foods', 'total'] as const).map(option => {
-              const selected = mode === option;
-              return (
-                <Pressable
-                  key={option}
-                  testID={`${testID}-mode-${option}`}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected, disabled }}
-                  disabled={disabled}
-                  onPress={() => onModeChange(option)}
-                  style={[styles.chip, selected && styles.chipSelected]}
-                >
-                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                    {t(option === 'foods' ? 'diet.items.modeFoods' : 'diet.items.modeTotal')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* CP-R1 — o segmentado único do kit (mesmos testIDs `${testID}-mode-*`). */}
+          <SegmentedControl
+            role="radiogroup"
+            testIDPrefix={`${testID}-mode`}
+            accessibilityLabel={t('diet.items.modeLabel')}
+            value={mode}
+            onChange={onModeChange}
+            options={(['total', 'foods'] as const).map(option => ({
+              value: option,
+              label: t(option === 'foods' ? 'diet.items.modeFoods' : 'diet.items.modeTotal'),
+              disabled,
+            }))}
+          />
         </View>
         </AnchorIf>
       ) : null}
@@ -210,15 +207,7 @@ export function DietItemsEditor(props: DietItemsEditorProps) {
             </AnchorIf>
           ))}
           {canAdd ? (
-            <Pressable
-              testID={`${testID}-add-food`}
-              accessibilityRole="button"
-              disabled={disabled}
-              onPress={onAddFood}
-              style={[styles.button, disabled && styles.disabled]}
-            >
-              <Text style={styles.linkText}>{t('diet.items.addFood')}</Text>
-            </Pressable>
+            <DashedButton testID={`${testID}-add-food`} label={t('diet.items.addFood')} icon="add" disabled={disabled} onPress={onAddFood} />
           ) : (
             <Text style={styles.note} testID={`${testID}-limit`}>
               {t('diet.items.limitReached', { max: maxItems })}
@@ -333,7 +322,7 @@ function ItemRow({ item, editor }: { item: DietDraftItem; editor: DietItemsEdito
           onPress={() => onRemoveItem(item.id)}
           style={styles.iconButton}
         >
-          <Ionicons name="trash-outline" size={sizes.iconMd} color={colors.text.secondary} />
+          <AppIcon name="trash" size={sizes.iconMd} color={colors.surface.textMuted} />
         </Pressable>
       </View>
 

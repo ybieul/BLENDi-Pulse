@@ -10,6 +10,8 @@ import ptBR from '../../locales/pt-BR.json';
 type Json = { [key: string]: Json | string };
 let mockLocale: 'en' | 'pt-BR' = 'en';
 
+// CP-R1 (ajuste 3): o ⓘ do hero abre uma folha que pede SafeAreaProvider; aqui o alvo é o anel.
+jest.mock('../home/homeDayInfo', () => ({ HomeDayInfoButton: () => null }));
 jest.mock('../../hooks/useColors', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
   const { lightColors } = require('@blendi/shared');
@@ -41,7 +43,7 @@ function mockTranslate(key: string, options?: Record<string, unknown>): string {
 }
 
 import { lightColors } from '@blendi/shared';
-import { GoalRingsSection, getCalorieRingState, getGoalRingSizes } from '../home/GoalRingsSection';
+import { GoalRingsSection, getCalorieRingState, getGoalRingSize } from '../home/GoalRingsSection';
 import { GoalRing } from './GoalRing';
 import { RingArc } from './RingArc';
 
@@ -61,7 +63,14 @@ function renderRings(totals: Partial<RingValues> = {}, targets: Partial<RingValu
       dataUpdatedAt={0}
     />
   );
-  return screen.getAllByTestId('goal-ring').map((ring) => ring.props as {
+  // CP-R1: P/C/G viraram barras no hero (mesmo rótulo e valor do leitor de
+  // tela); a ordem da tela continua calorias, proteína, carboidrato, gordura.
+  return [
+    screen.getByTestId('goal-ring'),
+    screen.getByTestId('home-protein-ring'),
+    screen.getByTestId('home-carbs-ring'),
+    screen.getByTestId('home-fat-ring'),
+  ].map((ring) => ring.props as {
     accessible?: boolean;
     accessibilityRole?: string;
     accessibilityLabel?: string;
@@ -99,16 +108,17 @@ describe('CP-L1a / CP-N2.2 — anéis acessíveis', () => {
     expect(calories?.accessibilityLabel).toBe('Calorias: 1.250 kcal acima da meta. 3.250 de 2.000 kcal');
     expect(calories?.accessibilityValue).toEqual({ min: 0, max: 2000, now: 2000 });
     expect(protein?.accessibilityLabel).toBe('Proteína: 80,5 de 150 g');
-    expect(screen.getByText('1.250')).toHaveStyle({ color: lightColors.feedback.warning });
+    // CP-R1: âmbar claro do hero (heroOver), legível sobre o plum nos dois temas.
+    expect(screen.getByText('1.250')).toHaveStyle({ color: lightColors.surface.heroOver });
     expect(screen.getByText('kcal acima')).toBeTruthy();
-    expect(arcColor('home-calories-ring')).toBe(lightColors.feedback.warning);
+    expect(arcColor('home-calories-ring')).toBe(lightColors.surface.heroOver);
   });
 
   it('meta exata: 0 restantes, meta atingida e verde', () => {
     const [calories] = renderRings({ calories: 2000 });
     expect(calories?.accessibilityLabel).toBe('Calories: 2,000 of 2,000 kcal, goal reached');
     expect(screen.getByText('0')).toBeTruthy();
-    expect(arcColor('home-calories-ring')).toBe(lightColors.feedback.success);
+    expect(arcColor('home-calories-ring')).toBe(lightColors.surface.heroGoalReached);
   });
 
   it('meta zero não conta como batida: mostra o consumido, sem "restantes" nem "acima"', () => {
@@ -122,7 +132,7 @@ describe('CP-L1a / CP-N2.2 — anéis acessíveis', () => {
     expect(fat?.accessibilityLabel).toBe('Fat: 5 of 0 g');
     expect(screen.queryByText('kcal left')).toBeNull();
     expect(screen.queryByText('kcal over')).toBeNull();
-    expect(arcColor('home-calories-ring')).toBe(lightColors.brand.pulse);
+    expect(arcColor('home-calories-ring')).toBe(lightColors.surface.heroRing.colors[0]);
   });
 
   it('a conta arredonda uma vez só, no fim', () => {
@@ -132,11 +142,15 @@ describe('CP-L1a / CP-N2.2 — anéis acessíveis', () => {
     expect(getCalorieRingState(2001, 2000)).toEqual({ status: 'over', value: 1 });
   });
 
-  it('os três anéis menores cabem lado a lado de 320 a 430 pt', () => {
+  // CP-R1: as três barras ficam ao lado do anel; o anel nunca passa do
+  // mockup e sempre deixa mais da metade do hero para as barras.
+  it('o anel e as barras cabem lado a lado de 320 a 430 pt', () => {
     for (const width of [320, 360, 390, 430]) {
-      const { calories, macro } = getGoalRingSizes(width);
-      expect(macro * 3 + 24).toBeLessThanOrEqual(width - 48);
-      expect(calories).toBeGreaterThan(macro);
+      const ring = getGoalRingSize(width);
+      const heroInner = width - 40 - 40;
+      expect(ring).toBeLessThanOrEqual(150);
+      expect(ring).toBeGreaterThan(0);
+      expect(heroInner - ring).toBeGreaterThan(heroInner / 2);
     }
   });
 

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Paywall</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+input{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:960px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="position:absolute;left:0;right:0;top:0;height:360px;background:linear-gradient(160deg,#9a4893 0%,#5a2755 55%,rgba(43,20,41,0) 100%)"></div>
+  <div style="position:absolute;right:-80px;top:-60px;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(255,208,138,0.35),rgba(255,208,138,0) 70%)"></div>
+  <div style="position:relative;padding:54px 22px 40px;display:flex;flex-direction:column;gap:16px">
+    <button aria-label="Fechar" style="align-self:flex-end;width:44px;height:44px;margin-right:-10px;border:0;background:rgba(255,255,255,0.16);border-radius:50%;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"></path></svg></button>
+    <span style="align-self:flex-start;padding:4px 10px;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#2b1429;font-size:11px;font-weight:800;letter-spacing:1px">PULSE PRO</span>
+    <h1 style="margin:0;font-family:Syne,sans-serif;font-weight:800;font-size:34px;letter-spacing:-0.8px;line-height:1.05;color:#ffffff">Sua dieta inteira, sem limites.</h1>
+    <div style="font-size:14.5px;color:#f3dff0;line-height:1.45">Tudo o que você precisa para seguir o plano da nutricionista todos os dias.</div>
+    <section style="border-radius:24px;padding:6px 16px;background:{{t.card}};border:1px solid {{t.border}};margin-top:10px">
+      <sc-for list="{{perks}}" as="p" hint-placeholder-count="6">
+        <div style="display:flex;gap:12px;align-items:center;min-height:52px;border-top:{{p.top}}">
+          <span style="width:28px;height:28px;border-radius:10px;background:rgba(34,197,94,0.16);display:flex;align-items:center;justify-content:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="3" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+          <span style="flex:1;font-size:14.5px;font-weight:600">{{p.name}}</span>
+        </div>
+      </sc-for>
+    </section>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+      <div style="border-radius:20px;padding:14px;border:2px solid #c86bbf;background:{{t.accentBg}};position:relative"><span style="position:absolute;top:-10px;right:12px;padding:3px 8px;border-radius:99px;background:#22c55e;color:#06210f;font-size:10.5px;font-weight:800">[ECONOMIA]</span><div style="font-size:13px;font-weight:700">Anual</div><div style="font-family:Syne,sans-serif;font-weight:800;font-size:18px;margin-top:6px">[PREÇO]</div><div style="font-size:11.5px;color:{{t.text2}}">[PREÇO POR MÊS]</div></div>
+      <div style="border-radius:20px;padding:14px;border:1px solid {{t.border}}"><div style="font-size:13px;font-weight:700">Mensal</div><div style="font-family:Syne,sans-serif;font-weight:800;font-size:18px;margin-top:6px">[PREÇO]</div><div style="font-size:11.5px;color:{{t.text2}}">por mês</div></div>
+    </div>
+    <button style="height:58px;border-radius:20px;border:0;background:linear-gradient(135deg,#c86bbf,#9a4893);color:#ffffff;font-size:16px;font-weight:700;box-shadow:0 12px 28px rgba(154,72,147,0.35)">Assinar o Pulse Pro</button>
+    <div style="display:flex;justify-content:center;gap:16px;font-size:12.5px;color:{{t.text2}}"><span>Restaurar compra</span><span>Termos</span><span>Privacidade</span></div>
+  </div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)', field: 'rgba(255,255,255,0.06)', sheet: '#4f2a4d', dim: 'rgba(18,6,16,0.62)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)',
+      pillOn: '#ffffff', pillOnText: '#2b1429', segBg: 'rgba(255,255,255,0.06)', accentText: '#f6c2ef', accentBg: 'rgba(240,168,232,0.14)',
+      tab: 'rgba(36,16,34,0.96)', chat: 'rgba(255,255,255,0.06)'
+    };
+    const light = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)', field: '#ffffff', sheet: '#ffffff', dim: 'rgba(43,20,41,0.38)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)',
+      pillOn: '#2b1429', pillOnText: '#ffffff', segBg: 'rgba(43,20,41,0.05)', accentText: '#7d3577', accentBg: 'rgba(154,72,147,0.10)',
+      tab: 'rgba(255,255,255,0.97)', chat: '#f5f5f7'
+    };
+        const sep = '1px solid rgba(168,136,165,0.16)';
+    const data = { perks: ['Opções B e C em todas as refeições','Metas por tipo de dia (treino e descanso)','Histórico completo, sem limite de 30 dias','Relatório semanal completo','Pulse AI ilimitado e Pantry Scanner sem limite','Copiar dias e "Igual a ontem?"'].map((name,i) => ({ name, top: i ? sep : '0' })) };
+
+    const themes = [dark, light];
+    
+    return Object.assign({ themes }, data);
+  }
+}
+</script>
+</body>
+</html>

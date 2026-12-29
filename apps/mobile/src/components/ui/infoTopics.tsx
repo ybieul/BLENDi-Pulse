@@ -26,9 +26,9 @@ export const INFO_TOPICS = {
 
 export type InfoTopicName = keyof typeof INFO_TOPICS;
 
-/** O ⓘ de um tema da lista (testID info-<tema>). */
-export function InfoTopicButton({ name }: { name: InfoTopicName }) {
+/** O ⓘ de um tema da lista (testID info-<tema>). CP-R1: `color` para o ⓘ sobre o hero. */
+export function InfoTopicButton({ name, color }: { name: InfoTopicName; color?: string }) {
   const { t } = useAppTranslation();
   const keys = INFO_TOPICS[name];
-  return <InfoButton topic={t(keys.topic)} title={t(keys.title)} body={t(keys.body)} testID={`info-${name}`} />;
+  return <InfoButton topic={t(keys.topic)} title={t(keys.title)} body={t(keys.body)} testID={`info-${name}`} color={color} />;
 }

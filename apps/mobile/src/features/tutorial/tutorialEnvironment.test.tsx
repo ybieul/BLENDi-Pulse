@@ -69,12 +69,12 @@ describe('CP-C2 — ambiente real do tutorial', () => {
 
   it('âncora registra ao montar e sai ao desmontar', () => {
     const { unmount } = render(
-      <TutorialAnchor id="home.rings">
+      <TutorialAnchor id="home.goals">
         <Text>rings</Text>
       </TutorialAnchor>
     );
-    expect(getTutorialAnchor('home.rings')?.current).toBeTruthy();
+    expect(getTutorialAnchor('home.goals')?.current).toBeTruthy();
     unmount();
-    expect(getTutorialAnchor('home.rings')).toBeUndefined();
+    expect(getTutorialAnchor('home.goals')).toBeUndefined();
   });
 });

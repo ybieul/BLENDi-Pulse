@@ -12,7 +12,7 @@
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../surface/icons';
 import { borderRadius, fontSizes, fonts, fontWeights, layoutFractions, lineHeights, opacities, sizes, spacing } from '@blendi/shared';
 
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
@@ -120,7 +120,7 @@ export function InfoSheet({ visible, onClose, title, body, guide, testID = 'info
               onPress={onClose}
               style={styles.close}
             >
-              <Ionicons name="close" size={sizes.iconLg} color={colors.text.primary} />
+              <AppIcon name="close" size={sizes.iconLg} color={colors.text.primary} />
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.content}>
@@ -147,7 +147,7 @@ export function InfoSheet({ visible, onClose, title, body, guide, testID = 'info
                   </View>
                 ))}
                 <View style={styles.note} testID={`${testID}-note`}>
-                  <Ionicons name="alert-circle-outline" size={sizes.iconMd} color={colors.dataviz.textAbove} />
+                  <AppIcon name="alert" size={sizes.iconMd} color={colors.dataviz.textAbove} />
                   <Text style={styles.noteText}>{guide.note}</Text>
                 </View>
                 <Pressable testID={`${testID}-confirm`} accessibilityRole="button" onPress={onClose} style={styles.confirm}>
@@ -187,7 +187,7 @@ export function InfoButton({ topic, title, testID, color, ...content }: InfoButt
         onPress={() => setOpen(true)}
         style={({ pressed }) => (pressed ? { opacity: opacities.pressed } : null)}
       >
-        <Ionicons name="information-circle-outline" size={sizes.iconMd} color={color ?? colors.brand.pulse} />
+        <AppIcon name="info" size={sizes.iconMd} color={color ?? colors.brand.pulse} />
       </Pressable>
       <InfoSheet visible={open} onClose={() => setOpen(false)} title={title} testID={`${testID}-sheet`} {...content} />
     </>

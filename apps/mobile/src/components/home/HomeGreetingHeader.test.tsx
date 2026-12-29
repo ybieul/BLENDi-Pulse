@@ -24,13 +24,18 @@ const styleOf = (node: StyledNode): ViewStyle => StyleSheet.flatten(node.props.s
 
 const LONG_FIRST_NAME = 'Maximiliano-Bartolomeu-Constantino-Aurelianoooooo';
 
-function renderHeader(greeting: string) {
+// CP-R1: a saudação virou duas linhas (período do dia em cima, nome grande
+// embaixo, como no mockup); o nome é que fica numa linha com reticências.
+function renderHeader(name: string) {
   return render(
     <HomeGreetingHeader
-      greeting={greeting}
-      formattedDate="quinta-feira, 26 de novembro"
+      greetingLine="Bom dia,"
+      name={name}
+      greetingA11y={`Bom dia, ${name}.`}
       level={3}
+      xpLabel="120 XP"
       levelProgressWidth={new Animated.Value(10)}
+      initials="GB"
       isPro={false}
       onLevelPress={jest.fn()}
     />,
@@ -44,16 +49,16 @@ describe('HomeGreetingHeader', () => {
   });
 
   it('nome bem longo: uma linha com reticências no fim', () => {
-    const { getByTestId } = renderHeader(`Bom dia, ${LONG_FIRST_NAME}.`);
+    const { getByTestId } = renderHeader(LONG_FIRST_NAME);
     const greeting = getByTestId('home-greeting');
 
     expect(greeting.props.numberOfLines).toBe(1);
     expect(greeting.props.ellipsizeMode).toBe('tail');
-    expect(greeting.props.children).toBe(`Bom dia, ${LONG_FIRST_NAME}.`);
+    expect(greeting.props.children).toBe(LONG_FIRST_NAME);
   });
 
   it('o texto ocupa só o espaço que sobra; nível e badge ficam ao lado, sem sobrepor', () => {
-    const { getByTestId } = renderHeader(`Bom dia, ${LONG_FIRST_NAME}.`);
+    const { getByTestId } = renderHeader(LONG_FIRST_NAME);
 
     const container = styleOf(getByTestId('home-greeting-header'));
     const textBlock = styleOf(getByTestId('home-greeting-text-block'));
@@ -67,9 +72,10 @@ describe('HomeGreetingHeader', () => {
   });
 
   it('nível e badge continuam lá, com rótulo acessível no nível', () => {
-    const { getByRole, getByText } = renderHeader('Bom dia, Gabriel.');
+    const { getByRole, getByText } = renderHeader('Gabriel');
 
-    expect(getByRole('button', { name: 'gamification.levelPrefix 3' })).toBeTruthy();
+    // CP-R1: o rótulo do nível agora diz nível e XP (home.levelA11y).
+    expect(getByRole('button', { name: 'home.levelA11y' })).toBeTruthy();
     expect(getByText('home.freePlan')).toBeTruthy();
   });
 });

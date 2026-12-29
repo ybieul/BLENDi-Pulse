@@ -7,7 +7,7 @@
 // PUT, confirmação do piso do modo app gravada no servidor (PUT confirmFloor
 // depois do PATCH) e a invalidação única. Mesmo padrão de mocks do NutritionGoalsScreen.test.tsx;
 // o React Query é o real (para ver o cache e as invalidações).
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { Alert, TextInput, type AlertButton } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
@@ -546,5 +546,50 @@ describe('CP-N3.4 — Metas: consentimento e sem internet', () => {
     expect(utils.getByTestId('targets-mode-error')).toBeTruthy();
     expect(utils.queryByTestId('targets-mode-selector')).toBeNull();
     expect(utils.UNSAFE_getAllByType(TextInput)).toHaveLength(4);
+  });
+});
+
+// ─── CP-R1 (ajuste 2) — Metas de hoje ─────────────────────────────────────────
+
+describe('CP-R1 — Metas: "Metas de hoje"', () => {
+  const tileValue = (utils: Utils, key: string) => String(utils.getByTestId(`targets-today-${key}`).props.accessibilityLabel);
+
+  it('modo app: os campos continuam editáveis em grade, sem quadros só leitura', async () => {
+    const utils = await renderScreen();
+    expect(utils.queryByTestId('targets-today')).toBeNull();
+    expect(utils.getByText('targets.today.title')).toBeTruthy();
+    expect(utils.UNSAFE_getAllByType(TextInput)).toHaveLength(4);
+  });
+
+  it('modo dieta: 4 quadros só leitura com a meta de hoje da base escolhida; trocar a base troca os valores', async () => {
+    currentState = makeState({ previews: { app: resolved(2000), manual: null, diet: DIET } });
+    const utils = await renderScreen();
+    fireEvent.press(utils.getByTestId('targets-mode-diet'));
+    // Só o padrão (todos os dias): sem tipo no título.
+    expect(within(utils.getByTestId('targets-today')).getByText('targets.today.title')).toBeTruthy();
+    expect(within(utils.getByTestId('targets-today')).getByText('targets.today.fromToday')).toBeTruthy();
+    expect(tileValue(utils, 'calories')).toMatch(/1\.?800/);
+    expect(tileValue(utils, 'protein')).toMatch(/"value":"150"/);
+    fireEvent.press(utils.getByTestId('targets-diet-basis-calculated'));
+    expect(tileValue(utils, 'calories')).toMatch(/1\.?950/);
+    // Só a água continua campo (os quadros são texto).
+    expect(utils.UNSAFE_getAllByType(TextInput)).toHaveLength(1);
+  });
+
+  it('modo dieta, Pro em dia de treino: título "Metas de hoje · Treino"', async () => {
+    currentState = makeState({ isPro: true, previews: { app: resolved(2000), manual: null, diet: { ...DIET, todayDayTypeId: 'train' } } });
+    const utils = await renderScreen();
+    fireEvent.press(utils.getByTestId('targets-mode-diet'));
+    expect(within(utils.getByTestId('targets-today')).getByText('targets.today.titleDayType:{"dayType":"Treino"}')).toBeTruthy();
+  });
+
+  it('modo manual: os quadros acompanham o que a pessoa digita (kcal calculado pelos macros)', async () => {
+    const utils = await renderScreen();
+    fireEvent.press(utils.getByTestId('targets-mode-manual'));
+    fireEvent.changeText(utils.getByTestId('targets-manual-protein'), '150');
+    fireEvent.changeText(utils.getByTestId('targets-manual-carbs'), '200');
+    fireEvent.changeText(utils.getByTestId('targets-manual-fat'), '60');
+    expect(tileValue(utils, 'calories')).toMatch(/1\.?940/);
+    expect(tileValue(utils, 'fat')).toMatch(/"value":"60"/);
   });
 });

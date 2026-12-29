@@ -77,7 +77,6 @@ import {
   type LayoutChangeEvent,
   type TextInput,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -85,14 +84,16 @@ import axios from 'axios';
 
 import {
   DEFAULT_DAILY_HYDRATION_TARGET_ML,
+  DIET_DEFAULT_DAY_TYPE_ID,
   DEFAULT_DIET_TARGETS_BASIS,
-  borderRadius,
   fontSizes,
   fonts,
   fontWeights,
+  layoutFractions,
   lineHeights,
   sizes,
   spacing,
+  surface,
   type DietaryPreference,
   type DietTargetsBasis,
   type PutTargetsInput,
@@ -101,9 +102,7 @@ import {
 
 import { api } from '../config/api';
 import { CACHE_CONFIG, QUERY_KEYS } from '../config/cache.config';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton } from '../components/ui/AuthButton';
-import { AuthInput } from '../components/ui/AuthInput';
+import { AppIcon, GoalTile, GoalTileInput, PrimaryButton, ScreenTitle, SurfaceCard } from '../components/surface';
 import { DietaryPreferencesPicker } from '../components/ui/DietaryPreferencesPicker';
 import { NumericKeyboardAccessory, keyboardAccessoryId } from '../components/ui/NumericKeyboardAccessory';
 import { useIsOnline } from '../features/diet/hooks/useRequireOnline';
@@ -128,6 +127,7 @@ import {
   belowFloorKcal,
   dietPreviewFor,
   hasMinorDeficitWarning,
+  todayDietDayType,
   isTypedBelowFloor,
   weeklyLossWarning,
 } from '../features/targets/model/targetsView';
@@ -190,6 +190,22 @@ const GOAL_FIELD_LABELS: Readonly<Record<GoalField, TranslationKey>> = {
   dailyHydrationTarget: 'nutritionGoals.hydrationLabel',
 };
 
+/** CP-R1 (ajuste 2) — rótulo curto do quadro (o rótulo falado continua GOAL_FIELD_LABELS). */
+const GOAL_TILE_LABELS: Readonly<Record<GoalField, TranslationKey>> = {
+  dailyProteinTarget: 'targets.today.protein',
+  dailyCarbTarget: 'targets.today.carbs',
+  dailyCalorieTarget: 'targets.today.calories',
+  dailyHydrationTarget: 'targets.today.water',
+};
+
+/** Quadros só leitura (dieta e manual): kcal, P, C e G da meta de hoje. */
+const TODAY_TILES = [
+  { key: 'calories', label: 'targets.today.calories' },
+  { key: 'protein', label: 'targets.today.protein' },
+  { key: 'carbs', label: 'targets.today.carbs' },
+  { key: 'fat', label: 'targets.today.fat' },
+] as const satisfies ReadonlyArray<{ key: 'calories' | 'protein' | 'carbs' | 'fat'; label: TranslationKey }>;
+
 // Rótulo da hidratação no imperial (fl oz); no métrico vale o de GOAL_FIELD_LABELS (ml).
 const HYDRATION_LABEL_IMPERIAL: TranslationKey = 'nutritionGoals.hydrationLabelImperial';
 
@@ -203,8 +219,7 @@ const NON_APP_GOAL_FIELDS: readonly GoalField[] = ['dailyHydrationTarget'];
 const KEYBOARD_ACCESSORY_ID = 'nutritionGoalsKeyboardAccessory';
 const MANUAL_KEYBOARD_ACCESSORY_ID = 'targetsManualKeyboardAccessory';
 const FOCUS_SCROLL_MARGIN = spacing['3xl'];
-const SCREEN_HORIZONTAL_PADDING = spacing.xl;
-const BACK_BUTTON_SIZE = 36;
+const SCREEN_HORIZONTAL_PADDING = surface.screen.paddingX;
 
 async function fetchGoalsProfile(): Promise<GoalsProfileResponse> {
   const response = await api.get<GoalsProfileResponse>('/users/me');
@@ -228,7 +243,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
   const { t, locale } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
   // Mesma fonte da unidade que a Home usa; sem unidade conhecida, métrico (ml).
-  const { unitSystem } = useUnits();
+  const { unitSystem, volumeUnit } = useUnits();
   const queryClient = useQueryClient();
   const authUser = useAuthStore((state) => state.user);
   const updateUserProfile = useAuthStore((state) => state.updateUserProfile);
@@ -360,6 +375,8 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
   const inputRefs = useRef<Partial<Record<GoalField, TextInput | null>>>({});
   const manualInputRefs = useRef<Partial<Record<ManualTargetKey, TextInput | null>>>({});
   const fieldsTopRef = useRef(0);
+  // CP-R1: os campos ficam dentro do cartão "Metas de hoje"; a rolagem soma a posição dele.
+  const fieldsCardTopRef = useRef(0);
   const manualTopRef = useRef(0);
   const fieldOffsetsRef = useRef<Partial<Record<GoalField, number>>>({});
   const focusedFieldRef = useRef<GoalField | null>(null);
@@ -368,7 +385,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const scrollToField = useCallback((field: GoalField) => {
-    const offset = fieldsTopRef.current + (fieldOffsetsRef.current[field] ?? 0);
+    const offset = fieldsCardTopRef.current + fieldsTopRef.current + (fieldOffsetsRef.current[field] ?? 0);
     scrollRef.current?.scrollTo({ y: Math.max(0, offset - FOCUS_SCROLL_MARGIN), animated: true });
   }, []);
 
@@ -696,30 +713,8 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     },
     scrollContent: {
       paddingHorizontal: SCREEN_HORIZONTAL_PADDING,
-      paddingBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-    },
-    backButton: {
-      width: BACK_BUTTON_SIZE,
-      height: BACK_BUTTON_SIZE,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.overlay.plum[6],
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[12],
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: fontSizes.lg,
+      paddingBottom: surface.screen.bottomGap,
+      gap: surface.screen.gap,
     },
     subtitle: {
       color: colors.text.secondary,
@@ -731,27 +726,40 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       gap: spacing.md,
     },
     fields: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.md,
     },
     fieldGroup: {
+      flexBasis: layoutFractions.halfColumn,
+      flexGrow: 1,
       gap: spacing.md,
     },
-    warningBox: {
+    todayCard: {
+      gap: spacing.md,
+    },
+    todayHeader: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      padding: spacing.lg,
-      borderRadius: borderRadius.md,
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.warning[34],
-      backgroundColor: colors.overlay.warning[12],
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
     },
-    warningText: {
-      flex: 1,
-      color: colors.text.secondary,
+    todayTitle: {
+      flexShrink: 1,
+      color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: fontSizes.sm * lineHeights.normal,
+      fontWeight: fontWeights.bold,
+      fontSize: surface.type.body,
+    },
+    todayHint: {
+      color: colors.surface.textMuted,
+      fontFamily: fonts.body,
+      fontSize: surface.type.caption,
+    },
+    todayTile: {
+      flexBasis: layoutFractions.halfColumn,
+      flexGrow: 1,
     },
     notice: {
       flexDirection: 'row',
@@ -761,7 +769,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     },
     noticeText: {
       flex: 1,
-      color: colors.text.tertiary,
+      color: colors.surface.textMuted,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
       lineHeight: fontSizes.xs * lineHeights.normal,
@@ -772,7 +780,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       alignSelf: 'flex-start',
     },
     retryText: {
-      color: colors.brand.pulse,
+      color: colors.surface.accentText,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
       fontWeight: fontWeights.bold,
@@ -792,7 +800,8 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       paddingTop: spacing.lg,
       gap: spacing.md,
       borderTopWidth: sizes.hairline,
-      borderTopColor: colors.overlay.plum[10],
+      borderTopColor: colors.surface.divider,
+      backgroundColor: colors.background.primary,
     },
     errorText: {
       color: colors.feedback.error,
@@ -899,6 +908,78 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
     );
   };
 
+  // ── Metas de hoje (CP-R1, ajuste 2) ────────────────────────────────────────
+
+  const goalTileUnit = (field: GoalField) =>
+    field === 'dailyHydrationTarget'
+      ? volumeUnit
+      : field === 'dailyCalorieTarget'
+        ? t('common.units.kilocalories')
+        : t('common.units.grams');
+  const goalTileColor = (field: GoalField) =>
+    field === 'dailyProteinTarget'
+      ? colors.dataviz.protein
+      : field === 'dailyCarbTarget'
+        ? colors.dataviz.carbs
+        : field === 'dailyHydrationTarget'
+          ? colors.dataviz.water
+          : colors.text.primary;
+  const todayTileColor = (key: (typeof TODAY_TILES)[number]['key']) =>
+    key === 'calories' ? colors.text.primary : colors.dataviz[key];
+
+  /** A meta de hoje dos modos sem campo (dados que a tela já tem: prévias do GET /users/me/targets). */
+  const readOnlyToday = (() => {
+    if (!targetsState || selectedMode === 'app') return null;
+    if (selectedMode === 'diet') {
+      const diet = targetsState.previews.diet;
+      if (!diet) return null;
+      const dayType = todayDietDayType(diet);
+      return {
+        values: dietPreviewFor(diet, selectedBasis)?.targets ?? null,
+        dayTypeName: dayType && dayType.dayTypeId !== DIET_DEFAULT_DAY_TYPE_ID ? dayType.name : null,
+      };
+    }
+    const typed = manualResult.kind === 'ok' ? manualResult.completed : null;
+    return { values: typed ?? targetsState.previews.manual?.targets ?? null, dayTypeName: null };
+  })();
+
+  const renderTodayHeader = (dayTypeName: string | null) => (
+    <View style={styles.todayHeader}>
+      <Text accessibilityRole="header" style={styles.todayTitle}>
+        {dayTypeName ? t('targets.today.titleDayType', { dayType: dayTypeName }) : t('targets.today.title')}
+      </Text>
+      <Text style={styles.todayHint}>{t('targets.today.fromToday')}</Text>
+    </View>
+  );
+
+  const renderReadOnlyToday = () => {
+    if (!readOnlyToday) return null;
+    const { values, dayTypeName } = readOnlyToday;
+    return (
+      <SurfaceCard style={styles.todayCard} testID="targets-today">
+        {renderTodayHeader(dayTypeName)}
+        <View style={styles.fields}>
+          {TODAY_TILES.map(({ key, label }) => {
+            const unit = key === 'calories' ? t('common.units.kilocalories') : t('common.units.grams');
+            const value = values ? formatCount(values[key]) : t('targets.diet.noValue');
+            return (
+              <View key={key} style={styles.todayTile}>
+                <GoalTile
+                  label={t(label)}
+                  value={value}
+                  unit={values ? unit : ''}
+                  color={todayTileColor(key)}
+                  accessibilityLabel={t('targets.today.tileA11y', { label: t(label), value, unit: values ? unit : '' })}
+                  testID={`targets-today-${key}`}
+                />
+              </View>
+            );
+          })}
+        </View>
+      </SurfaceCard>
+    );
+  };
+
   const renderField = (field: GoalField) => {
     const draftText = textDraft[field];
     const { min, max } = getGoalDisplayLimits(field, unitSystem);
@@ -927,10 +1008,13 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
         style={styles.fieldGroup}
         testID={`goal-field-${field}`}
       >
-        <AuthInput
+        <GoalTileInput
           ref={(node) => {
             inputRefs.current[field] = node;
           }}
+          label={t(GOAL_TILE_LABELS[field])}
+          unit={goalTileUnit(field)}
+          color={goalTileColor(field)}
           accessibilityLabel={t(label)}
           editable={!isSaving}
           error={error}
@@ -940,7 +1024,6 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
           onChangeText={(text) => { handleChangeText(field, text); }}
           onFocus={() => { handleFieldFocus(field); }}
           onSubmitEditing={() => { advanceFromField(field); }}
-          placeholder={t(label)}
           returnKeyType={isLast ? 'done' : 'next'}
           submitBehavior="submit"
           value={value}
@@ -948,14 +1031,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
 
         {!error
           ? fieldWarnings.map((warningKey) => (
-              <View key={warningKey} accessible accessibilityRole="alert" style={styles.warningBox}>
-                <Ionicons
-                  color={colors.feedback.warning}
-                  name="alert-circle-outline"
-                  size={sizes.iconMd}
-                />
-                <Text style={styles.warningText}>{t(warningKey)}</Text>
-              </View>
+              <TargetWarningBox key={warningKey} message={t(warningKey)} />
             ))
           : null}
       </View>
@@ -968,32 +1044,24 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
       style={styles.flex}
     >
       <View style={styles.root}>
-        <AuroraBackground intensity="reduced" />
-
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + spacing.lg }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + surface.screen.topGap }]}
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           style={styles.flex}
         >
-          <View style={styles.header}>
-            <Pressable
-              accessibilityLabel={t('common.actions.back')}
-              accessibilityRole="button"
-              hitSlop={spacing.md}
-              onPress={() => { navigation.goBack(); }}
-              style={styles.backButton}
-            >
-              <Ionicons color={colors.text.primary} name="arrow-back" size={sizes.iconMd} />
-            </Pressable>
-            <Text accessibilityRole="header" style={styles.title}>
-              {t('nutritionGoals.title')}
-            </Text>
-          </View>
-
-          <Text style={styles.subtitle}>{t('nutritionGoals.subtitle')}</Text>
+          <ScreenTitle
+            back={{
+              label: t('navigation.me'),
+              accessibilityLabel: t('common.actions.back'),
+              onPress: () => { navigation.goBack(); },
+            }}
+            subtitle={t('nutritionGoals.subtitle')}
+            testID="nutrition-goals-title"
+            title={t('nutritionGoals.title')}
+          />
 
           {renderModeSection()}
 
@@ -1036,23 +1104,35 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
             </View>
           ) : null}
 
+          {renderReadOnlyToday()}
+
+          <View
+            onLayout={(event: LayoutChangeEvent) => {
+              fieldsCardTopRef.current = event.nativeEvent.layout.y;
+            }}
+          >
+          <SurfaceCard style={styles.todayCard}>
+            {selectedMode === 'app' ? renderTodayHeader(null) : null}
+            <View
+              onLayout={(event: LayoutChangeEvent) => {
+                fieldsTopRef.current = event.nativeEvent.layout.y;
+              }}
+              style={styles.fields}
+              testID="goal-fields"
+            >
+              {visibleGoalFields.map(renderField)}
+            </View>
+          </SurfaceCard>
+          </View>
+
+          {/* Mockup: o aviso do piso vem depois das metas de hoje. */}
           {modeWarnings.map(({ key, message }) => (
             <TargetWarningBox key={key} message={message} testID={`targets-warning-${key}`} />
           ))}
 
-          <View
-            onLayout={(event: LayoutChangeEvent) => {
-              fieldsTopRef.current = event.nativeEvent.layout.y;
-            }}
-            style={styles.fields}
-            testID="goal-fields"
-          >
-            {visibleGoalFields.map(renderField)}
-          </View>
-
           {selectedMode === 'app' ? (
             <View style={styles.notice}>
-              <Ionicons color={colors.text.tertiary} name="information-circle-outline" size={sizes.iconSm} />
+              <AppIcon color={colors.surface.textMuted} name="info" size={sizes.iconSm} />
               <Text style={styles.noticeText}>{t('nutritionGoals.recalcNotice')}</Text>
             </View>
           ) : null}
@@ -1080,9 +1160,7 @@ export function NutritionGoalsScreen({ navigation }: NutritionGoalsScreenProps) 
             </Text>
           ) : null}
 
-          <AuthButton disabled={!canSave} loading={isSaving} onPress={handleSave}>
-            {t('common.actions.save')}
-          </AuthButton>
+          <PrimaryButton disabled={!canSave} label={t('common.actions.save')} loading={isSaving} onPress={handleSave} />
         </View>
       </View>
 

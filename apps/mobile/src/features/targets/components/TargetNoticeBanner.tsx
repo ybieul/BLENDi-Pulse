@@ -12,7 +12,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   borderRadius,
@@ -27,6 +26,7 @@ import {
 
 import { QUERY_KEYS } from '../../../config/cache.config';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
+import { AppIcon } from '../../../components/surface';
 import { useColors } from '../../../hooks/useColors';
 import type { TranslationKey } from '../../../locales/i18n';
 import { ackTargetNotice } from '../api/targets.service';
@@ -116,7 +116,7 @@ export function TargetNoticeBanner({ notice, style, testID = 'target-notice-bann
 
   return (
     <View accessibilityLiveRegion="polite" style={[styles.card, style]} testID={testID}>
-      <Ionicons color={colors.feedback.info} name="information-circle-outline" size={sizes.iconMd} />
+      <AppIcon color={colors.feedback.info} name="info" size={sizes.iconMd} />
       <View style={styles.texts}>
         <Text accessibilityRole="header" style={styles.title}>
           {t(texts.title)}

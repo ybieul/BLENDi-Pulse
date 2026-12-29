@@ -6,22 +6,25 @@
 // feature da dieta) e linhas da dieta (marcação do servidor ou da fila) com
 // opção/porção/estado que abrem a folha de marcação (dietRow). Meus
 // alimentos e refeição salva: nome do preview na fila e apagáveis.
+// CP-R1 — redesign (mockup Diário): cada refeição num card do kit com o
+// título, o total de kcal das linhas que contam (sem as puladas e as
+// substituídas) e o "+" quadrado; linhas separadas por divisória com a origem
+// num quadrado de cor. Mesmas ações, rótulos falados e âncoras.
 
 import { TutorialAnchor } from '../../features/tutorial/TutorialAnchor';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
-  borderRadius,
-  fontSizes,
   fonts,
   fontWeights,
   opacities,
   sizes,
   spacing,
+  surface,
   textLines,
   type FoodLogResponse,
   type MealSlot,
+  type SurfaceToneKey,
 } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
@@ -30,17 +33,28 @@ import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { isDeletableSource, isEditableSource, type DiaryMealGroup, type DiaryRow } from '../../features/diary/diaryDay.utils';
 import { foodLogSourceOf } from '../../utils/diaryServerDelete.utils';
 import { pendingLogType, type PendingLogType, type PendingMealLog, type PendingMealLogType } from '../../utils/pendingBlends.utils';
+import { AppIcon, type AppIconName } from '../surface/icons';
+import { IconSquare } from '../surface/IconSquare';
+import { SurfaceCard } from '../surface/SurfaceCard';
 import { SwipeToDeleteRow } from './SwipeToDeleteRow';
 
-type IoniconName = keyof typeof Ionicons.glyphMap;
+/** Ícone e tom da origem (as mesmas cores do painel do "+"). */
+function sourceIcon(source: FoodLogResponse['source']): { icon: AppIconName; tone: SurfaceToneKey } {
+  if (source === 'blend') return { icon: 'blend', tone: 'pink' };
+  if (source === 'manual') return { icon: 'quickLog', tone: 'blue' };
+  if (source === 'diet_plan') return { icon: 'dietMeal', tone: 'plum' };
+  if (source === 'saved_meal') return { icon: 'savedMeal', tone: 'green' };
+  if (source === 'user_food') return { icon: 'userFood', tone: 'amber' };
+  return { icon: 'dietMeal', tone: 'plum' };
+}
 
-function sourceIcon(source: FoodLogResponse['source']): IoniconName {
-  if (source === 'blend') return 'flash-outline';
-  if (source === 'manual') return 'create-outline';
-  if (source === 'diet_plan') return 'nutrition-outline';
-  if (source === 'saved_meal') return 'bookmark-outline';
-  if (source === 'user_food') return 'basket-outline';
-  return 'restaurant-outline';
+/** Kcal das linhas que contam no dia (sem puladas nem substituídas). */
+function groupCalories(rows: DiaryRow[]): number {
+  return rows.reduce((sum, row) => {
+    if (row.kind === 'pending') return sum + row.totals.calories;
+    if (row.superseded === true || row.log.status === 'skipped') return sum;
+    return sum + row.log.totals.calories;
+  }, 0);
 }
 
 /** Tipo de um item de refeição da fila (nunca água nem suplemento: não entram nas refeições). */
@@ -112,42 +126,62 @@ export function DiaryMealsSection({
   const { t } = useAppTranslation();
   const { formatDecimal, formatCount } = useFormatNumbers();
 
+  const palette = colors.surface;
   const styles = StyleSheet.create({
-    meal: { gap: spacing.md },
-    mealHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    addButton: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: 'center', justifyContent: 'center', marginVertical: -spacing.md },
+    list: { gap: surface.card.gap },
+    meal: { gap: spacing.xs },
+    mealHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    iconButton: {
+      width: sizes.touchTarget,
+      height: sizes.touchTarget,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginVertical: -spacing.md,
+    },
+    addSquare: {
+      width: surface.square.sm.size,
+      height: surface.square.sm.size,
+      borderRadius: surface.square.sm.radius,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: palette.tones.plum.bg,
+    },
     mealTitle: {
       flex: 1,
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: fontSizes.md,
+      fontSize: surface.type.sectionTitle,
+      lineHeight: surface.type.sectionTitleLineHeight,
       fontWeight: fontWeights.bold,
     },
+    mealKcal: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.body },
+    mealKcalStrong: { color: colors.text.primary, fontFamily: fonts.body, fontWeight: fontWeights.bold },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.lg,
-      paddingVertical: spacing.lg,
-      paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.overlay.plum[6],
+      paddingVertical: surface.list.rowPaddingY,
+      borderTopWidth: sizes.hairline,
+      borderTopColor: palette.divider,
+      backgroundColor: colors.dataviz.card,
     },
-    body: { flex: 1, gap: spacing.xs },
+    body: { flex: 1, minWidth: 0, gap: spacing.xs },
     superseded: { opacity: opacities.disabled },
-    name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md },
-    nameSkipped: { textDecorationLine: 'line-through', color: colors.text.secondary },
-    macros: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: fontSizes.xs },
-    kcal: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
+    name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+    nameSkipped: { textDecorationLine: 'line-through', color: palette.textMuted },
+    macros: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.caption },
+    kcal: { color: colors.text.primary, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
     badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
     badge: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xs,
-      borderRadius: borderRadius.full,
-      backgroundColor: colors.overlay.plum[8],
+      paddingHorizontal: surface.pill.tagPaddingX,
+      minHeight: surface.pill.tagHeight,
+      justifyContent: 'center',
+      borderRadius: surface.pill.tagRadius,
+      backgroundColor: palette.track,
     },
-    badgeText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.xs },
+    badgeText: { color: palette.textMuted, fontFamily: fonts.body, fontSize: surface.type.caption },
     warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    warningText: { color: colors.feedback.warning, fontFamily: fonts.body, fontSize: fontSizes.xs },
+    warningText: { color: palette.tones.amber.fg, fontFamily: fonts.body, fontSize: surface.type.caption },
   });
 
   const grams = (value: number) => formatDecimal(value, 1);
@@ -215,7 +249,7 @@ export function DiaryMealsSection({
           accessibilityRole={diet?.onPress ? 'button' : undefined}
           testID={diet ? `diary-diet-row-${row.key}` : undefined}
         >
-          <Ionicons name={sourceIcon(source)} size={sizes.iconMd} color={colors.brand.pulse} />
+          <IconSquare {...sourceIcon(source)} size="md" />
           <View style={styles.body}>
             <Text style={[styles.name, skipped && styles.nameSkipped]} numberOfLines={textLines.double}>
               {name}
@@ -253,7 +287,7 @@ export function DiaryMealsSection({
             ) : null}
             {mismatch ? (
               <View style={styles.warning}>
-                <Ionicons name="alert-circle-outline" size={sizes.iconXs} color={colors.feedback.warning} />
+                <AppIcon name="warning" size={sizes.iconXs} color={palette.warningIcon} />
                 <Text style={styles.warningText}>{t('diary.entry.macroMismatch')}</Text>
               </View>
             ) : null}
@@ -270,12 +304,16 @@ export function DiaryMealsSection({
   const firstPlannedIndex = planned.findIndex(node => node !== null && node !== undefined && node !== false);
 
   return (
-    <View style={{ gap: spacing['2xl'] }}>
+    <View style={styles.list}>
       {groups.map((group, groupIndex) => {
         const header = (
           <View style={styles.mealHeader}>
-            <Text style={styles.mealTitle} accessibilityRole="header">
+            <Text style={styles.mealTitle} accessibilityRole="header" numberOfLines={textLines.single}>
               {t(`diary.meals.${group.mealSlot}`)}
+            </Text>
+            <Text style={styles.mealKcal} numberOfLines={textLines.single} testID={`diary-meal-kcal-${group.mealSlot}`}>
+              <Text style={styles.mealKcalStrong}>{formatCount(Math.round(groupCalories(group.rows)))}</Text>
+              {` ${t('common.units.kilocalories')}`}
             </Text>
             {!readOnly && onMealOptions && group.rows.some(row => row.kind === 'food' && row.log.status !== 'skipped') ? (
               <Pressable
@@ -288,13 +326,9 @@ export function DiaryMealsSection({
                   .filter(Boolean)
                   .join('. ')}
                 onPress={() => onMealOptions(group.mealSlot)}
-                style={styles.addButton}
+                style={styles.iconButton}
               >
-                <Ionicons
-                  name={isPro ? 'ellipsis-horizontal' : 'lock-closed-outline'}
-                  size={sizes.iconMd}
-                  color={colors.text.secondary}
-                />
+                <AppIcon name={isPro ? 'more' : 'lock'} size={sizes.iconMd} color={palette.textMuted} />
               </Pressable>
             ) : null}
             {readOnly ? null : (
@@ -303,20 +337,22 @@ export function DiaryMealsSection({
                 accessibilityRole="button"
                 accessibilityLabel={t(`diary.addToMeal.${group.mealSlot}`)}
                 onPress={() => onAdd(group.mealSlot)}
-                style={styles.addButton}
+                style={styles.iconButton}
               >
-                <Ionicons name="add" size={sizes.iconMd} color={colors.text.secondary} />
+                <View style={styles.addSquare}>
+                  <AppIcon name="add" size={surface.square.sm.icon} color={palette.tones.plum.fg} />
+                </View>
               </Pressable>
             )}
           </View>
         );
         const plannedNode = planned[groupIndex] ?? null;
         return (
-          <View key={group.mealSlot} style={styles.meal} testID={`diary-meal-${group.mealSlot}`}>
+          <SurfaceCard key={group.mealSlot} testID={`diary-meal-${group.mealSlot}`} style={styles.meal}>
             {groupIndex === 0 ? <TutorialAnchor id="diary.mealAdd">{header}</TutorialAnchor> : header}
             {groupIndex === firstPlannedIndex ? <TutorialAnchor id="diary.planned">{plannedNode}</TutorialAnchor> : plannedNode}
             {group.rows.map(renderRow)}
-          </View>
+          </SurfaceCard>
         );
       })}
     </View>

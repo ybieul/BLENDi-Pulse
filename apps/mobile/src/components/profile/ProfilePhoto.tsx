@@ -16,6 +16,7 @@ import { createAppStorage } from '../../config/storage';
 import { useColors } from '../../hooks/useColors';
 import { useAuthStore } from '../../store/auth.store';
 import { clearProfilePhotoCache, getProfilePhotoCacheKey } from '../../utils/profilePhotoCache.utils';
+import { getInitials } from '../../utils/initials.utils';
 
 const PROFILE_PHOTO_STORAGE = createAppStorage('blendi-pulse');
 const INITIALS_BACKGROUND = colors.overlay.pulse[30];
@@ -65,17 +66,6 @@ function normalizeProfilePhotoTimestamp(value: string | Date | null | undefined)
   return date.toISOString();
 }
 
-function getInitials(fullName: string): string {
-  const initials = fullName
-    .trim()
-    .split(/\s+/)
-    .map(word => word[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('');
-
-  return initials.length > 0 ? initials.toUpperCase() : '?';
-}
 
 export function buildProfilePhotoImageUri(imageBase64: string, mimeType: string): string {
   if (imageBase64.startsWith('data:')) {

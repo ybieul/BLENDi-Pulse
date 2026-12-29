@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Registrar — painel do +</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+input{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:844px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="padding:58px 20px;display:flex;flex-direction:column;gap:16px;opacity:0.45">
+    <div style="height:70px;border-radius:20px;background:{{t.card}}"></div>
+    <div style="height:220px;border-radius:28px;background:{{t.hero}}"></div>
+    <div style="height:260px;border-radius:24px;background:{{t.card}}"></div>
+  </div>
+  <div style="position:absolute;inset:0;background:{{t.dim}}"></div>
+  <div role="dialog" aria-label="O que você quer registrar?" style="position:absolute;left:0;right:0;bottom:0;border-radius:30px 30px 0 0;background:{{t.sheet}};border-top:1px solid {{t.border}};padding:12px 20px 40px;box-shadow:0 -20px 50px rgba(0,0,0,0.25)">
+    <div style="width:40px;height:4px;border-radius:99px;background:{{t.track}};margin:0 auto"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:16px">
+      <h2 style="margin:0;font-family:Syne,sans-serif;font-weight:800;font-size:22px;letter-spacing:-0.3px">O que você quer registrar?</h2>
+      <button aria-label="Fechar" style="width:44px;height:44px;margin-right:-10px;border:0;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.text}}" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="font-size:13px;color:{{t.text2}};margin-top:2px">Vai para hoje, no Lanche da tarde</div>
+
+    <button style="width:100%;margin-top:16px;border:0;border-radius:22px;padding:16px;background:linear-gradient(135deg,#9a4893,#6e2f69);display:flex;align-items:center;gap:14px;text-align:left;color:#ffffff">
+      <span style="width:46px;height:46px;border-radius:15px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+      <span style="flex:1"><span style="display:block;font-family:Syne,sans-serif;font-weight:700;font-size:16px">Refeição da dieta</span><span style="display:block;font-size:12.5px;color:#f3dff0;margin-top:3px">Lanche da tarde · iogurte com granola · 310 kcal</span></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    </button>
+
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px">
+      <sc-for list="{{options}}" as="o" hint-placeholder-count="5">
+        <button style="border:1px solid {{t.border}};border-radius:20px;padding:14px;background:{{t.card}};text-align:left;color:{{t.text}};min-height:104px;display:flex;flex-direction:column;justify-content:space-between">
+          <span style="width:38px;height:38px;border-radius:12px;background:{{o.bg}};display:flex;align-items:center;justify-content:center;font-family:Syne,sans-serif;font-weight:800;font-size:15px;color:{{o.color}}">{{o.icon}}</span>
+          <span><span style="display:block;font-size:14.5px;font-weight:700;margin-top:10px">{{o.title}}</span><span style="display:block;font-size:12px;color:{{t.text2}};margin-top:2px">{{o.sub}}</span></span>
+        </button>
+      </sc-for>
+      <button style="border:1px dashed {{t.text3}};border-radius:20px;padding:14px;background:transparent;text-align:left;color:{{t.text2}};min-height:104px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700">Copiar de outro dia</button>
+    </div>
+  </div>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)', field: 'rgba(255,255,255,0.06)', sheet: '#4f2a4d', dim: 'rgba(18,6,16,0.62)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)',
+      pillOn: '#ffffff', pillOnText: '#2b1429', segBg: 'rgba(255,255,255,0.06)', accentText: '#f6c2ef', accentBg: 'rgba(240,168,232,0.14)',
+      tab: 'rgba(36,16,34,0.96)', chat: 'rgba(255,255,255,0.06)'
+    };
+    const light = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)', field: '#ffffff', sheet: '#ffffff', dim: 'rgba(43,20,41,0.38)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)',
+      pillOn: '#2b1429', pillOnText: '#ffffff', segBg: 'rgba(43,20,41,0.05)', accentText: '#7d3577', accentBg: 'rgba(154,72,147,0.10)',
+      tab: 'rgba(255,255,255,0.97)', chat: '#f5f5f7'
+    };
+        const data = { options: [
+      { title: 'Registro rápido', sub: 'Calorias e macros', icon: 'R', bg: 'rgba(95,180,255,0.16)', color: '#5fb4ff' },
+      { title: 'Meus alimentos', sub: '12 de 50', icon: 'A', bg: 'rgba(255,196,110,0.18)', color: '#f59e0b' },
+      { title: 'Refeições salvas', sub: '1 de 5', icon: 'S', bg: 'rgba(127,224,166,0.18)', color: '#22a35a' },
+      { title: 'Água', sub: '+1 copo (250 ml)', icon: 'H', bg: 'rgba(95,180,255,0.16)', color: '#3b82f6' },
+      { title: 'Blend', sub: 'Fazer um shake no BLENDi Pro+', icon: 'B', bg: 'rgba(240,168,232,0.18)', color: '#c86bbf' }
+    ] };
+
+    const themes = [dark, light];
+    
+    return Object.assign({ themes }, data);
+  }
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // CP-C2 — Marca um elemento da tela como âncora do tutorial. A tela só
 // embrulha o elemento; nenhuma lógica do tutorial fica na tela.
-//   <TutorialAnchor id="home.rings">...</TutorialAnchor>
+//   <TutorialAnchor id="home.goals">...</TutorialAnchor>
 // `collapsable={false}`: no Android, sem isso a View pode ser achatada e
 // não ter medida própria.
 import { useEffect, useRef, type ReactNode } from 'react';

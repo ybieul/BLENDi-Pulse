@@ -11,38 +11,31 @@
 // têm o próprio carregando/erro: na virada da meia-noite, ou se o dia
 // falhar, o resto da Home continua na tela.
 //
-// ── Estrutura de layout (ScrollView) ─────────────────────────────────────────
-//   safe area top + 16  →  HomeGreetingHeader (px 24): saudação | nível + badge
-//   20                  →  QuickActionTrigger (px 24)
-//   24                  →  GoalRingsSection (px 24)
-//   24                  →  StreakBadge (px 24)
-//   20                  →  título "Quick Start" (px 24)
-//   12                  →  QuickProtocolCards (pl 24, sangra à direita)
-//   24                  →  DailyRecipeCard (carrossel, CP-D2; padding próprio)
-//   20                  →  PantryFridgeCard (px 24, CP-D2)
-//   8
+// ── Estrutura de layout (ScrollView) — CP-R1, redesign ────────────────────────
+// Respiro lateral surface.screen.paddingX e surface.screen.homeGap entre os
+// blocos, nesta ordem (a de antes): saudação + nível + avatar/selo; ações
+// rápidas (+ fila parada); card do dia (hero); aviso da meta; Hoje na dieta;
+// streak com a semana; missões; Quick Start (sangra à direita); receitas do
+// dia (carrossel com recuo próprio, sangra dos dois lados); geladeira.
 
 import { usePostOnboardingIntent } from '../features/onboarding/usePostOnboardingIntent';
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   calculateLevel,
   getDisplayFirstName,
-  fonts,
-  fontWeights,
   spacing,
+  surface,
   DAILY_MISSIONS_PER_DAY,
 } from '@blendi/shared';
 import { api } from '../config/api';
@@ -50,7 +43,7 @@ import { CACHE_CONFIG, QUERY_KEYS } from '../config/cache.config';
 import { LevelDetailSheet } from '../components/gamification/LevelDetailSheet';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import { useDateFormat } from '../hooks/useDateFormat';
+import { useFormatNumbers } from '../hooks/useFormatNumbers';
 import { useAuthStore } from '../store/auth.store';
 import { useGamificationStore } from '../store/gamification.store';
 import { usePulseAIStore } from '../store/pulseAi.store';
@@ -70,7 +63,10 @@ import { createHydrationSubmissionIds } from '../utils/hydrationSubmission.utils
 import { showToast } from '../utils/toast.utils';
 import { readProfileAllergies } from '../utils/allergies.utils';
 
-import { AuroraBackground } from '../components/ui/AuroraBackground';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { SectionHeader } from '../components/surface/ScreenTitle';
+import { SurfaceCard } from '../components/surface/SurfaceCard';
+import { getInitials } from '../utils/initials.utils';
 import { ProfileSkeleton, RecipeCardSkeleton, SkeletonLoader } from '../components/ui';
 import { GoalRingsSection } from '../components/home/GoalRingsSection';
 import { GoalRingsPlaceholder } from '../components/home/GoalRingsPlaceholder';
@@ -85,6 +81,7 @@ import { getRootNavigation } from '../navigation/navigationAncestors';
 import { HomeGreetingHeader, LEVEL_PROGRESS_BAR_WIDTH } from '../components/home/HomeGreetingHeader';
 import { MissionCard } from '../components/missions/MissionCard';
 import { getDailyMissions } from '../services/dailyMission.service';
+import { useTodayDayTypeName } from '../features/diet/today/useTodayDayTypeName';
 import { TodayCard } from '../features/diet/today/TodayCard';
 import { TargetNoticeBanner } from '../features/targets/components/TargetNoticeBanner';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
@@ -92,20 +89,7 @@ import { useTutorialScrollRef } from '../features/tutorial/useTutorialScrollRef'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const FADE_DURATION = 300;
-
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
-
-const MISSION_ICON_MAP: Record<string, IoniconName> = {
-  makeBlend: 'nutrition-outline',
-  makeBlendFromFavorite: 'heart-outline',
-  favoriteRecipe: 'heart-outline',
-  hitProteinGoal: 'barbell-outline',
-  hitCalorieGoal: 'flame-outline',
-  hitHydrationGoal: 'water-outline',
-  completeSuppStack: 'checkmark-circle-outline',
-};
-const DEFAULT_MISSION_ICON: IoniconName = 'trophy-outline';
+const { motion } = surface;
 
 // ─── Response types ───────────────────────────────────────────────────────────
 
@@ -134,11 +118,19 @@ async function fetchUserProfile(): Promise<UserProfileResponse> {
  * Usa new Date().getHours() que retorna horas no timezone do dispositivo —
  * consistente com o timezone lido por useDateFormat via Intl.
  */
-function getGreetingKey(): 'home.greeting_morning' | 'home.greeting_afternoon' | 'home.greeting_evening' {
+type DayPeriod = 'morning' | 'afternoon' | 'evening';
+
+function getDayPeriod(): DayPeriod {
   const hour = new Date().getHours();
-  if (hour < 12) return 'home.greeting_morning';
-  if (hour < 18) return 'home.greeting_afternoon';
-  return 'home.greeting_evening';
+  if (hour < 12) return 'morning';
+  if (hour < 18) return 'afternoon';
+  return 'evening';
+}
+
+/** Hoje já tem registro elegível para o streak (comida, blend, água ou suplemento). */
+function hasActivity(day: { logs: readonly unknown[]; hydration: { totalMl: number }; supplements: { taken: number } } | undefined): boolean {
+  if (!day) return false;
+  return day.logs.length > 0 || day.hydration.totalMl > 0 || day.supplements.taken > 0;
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -150,7 +142,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
 
   const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
-  const { formatDate } = useDateFormat();
+  const { formatCount } = useFormatNumbers();
   const queryClient = useQueryClient();
   const authUser = useAuthStore((state) => state.user);
   const setGamificationTotalXP = useGamificationStore((state) => state.setTotalXP);
@@ -184,6 +176,8 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   // CP-N2.2: o dia de hoje vira sozinho à meia-noite (useToday muda a chave).
   const today = useToday();
   const { data: day, dataUpdatedAt: dayUpdatedAt, isError: isDayError, refetch: refetchDay } = useNutritionDay(today);
+  // CP-R1 — "Seu dia · Treino": o mesmo dia da dieta do card "Hoje" (sem consulta nova).
+  const todayDayTypeName = useTodayDayTypeName();
   // Item sendo apagado no Diário (janela do Desfazer) já sai da soma aqui também.
   const hiddenDiaryKeys = useHiddenDiaryKeys();
 
@@ -195,7 +189,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
     if (!isLoading) {
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: FADE_DURATION,
+        duration: motion.fadeMs,
         useNativeDriver: true,
       }).start();
     }
@@ -204,7 +198,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   useEffect(() => {
     const animation = Animated.timing(levelProgressWidth, {
       toValue: levelInfo.progress * LEVEL_PROGRESS_BAR_WIDTH,
-      duration: 400,
+      duration: motion.levelBarMs,
       easing: Easing.out(Easing.quad),
       useNativeDriver: false,
     });
@@ -233,8 +227,9 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
   // Só o primeiro nome (firstName; sem ele, a primeira palavra do name —
   // contas antigas). O nome completo não cabe ao lado do nível e do badge.
   const displayFirstName = getDisplayFirstName(profile ?? authUser ?? {});
-  const greeting = t(getGreetingKey(), { name: displayFirstName });
-  const formattedDate = formatDate(new Date());
+  const period = getDayPeriod();
+  const greeting = t(`home.greeting_${period}`, { name: displayFirstName });
+  const initials = getInitials(profile?.name ?? authUser?.name ?? displayFirstName);
 
   // Pro se o modelo for ProPlus ou Steel; Free se for Lite ou indefinido
   const isPro = profile?.isPro ?? authUser?.isPro ?? false;
@@ -325,93 +320,16 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    content: {
-      paddingBottom: 24,
-    },
-
-    // ── Skeleton ────────────────────────────────────────────────────────────────
-    skeletonContainer: {
-      paddingHorizontal: 24,
-    },
-    skeletonHeader: {
-      marginBottom: 20,
-    },
-    skeletonSpacer: {
-      height: 20,
-    },
-
-    // ── Section title ────────────────────────────────────────────────────────────
-    sectionTitle: {
-      paddingHorizontal: 24,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 16,
-      fontWeight: fontWeights.bold,
-    },
-
-    // ── Layout helpers ──────────────────────────────────────────────────────────
-    rowPad: {
-      paddingHorizontal: 24,
-    },
-    // Mesmo recuo do rowPad, como margem: para cards com fundo/borda que vêm
-    // de fora. Padding no próprio card vira espaço interno e o card encosta
-    // na tela; margem num invólucro alinha com os outros cards (geladeira) e,
-    // se o card não aparece (null), o invólucro fica com altura zero.
-    rowInset: {
-      marginHorizontal: 24,
-    },
-    protocolsWrapper: {
-      paddingLeft: 24,
-    },
-
-    // ── Spacers ──────────────────────────────────────────────────────────────────
-    spacer8: { height: 8 },
-    spacer12: { height: 12 },
-    spacer20: { height: 20 },
-    spacer24: { height: 24 },
-
-    // ── Missions ─────────────────────────────────────────────────────────────────
-    missionsHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 12,
-    },
-    missionsHeaderTitle: {
-      flex: 1,
-      marginLeft: 8,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-    },
-    missionsHeaderBadge: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.bold,
-    },
-    missionsRow: {
-      flexDirection: 'row',
-      gap: 8,
-    },
-    queueNotice: { marginTop: 12 },
-    // CP-N3.3 — card "Hoje": o mesmo respiro de antes entre os anéis e a sequência.
-    todayCard: { marginTop: spacing['3xl'] },
-    missionCardSkeleton: {
-      flex: 1,
-      height: 80,
-    },
-  });
+  const missionsRight = missionsData
+    ? missionsData.completedCount > 0
+      ? t('home.missionsCount', { done: missionsData.completedCount, total: DAILY_MISSIONS_PER_DAY })
+      : t('home.xpAvailable', { xp: missionsData.xpAvailable })
+    : undefined;
 
   return (
-    <View style={styles.root}>
-      {/* Aurora cobre toda a tela via absoluteFillObject interno */}
-      <AuroraBackground intensity="reduced" />
+    <View style={[styles.root, { backgroundColor: colors.background.primary }]}>
+      {/* CP-R1: brilho estático no topo (o mesmo do Progresso) no lugar da aurora animada */}
+      <ScreenGlow />
 
       <ScrollView
         ref={tutorialScrollRef}
@@ -427,32 +345,29 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
             tintColor={colors.brand.pulse}
           />
         }
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 16 },
-        ]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + surface.screen.topGap }]}
       >
         {isLoading ? (
           // ── Estado de carregamento ──────────────────────────────────────
           <View style={styles.skeletonContainer}>
-            <View style={styles.skeletonHeader}>
-              <ProfileSkeleton />
-            </View>
+            <ProfileSkeleton />
             <RecipeCardSkeleton />
-            <View style={styles.skeletonSpacer} />
             <RecipeCardSkeleton />
           </View>
         ) : (
-          // ── Estado de conteúdo com fade in 300 ms ──────────────────────
-          <Animated.View style={{ opacity: fadeAnim }}>
+          // ── Estado de conteúdo com fade in ─────────────────────────────
+          <Animated.View style={[styles.stack, { opacity: fadeAnim }]}>
 
-            {/* ── Saudação (primeiro nome) + nível + badge de plano ────────── */}
+            {/* ── Saudação (primeiro nome) + nível + avatar e selo do plano ─ */}
             <TutorialAnchor id="home.header">
               <HomeGreetingHeader
-                greeting={greeting}
-                formattedDate={formattedDate}
+                greetingLine={t(`home.greetingShort.${period}`)}
+                name={displayFirstName}
+                greetingA11y={greeting}
                 level={levelInfo.level}
+                xpLabel={t('home.xpTotal', { xp: formatCount(totalXP) })}
                 levelProgressWidth={levelProgressWidth}
+                initials={initials}
                 isPro={isPro}
                 onLevelPress={() => {
                   setShowLevelDetail(true);
@@ -460,22 +375,14 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
               />
             </TutorialAnchor>
 
-            <View style={styles.spacer20} />
-
-            {/* ── Quick Actions ──────────────────────────────────────────── */}
-            <View style={styles.rowPad}>
+            {/* ── Ações rápidas + fila parada (some quando não há nada) ───── */}
+            <View style={styles.group}>
               <QuickActionTrigger onLogWater={handleLogWater} />
-            </View>
-
-            {/* ── CP-N2.3: fila parada (some quando não há nada a enviar) ── */}
-            <View style={[styles.rowPad, styles.queueNotice]}>
               <PendingQueueNotice testID="home-queue-notice" />
             </View>
 
-            <View style={styles.spacer24} />
-
-            {/* ── Goal Rings ─────────────────────────────────────────────── */}
-            <TutorialAnchor id="home.rings" style={styles.rowPad}>
+            {/* ── Card do dia (hero) ─────────────────────────────────────── */}
+            <TutorialAnchor id="home.goals">
               {day ? (
                 <GoalRingsSection
                   totals={visibleTotals(day, hiddenDiaryKeys)}
@@ -486,6 +393,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
                   // CP-N3.4 (B6): meta batida é a do servidor (piso). Com algo
                   // escondido pelo Desfazer, o hit é de outro total: sem festa.
                   calorieGoalHit={visibleTotals(day, hiddenDiaryKeys).calories === day.totals.calories ? day.calorieGoal.hit : false}
+                  dayTypeName={todayDayTypeName}
                 />
               ) : (
                 <GoalRingsPlaceholder isError={isDayError} onRetry={() => void refetchDay()} />
@@ -493,79 +401,52 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
             </TutorialAnchor>
 
             {/* ── CP-N3.4: aviso único "dieta desativada → meta calculada" ── */}
-            <View style={styles.rowInset}>
-              <TargetNoticeBanner notice={profile?.targetNotice} style={styles.todayCard} />
-            </View>
+            <TargetNoticeBanner notice={profile?.targetNotice} />
 
             {/* ── CP-N3.3: card "Hoje" (dieta, só metas ou convite); reserva a
-                altura enquanto carrega (M16). CP-N3.5: âncora do tutorial
-                (etapa só com dieta: tocar marca, segurar abre a folha) ──── */}
-            <TutorialAnchor id="diet.todayCard" style={styles.rowInset}>
-              <TodayCard style={styles.todayCard} />
+                altura enquanto carrega (M16). CP-N3.5: âncora do tutorial ── */}
+            <TutorialAnchor id="diet.todayCard">
+              <TodayCard />
             </TutorialAnchor>
 
-            <View style={styles.spacer24} />
-
-            {/* ── Streak Badge ───────────────────────────────────────────── */}
-            <TutorialAnchor id="home.streak" style={styles.rowPad}>
-              <StreakBadge streakDays={profile?.streakDays ?? 0} />
+            {/* ── Streak com a semana ────────────────────────────────────── */}
+            <TutorialAnchor id="home.streak">
+              <StreakBadge streakDays={profile?.streakDays ?? 0} todayActive={hasActivity(day)} today={today} />
             </TutorialAnchor>
 
-            <View style={styles.spacer20} />
-
-            {/* ── Daily Missions ──────────────────────────────────────────── */}
-            <TutorialAnchor id="home.missions" style={styles.rowPad}>
-              <View style={styles.missionsHeader}>
-                <Ionicons name="trophy-outline" size={18} color={colors.brand.pulse} />
-                <Text style={styles.missionsHeaderTitle}>{t('home.dailyMissions')}</Text>
-                {missionsData ? (
-                  <Text style={styles.missionsHeaderBadge}>
-                    {missionsData.completedCount > 0
-                      ? `${missionsData.completedCount}/${DAILY_MISSIONS_PER_DAY}`
-                      : t('home.xpAvailable', { xp: missionsData.xpAvailable })}
-                  </Text>
+            {/* ── Missões de hoje ────────────────────────────────────────── */}
+            <TutorialAnchor id="home.missions">
+              <SurfaceCard style={styles.missions}>
+                <SectionHeader title={t('home.dailyMissions')} right={missionsRight} />
+                {isLoadingMissions ? (
+                  <View style={styles.missionsList}>
+                    <SkeletonLoader variant="card" style={styles.missionSkeleton} />
+                    <SkeletonLoader variant="card" style={styles.missionSkeleton} />
+                    <SkeletonLoader variant="card" style={styles.missionSkeleton} />
+                  </View>
+                ) : missionsData ? (
+                  <View style={styles.missionsList}>
+                    {missionsData.missions.map((mission) => (
+                      <MissionCard key={mission.missionId} mission={mission} />
+                    ))}
+                  </View>
                 ) : null}
-              </View>
-
-              {isLoadingMissions ? (
-                <View style={styles.missionsRow}>
-                  <SkeletonLoader variant="card" style={styles.missionCardSkeleton} />
-                  <SkeletonLoader variant="card" style={styles.missionCardSkeleton} />
-                  <SkeletonLoader variant="card" style={styles.missionCardSkeleton} />
-                </View>
-              ) : missionsData ? (
-                <View style={styles.missionsRow}>
-                  {missionsData.missions.map((mission) => (
-                    <MissionCard
-                      key={mission.missionId}
-                      mission={mission}
-                      icon={MISSION_ICON_MAP[mission.type] ?? DEFAULT_MISSION_ICON}
-                    />
-                  ))}
-                </View>
-              ) : null}
+              </SurfaceCard>
             </TutorialAnchor>
 
-            <View style={styles.spacer20} />
+            {/* ── Quick Start (sangra à direita) ─────────────────────────── */}
+            <View style={styles.group}>
+              <SectionHeader title={t('home.quickStart')} />
+              <TutorialAnchor id="home.protocols" style={styles.bleedRight}>
+                <QuickProtocolCards onProtocolSelect={handleProtocolSelect} />
+              </TutorialAnchor>
+            </View>
 
-            {/* ── Título "Quick Start" ────────────────────────────────────── */}
-            <Text style={styles.sectionTitle}>{t('home.quickStart')}</Text>
-
-            <View style={styles.spacer12} />
-
-            {/* ── Protocol Cards (padding esquerdo, sangra à direita) ──────── */}
-            <TutorialAnchor id="home.protocols" style={styles.protocolsWrapper}>
-              <QuickProtocolCards onProtocolSelect={handleProtocolSelect} />
-            </TutorialAnchor>
-
-            <View style={styles.spacer24} />
-
-            {/* ── Receitas do dia (CP-D2: carrossel; padding próprio para o
-                próximo card aparecer na borda) ─────────────────────────── */}
+            {/* ── Receitas do dia (carrossel com recuo próprio, sangra) ──── */}
             {/* CP-D2: âncora nova (não home.dailyRecipe): o roteiro vem do
                 servidor também para o app antigo, que pularia a etapa nova
                 em vez de mostrá-la sobre o card antigo de uma receita. */}
-            <TutorialAnchor id="home.dailyRecipes">
+            <TutorialAnchor id="home.dailyRecipes" style={styles.bleed}>
               <DailyRecipeCard
                 goal={profile?.goal ?? 'Wellness'}
                 dietaryPreferences={dietaryPreferences}
@@ -577,12 +458,8 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
               />
             </TutorialAnchor>
 
-            <View style={styles.spacer20} />
-
-            {/* ── CP-D2: "O que tem na sua geladeira?" logo depois das
-                receitas: quem não tem os ingredientes do dia tem o próximo
-                passo ali mesmo ─────────────────────────────────────────── */}
-            <TutorialAnchor id="home.pantryCard" style={styles.rowPad}>
+            {/* ── CP-D2: "O que tem na sua geladeira?" logo depois das receitas ─ */}
+            <TutorialAnchor id="home.pantryCard">
               <PantryFridgeCard
                 isPro={isPro}
                 scansRemaining={pantryScansRemaining}
@@ -590,8 +467,6 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
                 onUpgrade={handleUpgradeFromPantryCard}
               />
             </TutorialAnchor>
-
-            <View style={styles.spacer8} />
 
           </Animated.View>
         )}
@@ -601,3 +476,19 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: {
+    paddingHorizontal: surface.screen.paddingX,
+    paddingBottom: surface.screen.bottomGap,
+  },
+  stack: { gap: surface.screen.homeGap },
+  group: { gap: spacing.lg },
+  skeletonContainer: { gap: spacing['2xl'] },
+  missions: { gap: spacing.xl },
+  missionsList: { gap: spacing.md },
+  missionSkeleton: { minHeight: surface.ring.missionSize + surface.inner.padding * 2 },
+  bleedRight: { marginRight: -surface.screen.paddingX },
+  bleed: { marginHorizontal: -surface.screen.paddingX },
+});

@@ -2,9 +2,11 @@
 // CP-N3.2 — kcal + P/C/G numa linha, formatados no idioma (vírgula no pt-BR),
 // lidos pelo leitor de tela COM os valores ("520 quilocalorias, 30 gramas de
 // proteína…"). Total de item, de opção, de refeição e do dia.
+// CP-R1 — redesign: números em DM Sans (kit) e `tone="hero"` para o texto
+// claro sobre o card de destaque (nos dois temas).
 
 import { StyleSheet, Text, View } from 'react-native';
-import { fontSizes, fonts, fontWeights, spacing, type NutrientTotals } from '@blendi/shared';
+import { fonts, fontWeights, spacing, surface, type NutrientTotals } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
@@ -17,21 +19,36 @@ export interface NutrientTotalsRowProps {
   label?: string;
   /** 'compact' = item de lista; 'emphasis' = total do dia. */
   variant?: 'default' | 'compact' | 'emphasis';
+  /** CP-R1 — 'hero' = sobre o card de destaque. */
+  tone?: 'default' | 'hero';
   testID?: string;
 }
 
-export function NutrientTotalsRow({ totals, label, variant = 'default', testID = 'nutrient-totals' }: NutrientTotalsRowProps) {
+export function NutrientTotalsRow({
+  totals,
+  label,
+  variant = 'default',
+  tone = 'default',
+  testID = 'nutrient-totals',
+}: NutrientTotalsRowProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
   const { formatKcal, formatMacro, totalsA11y } = useDietFormat();
 
-  const kcalSize = variant === 'emphasis' ? fontSizes.xl : variant === 'compact' ? fontSizes.sm : fontSizes.md;
-  const macroSize = variant === 'compact' ? fontSizes.xs : fontSizes.sm;
+  const palette = colors.surface;
+  const onHero = tone === 'hero';
+  const kcalSize = variant === 'emphasis' ? surface.type.stat : surface.type.body;
+  const macroSize = variant === 'compact' ? surface.type.caption : surface.type.body;
   const styles = StyleSheet.create({
     row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.md, rowGap: spacing.xs },
-    kcal: { color: colors.text.primary, fontFamily: fonts.mono, fontSize: kcalSize, fontWeight: fontWeights.medium },
-    macro: { color: colors.text.secondary, fontFamily: fonts.mono, fontSize: macroSize },
-    empty: { color: colors.text.tertiary, fontFamily: fonts.body, fontSize: macroSize },
+    kcal: {
+      color: onHero ? palette.heroText : colors.text.primary,
+      fontFamily: fonts.body,
+      fontSize: kcalSize,
+      fontWeight: fontWeights.bold,
+    },
+    macro: { color: onHero ? palette.heroTextSecondary : palette.textMuted, fontFamily: fonts.body, fontSize: macroSize },
+    empty: { color: onHero ? palette.heroTextSecondary : palette.textMuted, fontFamily: fonts.body, fontSize: macroSize },
   });
 
   if (!totals) {

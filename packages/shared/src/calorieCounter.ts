@@ -30,6 +30,13 @@ export const FOOD_LOG_SOURCES = [
 ] as const;
 export type FoodLogSource = (typeof FOOD_LOG_SOURCES)[number];
 
+/**
+ * CP-R1 (ajuste 10) — De onde a pessoa copiou (meal_logged {source:'copy'}):
+ * o "Copiar de outro dia" do painel "+" ou o "Copiar" do Diário.
+ */
+export const MEAL_COPY_ENTRIES = ['register', 'diary'] as const;
+export type MealCopyEntry = (typeof MEAL_COPY_ENTRIES)[number];
+
 /** O que abriu o paywall. */
 export const PAYWALL_TRIGGERS = [
   'onboarding_info',

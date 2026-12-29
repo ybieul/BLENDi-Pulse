@@ -94,7 +94,7 @@ describe('CP-N0.4 — catálogo de eventos: eventos existentes intactos', () => 
       // CP-N2.1 — Diário: "Desfazer" de uma exclusão.
       log_undone: [],
       // CP-N2.2 — registro rápido (só a origem, sem valor nutricional).
-      meal_logged: ['source'],
+      meal_logged: ['source', 'entry'],
       // CP-N2.3 — paywall com a origem (cadeado de recurso Pro, por ex.).
       paywall_viewed: ['trigger'],
       // CP-N3.1 — dieta criada (servidor, só formato e origem).
@@ -279,5 +279,18 @@ describe('CP-N0.4a — enums do contador de calorias', () => {
       }
     }
     assert.deepEqual(empty, [], `enum sem valores: ${empty.join(', ')}`);
+  });
+});
+
+// CP-R1 (ajuste 10) — meal_logged ganhou `entry` (só na cópia): propriedade
+// nova e opcional, lista fechada; os envios de antes continuam válidos.
+describe('CP-R1 — meal_logged com entry da cópia', () => {
+  it('aceita register e diary; valor fora da lista é descartado; sem entry continua igual', () => {
+    assert.deepEqual(sanitizeAnalyticsEvent('meal_logged', { source: 'copy', entry: 'register' })?.properties, { source: 'copy', entry: 'register' });
+    assert.deepEqual(sanitizeAnalyticsEvent('meal_logged', { source: 'copy', entry: 'diary' })?.properties, { source: 'copy', entry: 'diary' });
+    const bogus = sanitizeAnalyticsEvent('meal_logged', { source: 'copy', entry: 'home' });
+    assert.deepEqual(bogus?.properties, { source: 'copy' });
+    assert.deepEqual(bogus?.dropped, ['entry']);
+    assert.deepEqual(sanitizeAnalyticsEvent('meal_logged', { source: 'manual' })?.properties, { source: 'manual' });
   });
 });

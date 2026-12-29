@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Diário — Dia</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1d0d1b}
+a{color:#e8b6e2}a:hover{color:#ffffff}
+button{font-family:'DM Sans',sans-serif}
+input{font-family:'DM Sans',sans-serif}
+</style>
+</helmet>
+<div style="width:860px;display:flex;gap:80px;align-items:flex-start">
+<sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+<div style="width:390px;height:2140px;position:relative;overflow:hidden;box-sizing:border-box;background:{{t.screen}};font-family:'DM Sans',sans-serif;color:{{t.text}}">
+  <div style="padding:58px 20px 130px;display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h1 style="margin:0;font-family:Syne,sans-serif;font-weight:800;font-size:30px;letter-spacing:-0.5px">Diário</h1>
+      <div style="display:flex;align-items:center;gap:4px">
+        <button aria-label="Dia anterior" style="width:44px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.text2}}" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <span style="font-size:14px;font-weight:700">Hoje, 30 dez</span>
+        <button aria-label="Próximo dia" style="width:44px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;opacity:0.35"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.text2}}" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+    </div>
+    <div style="display:flex;gap:4px;padding:4px;background:{{t.segBg}};border-radius:14px">
+      <button style="flex:1;height:36px;border:0;border-radius:10px;background:{{t.pillOn}};color:{{t.pillOnText}};font-size:14px;font-weight:700">Dia</button>
+      <button style="flex:1;height:36px;border:0;border-radius:10px;background:transparent;color:{{t.text2}};font-size:14px;font-weight:500">Progresso</button>
+      <button style="flex:1;height:36px;border:0;border-radius:10px;background:transparent;color:{{t.text2}};font-size:14px;font-weight:500">Listas</button>
+    </div>
+
+    <section style="position:relative;overflow:hidden;border-radius:24px;padding:18px;background:{{t.hero}};border:1px solid {{t.heroBorder}}">
+      <div style="position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;background:{{t.heroGlow}}"></div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;position:relative">
+        <div>
+          <div style="font-size:12px;letter-spacing:1.2px;text-transform:uppercase;font-weight:700;color:{{t.heroText2}}">Consumido · Treino</div>
+          <div style="display:flex;align-items:baseline;gap:6px;margin-top:6px;color:{{t.heroText}}"><span style="font-family:Syne,sans-serif;font-weight:800;font-size:36px;letter-spacing:-1px;line-height:1">1.460</span><span style="font-size:13px;color:{{t.heroText2}}">de 2.100 kcal</span></div>
+        </div>
+        <span style="padding:6px 10px;border-radius:99px;background:rgba(255,255,255,0.16);color:{{t.heroText}};font-size:12px;font-weight:700">faltam 640</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px;position:relative">
+        <sc-for list="{{macros}}" as="m" hint-placeholder-count="3">
+          <div>
+            <div style="font-size:11.5px;color:{{t.heroText2}}">{{m.name}}</div>
+            <div style="font-size:14px;font-weight:700;color:{{t.heroText}};margin-top:2px">{{m.value}}</div>
+            <div style="height:5px;border-radius:99px;background:{{t.heroTrack}};margin-top:6px;overflow:hidden"><div style="width:{{m.w}};height:5px;border-radius:99px;background:{{m.color}}"></div></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <button style="height:44px;border-radius:14px;border:1px dashed {{t.text3}};background:transparent;color:{{t.text}};font-size:13.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{t.text}}" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3"></rect><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"></path></svg>Igual a ontem? Copiar o dia</button>
+
+    <sc-for list="{{meals}}" as="g" hint-placeholder-count="4">
+      <section style="border-radius:22px;padding:16px;background:{{t.card}};border:1px solid {{t.border}}">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div style="display:flex;align-items:baseline;gap:8px"><h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:17px">{{g.name}}</h2><span style="font-family:'DM Mono',monospace;font-size:12px;color:{{t.text2}}">{{g.time}}</span></div>
+          <div style="display:flex;align-items:center;gap:6px"><span style="font-size:13px;color:{{t.text2}}"><b style="color:{{t.text}}">{{g.kcal}}</b> kcal</span>
+          <button aria-label="Adicionar a esta refeição" style="width:36px;height:36px;border-radius:12px;border:0;background:{{t.accentBg}};display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.accentText}}" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"></path></svg></button></div>
+        </div>
+        <sc-for list="{{g.items}}" as="i" hint-placeholder-count="1">
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 0 2px;border-top:1px solid {{t.divider}};margin-top:12px">
+            <span style="width:32px;height:32px;border-radius:10px;background:{{i.badgeBg}};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:{{i.badgeText}};border:{{i.badgeBorder}};box-sizing:border-box">{{i.badge}}</span>
+            <div style="flex:1;min-width:0"><div style="font-size:14.5px;font-weight:700;color:{{i.titleColor}}">{{i.title}}</div><div style="font-size:12px;color:{{t.text2}};margin-top:2px">{{i.detail}}</div></div>
+            <span style="font-size:13px;font-weight:700;color:{{t.text}}">{{i.kcal}}</span>
+          </div>
+        </sc-for>
+      </section>
+    </sc-for>
+
+    <section style="border-radius:22px;padding:16px;background:{{t.card}};border:1px solid {{t.border}}">
+      <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:17px">Água</h2><span style="font-size:13px;color:{{t.text2}}"><b style="color:{{t.text}}">1,6</b> de 2,5 L</span></div>
+      <div style="display:flex;gap:6px;margin-top:12px">
+        <sc-for list="{{glasses}}" as="c" hint-placeholder-count="10"><div style="flex:1;height:34px;border-radius:99px;background:{{t.track}};position:relative;overflow:hidden"><div style="position:absolute;left:0;right:0;bottom:0;height:{{c.h}};background:linear-gradient(180deg,#a9dcff,#3b82f6)"></div></div></sc-for>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12.5px;color:{{t.text2}}"><span>08:10 · 300 ml &nbsp; 11:40 · 500 ml &nbsp; 13:20 · 800 ml</span><button style="height:34px;padding:0 12px;border-radius:12px;border:0;background:rgba(95,180,255,0.16);color:#5fb4ff;font-size:13px;font-weight:700">+ 250 ml</button></div>
+    </section>
+
+    <section style="border-radius:22px;padding:16px;background:{{t.card}};border:1px solid {{t.border}}">
+      <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-family:Syne,sans-serif;font-weight:700;font-size:17px">Suplementos</h2><span style="font-size:13px;color:{{t.text2}}">2 de 3</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+        <sc-for list="{{supps}}" as="s" hint-placeholder-count="3">
+          <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:{{t.inner}}">
+            <span style="width:26px;height:26px;border-radius:8px;background:{{s.bg}};border:{{s.border}};box-sizing:border-box;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2b1429" stroke-width="3" style="opacity:{{s.check}}" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+            <div style="flex:1"><div style="font-size:14px;font-weight:700">{{s.name}}</div><div style="font-size:12px;color:{{t.text2}}">{{s.detail}}</div></div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+
+  <nav style="position:absolute;left:0;right:0;bottom:0;height:96px;background:{{t.tab}};border-top:1px solid {{t.border}};display:flex;align-items:flex-start;justify-content:space-around;padding-top:12px;box-sizing:border-box">
+    <sc-for list="{{t.tabs}}" as="b" hint-placeholder-count="5">
+      <sc-if value="{{b.center}}" hint-placeholder-val="{{false}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:-30px">
+          <span style="width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#c86bbf,#9a4893);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 5px {{t.screenSolid}},0 12px 26px rgba(154,72,147,0.45)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"></path></svg></span>
+          <span style="font-size:11px;font-weight:700;color:{{t.text}}">Registrar</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{b.plain}}" hint-placeholder-val="{{true}}">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:5px;width:60px">
+          <span style="width:24px;height:24px;border-radius:8px;border:2px solid {{b.color}};box-sizing:border-box;background:{{b.fill}}"></span>
+          <span style="font-size:11px;font-weight:{{b.weight}};color:{{b.color}}">{{b.label}}</span>
+        </div>
+      </sc-if>
+    </sc-for>
+  </nav>
+</div>
+</sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":2140}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #4a1f46 0%, #2b1429 60%, #241022 100%)', screenSolid: '#2b1429',
+      text: '#ffffff', text2: '#d9c6d6', text3: '#a888a5', card: '#3d1f3b', inner: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)',
+      divider: 'rgba(255,255,255,0.08)', track: 'rgba(255,255,255,0.10)', field: 'rgba(255,255,255,0.06)', sheet: '#4f2a4d', dim: 'rgba(18,6,16,0.62)',
+      hero: 'linear-gradient(155deg,#6a2e64 0%,#46203f 55%,#3d1f3b 100%)', heroBorder: 'rgba(255,255,255,0.10)', heroGlow: 'radial-gradient(circle,rgba(240,168,232,0.35),rgba(240,168,232,0) 70%)',
+      heroText: '#ffffff', heroText2: '#ecd8e9', heroTrack: 'rgba(255,255,255,0.12)',
+      pillOn: '#ffffff', pillOnText: '#2b1429', segBg: 'rgba(255,255,255,0.06)', accentText: '#f6c2ef', accentBg: 'rgba(240,168,232,0.14)',
+      tab: 'rgba(36,16,34,0.96)', chat: 'rgba(255,255,255,0.06)'
+    };
+    const light = {
+      screen: 'radial-gradient(120% 28% at 50% 0%, #f7e8f5 0%, #ffffff 60%)', screenSolid: '#ffffff',
+      text: '#2b1429', text2: '#6b4a67', text3: '#9b7d97', card: '#f5f5f7', inner: '#ffffff', border: 'rgba(43,20,41,0.06)',
+      divider: 'rgba(43,20,41,0.08)', track: 'rgba(43,20,41,0.08)', field: '#ffffff', sheet: '#ffffff', dim: 'rgba(43,20,41,0.38)',
+      hero: 'linear-gradient(155deg,#9a4893 0%,#6e2f69 60%,#4f2a4d 100%)', heroBorder: 'rgba(43,20,41,0.05)', heroGlow: 'radial-gradient(circle,rgba(255,220,250,0.45),rgba(255,220,250,0) 70%)',
+      heroText: '#ffffff', heroText2: '#f6e2f3', heroTrack: 'rgba(255,255,255,0.18)',
+      pillOn: '#2b1429', pillOnText: '#ffffff', segBg: 'rgba(43,20,41,0.05)', accentText: '#7d3577', accentBg: 'rgba(154,72,147,0.10)',
+      tab: 'rgba(255,255,255,0.97)', chat: '#f5f5f7'
+    };
+        const done = { badge: '✓', badgeBg: '#fde7fa', badgeText: '#2b1429', badgeBorder: '0', titleColor: 'inherit' };
+    const half = { badge: '½', badgeBg: '#c86bbf', badgeText: '#ffffff', badgeBorder: '0', titleColor: 'inherit' };
+    const plan = { badge: '', badgeBg: 'transparent', badgeText: 'inherit', badgeBorder: '1.5px dashed #a888a5', titleColor: 'inherit' };
+    const plain = { badge: 'R', badgeBg: 'rgba(95,180,255,0.18)', badgeText: '#5fb4ff', badgeBorder: '0', titleColor: 'inherit' };
+    const blend = { badge: 'B', badgeBg: 'rgba(240,168,232,0.18)', badgeText: '#f0a8e8', badgeBorder: '0', titleColor: 'inherit' };
+    const data = {
+      macros: [
+        { name: 'Proteína', value: '118 / 175 g', w: '67%', color: '#f0a8e8' },
+        { name: 'Carbo', value: '182 / 260 g', w: '70%', color: '#ffc46e' },
+        { name: 'Gordura', value: '41 / 68 g', w: '60%', color: '#7fc8ff' }
+      ],
+      meals: [
+        { name: 'Café da manhã', time: '07:30', kcal: '520', items: [ Object.assign({ title: 'Ovos, pão e mamão', detail: 'Dieta · opção A · 07:42', kcal: '520' }, done) ] },
+        { name: 'Almoço', time: '12:30', kcal: '600', items: [ Object.assign({ title: 'Frango, arroz e salada', detail: 'Dieta · comi metade', kcal: '340' }, half), Object.assign({ title: 'Shake pós-treino', detail: 'Blend · BLENDi Pro+ · 13:05', kcal: '260' }, blend) ] },
+        { name: 'Lanche da tarde', time: '16:00', kcal: '0', items: [ Object.assign({ title: 'Iogurte com granola', detail: 'Planejado · toque no card Hoje para marcar', kcal: '310' }, plan) ] },
+        { name: 'Outros', time: '', kcal: '340', items: [ Object.assign({ title: 'Café com leite', detail: 'Registro rápido · 10:15', kcal: '340' }, plain) ] }
+      ],
+      glasses: [1,1,1,1,1,1,0.4,0,0,0].map(v => ({ h: Math.round(v*100) + '%' })),
+      supps: [
+        { name: 'Creatina', detail: '5 g · tomada', bg: '#fde7fa', border: '0', check: 1 },
+        { name: 'Whey', detail: '1 dose · tomada', bg: '#fde7fa', border: '0', check: 1 },
+        { name: 'Vitamina D', detail: '1 cápsula', bg: 'transparent', border: '1.5px solid #a888a5', check: 0 }
+      ]
+    };
+
+    const themes = [dark, light];
+    const labels = ['Início','Diário',null,'Pulse AI','Perfil'];
+    themes.forEach(t => { t.tabs = labels.map((l,i) => l === null ? {plain:false, center:true} : {plain:true, center:false, label:l, color: i === 1 ? '#c86bbf' : t.text3, fill: i === 1 ? 'rgba(200,107,191,0.25)' : 'transparent', weight: i === 1 ? '800' : '500'}); });
+    return Object.assign({ themes }, data);
+  }
+}
+</script>
+</body>
+</html>

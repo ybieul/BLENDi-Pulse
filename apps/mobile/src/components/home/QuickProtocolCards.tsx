@@ -7,22 +7,26 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import {
-  fonts,
   fontWeights,
+  fonts,
+  fontSizes,
+  sizes,
   spacing,
+  surface,
+  textLines,
 } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { AppIcon, type AppIconName } from '../surface/icons';
 
-const CARD_WIDTH = 140;
-const CARD_HEIGHT = 80;
-const CARD_RADIUS = 14;
-const CARD_GAP = 12;
+const { protocol } = surface;
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
 
-type ProtocolIconName = 'barbell-outline' | 'heart-outline' | 'sunny-outline' | 'airplane-outline';
+type ProtocolIconName = Extract<AppIconName, 'protocolGym' | 'protocolMoms' | 'protocolBeach' | 'protocolTravel'>;
 
 export interface QuickProtocol {
   id: 'gym-protein' | 'active-moms' | 'cocktail-beach' | 'travel';
@@ -36,10 +40,7 @@ export interface QuickProtocolCardsProps {
 }
 
 export function QuickProtocolCards({ onProtocolSelect }: QuickProtocolCardsProps) {
-  const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[7];
-  const CARD_BORDER = colors.overlay.plum[10];
-  const CARD_HIGHLIGHT = colors.overlay.plum[4];
+  const palette = useColors().surface;
 
   const { t } = useAppTranslation();
 
@@ -47,71 +48,50 @@ export function QuickProtocolCards({ onProtocolSelect }: QuickProtocolCardsProps
     {
       id: 'gym-protein',
       title: t('home.protocols.gym_protein.name'),
-      icon: 'barbell-outline',
+      icon: 'protocolGym',
       prompt: t('home.protocolPrompts.gym_protein'),
     },
     {
       id: 'active-moms',
       title: t('home.protocols.active_moms.name'),
-      icon: 'heart-outline',
+      icon: 'protocolMoms',
       prompt: t('home.protocolPrompts.active_moms'),
     },
     {
       id: 'cocktail-beach',
       title: t('home.protocols.beach_cocktails.name'),
-      icon: 'sunny-outline',
+      icon: 'protocolBeach',
       prompt: t('home.protocolPrompts.beach_cocktails'),
     },
     {
       id: 'travel',
       title: t('home.protocols.travel.name'),
-      icon: 'airplane-outline',
+      icon: 'protocolTravel',
       prompt: t('home.protocolPrompts.travel'),
     },
   ], [t]);
 
-  const styles = StyleSheet.create({
-    contentContainer: {
-      paddingRight: spacing.xs,
-    },
-    card: {
-      width: CARD_WIDTH,
-      height: CARD_HEIGHT,
-      borderRadius: CARD_RADIUS,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      backgroundColor: CARD_BACKGROUND,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.lg,
-      justifyContent: 'space-between',
-      overflow: 'hidden',
-    },
-    cardHighlight: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: '48%',
-      backgroundColor: CARD_HIGHLIGHT,
-    },
-    cardTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-      lineHeight: 18,
-    },
-  });
-
-  const renderItem: ListRenderItem<QuickProtocol> = ({ item }) => (
+  const renderItem: ListRenderItem<QuickProtocol> = ({ item, index }) => (
     <Pressable
       onPress={() => { onProtocolSelect(item); }}
       accessibilityRole="button"
-      style={styles.card}
+      accessibilityLabel={item.title}
+      testID={`quick-protocol-${item.id}`}
     >
-      <View style={styles.cardHighlight} />
-      <Ionicons name={item.icon} size={18} color={colors.text.primary} />
-      <Text style={styles.cardTitle}>{item.title}</Text>
+      <LinearGradient
+        colors={palette.protocolCards[index % palette.protocolCards.length]?.colors ?? palette.primary.colors}
+        start={GRADIENT_START}
+        end={GRADIENT_END}
+        style={styles.card}
+      >
+        <View style={[styles.deco, { backgroundColor: palette.protocolDeco }]} />
+        <View style={[styles.square, { backgroundColor: palette.protocolSquare }]}>
+          <AppIcon name={item.icon} size={sizes.iconMd} color={palette.protocolText} />
+        </View>
+        <Text style={[styles.cardTitle, { color: palette.protocolText }]} numberOfLines={textLines.double}>
+          {item.title}
+        </Text>
+      </LinearGradient>
     </Pressable>
   );
 
@@ -137,6 +117,43 @@ function CardSeparator() {
 
 const separatorStyles = StyleSheet.create({
   separator: {
-    width: CARD_GAP,
+    width: spacing.lg,
+  },
+});
+
+const styles = StyleSheet.create({
+  contentContainer: {
+    paddingRight: surface.screen.paddingX,
+  },
+  card: {
+    width: protocol.width,
+    height: protocol.height,
+    borderRadius: protocol.radius,
+    padding: surface.inner.padding,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  deco: {
+    position: 'absolute',
+    right: -protocol.decoOffset,
+    top: -protocol.decoOffset,
+    width: protocol.deco,
+    height: protocol.deco,
+    borderRadius: protocol.deco / 2,
+  },
+  square: {
+    position: 'absolute',
+    left: surface.inner.padding,
+    top: surface.inner.padding,
+    width: protocol.square,
+    height: protocol.square,
+    borderRadius: protocol.squareRadius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    fontFamily: fonts.display,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.bold,
   },
 });

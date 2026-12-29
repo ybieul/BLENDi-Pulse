@@ -1,11 +1,14 @@
-// CP-L1 — Barra de água da Home: verde (overlay.success[70], a mesma da
-// barra do Track) ao bater a meta, azul abaixo dela; o leitor de tela diz
-// "meta atingida".
+// CP-L1 — Água da Home: verde ao bater a meta, cor normal abaixo dela; o
+// leitor de tela diz "meta atingida".
+// CP-R1 — no hero redesenhado a água virou texto com a gota (sem barra): a
+// cor verde/normal passou da barra para a gota (heroGoalReached/heroWater).
 import { act, render, screen } from '@testing-library/react-native';
-import { InteractionManager, StyleSheet } from 'react-native';
+import { InteractionManager } from 'react-native';
 
 import { lightColors } from '@blendi/shared';
 
+// CP-R1 (ajuste 3): o ⓘ do hero abre uma folha que pede SafeAreaProvider; aqui o alvo é o anel.
+jest.mock('./homeDayInfo', () => ({ HomeDayInfoButton: () => null }));
 jest.mock('../../hooks/useColors', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
   const { lightColors: palette } = require('@blendi/shared');
@@ -22,6 +25,15 @@ jest.mock('../../hooks/useUnits', () => ({
   useUnits: () => ({ displayHydration: (ml: number) => `${ml} ml` }),
 }));
 jest.mock('../ui/GoalRing', () => ({ GoalRing: () => null }));
+// A fonte de ícones carrega assíncrona no jest: um ícone simples com a cor recebida.
+jest.mock('../surface/icons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
+  const { View } = require('react-native');
+  return {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- hoisting do jest
+    AppIcon: ({ testID, color }: { testID?: string; color: string }) => <View testID={testID} color={color} />,
+  };
+});
 jest.mock('../ui/StaleDataIndicator', () => ({ StaleDataIndicator: () => null }));
 
 import { GoalRingsSection } from './GoalRingsSection';
@@ -38,31 +50,11 @@ function renderBar(current: number, target: number) {
   );
 }
 
-function fillColorAfterAnimation(): unknown {
+function dropColor(): unknown {
   act(() => {
     jest.runAllTimers();
   });
-  const bar = screen.getByTestId('home-hydration-bar');
-  const fill = bar.findAll((node) => {
-    const style = StyleSheet.flatten(node.props.style as never) as { width?: unknown; backgroundColor?: unknown } | undefined;
-    return style?.backgroundColor !== undefined && style.width !== undefined;
-  })[0];
-  return (StyleSheet.flatten(fill?.props.style as never) as { backgroundColor?: unknown }).backgroundColor;
-}
-
-/**
- * A cor é uma interpolação do Animated (serializa para "rgba(34, 197, 94, 0.702)"):
- * compara pelos canais.
- */
-function channels(color: unknown): number[] {
-  const value = typeof color === 'string' ? color : JSON.stringify(color);
-  return value.match(/[\d.]+/g)?.map(Number) ?? [];
-}
-function expectSameColor(actual: unknown, expected: string) {
-  const [r, g, b, a] = channels(actual);
-  const [er, eg, eb, ea] = channels(expected);
-  expect([r, g, b]).toEqual([er, eg, eb]);
-  expect(Math.abs((a ?? 1) - (ea ?? 1))).toBeLessThan(0.01);
+  return (screen.getByTestId('home-hydration-icon').props as { color?: unknown }).color;
 }
 
 describe('CP-L1 — barra de água da Home', () => {
@@ -81,18 +73,18 @@ describe('CP-L1 — barra de água da Home', () => {
   it('meta batida: verde do Track e rótulo "meta atingida"', () => {
     renderBar(2500, 2500);
     expect(screen.getByTestId('home-hydration-bar').props.accessibilityLabel).toBe('home.hydrationBarGoalReached:2500 ml/2500 ml');
-    expectSameColor(fillColorAfterAnimation(), lightColors.overlay.success[70]);
+    expect(dropColor()).toBe(lightColors.surface.heroGoalReached);
   });
 
   it('acima da meta também fica verde', () => {
     renderBar(3000, 2500);
-    expectSameColor(fillColorAfterAnimation(), lightColors.overlay.success[70]);
+    expect(dropColor()).toBe(lightColors.surface.heroGoalReached);
   });
 
   it('abaixo da meta: cor de hoje e rótulo normal', () => {
     renderBar(1000, 2500);
     expect(screen.getByTestId('home-hydration-bar').props.accessibilityLabel).toBe('home.hydrationBar:1000 ml/2500 ml');
-    expectSameColor(fillColorAfterAnimation(), lightColors.overlay.info[70]);
+    expect(dropColor()).toBe(lightColors.surface.heroWater);
   });
 
   it('meta zero não conta como batida', () => {

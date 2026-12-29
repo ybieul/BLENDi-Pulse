@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard } from 'react-native';
-import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 import type { LocalDate, MealSlot } from '@blendi/shared';
 
 import type { RootStackParamList } from '../../navigation/types';
@@ -19,6 +19,7 @@ import { hasUnfinishedBlend } from '../../utils/blendTimer.utils';
 import { createBlendSubmissionIds } from '../../utils/pendingBlends.utils';
 import { generateClientRequestId } from '../../utils/clientRequestId.utils';
 import { SHEET_CLOSE_MS } from '../../utils/sheetTiming';
+import { openPaywall } from '../../utils/paywall.utils';
 import { RegisterSheet, type RegisterDietScreen } from './RegisterSheet';
 import { RegisterContext, type QuickLogTarget } from './registerContext';
 
@@ -94,6 +95,12 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
     open('menu');
   }, [goToBlend, open]);
 
+  // CP-R1 — cadeado do "Copiar de outro dia": o mesmo gatilho do Diário.
+  const openCopyPaywall = useCallback(
+    () => openPaywall(navigation as unknown as NavigationProp<ParamListBase>, 'pro_feature'),
+    [navigation],
+  );
+
   const openQuickLog = useCallback((target: QuickLogTarget) => open('quick', target), [open]);
 
   const value = useMemo(
@@ -112,6 +119,7 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
           goToBlend();
         }}
         onOpenDietScreen={openDietScreen}
+        onOpenCopyPaywall={openCopyPaywall}
       />
     </RegisterContext.Provider>
   );

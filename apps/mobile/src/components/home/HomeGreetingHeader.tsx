@@ -1,162 +1,202 @@
 // apps/mobile/src/components/home/HomeGreetingHeader.tsx
-// Cabeçalho da Home: saudação com o PRIMEIRO nome, data, indicador de nível
-// e badge do plano (teste no build EAS 25-26/11).
+// Cabeçalho da Home (CP-R1, redesign): saudação curta em cima ("Boa tarde,"),
+// o PRIMEIRO nome grande (Syne 800), nível com barra e XP total; à direita o
+// avatar com as iniciais e o selo do plano.
 //
-// Antes: a saudação usava o nome completo e o nível/badge ficavam em
-// posição absoluta por cima do bloco de texto — um nome longo passava por
-// baixo deles. Agora é uma linha: o texto ocupa o espaço que sobra (flex 1,
-// minWidth 0) e corta com reticências numa linha só; nível e badge têm a
-// largura deles e nunca encolhem.
+// Layout (teste no build EAS 25-26/11): é uma linha — o bloco de texto ocupa
+// o que sobra (flex 1, minWidth 0) e o nome corta com reticências numa linha
+// só; avatar e selo têm a largura deles e nunca encolhem nem ficam por cima.
+// O leitor de tela ouve a saudação inteira (home.greeting_*), num elemento só.
 
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
-import { colors as staticColors, fonts, fontSizes, fontWeights, spacing } from '@blendi/shared';
+import { fontSizes, fonts, fontWeights, opacities, sizes, spacing, surface } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
-const BADGE_HEIGHT = 24;
-const BADGE_PADDING_H = 10;
-const BADGE_PRO_BACKGROUND = staticColors.overlay.pulse[25];
-const BADGE_PRO_BORDER = staticColors.overlay.pulse[40];
-export const LEVEL_PROGRESS_BAR_WIDTH = 40;
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
+const GRADIENT_END_X = { x: 1, y: 0 };
+/** Largura da barra do nível (o HomeScreen anima a parte cheia de 0 até ela). */
+export const LEVEL_PROGRESS_BAR_WIDTH = surface.bar.levelWidth;
 
 export interface HomeGreetingHeaderProps {
-  /** Saudação já traduzida ("Bom dia, Gabriel."). */
-  greeting: string;
-  formattedDate: string;
+  /** Linha curta de cima, já traduzida ("Boa tarde,"). */
+  greetingLine: string;
+  /** Primeiro nome. */
+  name: string;
+  /** Saudação inteira para o leitor de tela ("Boa tarde, Gabriel."). */
+  greetingA11y: string;
   level: number;
-  /** Largura animada da barra de progresso do nível (0..LEVEL_PROGRESS_BAR_WIDTH). */
+  /** XP total já formatado ("1.240 XP"). */
+  xpLabel: string;
+  /** Largura animada da parte cheia da barra (0..LEVEL_PROGRESS_BAR_WIDTH). */
   levelProgressWidth: Animated.Value;
+  initials: string;
   isPro: boolean;
   onLevelPress: () => void;
 }
 
 export function HomeGreetingHeader({
-  greeting,
-  formattedDate,
+  greetingLine,
+  name,
+  greetingA11y,
   level,
+  xpLabel,
   levelProgressWidth,
+  initials,
   isPro,
   onLevelPress,
 }: HomeGreetingHeaderProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
-
-  const styles = StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      paddingHorizontal: 24,
-      gap: spacing.md,
-    },
-    textBlock: {
-      flex: 1,
-      minWidth: 0,
-    },
-    greetingText: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.xl,
-      fontWeight: fontWeights.bold,
-    },
-    greetingDate: {
-      marginTop: 4,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-    actions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexShrink: 0,
-      gap: spacing.sm,
-    },
-    levelIndicatorContent: {
-      alignItems: 'center',
-    },
-    levelIndicatorText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.bold,
-    },
-    levelIndicatorTrack: {
-      marginTop: 3,
-      width: LEVEL_PROGRESS_BAR_WIDTH,
-      height: 3,
-      borderRadius: 1.5,
-      backgroundColor: colors.overlay.plum[10],
-      overflow: 'hidden',
-    },
-    levelIndicatorFill: {
-      height: 3,
-      borderRadius: 1.5,
-      backgroundColor: colors.brand.pulse,
-    },
-    badge: {
-      height: BADGE_HEIGHT,
-      paddingHorizontal: BADGE_PADDING_H,
-      borderRadius: BADGE_HEIGHT / 2,
-      borderWidth: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    badgeFree: {
-      backgroundColor: colors.overlay.plum[8],
-      borderColor: colors.overlay.plum[12],
-    },
-    badgePro: {
-      backgroundColor: BADGE_PRO_BACKGROUND,
-      borderColor: BADGE_PRO_BORDER,
-    },
-    badgeText: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
-    },
-  });
-
   const levelLabel = `${t('gamification.levelPrefix')} ${level}`;
 
   return (
     <View style={styles.container} testID="home-greeting-header">
       <View style={styles.textBlock} testID="home-greeting-text-block">
-        <Text
-          accessibilityRole="header"
-          ellipsizeMode="tail"
-          numberOfLines={1}
-          style={styles.greetingText}
-          testID="home-greeting"
+        <View accessible accessibilityRole="header" accessibilityLabel={greetingA11y}>
+          <Text style={[styles.greetingLine, { color: colors.text.secondary }]} numberOfLines={1}>
+            {greetingLine}
+          </Text>
+          <Text
+            ellipsizeMode="tail"
+            numberOfLines={1}
+            style={[styles.name, { color: colors.text.primary }]}
+            testID="home-greeting"
+          >
+            {name}
+          </Text>
+        </View>
+
+        <Pressable
+          accessibilityLabel={t('home.levelA11y', { level: levelLabel, xp: xpLabel })}
+          accessibilityRole="button"
+          hitSlop={LEVEL_HIT_SLOP}
+          onPress={onLevelPress}
+          style={({ pressed }) => [styles.levelRow, pressed && styles.pressed]}
+          testID="home-level"
         >
-          {greeting}
-        </Text>
-        <Text numberOfLines={1} style={styles.greetingDate}>
-          {formattedDate}
-        </Text>
+          <Text style={[styles.levelText, { color: colors.text.primary }]} numberOfLines={1}>
+            {levelLabel}
+          </Text>
+          <View style={[styles.levelTrack, { backgroundColor: palette.track }]}>
+            <Animated.View style={[styles.levelFill, { width: levelProgressWidth }]}>
+              <LinearGradient
+                colors={palette.levelBar.colors}
+                start={GRADIENT_START}
+                end={GRADIENT_END_X}
+                style={styles.levelGradient}
+              />
+            </Animated.View>
+          </View>
+          <Text style={[styles.xpText, { color: colors.text.secondary }]} numberOfLines={1}>
+            {xpLabel}
+          </Text>
+        </Pressable>
       </View>
 
       <View style={styles.actions} testID="home-greeting-actions">
-        <TouchableOpacity
-          accessibilityLabel={levelLabel}
-          accessibilityRole="button"
-          activeOpacity={0.85}
-          hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-          onPress={onLevelPress}
+        <View
+          style={[styles.avatarRing, { borderColor: palette.avatarRing, backgroundColor: palette.tabCenterRing }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         >
-          <View style={styles.levelIndicatorContent}>
-            <Text style={styles.levelIndicatorText}>{levelLabel}</Text>
-            <View style={styles.levelIndicatorTrack}>
-              <Animated.View style={[styles.levelIndicatorFill, { width: levelProgressWidth }]} />
-            </View>
-          </View>
-        </TouchableOpacity>
-
-        <View style={[styles.badge, isPro ? styles.badgePro : styles.badgeFree]}>
-          <Text style={styles.badgeText}>{isPro ? t('home.proPlan') : t('home.freePlan')}</Text>
+          <LinearGradient colors={palette.avatar.colors} start={GRADIENT_START} end={GRADIENT_END} style={styles.avatar}>
+            <Text style={[styles.initials, { color: palette.primaryText }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+              {initials}
+            </Text>
+          </LinearGradient>
         </View>
+        {isPro ? (
+          <LinearGradient colors={palette.proBadge.colors} start={GRADIENT_START} end={GRADIENT_END_X} style={styles.badge}>
+            <Text style={[styles.badgeText, { color: palette.proBadgeText }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+              {t('home.proPlan')}
+            </Text>
+          </LinearGradient>
+        ) : (
+          <View style={[styles.badge, { backgroundColor: palette.segmentTrack }]}>
+            <Text style={[styles.badgeText, { color: colors.text.secondary }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+              {t('home.freePlan')}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
 }
+
+const LEVEL_HIT_SLOP = { top: spacing.md, bottom: spacing.md };
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  textBlock: {
+    flex: 1,
+    minWidth: 0,
+  },
+  greetingLine: { fontFamily: fonts.body, fontSize: surface.type.body },
+  name: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.greetingName,
+    lineHeight: surface.type.greetingNameLineHeight,
+    fontWeight: fontWeights.extrabold,
+    letterSpacing: surface.type.greetingNameLetterSpacing,
+  },
+  levelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.md,
+    marginTop: spacing.md,
+  },
+  pressed: { opacity: opacities.pressed },
+  levelText: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
+  levelTrack: {
+    width: LEVEL_PROGRESS_BAR_WIDTH,
+    height: surface.bar.level,
+    borderRadius: surface.bar.level,
+    overflow: 'hidden',
+  },
+  levelFill: { height: surface.bar.level, overflow: 'hidden', borderRadius: surface.bar.level },
+  levelGradient: { width: LEVEL_PROGRESS_BAR_WIDTH, height: surface.bar.level },
+  xpText: { fontFamily: fonts.body, fontSize: fontSizes.xs },
+  actions: {
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: spacing.sm,
+  },
+  avatarRing: {
+    padding: surface.avatar.ring,
+    borderRadius: surface.avatar.size,
+    borderWidth: surface.avatar.ringOuter - surface.avatar.ring,
+  },
+  avatar: {
+    width: surface.avatar.size,
+    height: surface.avatar.size,
+    borderRadius: surface.avatar.size / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  initials: { fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.extrabold },
+  badge: {
+    minHeight: sizes.iconMd,
+    paddingHorizontal: spacing.md,
+    borderRadius: sizes.iconMd,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.bold,
+    letterSpacing: surface.type.badgeLetterSpacing,
+    textTransform: 'uppercase',
+  },
+});

@@ -17,7 +17,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import type {
   DietaryPreference,
   HomeRecipeAllergyFilter,
@@ -33,10 +33,15 @@ import {
   fontSizes,
   fonts,
   fontWeights,
+  sizes,
   spacing,
+  surface,
+  textLines,
 } from '@blendi/shared';
-import { AuthButton } from '../ui/AuthButton';
 import { MacroChips } from '../ui/MacroChips';
+import { CompactButton } from '../surface/Buttons';
+import { AppIcon } from '../surface/icons';
+import { SectionHeader } from '../surface/ScreenTitle';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useUnits } from '../../hooks/useUnits';
@@ -64,14 +69,13 @@ export interface DailyRecipeCardProps {
 }
 
 const SECONDS_PER_MINUTE = 60;
-const MACRO_OPACITY = 0.7;
-const META_OPACITY = 0.6;
 /** Espaço entre os cards e quanto do próximo card aparece (convida a deslizar). */
-const CARD_GAP = 12;
-const NEXT_CARD_PEEK = 20;
-const HORIZONTAL_PADDING = 24;
-const DOT_SIZE = 6;
-const ACTIVE_DOT_WIDTH = 18;
+const CARD_GAP = spacing.lg;
+const NEXT_CARD_PEEK = spacing['2xl'];
+const HORIZONTAL_PADDING = surface.screen.paddingX;
+const { recipe: recipeSize } = surface;
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
 
 const MS_PER_DAY = 86400000;
 
@@ -137,8 +141,9 @@ export function DailyRecipeCard({
   onOpenPantry,
 }: DailyRecipeCardProps) {
   const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[7];
-  const CARD_BORDER = colors.overlay.plum[10];
+  const palette = colors.surface;
+  const CARD_BACKGROUND = colors.dataviz.card;
+  const CARD_BORDER = colors.dataviz.cardBorder;
 
   const { t } = useAppTranslation();
   const { unitSystem, displayVolume } = useUnits();
@@ -214,32 +219,64 @@ export function DailyRecipeCard({
 
   const styles = StyleSheet.create({
     section: {
-      gap: spacing.md,
+      gap: spacing.lg,
     },
-    sectionTitle: {
-      paddingHorizontal: HORIZONTAL_PADDING,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 16,
-      fontWeight: fontWeights.bold,
-    },
+    header: { paddingHorizontal: HORIZONTAL_PADDING },
     scrollContent: {
       paddingHorizontal: HORIZONTAL_PADDING,
       gap: CARD_GAP,
     },
     card: {
-      borderRadius: 16,
-      borderWidth: 1,
+      borderRadius: recipeSize.radius,
+      borderWidth: sizes.hairline,
       borderColor: CARD_BORDER,
       backgroundColor: CARD_BACKGROUND,
-      padding: spacing.xl,
       overflow: 'hidden',
     },
     fallbackCard: {
       marginHorizontal: HORIZONTAL_PADDING,
+      padding: surface.card.paddingSm,
     },
+    band: { height: recipeSize.photoHeight, overflow: 'hidden' },
+    glass: {
+      position: 'absolute',
+      alignSelf: 'center',
+      top: recipeSize.glassTop,
+      width: recipeSize.glassWidth,
+      height: recipeSize.glassHeight,
+      borderTopLeftRadius: recipeSize.glassRadius,
+      borderTopRightRadius: recipeSize.glassRadius,
+      borderBottomLeftRadius: recipeSize.glassBottomRadius,
+      borderBottomRightRadius: recipeSize.glassBottomRadius,
+      borderWidth: surface.stroke.radio,
+      borderColor: palette.recipeGlassBorder,
+      backgroundColor: palette.recipeGlass,
+    },
+    drink: {
+      position: 'absolute',
+      alignSelf: 'center',
+      top: recipeSize.drinkTop,
+      width: recipeSize.glassWidth,
+      height: recipeSize.glassHeight - (recipeSize.drinkTop - recipeSize.glassTop),
+      borderTopLeftRadius: recipeSize.drinkRadius,
+      borderTopRightRadius: recipeSize.drinkRadius,
+      borderBottomLeftRadius: recipeSize.glassBottomRadius,
+      borderBottomRightRadius: recipeSize.glassBottomRadius,
+      backgroundColor: palette.recipeDrink,
+    },
+    photoChip: {
+      position: 'absolute',
+      left: spacing.lg,
+      top: spacing.lg,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: borderRadius.full,
+      backgroundColor: palette.photoChip,
+    },
+    photoChipText: { color: palette.photoChipText, fontFamily: fonts.body, fontSize: fontSizes.xs, fontWeight: fontWeights.bold },
+    body: { padding: surface.card.paddingSm, gap: spacing.md },
     badge: {
-      color: colors.brand.pulse,
+      color: palette.accentText,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
       fontWeight: fontWeights.medium,
@@ -248,57 +285,37 @@ export function DailyRecipeCard({
     recipeName: {
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: 18,
+      fontSize: surface.type.sectionTitle,
+      lineHeight: surface.type.sectionTitleLineHeight,
       fontWeight: fontWeights.bold,
-      lineHeight: 24,
-      marginBottom: spacing.md,
     },
     macrosRow: {
-      color: colors.text.primary,
+      color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.regular,
-      opacity: MACRO_OPACITY,
-      lineHeight: 18,
-      marginBottom: spacing.sm,
-    },
-    macroChips: {
-      marginBottom: spacing.sm,
+      fontSize: surface.type.caption,
     },
     timeEstimate: {
-      color: colors.text.primary,
+      color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.regular,
-      opacity: META_OPACITY,
-      lineHeight: 18,
+      fontSize: surface.type.caption,
     },
     seeRecipeRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs,
-      marginTop: spacing.md,
+      minHeight: sizes.touchTarget,
     },
     seeRecipeLabel: {
-      color: colors.brand.pulse,
+      color: palette.accentText,
       fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
+      fontSize: fontSizes.sm,
+      fontWeight: fontWeights.bold,
     },
     footer: {
-      marginTop: spacing.lg,
-      alignItems: 'flex-end',
-    },
-    ctaButton: {
-      height: 36,
-      paddingHorizontal: spacing.lg,
-      minWidth: 132,
-    },
-    ctaLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.md,
     },
     dots: {
       flexDirection: 'row',
@@ -306,14 +323,14 @@ export function DailyRecipeCard({
       gap: spacing.sm,
     },
     dot: {
-      width: DOT_SIZE,
-      height: DOT_SIZE,
+      width: recipeSize.dot,
+      height: recipeSize.dot,
       borderRadius: borderRadius.full,
-      backgroundColor: colors.overlay.plum[20],
+      backgroundColor: palette.track,
     },
     dotActive: {
-      width: ACTIVE_DOT_WIDTH,
-      backgroundColor: colors.brand.pulse,
+      width: recipeSize.dotActive,
+      backgroundColor: palette.carouselDotOn,
     },
   });
 
@@ -325,13 +342,8 @@ export function DailyRecipeCard({
         <Text style={styles.badge}>{t('home.todaysBlend')}</Text>
         <Text style={styles.macrosRow}>{t('home.dailyRecipeUnavailable')}</Text>
         <View style={styles.footer}>
-          <AuthButton
-            fullWidth={false}
-            onPress={handleAskPulseAiPress}
-            style={styles.ctaButton}
-          >
-            <Text style={styles.ctaLabel}>{t('home.dailyRecipeAskPulseAi')}</Text>
-          </AuthButton>
+          <View />
+          <CompactButton label={t('home.dailyRecipeAskPulseAi')} onPress={handleAskPulseAiPress} />
         </View>
       </View>
     );
@@ -339,9 +351,12 @@ export function DailyRecipeCard({
 
   return (
     <View style={styles.section} onLayout={handleLayout} testID="daily-recipes">
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {t('home.dailyRecipes.title')}
-      </Text>
+      <View style={styles.header}>
+        <SectionHeader
+          title={t('home.dailyRecipes.title')}
+          right={hasSeveral ? t('home.dailyRecipes.position', { current: activeIndex + 1, total }) : undefined}
+        />
+      </View>
 
       <ScrollView
         horizontal
@@ -375,42 +390,56 @@ export function DailyRecipeCard({
                 onPress={() => setOpenIndex(index)}
                 testID="daily-recipe-open"
               >
-                {hasSeveral ? (
-                  <Text style={styles.badge} accessibilityLabel={t('home.dailyRecipes.positionA11y', position)}>
-                    {`${index + 1}/${total}`}
-                  </Text>
-                ) : null}
+                <LinearGradient
+                  colors={palette.recipeBand.colors}
+                  locations={palette.recipeBand.locations}
+                  start={GRADIENT_START}
+                  end={GRADIENT_END}
+                  style={styles.band}
+                >
+                  <View style={styles.glass} />
+                  <View style={styles.drink} />
+                  <View style={styles.photoChip}>
+                    <Text style={styles.photoChipText} numberOfLines={textLines.single}>
+                      {t('home.todaysBlend')}
+                    </Text>
+                  </View>
+                </LinearGradient>
 
-                <Text style={styles.recipeName} numberOfLines={2}>{recipe.title}</Text>
-
-                <View style={styles.macroChips}>
+                <View style={styles.body}>
+                  {hasSeveral ? (
+                    <Text style={styles.badge} accessibilityLabel={t('home.dailyRecipes.positionA11y', position)}>
+                      {t('home.dailyRecipes.position', position)}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.recipeName} numberOfLines={textLines.double}>{recipe.title}</Text>
                   <MacroChips
                     protein={recipe.macros.protein}
                     carbs={recipe.macros.carbs}
                     calories={recipe.macros.calories}
                   />
-                </View>
-
-                <Text style={styles.timeEstimate}>
-                  {t('home.blendTime', { minutes: Math.round(recipe.prepTimeSeconds / SECONDS_PER_MINUTE) })}
-                </Text>
-
-                <View style={styles.seeRecipeRow}>
-                  <Text style={styles.seeRecipeLabel}>{t('home.dailyRecipes.seeRecipe')}</Text>
-                  <Ionicons name="chevron-forward" size={14} color={colors.brand.pulse} />
+                  <Text style={styles.timeEstimate}>
+                    {t('home.blendTime', { minutes: Math.round(recipe.prepTimeSeconds / SECONDS_PER_MINUTE) })}
+                  </Text>
                 </View>
               </Pressable>
 
-              <View style={styles.footer}>
-                <AuthButton
-                  fullWidth={false}
-                  onPress={() => onStartBlend(recipe)}
-                  style={styles.ctaButton}
-                  hitSlop={{ top: 4, bottom: 4 }}
-                  testID="daily-recipe-start-blend"
+              <View style={[styles.body, styles.footer]}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setOpenIndex(index)}
+                  style={styles.seeRecipeRow}
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
                 >
-                  <Text style={styles.ctaLabel}>{t('home.startBlend')}</Text>
-                </AuthButton>
+                  <Text style={styles.seeRecipeLabel}>{t('home.dailyRecipes.seeRecipe')}</Text>
+                  <AppIcon name="forward" size={sizes.iconXs} color={palette.accentText} />
+                </Pressable>
+                <CompactButton
+                  label={t('home.startBlend')}
+                  onPress={() => onStartBlend(recipe)}
+                  testID="daily-recipe-start-blend"
+                />
               </View>
             </View>
           );

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, type ComponentProps } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,11 +13,14 @@ import { PulseAINavigator } from './PulseAINavigator';
 import { TrackNavigator } from './TrackNavigator';
 
 import {
-  borderRadius,
   fontSizes,
   fonts,
   fontWeights,
+  sizes,
+  surface,
+  surfaceShadows,
 } from '@blendi/shared';
+import { AppIcon, type AppIconName } from '../components/surface/icons';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
@@ -34,17 +37,17 @@ import {
 
 const Tab = createBottomTabNavigator<AppTabParamList>();
 
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
-
-const TAB_ICONS: Record<keyof AppTabParamList, { active: IoniconName; inactive: IoniconName }> = {
-  Home: { active: 'home', inactive: 'home-outline' },
-  PulseAI: { active: 'chatbubble-ellipses', inactive: 'chatbubble-ellipses-outline' },
+const TAB_ICONS: Record<keyof AppTabParamList, { active: AppIconName; inactive: AppIconName }> = {
+  Home: { active: 'tabHomeActive', inactive: 'tabHome' },
+  PulseAI: { active: 'tabPulseAiActive', inactive: 'tabPulseAi' },
   // CP-N2.2: a rota Blend não tem aba; o lugar dela é o botão "+ Registrar".
   Blend: { active: 'add', inactive: 'add' },
   // CP-N2.1: a aba virou Diário (rota segue "Track").
-  Track: { active: 'book', inactive: 'book-outline' },
-  Me: { active: 'person', inactive: 'person-outline' },
+  Track: { active: 'tabDiaryActive', inactive: 'tabDiary' },
+  Me: { active: 'tabMeActive', inactive: 'tabMe' },
 };
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
 
 const TAB_LABELS = {
   Home: 'navigation.home',
@@ -63,14 +66,15 @@ export function AppNavigator() {
   const insets = useSafeAreaInsets();
   const metrics = getTabBarMetrics(insets.bottom);
 
+  const palette = colors.surface;
   const styles = StyleSheet.create({
     tabBar: {
       height: metrics.height,
       paddingTop: TAB_BAR_PADDING_TOP,
       paddingBottom: metrics.paddingBottom,
-      borderTopWidth: 1,
-      borderTopColor: colors.background.secondary,
-      backgroundColor: colors.background.primary,
+      borderTopWidth: sizes.hairline,
+      borderTopColor: palette.tabBorder,
+      backgroundColor: palette.tabBar,
     },
     tabItem: {
       paddingVertical: TAB_ITEM_PADDING_VERTICAL,
@@ -81,14 +85,22 @@ export function AppNavigator() {
       fontWeight: fontWeights.medium,
     },
     blendIconBox: metrics.blendIconBox,
+    // CP-R1: anel da cor do fundo em volta do círculo (recorta a barra) + sombra.
     blendIconShell: {
       width: BLEND_SHELL_SIZE,
       height: BLEND_SHELL_SIZE,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      backgroundColor: colors.background.secondary,
+      borderRadius: BLEND_SHELL_SIZE / 2,
+      backgroundColor: palette.tabCenterRing,
+    },
+    blendCircle: {
+      width: surface.tabBar.center,
+      height: surface.tabBar.center,
+      borderRadius: surface.tabBar.center / 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...surfaceShadows.tabCenter,
     },
   });
 
@@ -115,8 +127,8 @@ export function AppNavigator() {
 
               return {
                 headerShown: false,
-                tabBarActiveTintColor: colors.brand.pulse,
-                tabBarInactiveTintColor: colors.text.tertiary,
+                tabBarActiveTintColor: palette.tabActive,
+                tabBarInactiveTintColor: palette.tabInactive,
                 tabBarStyle: styles.tabBar,
                 tabBarItemStyle: styles.tabItem,
                 tabBarLabelStyle: styles.tabBarLabel,
@@ -127,7 +139,7 @@ export function AppNavigator() {
                 // tela do Blend aberta, NENHUM botão da barra fica marcado.
                 ...(isRegisterButton && {
                   tabBarIconStyle: styles.blendIconBox,
-                  tabBarActiveTintColor: colors.text.tertiary,
+                  tabBarActiveTintColor: palette.tabInactive,
                   tabBarButton: (props) => <RegisterTabButton style={props.style}>{props.children}</RegisterTabButton>,
                 }),
                 tabBarIcon: ({ color, focused, size }) => {
@@ -135,11 +147,15 @@ export function AppNavigator() {
 
                   if (isRegisterButton) {
                     const shell = (
-                      <View
-                        style={[styles.blendIconShell, { borderColor: colors.brand.pulse }]}
-                        testID="tab-register-shell"
-                      >
-                        <Ionicons name={iconName} size={BLEND_ICON_SIZE} color={colors.brand.pulse} />
+                      <View style={styles.blendIconShell} testID="tab-register-shell">
+                        <LinearGradient
+                          colors={palette.primary.colors}
+                          start={GRADIENT_START}
+                          end={GRADIENT_END}
+                          style={styles.blendCircle}
+                        >
+                          <AppIcon name={iconName} size={BLEND_ICON_SIZE} color={palette.primaryText} />
+                        </LinearGradient>
                       </View>
                     );
                     // CP-N3.5 — âncora do tutorial no círculo do "+": ele sobe
@@ -151,15 +167,17 @@ export function AppNavigator() {
                     return focused ? shell : <TutorialAnchor id="register.button">{shell}</TutorialAnchor>;
                   }
 
-                  return <Ionicons name={iconName} size={size} color={color} />;
+                  return <AppIcon name={iconName} size={size} color={color} />;
                 },
               };
             }}
           >
+            {/* CP-R1: ordem do mockup (Início, Diário, + Registrar, Pulse AI,
+                Perfil). Só a posição dos botões mudou: rotas e destinos iguais. */}
             <Tab.Screen name="Home" component={HomeScreen} />
-            <Tab.Screen name="PulseAI" component={PulseAINavigator} />
-            <Tab.Screen name="Blend" component={BlendScreen} />
             <Tab.Screen name="Track" component={TrackNavigator} />
+            <Tab.Screen name="Blend" component={BlendScreen} />
+            <Tab.Screen name="PulseAI" component={PulseAINavigator} />
             <Tab.Screen name="Me" component={MeScreen} />
           </Tab.Navigator>
         </BlendReturnTabContext.Provider>
