@@ -429,7 +429,7 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
           if (isPermanentBlendLogError(error)) {
             // Recusa definitiva (dia com 100 registros, fora da janela, corpo
             // inválido): reenviar nunca daria certo. Avisa e encerra o blend.
-            showToast(t(error.translationKey));
+            showToast({ message: t(error.translationKey), tone: 'error' });
             finishBlend();
             return;
           }

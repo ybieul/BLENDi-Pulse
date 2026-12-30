@@ -13,7 +13,6 @@ import {
   useWindowDimensions,
   type LayoutChangeEvent,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
@@ -29,6 +28,7 @@ import {
   spacing,
   type LocalDate,
 } from '@blendi/shared';
+import { AppIcon } from '../components/surface/icons';
 
 import { ScreenGlow, SectionCard } from '../components/dataviz';
 import { SkeletonLoader } from '../components/ui/SkeletonLoader';
@@ -208,7 +208,7 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
           hitSlop={spacing.sm}
           style={styles.iconButton}
         >
-          <Ionicons name="chevron-back" size={sizes.iconMd} color={colors.text.primary} />
+          <AppIcon name="back" size={sizes.iconMd} color={colors.text.primary} />
         </Pressable>
         <Text style={[styles.title, { color: colors.text.primary }]} accessibilityRole="header" numberOfLines={1}>
           {t('weeklyReport.title')}
@@ -222,12 +222,12 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
           hitSlop={spacing.sm}
           style={[styles.iconButton, !report && styles.disabled]}
         >
-          <Ionicons name={isPro ? 'share-outline' : 'lock-closed-outline'} size={sizes.iconMd} color={colors.text.primary} />
+          <AppIcon name={isPro ? 'shareOutline' : 'lockOutline'} size={sizes.iconMd} color={colors.text.primary} />
         </Pressable>
       </View>
       {state.week !== null ? (
         <View style={styles.weekRow}>
-          <WeekArrow testID="weekly-older" icon="chevron-back" label={t('weeklyReport.previousWeek')} enabled={older !== null} onPress={() => changeWeek('older')} />
+          <WeekArrow testID="weekly-older" icon="back" label={t('weeklyReport.previousWeek')} enabled={older !== null} onPress={() => changeWeek('older')} />
           <Text
             testID="weekly-period"
             style={[styles.period, { color: colors.text.primary }]}
@@ -235,7 +235,7 @@ export function WeeklyReportScreen({ navigation }: WeeklyReportScreenProps) {
           >
             {period}
           </Text>
-          <WeekArrow testID="weekly-newer" icon="chevron-forward" label={t('weeklyReport.nextWeek')} enabled={newer !== null} onPress={() => changeWeek('newer')} />
+          <WeekArrow testID="weekly-newer" icon="forward" label={t('weeklyReport.nextWeek')} enabled={newer !== null} onPress={() => changeWeek('newer')} />
         </View>
       ) : null}
       <ScrollView
@@ -271,7 +271,7 @@ function WeekArrow({
   onPress,
   testID,
 }: {
-  icon: 'chevron-back' | 'chevron-forward';
+  icon: 'back' | 'forward';
   label: string;
   enabled: boolean;
   onPress: () => void;
@@ -288,7 +288,7 @@ function WeekArrow({
       onPress={onPress}
       style={({ pressed }) => [styles.iconButton, !enabled && styles.disabled, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={sizes.iconMd} color={colors.text.primary} />
+      <AppIcon name={icon} size={sizes.iconMd} color={colors.text.primary} />
     </Pressable>
   );
 }

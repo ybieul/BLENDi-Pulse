@@ -68,7 +68,6 @@ jest.mock('../features/tutorial/TutorialProvider', () => ({
 jest.mock('../features/tutorial/TutorialAnchor', () => ({
   TutorialAnchor: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('./HomeScreen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const { Text } = require('react-native') as typeof import('react-native');
@@ -397,7 +396,7 @@ describe('CP-N2.2a — um blend = um registro', () => {
     finishTimer();
     await skipRating();
 
-    expect(mockShowToast).toHaveBeenCalledWith(mockTranslate('errors.foodlog_daily_limit'));
+    expect(mockShowToast).toHaveBeenCalledWith({ message: mockTranslate('errors.foodlog_daily_limit'), tone: 'error' });
     expect(getPendingBlends()).toHaveLength(0);
     expect(screen.queryByTestId('blend-retry')).toBeNull();
     expect(useBlendStore.getState().isTimerRunning).toBe(false);

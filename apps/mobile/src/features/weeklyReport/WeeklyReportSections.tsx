@@ -5,7 +5,6 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 import {
   DAYS_PER_WEEK,
   dataviz,
@@ -24,6 +23,7 @@ import {
   type WeeklyReportDietMapResponse,
   type DietMapCellStatus,
 } from '@blendi/shared';
+import { AppIcon } from '../../components/surface/icons';
 
 import { ChartTouchLayer } from '../../components/charts/ChartTouchLayer';
 import { columnAt, columnLayout } from '../../components/charts/chartGeometry';
@@ -750,7 +750,7 @@ export function ShareSection({ isPro, busy, onShare }: { isPro: boolean; busy: b
         onPress={onShare}
         style={({ pressed }) => [styles.cta, { backgroundColor: palette.ctaBackground }, (pressed || busy) && styles.pressed]}
       >
-        {isPro ? null : <Ionicons testID="weekly-share-lock" name="lock-closed" size={sizes.iconSm} color={palette.ctaText} />}
+        {isPro ? null : <AppIcon testID="weekly-share-lock" name="lock" size={sizes.iconSm} color={palette.ctaText} />}
         <Text style={[styles.ctaText, { color: palette.ctaText }]}>{t('weeklyReport.shareWeek')}</Text>
       </Pressable>
       <Text style={[styles.shareNote, { color: colors.text.secondary }]}>{t('weeklyReport.shareNote')}</Text>
@@ -793,7 +793,7 @@ const styles = StyleSheet.create({
   caption: { fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.normal },
   weekdays: { flexDirection: 'row' },
   weekday: { fontFamily: fonts.body, fontSize: type.axisSize, lineHeight: type.axisLineHeight, textAlign: 'center' },
-  weekdayStrong: { fontWeight: fontWeights.bold },
+  weekdayStrong: { fontFamily: fonts.body, fontWeight: fontWeights.bold },
   mapHeader: { flexDirection: 'row' },
   bestDay: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg, borderRadius: card.tileRadius, borderWidth: sizes.hairline },
   bestDayBlock: {

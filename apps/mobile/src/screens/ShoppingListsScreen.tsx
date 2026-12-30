@@ -9,6 +9,13 @@
 //   • createList  → POST /shopping-lists → navega para ShoppingListDetail
 //   • updateList  → PATCH /shopping-lists/:id (renomear / arquivar / restaurar)
 //   • deleteList  → DELETE /shopping-lists/:id
+//
+// CP-R9 (decisão 1) — visual do kit, na linguagem de Minha dieta: título de
+// seção com o "+", um cartão por lista (nome, data, selo do que falta), o
+// "…" como botão irmão do cartão (o leitor de tela alcança os dois), vazio e
+// erro do kit e a folha do nome com o TextField e o PrimaryButton. Fundo: o
+// do Diário (sem a aurora, decisão 2). Dados, limites do grátis × Pro,
+// mensagens e navegação iguais.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -29,16 +36,8 @@ import {
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NavigationProp } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import type { ShoppingListSummary, UpdateShoppingListInput } from '@blendi/shared';
-import {
-  borderRadius,
-  colors,
-  fontSizes,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
+import { fontSizes, fontWeights, fonts, opacities, sizes, spacing, surface, textLines } from '@blendi/shared';
 
 import { CACHE_CONFIG, QUERY_KEYS } from '../config/cache.config';
 import { useAppTranslation } from '../hooks/useAppTranslation';
@@ -56,18 +55,26 @@ import {
   type ShoppingListsResult,
 } from '../services/shoppingList.service';
 import type { RootStackParamList, TrackStackScreenProps } from '../navigation/types';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton, AuthInput } from '../components/ui';
+import {
+  AppIcon,
+  IconButton,
+  IconSquare,
+  InlineNotice,
+  PrimaryButton,
+  SecondaryButton,
+  SectionHeader,
+  SheetHandle,
+  SheetTitle,
+  SurfaceCard,
+  Tag,
+  TextField,
+  sheetStyles,
+} from '../components/surface';
 import { showToast } from '../utils/toast.utils';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const EMPTY_ICON_COLOR = colors.overlay.pulse[35];
-const EMPTY_ICON_SIZE = 64;
-const SHEET_RADIUS = 24;
-const BACKDROP_COLOR = colors.overlay.black[55];
-const ARCHIVED_OPACITY = 0.65;
-const UPDATED_AT_OPACITY = 0.55;
+const motion = surface.motion;
+const measures = surface.shoppingList;
+const SKELETON_KEYS = Array.from({ length: measures.skeletonCards }, (_, index) => index);
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -87,99 +94,43 @@ interface ShoppingListCardProps {
   dimmed?: boolean;
 }
 
-function ShoppingListCard({
-  list,
-  onPress,
-  onPressOptions,
-  dimmed = false,
-}: ShoppingListCardProps) {
+function ShoppingListCard({ list, onPress, onPressOptions, dimmed = false }: ShoppingListCardProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const { formatDate } = useDateFormat();
 
-  const pendingText =
-    list.pendingItems === 0
-      ? t('shoppingList.allBought')
-      : t('shoppingList.pendingItem', { count: list.pendingItems });
-  const pendingColor =
-    list.pendingItems === 0 ? colors.feedback.success : colors.brand.pulse;
-
-  const cardStyles = StyleSheet.create({
-    card: {
-      backgroundColor: colors.overlay.plum[7],
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      borderRadius: 14,
-      padding: spacing.xl,
-      gap: 6,
-    },
-    cardDimmed: {
-      opacity: ARCHIVED_OPACITY,
-    },
-    cardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-    },
-    cardName: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 16,
-      fontWeight: fontWeights.bold,
-    },
-    cardOptionsButton: {
-      width: 32,
-      height: 32,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    cardDate: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      opacity: UPDATED_AT_OPACITY,
-    },
-    cardFooter: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      marginTop: spacing.xs,
-    },
-    cardBadge: {
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const allBought = list.pendingItems === 0;
+  const pendingText = allBought ? t('shoppingList.allBought') : t('shoppingList.pendingItem', { count: list.pendingItems });
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[cardStyles.card, dimmed && cardStyles.cardDimmed]}
-    >
-      <View style={cardStyles.cardHeader}>
-        <Text numberOfLines={1} style={cardStyles.cardName}>
-          {list.name}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={{ bottom: 8, left: 8, right: 0, top: 8 }}
-          onPress={onPressOptions}
-          style={cardStyles.cardOptionsButton}
-        >
-          <Ionicons color={colors.text.secondary} name="ellipsis-horizontal" size={18} />
-        </Pressable>
-      </View>
-
-      <Text style={cardStyles.cardDate}>{formatDate(list.updatedAt)}</Text>
-
-      <View style={cardStyles.cardFooter}>
-        <Text style={[cardStyles.cardBadge, { color: pendingColor }]}>
-          {pendingText}
-        </Text>
-      </View>
-    </Pressable>
+    <SurfaceCard size="sm" style={[styles.card, dimmed && styles.cardDimmed]} testID={`shopping-list-card-${list.id}`}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onPress}
+        style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}
+        testID={`shopping-list-open-${list.id}`}
+      >
+        <IconSquare icon="cart" tone="pink" size="md" />
+        <View style={styles.cardTexts}>
+          <Text numberOfLines={textLines.double} style={[styles.cardName, { color: colors.text.primary }]}>
+            {list.name}
+          </Text>
+          <Text style={[styles.cardDate, { color: palette.textMuted }]}>{formatDate(list.updatedAt)}</Text>
+          <View style={styles.cardTag}>
+            <Tag tone={allBought ? 'inner' : 'accent'}>{pendingText}</Tag>
+          </View>
+        </View>
+      </Pressable>
+      <IconButton
+        icon="more"
+        variant="ghost"
+        iconColor={colors.text.secondary}
+        accessibilityLabel={t('shoppingList.optionsA11y', { name: list.name })}
+        onPress={onPressOptions}
+        testID={`shopping-list-options-${list.id}`}
+      />
+    </SurfaceCard>
   );
 }
 
@@ -195,75 +146,33 @@ interface ArchivedSectionProps {
   onPressOptions: (list: ShoppingListSummary) => void;
 }
 
-function ArchivedSection({
-  isExpanded,
-  isLoading,
-  isError,
-  lists,
-  onToggle,
-  onPressCard,
-  onPressOptions,
-}: ArchivedSectionProps) {
+function ArchivedSection({ isExpanded, isLoading, isError, lists, onToggle, onPressCard, onPressOptions }: ArchivedSectionProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
 
-  const archivedStyles = StyleSheet.create({
-    archivedSection: {
-      marginTop: spacing['3xl'],
-    },
-    archivedToggle: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: spacing.lg,
-      paddingHorizontal: spacing.xl,
-      borderTopWidth: 1,
-      borderColor: colors.overlay.plum[8],
-    },
-    archivedToggleLabel: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    archivedStatusText: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      paddingVertical: spacing.lg,
-    },
-    archivedList: {
-      gap: 10,
-      marginTop: spacing.md,
-    },
-  });
-
   return (
-    <View style={archivedStyles.archivedSection}>
+    <View style={styles.archivedSection}>
       <Pressable
         accessibilityRole="button"
+        accessibilityState={{ expanded: isExpanded }}
         onPress={onToggle}
-        style={archivedStyles.archivedToggle}
+        style={({ pressed }) => [styles.archivedToggle, { borderTopColor: palette.divider }, pressed && styles.pressed]}
+        testID="shopping-lists-archived-toggle"
       >
-        <Text style={archivedStyles.archivedToggleLabel}>
-          {t('shoppingList.archivedSection')}
-        </Text>
-        <Ionicons
-          color={colors.overlay.plum[45]}
-          name={isExpanded ? 'chevron-up' : 'chevron-down'}
-          size={16}
-        />
+        <IconSquare icon="archive" tone="plum" size="sm" />
+        <Text style={[styles.archivedToggleLabel, { color: colors.text.secondary }]}>{t('shoppingList.archivedSection')}</Text>
+        <AppIcon name={isExpanded ? 'collapse' : 'expand'} size={sizes.iconMd} color={colors.text.secondary} />
       </Pressable>
 
       {isExpanded ? (
         isLoading ? (
-          <Text style={archivedStyles.archivedStatusText}>{t('common.states.loading')}</Text>
+          <Text style={[styles.statusText, { color: palette.textMuted }]}>{t('common.states.loading')}</Text>
         ) : isError ? (
-          <Text style={archivedStyles.archivedStatusText}>{t('common.states.error')}</Text>
+          <Text style={[styles.statusText, { color: palette.textMuted }]}>{t('common.states.error')}</Text>
         ) : lists.length === 0 ? null : (
-          <View style={archivedStyles.archivedList}>
-            {lists.map((list) => (
+          <View style={styles.archivedList}>
+            {lists.map(list => (
               <ShoppingListCard
                 key={list.id}
                 dimmed
@@ -290,15 +199,9 @@ interface ListNameSheetProps {
   onClose: () => void;
 }
 
-function ListNameSheet({
-  visible,
-  mode,
-  initialName,
-  isLoading,
-  onConfirm,
-  onClose,
-}: ListNameSheetProps) {
+function ListNameSheet({ visible, mode, initialName, isLoading, onConfirm, onClose }: ListNameSheetProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const { height } = useWindowDimensions();
 
@@ -321,17 +224,11 @@ function ListNameSheet({
       Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 220,
+          duration: motion.sheetInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.spring(translateY, {
-          toValue: 0,
-          stiffness: 220,
-          damping: 26,
-          mass: 0.9,
-          useNativeDriver: true,
-        }),
+        Animated.spring(translateY, { toValue: 0, ...motion.sheetSpring, useNativeDriver: true }),
       ]).start();
 
       return undefined;
@@ -340,13 +237,13 @@ function ListNameSheet({
     const animation = Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: motion.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: motion.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -368,98 +265,68 @@ function ListNameSheet({
     return null;
   }
 
-  const title =
-    mode === 'create' ? t('shoppingList.newList') : t('shoppingList.renameList');
-  const buttonLabel =
-    mode === 'create' ? t('shoppingList.createList') : t('common.actions.save');
+  const title = mode === 'create' ? t('shoppingList.newList') : t('shoppingList.renameList');
+  const buttonLabel = mode === 'create' ? t('shoppingList.createList') : t('common.actions.save');
   const trimmedName = name.trim();
-
-  const sheetStyles = StyleSheet.create({
-    sheetModalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    sheetKeyboardContainer: {
-      justifyContent: 'flex-end',
-    },
-    sheetBackdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: BACKDROP_COLOR,
-    },
-    sheetContainer: {
-      borderTopLeftRadius: SHEET_RADIUS,
-      borderTopRightRadius: SHEET_RADIUS,
-      borderTopWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.background.secondary,
-      paddingHorizontal: spacing['3xl'],
-      paddingTop: spacing.lg,
-      paddingBottom: spacing['5xl'],
-    },
-    sheetHandle: {
-      alignSelf: 'center',
-      width: 40,
-      height: 4,
-      borderRadius: borderRadius.full,
-      backgroundColor: colors.overlay.plum[22],
-      marginBottom: spacing.lg,
-    },
-    sheetTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.xl,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      marginBottom: spacing['2xl'],
-    },
-    sheetInputWrapper: {
-      marginBottom: spacing['2xl'],
-    },
-  });
+  const confirm = () => {
+    if (trimmedName.length > 0) {
+      onConfirm(trimmedName);
+    }
+  };
 
   return (
     <Modal animationType="none" statusBarTranslucent transparent visible={isMounted}>
-      <View style={sheetStyles.sheetModalRoot}>
+      <View style={sheetStyles.root}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t('common.actions.close')}
           onPress={onClose}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           testID="shopping-list-name-sheet-backdrop"
         >
-          <Animated.View style={[sheetStyles.sheetBackdrop, { opacity: backdropOpacity }]} />
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]} />
         </Pressable>
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sheetStyles.sheetKeyboardContainer}
-        >
-          <Animated.View style={[sheetStyles.sheetContainer, { transform: [{ translateY }] }]}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
+          <Animated.View
+            accessibilityViewIsModal
+            testID="shopping-list-name-sheet"
+            style={[
+              sheetStyles.sheet,
+              {
+                backgroundColor: palette.sheet,
+                borderColor: palette.sheetBorder,
+                paddingBottom: spacing['4xl'],
+                maxHeight: height * surface.formSheet.maxHeightRatio,
+                transform: [{ translateY }],
+              },
+            ]}
           >
-            <View style={sheetStyles.sheetHandle} />
+            <SheetHandle />
+            <View style={styles.sheetHeader}>
+              <SheetTitle>{title}</SheetTitle>
+              <IconButton icon="close" variant="ghost" accessibilityLabel={t('common.actions.close')} onPress={onClose} />
+            </View>
 
-            <Text style={sheetStyles.sheetTitle}>{title}</Text>
-
-            <View style={sheetStyles.sheetInputWrapper}>
-              <AuthInput
+            <View style={styles.sheetBody}>
+              <TextField
                 autoFocus
+                label={t('shoppingList.listNameLabel')}
                 onChangeText={setName}
                 placeholder={t('shoppingList.listNamePlaceholder')}
                 returnKeyType="done"
+                validMark={false}
                 value={name}
+                testID="shopping-list-name-input"
+              />
+              <PrimaryButton
+                label={buttonLabel}
+                disabled={trimmedName.length === 0 || isLoading}
+                loading={isLoading}
+                onPress={confirm}
+                testID="shopping-list-name-confirm"
               />
             </View>
-
-            <AuthButton
-              disabled={trimmedName.length === 0 || isLoading}
-              loading={isLoading}
-              onPress={() => {
-                if (trimmedName.length > 0) {
-                  onConfirm(trimmedName);
-                }
-              }}
-            >
-              {buttonLabel}
-            </AuthButton>
           </Animated.View>
         </KeyboardAvoidingView>
       </View>
@@ -478,6 +345,7 @@ export function ShoppingListsScreen({
   navigation: TrackStackScreenProps<'TrackMain'>['navigation'];
 }) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const queryClient = useQueryClient();
   const isConnected = useNetworkStore((state) => state.isConnected);
@@ -556,10 +424,10 @@ export function ShoppingListsScreen({
           navigateToUpgrade();
           return;
         }
-        showToast(t(error.translationKey));
+        showToast({ message: t(error.translationKey), tone: 'error' });
         return;
       }
-      showToast(t('common.states.error'));
+      showToast({ message: t('common.states.error'), tone: 'error' });
     },
   });
 
@@ -576,7 +444,7 @@ export function ShoppingListsScreen({
         navigateToUpgrade();
         return;
       }
-      showToast(t('common.states.error'));
+      showToast({ message: t('common.states.error'), tone: 'error' });
     },
   });
 
@@ -587,7 +455,7 @@ export function ShoppingListsScreen({
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shoppingListsArchived });
     },
     onError: () => {
-      showToast(t('common.states.error'));
+      showToast({ message: t('common.states.error'), tone: 'error' });
     },
   });
 
@@ -775,110 +643,6 @@ export function ShoppingListsScreen({
 
   // ── Render helpers ────────────────────────────────────────────────────────
 
-  const styles = StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-
-    // Header
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.lg,
-    },
-    headerButton: {
-      width: 44,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerAddButtonDisabled: {
-      opacity: 0.45,
-    },
-    headerTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 18,
-      fontWeight: fontWeights.bold,
-    },
-
-    // Skeleton
-    skeletonContainer: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.lg,
-      gap: 12,
-    },
-    skeletonCard: {
-      height: 96,
-      borderRadius: 14,
-      backgroundColor: colors.overlay.plum[5],
-    },
-
-    // Error / centered
-    centeredContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.lg,
-      paddingHorizontal: spacing['2xl'],
-    },
-    errorText: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      textAlign: 'center',
-    },
-    retryButton: {
-      width: 160,
-      height: 44,
-    },
-
-    // FlatList
-    listContent: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      paddingBottom: spacing['3xl'],
-    },
-    listContentEmpty: {
-      flexGrow: 1,
-    },
-    separator: {
-      height: 10,
-    },
-
-    // Empty state
-    emptyContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.lg,
-      paddingHorizontal: spacing['2xl'],
-      paddingVertical: spacing['4xl'],
-    },
-    emptyTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    emptySubtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      opacity: 0.6,
-      textAlign: 'center',
-      lineHeight: 20,
-    },
-    emptyButton: {
-      width: 200,
-      height: 44,
-    },
-  });
-
   const renderItem = useCallback(
     ({ item }: { item: ShoppingListSummary }) => (
       <ShoppingListCard
@@ -892,20 +656,16 @@ export function ShoppingListsScreen({
 
   const renderEmpty = useCallback(
     () => (
-      <View style={styles.emptyContainer}>
-        <Ionicons color={EMPTY_ICON_COLOR} name="cart-outline" size={EMPTY_ICON_SIZE} />
-        <Text style={styles.emptyTitle}>{t('shoppingList.emptyTitle')}</Text>
-        <Text style={styles.emptySubtitle}>{t('shoppingList.emptySubtitle')}</Text>
-        <AuthButton
-          fullWidth={false}
-          onPress={handlePressAdd}
-          style={styles.emptyButton}
-        >
-          {t('shoppingList.createFirst')}
-        </AuthButton>
+      <View style={styles.centered} testID="shopping-lists-empty">
+        <IconSquare icon="cart" tone="pink" size="hero" />
+        <Text accessibilityRole="header" style={[styles.emptyTitle, { color: colors.text.primary }]}>
+          {t('shoppingList.emptyTitle')}
+        </Text>
+        <Text style={[styles.emptySubtitle, { color: colors.text.secondary }]}>{t('shoppingList.emptySubtitle')}</Text>
+        <PrimaryButton label={t('shoppingList.createFirst')} onPress={handlePressAdd} style={styles.emptyButton} />
       </View>
     ),
-    [handlePressAdd, styles, t],
+    [colors.text.primary, colors.text.secondary, handlePressAdd, t],
   );
 
   const renderFooter = useCallback(
@@ -935,65 +695,51 @@ export function ShoppingListsScreen({
 
   return (
     <View style={styles.screen}>
-      <AuroraBackground intensity="reduced" />
-
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: spacing.sm }]}>
-        <Text style={styles.headerTitle}>{t('shoppingList.title')}</Text>
-
-        <Pressable
-          accessibilityLabel={t('shoppingList.createNewList')}
-          accessibilityRole="button"
-          onPress={handlePressAdd}
-          style={[
-            styles.headerButton,
-            !canCreateMore && styles.headerAddButtonDisabled,
-          ]}
-        >
-          <Ionicons
-            color={canCreateMore ? colors.brand.pulse : colors.text.tertiary}
-            name="add"
-            size={26}
-          />
-        </Pressable>
+      <View style={styles.header}>
+        <SectionHeader
+          title={t('shoppingList.title')}
+          right={
+            <View style={!canCreateMore && styles.locked}>
+              <IconButton
+                icon="add"
+                variant="outline"
+                iconColor={canCreateMore ? palette.accentText : colors.text.secondary}
+                accessibilityLabel={t('shoppingList.createNewList')}
+                onPress={handlePressAdd}
+                testID="shopping-lists-add"
+              />
+            </View>
+          }
+        />
       </View>
 
-      {/* Content */}
       {isLoading ? (
-        <View style={styles.skeletonContainer}>
-          {[0, 1, 2].map((i) => (
-            <View key={i} style={styles.skeletonCard} />
+        <View style={styles.skeleton} testID="shopping-lists-loading">
+          {SKELETON_KEYS.map(key => (
+            <View key={key} style={[styles.skeletonCard, { backgroundColor: palette.inner }]} />
           ))}
         </View>
       ) : isError ? (
-        <View style={styles.centeredContainer}>
-          <Ionicons color={colors.overlay.plum[35]} name="wifi-outline" size={40} />
-          <Text style={styles.errorText}>{t('common.states.error')}</Text>
-          <AuthButton
-            fullWidth={false}
-            onPress={() => void refetch()}
-            style={styles.retryButton}
-          >
-            {t('common.actions.retry')}
-          </AuthButton>
+        <View style={styles.centered}>
+          <InlineNotice tone="warning" icon="offline" text={t('common.states.error')} accessibilityRole="alert" />
+          <SecondaryButton label={t('common.actions.retry')} icon="refresh" onPress={() => void refetch()} style={styles.retryButton} />
         </View>
       ) : (
         <FlatList
-          contentContainerStyle={[
-            styles.listContent,
-            activeLists.length === 0 && styles.listContentEmpty,
-          ]}
+          contentContainerStyle={[styles.listContent, activeLists.length === 0 && styles.listContentEmpty]}
           data={activeLists}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          keyExtractor={(item) => item.id}
+          ItemSeparatorComponent={ListSeparator}
+          keyExtractor={item => item.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={renderEmpty}
           ListFooterComponent={renderFooter}
           refreshControl={
             <RefreshControl
               refreshing={isFetching}
-              onRefresh={() => { void refetch(); }}
-              tintColor={colors.brand.pulse}
+              onRefresh={() => {
+                void refetch();
+              }}
+              tintColor={palette.accentText}
             />
           }
           renderItem={renderItem}
@@ -1010,7 +756,70 @@ export function ShoppingListsScreen({
         onConfirm={nameSheetConfirm}
         visible={nameSheetVisible}
       />
-
     </View>
   );
 }
+
+function ListSeparator() {
+  return <View style={styles.separator} />;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  pressed: { opacity: opacities.pressed },
+  locked: { opacity: opacities.disabled },
+
+  // Cabeçalho da seção (o Diário já tem o título grande e o fundo)
+  header: { paddingHorizontal: surface.screen.paddingX, paddingTop: surface.screen.gap, paddingBottom: spacing.md },
+
+  // Cartão da lista
+  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md },
+  cardDimmed: { opacity: measures.archivedOpacity },
+  cardMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, minHeight: sizes.touchTarget },
+  cardTexts: { flex: 1, minWidth: 0, gap: spacing.xs },
+  cardName: { fontFamily: fonts.display, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
+  cardDate: { fontFamily: fonts.body, fontSize: surface.type.caption },
+  cardTag: { flexDirection: 'row', marginTop: spacing.xs },
+
+  // Arquivadas
+  archivedSection: { marginTop: spacing['3xl'], gap: spacing.md },
+  archivedToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    minHeight: sizes.touchTarget,
+    paddingVertical: spacing.md,
+    borderTopWidth: sizes.hairline,
+  },
+  archivedToggleLabel: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+  archivedList: { gap: spacing.md },
+  statusText: { fontFamily: fonts.body, fontSize: fontSizes.sm, textAlign: 'center', paddingVertical: spacing.lg },
+
+  // Carregando
+  skeleton: { paddingHorizontal: surface.screen.paddingX, paddingTop: spacing.lg, gap: spacing.lg },
+  skeletonCard: { height: measures.cardSkeletonHeight, borderRadius: surface.card.radiusSm },
+
+  // Erro e vazio
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: surface.screen.paddingX,
+    paddingVertical: spacing['4xl'],
+  },
+  retryButton: { alignSelf: 'stretch' },
+  emptyTitle: { fontFamily: fonts.display, fontSize: surface.type.sectionTitle, fontWeight: fontWeights.bold, textAlign: 'center' },
+  emptySubtitle: { fontFamily: fonts.body, fontSize: fontSizes.sm, textAlign: 'center' },
+  emptyButton: { alignSelf: 'stretch' },
+
+  // Lista
+  listContent: { paddingHorizontal: surface.screen.paddingX, paddingTop: spacing.md, paddingBottom: spacing['3xl'] },
+  listContentEmpty: { flexGrow: 1 },
+  separator: { height: spacing.md },
+
+  // Folha do nome
+  keyboard: { justifyContent: 'flex-end' },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  sheetBody: { gap: spacing['2xl'] },
+});

@@ -123,7 +123,7 @@ export function FavoritesListScreen({ navigation }: Props) {
             next.delete(item.id);
             return next;
           });
-          showToast(t(error.translationKey));
+          showToast({ message: t(error.translationKey), tone: 'error' });
         },
         onSuccess: () => {
           setPendingRemovals((prev) => {

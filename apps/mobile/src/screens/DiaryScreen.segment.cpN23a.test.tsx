@@ -44,7 +44,6 @@ jest.mock('react-native-safe-area-context', () => {
     initialWindowMetrics: { insets, frame },
   };
 });
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 // Ícones carregam a fonte fora do act (só ruído no console).
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../features/tutorial/TutorialAnchor', () => ({

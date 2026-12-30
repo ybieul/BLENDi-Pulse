@@ -31,8 +31,6 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
-
 // Dependências pesadas do RecipeCard completo, que mora no mesmo arquivo do
 // LockedRecipeCard real.
 jest.mock('../utils/shareCard.utils', () => ({ generateAndShare: jest.fn() }));
@@ -345,7 +343,7 @@ describe('PantryScannerScreen — prévia bloqueada', () => {
     utils.rerenderScreen();
 
     await waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_preview_expired');
+      expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_preview_expired', tone: 'error' });
     });
     expect(utils.getAllByText('pantryScanner.lockedPreview.expired')).toHaveLength(2);
     expect(mockShowToast).not.toHaveBeenCalledWith('errors.network_internal_server_error');
@@ -468,7 +466,7 @@ describe('PantryScannerScreen — "Receitas do seu último scan"', () => {
     fireEvent.press(utils.getByTestId('pantry-last-preview-open'));
 
     await waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_preview_expired');
+      expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_preview_expired', tone: 'error' });
     });
     expect(utils.queryByTestId('pantry-last-preview')).toBeNull();
     expect(readLastPantryPreview('user-1')).toBeNull();

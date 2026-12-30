@@ -1,3 +1,15 @@
+// apps/mobile/src/screens/ShoppingListDetailScreen.tsx
+// Itens de uma lista de compras: marcar, apagar, adicionar, limpar comprados e
+// importar dos favoritos, online e offline (fila: markListDirty).
+//
+// CP-R9 (decisão 1) — visual do kit, na linguagem de Minha dieta: cabeçalho
+// da dieta (voltar + título grande + ações de 44 pt com rótulo), seções
+// "Comprar" e "No carrinho" em grupos do kit, cada item na linha com check do
+// Pantry (CheckRow: papel de checkbox com o estado anunciado, comprado riscado,
+// lixeira ao lado com rótulo) e o rodapé com os campos e o "+" do kit. O
+// rodapé mede a própria altura para a lista nunca ficar por baixo dele (fonte
+// grande). Fundo: o brilho do kit no lugar da aurora (decisão 2). Lógica,
+// ordem, mensagens e fila offline iguais.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -5,23 +17,14 @@ import {
   Keyboard,
   LayoutAnimation,
   Platform,
-  SectionList,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import type { EmitterSubscription, KeyboardEvent } from 'react-native';
+import type { EmitterSubscription, KeyboardEvent, LayoutChangeEvent } from 'react-native';
 import type { ShoppingListDetail, ShoppingListItem } from '@blendi/shared';
-import {
-  borderRadius,
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
-import { Ionicons } from '@expo/vector-icons';
+import { fontSizes, fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -29,7 +32,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { QUERY_KEYS } from '../config/cache.config';
 import { ImportFromFavoritesSheet } from '../components/shoppingList/ImportFromFavoritesSheet';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { CheckRow, IconButton, IconSquare, ListGroup, TextField } from '../components/surface';
+import { DietScreenHeader } from '../features/diet/components/DietScreenHeader';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import type { TrackStackParamList } from '../navigation/types';
@@ -44,174 +49,54 @@ import { markListDirty } from '../utils/shoppingListSync.utils';
 import { showToast } from '../utils/toast.utils';
 
 const DETAIL_STALE_TIME_MS = 30_000;
-const EMPTY_ICON_COLOR = colors.overlay.pulse[35];
-const DELETE_ICON_COLOR = colors.overlay.error[65];
+const motion = surface.motion;
+const measures = surface.shoppingList;
+const SKELETON_KEYS = Array.from({ length: measures.skeletonCards }, (_, index) => index);
 
 interface ShoppingListItemRowProps {
   item: ShoppingListItem;
+  divider: boolean;
   onToggle: (itemId: string) => void;
   onDelete: (itemId: string) => void;
 }
 
-function ShoppingListItemRow({ item, onToggle, onDelete }: ShoppingListItemRowProps) {
-  const colors = useColors();
-  const ROW_BACKGROUND = colors.overlay.plum[6];
-  const ROW_BORDER = colors.overlay.plum[8];
-  const UNCHECKED_BORDER = colors.overlay.plum[25];
-
-  const fillProgress = useRef(new Animated.Value(item.checked ? 1 : 0)).current;
-  const iconScale = useRef(new Animated.Value(item.checked ? 1 : 0)).current;
-
-  useEffect(() => {
-    Animated.spring(fillProgress, {
-      toValue: item.checked ? 1 : 0,
-      stiffness: 260,
-      damping: 24,
-      mass: 0.7,
-      useNativeDriver: false,
-    }).start();
-
-    Animated.spring(iconScale, {
-      toValue: item.checked ? 1 : 0,
-      stiffness: 280,
-      damping: 20,
-      mass: 0.55,
-      useNativeDriver: true,
-    }).start();
-  }, [fillProgress, iconScale, item.checked]);
-
+function ShoppingListItemRow({ item, divider, onToggle, onDelete }: ShoppingListItemRowProps) {
+  const palette = useColors().surface;
+  const { t } = useAppTranslation();
   const quantity = item.quantity?.trim() ?? '';
 
-  const itemStyles = StyleSheet.create({
-    itemRowContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: ROW_BORDER,
-      backgroundColor: ROW_BACKGROUND,
-      padding: 14,
-    },
-    itemRowContainerChecked: {
-      opacity: 0.5,
-    },
-    itemCheckboxTouch: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    itemCheckbox: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    itemTextBlock: {
-      flex: 1,
-      marginHorizontal: spacing.lg,
-      minWidth: 0,
-    },
-    itemName: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-    },
-    itemNameChecked: {
-      textDecorationLine: 'line-through',
-    },
-    itemQuantity: {
-      marginTop: spacing.xs,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      opacity: 0.55,
-    },
-    deleteButton: {
-      padding: spacing.md,
-      marginRight: -spacing.sm,
-    },
-  });
-
   return (
-    <TouchableOpacity activeOpacity={0.88} onPress={() => onToggle(item.itemId)}>
-      <View style={[itemStyles.itemRowContainer, item.checked && itemStyles.itemRowContainerChecked]}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          activeOpacity={0.88}
-          onPress={() => onToggle(item.itemId)}
-          style={itemStyles.itemCheckboxTouch}
-        >
-          <Animated.View
-            style={[
-              itemStyles.itemCheckbox,
-              {
-                backgroundColor: fillProgress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['transparent', colors.brand.pulse],
-                }),
-                borderColor: fillProgress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [UNCHECKED_BORDER, colors.brand.pulse],
-                }),
-                borderWidth: fillProgress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [2, 0],
-                }),
-              },
-            ]}
-          >
-            <Animated.View style={{ transform: [{ scale: iconScale }] }}>
-              <Ionicons color={colors.text.primary} name="checkmark" size={14} />
-            </Animated.View>
-          </Animated.View>
-        </TouchableOpacity>
-
-        <View style={itemStyles.itemTextBlock}>
-          <Text numberOfLines={1} style={[itemStyles.itemName, item.checked && itemStyles.itemNameChecked]}>
-            {item.name}
-          </Text>
-
-          {quantity.length > 0 && !item.checked ? (
-            <Text numberOfLines={1} style={itemStyles.itemQuantity}>
-              {quantity}
-            </Text>
-          ) : null}
-        </View>
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          activeOpacity={0.8}
+    <CheckRow
+      testID={`shopping-item-${item.itemId}`}
+      title={item.name}
+      checked={item.checked}
+      struck={item.checked}
+      divider={divider}
+      trailing={quantity.length > 0 && !item.checked ? quantity : undefined}
+      onToggle={() => onToggle(item.itemId)}
+      action={
+        <IconButton
+          icon="trash"
+          variant="ghost"
+          iconColor={palette.tones.red.fg}
+          accessibilityLabel={t('shoppingList.deleteItemA11y', { name: item.name })}
           onPress={() => onDelete(item.itemId)}
-          style={itemStyles.deleteButton}
-        >
-          <Ionicons color={DELETE_ICON_COLOR} name="trash-outline" size={16} />
-        </TouchableOpacity>
-      </View>
-    </TouchableOpacity>
+          testID={`shopping-item-delete-${item.itemId}`}
+        />
+      }
+    />
   );
 }
 
 function ShoppingListLoadingPlaceholder() {
-  const colors = useColors();
-  const SKELETON_BG = colors.overlay.plum[5];
-  const SKELETON_BORDER = colors.overlay.plum[8];
-
-  const pulseOpacity = useRef(new Animated.Value(0.55)).current;
+  const palette = useColors().surface;
+  const pulseOpacity = useRef(new Animated.Value(motion.skeletonPulseFrom)).current;
 
   useEffect(() => {
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseOpacity, {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseOpacity, {
-          toValue: 0.55,
-          duration: 700,
-          useNativeDriver: true,
-        }),
+        Animated.timing(pulseOpacity, { toValue: 1, duration: motion.skeletonPulseMs, useNativeDriver: true }),
+        Animated.timing(pulseOpacity, { toValue: motion.skeletonPulseFrom, duration: motion.skeletonPulseMs, useNativeDriver: true }),
       ]),
     );
 
@@ -222,24 +107,10 @@ function ShoppingListLoadingPlaceholder() {
     };
   }, [pulseOpacity]);
 
-  const skeletonStyles = StyleSheet.create({
-    skeletonContainer: {
-      paddingHorizontal: spacing.xl,
-      gap: 6,
-    },
-    skeletonCard: {
-      height: 60,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: SKELETON_BORDER,
-      backgroundColor: SKELETON_BG,
-    },
-  });
-
   return (
-    <View style={skeletonStyles.skeletonContainer}>
-      {[0, 1, 2].map((index) => (
-        <Animated.View key={index} style={[skeletonStyles.skeletonCard, { opacity: pulseOpacity }]} />
+    <View style={styles.skeleton} testID="shopping-list-loading">
+      {SKELETON_KEYS.map(key => (
+        <Animated.View key={key} style={[styles.skeletonRow, { backgroundColor: palette.inner, opacity: pulseOpacity }]} />
       ))}
     </View>
   );
@@ -258,12 +129,7 @@ function sortItemsByAddedAtDesc(items: ShoppingListItem[]): ShoppingListItem[] {
 
 export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDetailScreenProps) {
   const colors = useColors();
-  const SECTION_TEXT_COLOR = colors.overlay.plum[50];
-  const INPUT_BG = colors.overlay.plum[6];
-  const INPUT_BORDER = colors.overlay.plum[18];
-  const INPUT_PLACEHOLDER = colors.overlay.plum[35];
-  const FOOTER_BORDER = colors.overlay.plum[8];
-  const HEADER_ICON_COLOR = colors.overlay.plum[70];
+  const palette = colors.surface;
 
   const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();
@@ -280,6 +146,9 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
   const [isSyncing, setIsSyncing] = useState(false);
   const [isImportSheetVisible, setIsImportSheetVisible] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // CP-R9 — altura real do rodapé (campos com rótulo e fonte grande): a lista
+  // reserva esse espaço embaixo para o último item nunca ficar coberto.
+  const [footerHeight, setFooterHeight] = useState(0);
   // Marcado antes de um patch otimista no cache offline para o useEffect abaixo
   // pular o reset de localItems a partir de `data` nesse ciclo — evita que o
   // patch otimista seja imediatamente sobrescrito pelo próprio dado que ele gerou.
@@ -442,7 +311,7 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
         })
         .catch(() => {
           setLocalItems(previousItems);
-          showToast(t('common.states.error'));
+          showToast({ message: t('common.states.error'), tone: 'error' });
         })
         .finally(() => {
           setIsSyncing(false);
@@ -522,7 +391,7 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
                 void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shoppingLists });
               })
               .catch(() => {
-                showToast(t('common.states.error'));
+                showToast({ message: t('common.states.error'), tone: 'error' });
               })
               .finally(() => {
                 setIsSyncing(false);
@@ -536,10 +405,12 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
   const sections = useMemo(
     () => [
       {
+        key: 'toBuy',
         title: t('shoppingList.sectionToBuy'),
         data: pendingItems,
       },
       {
+        key: 'inCart',
         title: t('shoppingList.sectionInCart'),
         data: checkedItems,
       },
@@ -547,251 +418,85 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
     [checkedItems, pendingItems, t],
   );
 
-  const renderItem = useCallback(
-    ({ item }: { item: ShoppingListItem }) => (
-      <ShoppingListItemRow
-        item={item}
-        onDelete={handleDeleteItem}
-        onToggle={handleToggleCheck}
-      />
-    ),
-    [handleDeleteItem, handleToggleCheck],
-  );
-
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.lg,
-    },
-    headerBackButton: {
-      width: 40,
-      height: 40,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerTitle: {
-      flex: 1,
-      marginHorizontal: spacing.lg,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 16,
-      fontWeight: fontWeights.bold,
-    },
-    headerActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xl,
-    },
-    headerIconButton: {
-      width: 24,
-      height: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    listContent: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      paddingBottom: 120,
-    },
-    listContentEmpty: {
-      flexGrow: 1,
-      justifyContent: 'center',
-    },
-    sectionHeader: {
-      paddingVertical: spacing.md,
-    },
-    sectionHeaderText: {
-      color: SECTION_TEXT_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-    },
-    sectionSeparator: {
-      height: spacing.md,
-    },
-    itemSeparator: {
-      height: 6,
-    },
-    emptyState: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing['4xl'],
-    },
-    emptyStateTitle: {
-      marginTop: spacing.xl,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 18,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    emptyStateSubtitle: {
-      marginTop: spacing.md,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      opacity: 0.6,
-      textAlign: 'center',
-    },
-    footer: {
-      position: 'absolute',
-      bottom: 0,
-      left: 0,
-      right: 0,
-      backgroundColor: colors.background.primary,
-      paddingTop: spacing.lg,
-      paddingHorizontal: spacing.xl,
-      borderTopWidth: 0.5,
-      borderTopColor: FOOTER_BORDER,
-    },
-    footerGradient: {
-      position: 'absolute',
-      top: -20,
-      left: 0,
-      right: 0,
-      height: 20,
-    },
-    footerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-    },
-    nameInput: {
-      flex: 1,
-      minHeight: 44,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: INPUT_BORDER,
-      backgroundColor: INPUT_BG,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-    },
-    quantityInput: {
-      width: 80,
-      minHeight: 44,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: INPUT_BORDER,
-      backgroundColor: INPUT_BG,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-    },
-    addButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.brand.pulse,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addButtonDisabled: {
-      opacity: 0.6,
-    },
-  });
-
-  const renderSectionHeader = useCallback(
-    ({ section }: { section: { title: string; data: ShoppingListItem[] } }) => (
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionHeaderText}>{section.title}</Text>
-      </View>
-    ),
-    [styles],
-  );
+  const handleFooterLayout = useCallback((event: LayoutChangeEvent) => {
+    setFooterHeight(event.nativeEvent.layout.height);
+  }, []);
 
   return (
-    <View style={styles.root}>
-      <AuroraBackground intensity="reduced" />
+    <View style={[styles.root, { backgroundColor: colors.background.primary }]}>
+      <ScreenGlow />
 
-      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}> 
-        <TouchableOpacity
-          accessibilityLabel={t('common.actions.back')}
-          accessibilityRole="button"
-          activeOpacity={0.82}
-          onPress={() => navigation.goBack()}
-          style={styles.headerBackButton}
-        >
-          <Ionicons color={colors.text.primary} name="arrow-back" size={22} />
-        </TouchableOpacity>
-
-        <Text
-          ellipsizeMode="tail"
-          numberOfLines={1}
-          style={styles.headerTitle}
-        >
-          {listName}
-        </Text>
-
-        <View style={styles.headerActions}>
-          {checkedItems.length > 0 ? (
-            <TouchableOpacity
-              accessibilityLabel={t('shoppingList.clearChecked')}
-              accessibilityRole="button"
-              activeOpacity={0.82}
-              onPress={handleClearChecked}
-              style={styles.headerIconButton}
-            >
-              <Ionicons
-                color={HEADER_ICON_COLOR}
-                name="checkmark-done-outline"
-                size={20}
+      <DietScreenHeader
+        testID="shopping-list-header"
+        title={listName}
+        variant="editor"
+        onBack={() => navigation.goBack()}
+        right={
+          <View style={styles.headerActions}>
+            {checkedItems.length > 0 ? (
+              <IconButton
+                icon="clearChecked"
+                variant="outline"
+                accessibilityLabel={t('shoppingList.clearChecked')}
+                onPress={handleClearChecked}
+                testID="shopping-list-clear-checked"
               />
-            </TouchableOpacity>
-          ) : null}
-
-          <TouchableOpacity
-            accessibilityLabel={t('shoppingList.importFromFavorites')}
-            accessibilityRole="button"
-            activeOpacity={0.82}
-            onPress={() => setIsImportSheetVisible(true)}
-            style={styles.headerIconButton}
-          >
-            <Ionicons color={HEADER_ICON_COLOR} name="download-outline" size={20} />
-          </TouchableOpacity>
-        </View>
-      </View>
+            ) : null}
+            <IconButton
+              icon="importFavorites"
+              variant="outline"
+              accessibilityLabel={t('shoppingList.importFromFavorites')}
+              onPress={() => setIsImportSheetVisible(true)}
+              testID="shopping-list-import"
+            />
+          </View>
+        }
+      />
 
       {isLoading && localItems.length === 0 ? (
         <ShoppingListLoadingPlaceholder />
       ) : (
-        <SectionList
+        <ScrollView
           contentContainerStyle={[
             styles.listContent,
+            { paddingBottom: footerHeight + spacing['3xl'] },
             localItems.length === 0 && styles.listContentEmpty,
           ]}
-          ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
-          keyExtractor={(item) => item.itemId}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Ionicons color={EMPTY_ICON_COLOR} name="cart-outline" size={48} />
-              <Text style={styles.emptyStateTitle}>{t('shoppingList.emptyListTitle')}</Text>
-              <Text style={styles.emptyStateSubtitle}>{t('shoppingList.emptyListSubtitle')}</Text>
-            </View>
-          }
-          renderItem={renderItem}
-          renderSectionHeader={renderSectionHeader}
-          sections={sections}
-          SectionSeparatorComponent={() => <View style={styles.sectionSeparator} />}
           showsVerticalScrollIndicator={false}
-        />
+          testID="shopping-list-items"
+        >
+          {sections.length === 0 ? (
+            <View style={styles.emptyState} testID="shopping-list-empty">
+              <IconSquare icon="cart" tone="pink" size="hero" />
+              <Text accessibilityRole="header" style={[styles.emptyStateTitle, { color: colors.text.primary }]}>
+                {t('shoppingList.emptyListTitle')}
+              </Text>
+              <Text style={[styles.emptyStateSubtitle, { color: colors.text.secondary }]}>{t('shoppingList.emptyListSubtitle')}</Text>
+            </View>
+          ) : (
+            sections.map(section => (
+              <ListGroup key={section.key} title={section.title} testID={`shopping-list-section-${section.key}`}>
+                {section.data.map((item, index) => (
+                  <ShoppingListItemRow
+                    key={item.itemId}
+                    item={item}
+                    divider={index > 0}
+                    onDelete={handleDeleteItem}
+                    onToggle={handleToggleCheck}
+                  />
+                ))}
+              </ListGroup>
+            ))
+          )}
+        </ScrollView>
       )}
 
       <View
+        onLayout={handleFooterLayout}
         style={[
           styles.footer,
+          { backgroundColor: colors.background.primary, borderTopColor: palette.divider },
           keyboardHeight > 0
             ? { bottom: keyboardHeight, paddingBottom: spacing.md }
             : { paddingBottom: insets.bottom + spacing.md },
@@ -804,37 +509,40 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
         />
 
         <View style={styles.footerRow}>
-          <TextInput
-            onChangeText={setNewItemName}
-            onSubmitEditing={handleAddItem}
-            placeholder={t('shoppingList.addItemPlaceholder')}
-            placeholderTextColor={INPUT_PLACEHOLDER}
-            returnKeyType="done"
-            selectionColor={colors.brand.pulse}
-            style={styles.nameInput}
-            value={newItemName}
-          />
+          <View style={styles.nameField}>
+            <TextField
+              label={t('shoppingList.itemLabel')}
+              onChangeText={setNewItemName}
+              onSubmitEditing={handleAddItem}
+              placeholder={t('shoppingList.addItemPlaceholder')}
+              returnKeyType="done"
+              validMark={false}
+              value={newItemName}
+              testID="shopping-list-new-item"
+            />
+          </View>
 
-          <TextInput
-            onChangeText={setNewItemQuantity}
-            placeholder={t('shoppingList.quantityPlaceholder')}
-            placeholderTextColor={INPUT_PLACEHOLDER}
-            returnKeyType="done"
-            selectionColor={colors.brand.pulse}
-            style={styles.quantityInput}
-            value={newItemQuantity}
-          />
+          <View style={styles.quantityField}>
+            <TextField
+              label={t('shoppingList.quantityLabel')}
+              onChangeText={setNewItemQuantity}
+              placeholder={t('shoppingList.quantityPlaceholder')}
+              returnKeyType="done"
+              validMark={false}
+              value={newItemQuantity}
+              testID="shopping-list-new-quantity"
+            />
+          </View>
 
-          <TouchableOpacity
+          <IconButton
+            icon="add"
+            variant="primary"
+            size="lg"
             accessibilityLabel={t('common.actions.add')}
-            accessibilityRole="button"
-            activeOpacity={0.86}
             disabled={isAdding}
             onPress={handleAddItem}
-            style={[styles.addButton, isAdding && styles.addButtonDisabled]}
-          >
-            <Ionicons color={colors.text.inverse} name="add" size={22} />
-          </TouchableOpacity>
+            testID="shopping-list-add-item"
+          />
         </View>
       </View>
 
@@ -846,3 +554,28 @@ export function ShoppingListDetailScreen({ navigation, route }: ShoppingListDeta
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  skeleton: { paddingHorizontal: surface.screen.paddingX, gap: spacing.md },
+  skeletonRow: { height: measures.rowSkeletonHeight, borderRadius: surface.inner.radiusSm },
+  listContent: { paddingHorizontal: surface.screen.paddingX, paddingTop: spacing.md, gap: spacing.xl },
+  listContentEmpty: { flexGrow: 1, justifyContent: 'center' },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingHorizontal: spacing['4xl'] },
+  emptyStateTitle: { fontFamily: fonts.display, fontSize: surface.type.sectionTitle, fontWeight: fontWeights.bold, textAlign: 'center' },
+  emptyStateSubtitle: { fontFamily: fonts.body, fontSize: fontSizes.sm, textAlign: 'center' },
+  footer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingTop: spacing.lg,
+    paddingHorizontal: surface.screen.paddingX,
+    borderTopWidth: sizes.hairline,
+  },
+  footerGradient: { position: 'absolute', top: -spacing['2xl'], left: 0, right: 0, height: spacing['2xl'] },
+  footerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
+  nameField: { flex: 1, minWidth: 0 },
+  quantityField: { width: measures.quantityWidth },
+});

@@ -30,8 +30,6 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
-
 jest.mock('../components/pulseAi/RecipeCard', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- idem
   const { Text } = require('react-native');

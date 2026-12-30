@@ -1,15 +1,12 @@
 // apps/mobile/src/components/ui/SkeletonLoader.tsx
 // Componente de fundação — usado em TODA tela com operação assíncrona.
 // Nunca mostre tela em branco ou spinner genérico. Use sempre o SkeletonLoader.
+// CP-R9 — cor do trilho da paleta (aparece sobre a tela e sobre o cartão, nos dois temas), medidas e pulso
+// pelos tokens (surface.skeleton, os mesmos valores de antes). Mesmas props.
 
 import { useEffect, useRef } from 'react';
-import {
-  Animated,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from 'react-native';
-import { borderRadius, spacing } from '@blendi/shared';
+import { Animated, StyleSheet, View, type ViewStyle } from 'react-native';
+import { borderRadius, layoutFractions, sizes, spacing, surface } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
@@ -54,14 +51,15 @@ export type SkeletonLoaderProps = LineProps | CardProps | CircleProps | InputPro
 
 // ─── Constantes de animação ───────────────────────────────────────────────────
 
-const ANIMATION_DURATION = 1200; // ms por ciclo completo
+const SKELETON = surface.skeleton;
+const ANIMATION_DURATION = SKELETON.cycleMs; // ms por ciclo completo
 
 // ─── Componente base ──────────────────────────────────────────────────────────
 
 export function SkeletonLoader(props: SkeletonLoaderProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
-  const opacity = useRef(new Animated.Value(0.3)).current;
+  const opacity = useRef(new Animated.Value(SKELETON.minOpacity)).current;
 
   // Shimmer: opacidade 30% → 100% → 30%, loop infinito na UI thread
   useEffect(() => {
@@ -73,7 +71,7 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
-          toValue: 0.3,
+          toValue: SKELETON.minOpacity,
           duration: ANIMATION_DURATION / 2,
           useNativeDriver: true,
         }),
@@ -87,7 +85,7 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
 
   switch (props.variant) {
     case 'line': {
-      const { width = '100%', height = 14, style } = props;
+      const { width = layoutFractions.full, height = SKELETON.lineHeight, style } = props;
       // View externo controla dimensões (aceita string | number sem conflito)
       // Animated.View interno controla apenas opacity + cor
       return (
@@ -99,7 +97,7 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              { opacity, backgroundColor: colors.background.secondary, borderRadius: borderRadius.sm },
+              { opacity, backgroundColor: colors.surface.track, borderRadius: borderRadius.sm },
             ]}
           />
         </View>
@@ -109,20 +107,19 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
     case 'card': {
       const { style } = props;
       return (
-        <View
-          style={[styles.card, style]}
-          accessibilityLabel={label}
-          accessibilityRole="none"
-        >
+        <View style={[styles.card, style]} accessibilityLabel={label} accessibilityRole="none">
           <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity, backgroundColor: colors.background.secondary, borderRadius: borderRadius.lg }]}
+            style={[
+              StyleSheet.absoluteFill,
+              { opacity, backgroundColor: colors.surface.track, borderRadius: borderRadius.lg },
+            ]}
           />
         </View>
       );
     }
 
     case 'circle': {
-      const { size = 40, style } = props;
+      const { size = SKELETON.circleSize, style } = props;
       const radius = size / 2;
       return (
         <View
@@ -131,7 +128,7 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
           accessibilityRole="none"
         >
           <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity, backgroundColor: colors.background.secondary }]}
+            style={[StyleSheet.absoluteFill, { opacity, backgroundColor: colors.surface.track }]}
           />
         </View>
       );
@@ -140,13 +137,12 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
     case 'input': {
       const { style } = props;
       return (
-        <View
-          style={[styles.input, style]}
-          accessibilityLabel={label}
-          accessibilityRole="none"
-        >
+        <View style={[styles.input, style]} accessibilityLabel={label} accessibilityRole="none">
           <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity, backgroundColor: colors.background.secondary, borderRadius: borderRadius.md }]}
+            style={[
+              StyleSheet.absoluteFill,
+              { opacity, backgroundColor: colors.surface.track, borderRadius: borderRadius.md },
+            ]}
           />
         </View>
       );
@@ -158,8 +154,8 @@ export function SkeletonLoader(props: SkeletonLoaderProps) {
 
 const styles = StyleSheet.create({
   card: {
-    height: 200,
-    width: '100%',
+    height: SKELETON.cardHeight,
+    width: layoutFractions.full,
     borderRadius: borderRadius.lg,
     overflow: 'hidden',
   },
@@ -167,8 +163,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   input: {
-    height: 48,
-    width: '100%',
+    height: SKELETON.inputHeight,
+    width: layoutFractions.full,
     borderRadius: borderRadius.md,
     overflow: 'hidden',
   },
@@ -186,13 +182,22 @@ export function RecipeCardSkeleton() {
 
       <View style={compositions.recipeCardBody}>
         {/* Título da receita */}
-        <SkeletonLoader variant="line" height={18} width="65%" />
+        <SkeletonLoader
+          variant="line"
+          height={SKELETON.recipeTitleHeight}
+          width={SKELETON.widths.recipeTitle}
+        />
 
         <View style={compositions.recipeCardLines}>
           {/* Ingredientes — larguras variadas para parecer natural */}
-          <SkeletonLoader variant="line" height={13} width="80%" />
-          <SkeletonLoader variant="line" height={13} width="60%" />
-          <SkeletonLoader variant="line" height={13} width="72%" />
+          {SKELETON.widths.recipeLines.map(width => (
+            <SkeletonLoader
+              key={width}
+              variant="line"
+              height={SKELETON.recipeLineHeight}
+              width={width}
+            />
+          ))}
         </View>
 
         {/* Botão de ação */}
@@ -210,13 +215,17 @@ export function ChatMessageSkeleton() {
   return (
     <View style={compositions.chatMessage}>
       {/* Avatar do assistente */}
-      <SkeletonLoader variant="circle" size={32} />
+      <SkeletonLoader variant="circle" size={SKELETON.chatAvatar} />
 
       <View style={compositions.chatMessageLines}>
         {/* Linha 1 — largura total */}
-        <SkeletonLoader variant="line" height={14} width="100%" />
+        <SkeletonLoader variant="line" height={SKELETON.lineHeight} width={layoutFractions.full} />
         {/* Linha 2 — 70% da largura para parecer texto real */}
-        <SkeletonLoader variant="line" height={14} width="70%" />
+        <SkeletonLoader
+          variant="line"
+          height={SKELETON.lineHeight}
+          width={SKELETON.widths.chatSecondLine}
+        />
       </View>
     </View>
   );
@@ -232,23 +241,23 @@ export function ProfileSkeleton() {
       {/* Avatar grande centralizado */}
       <SkeletonLoader
         variant="circle"
-        size={80}
+        size={SKELETON.profileAvatar}
         style={compositions.profileAvatar}
       />
 
       {/* Nome do usuário */}
       <SkeletonLoader
         variant="line"
-        height={20}
-        width="50%"
+        height={SKELETON.profileNameHeight}
+        width={SKELETON.widths.profileName}
         style={compositions.profileLine}
       />
 
       {/* Email ou subtítulo */}
       <SkeletonLoader
         variant="line"
-        height={14}
-        width="38%"
+        height={SKELETON.lineHeight}
+        width={SKELETON.widths.profileSubtitle}
         style={compositions.profileLine}
       />
     </View>
@@ -260,7 +269,7 @@ export function ProfileSkeleton() {
 const compositions = StyleSheet.create({
   // RecipeCardSkeleton
   recipeCard: {
-    width: '100%',
+    width: layoutFractions.full,
   },
   recipeCardBody: {
     paddingTop: spacing.md,
@@ -272,7 +281,7 @@ const compositions = StyleSheet.create({
   },
   recipeCardButton: {
     marginTop: spacing.md,
-    height: 44,
+    height: sizes.touchTarget,
   },
 
   // ChatMessageSkeleton

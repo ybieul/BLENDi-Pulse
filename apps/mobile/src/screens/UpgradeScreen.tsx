@@ -19,7 +19,7 @@ import { PRICING_CONFIG } from '../config/pricing.config';
 import { usePulseProPurchase } from '../hooks/usePulseProPurchase';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import type { TranslationKey } from '../locales/i18n';
+import { PRO_BENEFIT_KEYS } from '../config/proBenefits';
 import type { RootStackParamList } from '../navigation/types';
 import { trackEvent } from '../services/analytics.service';
 import type { PurchasePlanId } from '../services/purchase.service';
@@ -31,15 +31,8 @@ const GRADIENT_END = { x: 1, y: 0 };
 /** O anual aparece primeiro (à esquerda), como no mockup. */
 const PLAN_ORDER: readonly PurchasePlanId[] = ['annual', 'monthly'];
 
-/** As 6 vantagens do mockup, na ordem. Ressalvas de cada uma: docs/fixes/cp-r3-redesign-rodada-3.md. */
-const BENEFIT_KEYS = [
-  'me.upgradeScreen.benefitMealOptions',
-  'me.upgradeScreen.benefitDayTypes',
-  'me.upgradeScreen.benefitHistory',
-  'me.upgradeScreen.benefitReport',
-  'me.upgradeScreen.benefitAiPantry',
-  'me.upgradeScreen.benefitCopyDays',
-] as const satisfies readonly TranslationKey[];
+/** As 6 vantagens do mockup, na ordem (lista única: config/proBenefits.ts, decisão 3 do R9). */
+const BENEFIT_KEYS = PRO_BENEFIT_KEYS;
 
 type UpgradeScreenProps = NativeStackScreenProps<RootStackParamList, 'Upgrade'>;
 

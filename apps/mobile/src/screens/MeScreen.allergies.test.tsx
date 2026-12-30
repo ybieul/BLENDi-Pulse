@@ -40,7 +40,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/profile/ProfilePhoto', () => ({
   ProfilePhoto: () => null,
   cacheProfilePhoto: jest.fn(),

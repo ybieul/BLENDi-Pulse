@@ -101,7 +101,7 @@ async function commit(entry: PendingDeletion): Promise<void> {
       return;
     }
     unhide(entry.key);
-    showToast({ message: deletionFailedMessage(typed), forceCustom: true });
+    showToast({ message: deletionFailedMessage(typed), forceCustom: true, tone: 'error' });
   }
 }
 

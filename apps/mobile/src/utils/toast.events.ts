@@ -7,6 +7,13 @@ export interface ToastAction {
   onPress: () => void;
 }
 
+/**
+ * CP-R9 (ajustes) — Tom do toast: 'error' (falhou), 'success' (deu certo) ou
+ * 'default' (aviso neutro). Só muda o ícone e a borda; tempos, fila e anúncio
+ * são os mesmos. No Android, o toast nativo (sem forceCustom) não tem tom.
+ */
+export type ToastTone = 'default' | 'error' | 'success';
+
 export interface ToastOptions {
   title?: string;
   message: string;
@@ -16,6 +23,8 @@ export interface ToastOptions {
   forceCustom?: boolean;
   /** CP-N2.1 — chave para fechar este toast por código (ex.: "Desfazer" vencido). */
   key?: string;
+  /** CP-R9 — padrão 'default'. */
+  tone?: ToastTone;
 }
 
 export interface ToastPayload {
@@ -27,6 +36,8 @@ export interface ToastPayload {
   duration: number | null;
   action?: ToastAction;
   dismissOnPress?: boolean;
+  /** CP-R9 — sempre preenchido ('default' quando quem chamou não disse). */
+  tone: ToastTone;
 }
 
 type ToastListener = (payload: ToastPayload) => void;
@@ -99,14 +110,16 @@ export function showToast(input: string | ToastOptions, duration = IOS_TOAST_DUR
     duration: toastDuration,
     action: options.action,
     dismissOnPress: options.dismissOnPress,
+    tone: options.tone ?? 'default',
   });
 }
 
-export function showPersistentToast(message: string, action: ToastAction): void {
+export function showPersistentToast(message: string, action: ToastAction, options?: { tone?: ToastTone }): void {
   emitToast({
     id: nextToastId(),
     message,
     duration: null,
     action,
+    tone: options?.tone ?? 'default',
   });
 }

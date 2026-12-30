@@ -8,7 +8,7 @@
 //   - a aba e a linha têm altura mínima (44 pt + padding + borda);
 //   - nada no seletor tem altura fixa que corte a fonte grande;
 //   - o nome encolhe com "…" e a escala da fonte tem teto;
-//   - o seletor não pinta fundo próprio (sem emenda com a Aurora).
+//   - o seletor não pinta fundo próprio (sem emenda com o fundo do navegador).
 // Limite: um estilo novo que achate a linha por outro caminho (ex.: height
 // fixa num invólucro, overflow hidden, position absolute) só aparece no
 // aparelho — ver o checklist em docs/fixes/cp-d2a-abas-pulse-ai-layout.md.
@@ -74,7 +74,7 @@ describe('CP-D2a — layout do seletor de abas', () => {
     expect(list.height).toBeUndefined();
     expect(list.overflow).not.toBe('hidden');
 
-    // O invólucro externo do seletor (pai da linha) não pinta fundo: a Aurora
+    // O invólucro externo do seletor (pai da linha) não pinta fundo: o fundo
     // do navegador aparece atrás, sem faixa de cor.
     const containerStyle = styleOf('pulse-ai-tab-bar');
     expect(containerStyle.backgroundColor).toBeUndefined();

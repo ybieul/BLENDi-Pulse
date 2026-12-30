@@ -13,6 +13,7 @@ import {
   fontSizes,
   fonts,
   fontWeights,
+  surface,
 } from '@blendi/shared';
 import {
   GOAL_RING_ANIMATION_DURATION,
@@ -239,19 +240,19 @@ export function GoalRing({
       fontFamily: fonts.body,
       fontWeight: fontWeights.regular,
       opacity: SEPARATOR_OPACITY,
-      marginHorizontal: 2,
+      marginHorizontal: surface.goalRing.separatorMarginX,
     },
     targetValue: {
       color: themeColors.text.primary,
       fontFamily: fonts.body,
       fontWeight: fontWeights.regular,
-      opacity: 0.9,
+      opacity: surface.goalRing.targetOpacity,
     },
     label: {
-      marginTop: 2,
+      marginTop: surface.goalRing.labelMarginTop,
       color: appearance?.label ?? themeColors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 11,
+      fontSize: surface.goalRing.labelSize,
       fontWeight: fontWeights.regular,
       opacity: appearance ? 1 : LABEL_OPACITY,
     },

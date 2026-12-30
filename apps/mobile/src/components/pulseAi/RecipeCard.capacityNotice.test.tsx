@@ -34,7 +34,6 @@ jest.mock('../../utils/toast.utils', () => ({ showToast: jest.fn() }));
 jest.mock('../shareCards/RecipeShareCard', () => ({ RecipeShareCard: () => null }));
 jest.mock('../shareCards/ShareFormatSheet', () => ({ ShareFormatSheet: () => null }));
 jest.mock('../shoppingList/AddToListSheet', () => ({ AddToListSheet: () => null }));
-jest.mock('../ui/AuthButton', () => ({ AuthButton: () => null }));
 
 import { LockedRecipeCard, RecipeCard } from './RecipeCard';
 

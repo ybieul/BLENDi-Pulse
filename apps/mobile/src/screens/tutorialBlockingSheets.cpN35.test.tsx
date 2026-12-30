@@ -22,7 +22,6 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: jest.fn(), navigate: jest.fn() }),
 }));
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../store/network.store', () => ({
   useNetworkStore: (selector: (state: Record<string, unknown>) => unknown) => selector({ isConnected: true }),
 }));

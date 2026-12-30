@@ -285,7 +285,7 @@ export function RecipeCard({
         onError: (error) => {
           setOptimisticIsFavorited(false);
           setOptimisticFavoriteId(undefined);
-          showToast(t(error.translationKey));
+          showToast({ message: t(error.translationKey), tone: 'error' });
         },
       });
 
@@ -295,7 +295,7 @@ export function RecipeCard({
     const nextFavoriteId = optimisticFavoriteId ?? favoriteId;
 
     if (!nextFavoriteId) {
-      showToast(t('recipes.favorites.toggle_error'));
+      showToast({ message: t('recipes.favorites.toggle_error'), tone: 'error' });
       return;
     }
 
@@ -308,7 +308,7 @@ export function RecipeCard({
       onError: (error) => {
         setOptimisticIsFavorited(true);
         setOptimisticFavoriteId(nextFavoriteId);
-        showToast(t(error.translationKey));
+        showToast({ message: t(error.translationKey), tone: 'error' });
       },
     });
   };

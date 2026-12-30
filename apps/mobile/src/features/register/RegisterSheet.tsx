@@ -51,7 +51,7 @@ import {
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useToday } from '../../hooks/useToday';
-import { showToast } from '../../utils/toast.events';
+import { showToast, type ToastTone } from '../../utils/toast.events';
 import { CopyDayPickerSheet } from '../../components/diary/CopyDayPickerSheet';
 import { AppIcon } from '../../components/surface/icons';
 import { useCopyLogs } from '../copy/useCopyLogs';
@@ -159,8 +159,8 @@ export function RegisterSheet({
 
   /** Toast de uma sessão: nunca atrás de uma folha aberta. */
   const toastFor = useCallback(
-    (message: string) => {
-      const toast = () => showToast({ message, forceCustom: true });
+    (message: string, tone?: ToastTone) => {
+      const toast = () => showToast({ message, forceCustom: true, tone });
       if (openSessionId.current === null) runAfterClose(toast);
       // Outra folha na frente: espera ela fechar (o efeito acima agenda).
       else afterCloseQueue.current.push(toast);
@@ -182,7 +182,8 @@ export function RegisterSheet({
       }
       toastFor(message);
     },
-    onLateError: toastFor,
+    // CP-R9 (ajustes): a falha que chega depois de a folha fechar é erro.
+    onLateError: message => toastFor(message, 'error'),
   });
 
   // Aberta pelo "+" de uma refeição não há Painel atrás: só fechar.

@@ -288,7 +288,7 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
         const translationKey = axios.isAxiosError(error)
           ? getAxiosErrorTranslationKey(error)
           : 'errors.network_internal_server_error';
-        showToast(translateKey(translationKey));
+        showToast({ message: translateKey(translationKey), tone: 'error' });
       }
     } finally {
       if (isMountedRef.current) {

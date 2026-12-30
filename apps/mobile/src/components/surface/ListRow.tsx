@@ -28,6 +28,8 @@ export interface ListRowProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   testID?: string;
+  /** CP-R9 — testID do texto de detalhe (testes que leem o status). */
+  detailTestID?: string;
 }
 
 export function ListRow({
@@ -45,6 +47,7 @@ export function ListRow({
   accessibilityLabel,
   accessibilityHint,
   testID,
+  detailTestID,
 }: ListRowProps) {
   const colors = useColors();
   const palette = colors.surface;
@@ -63,7 +66,7 @@ export function ListRow({
           {title}
         </Text>
         {detail ? (
-          <Text style={[styles.detail, { color: colors.text.secondary }]} numberOfLines={textLines.double}>
+          <Text testID={detailTestID} style={[styles.detail, { color: colors.text.secondary }]} numberOfLines={textLines.double}>
             {detail}
           </Text>
         ) : null}

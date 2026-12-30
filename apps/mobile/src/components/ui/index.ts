@@ -10,12 +10,6 @@ export {
 
 export type { SkeletonLoaderProps, SkeletonVariant } from './SkeletonLoader';
 
-export { AuthInput } from './AuthInput';
-export type { AuthInputProps } from './AuthInput';
-
-export { AuthButton } from './AuthButton';
-export type { AuthButtonProps } from './AuthButton';
-
 export { AppleSignInButton } from './AppleSignInButton';
 export type { AppleSignInButtonProps } from './AppleSignInButton';
 

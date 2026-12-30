@@ -23,3 +23,7 @@ Regras para implementar:
 - Nada hardcoded: cores, medidas e tipografia saem dos tokens (`packages/shared`), textos do i18n. Valores do mockup (nomes, números, `[PREÇO]`) são exemplo.
 - Ícones de letra nos mockups (R, A, S, H, B…) são lugares para os ícones reais do app.
 - Para abrir: o arquivo depende do runtime do canvas; use o link acima ou os PNGs.
+
+## Teste no aparelho
+
+O roteiro único do redesign inteiro (R0 a R9), com as passadas de claro, escuro, inglês, fonte máxima e leitor de tela, fica em [`ROTEIRO-TESTE-APARELHO.md`](ROTEIRO-TESTE-APARELHO.md). Listas de compras, folhas, avisos e o balão do tutorial (R9) não têm mockup: seguem a linguagem de Minha dieta e o kit.

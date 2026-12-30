@@ -81,7 +81,6 @@ jest.mock('../tutorial/TutorialAnchor', () => {
     TutorialAnchor: ({ id, children }: { id: string; children: React.ReactNode }) => <View testID={`anchor-${id}`}>{children}</View>,
   };
 });
-jest.mock('../../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../../screens/HomeScreen', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
   const { Text } = require('react-native') as typeof import('react-native');

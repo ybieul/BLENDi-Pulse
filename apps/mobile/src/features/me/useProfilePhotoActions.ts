@@ -128,7 +128,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
   const uploadProcessedPhoto = useCallback(
     async (sourceUri: string) => {
       if (!displayUserId) {
-        showToast(copy.photoError);
+        showToast({ message: copy.photoError, tone: 'error' });
         return;
       }
 
@@ -136,7 +136,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
       try {
         processedPhoto = await processProfilePhoto(sourceUri);
       } catch (error) {
-        showToast(error instanceof Error && error.message === 'PROFILE_PHOTO_TOO_LARGE' ? copy.photoTooLarge : copy.photoError);
+        showToast({ message: error instanceof Error && error.message === 'PROFILE_PHOTO_TOO_LARGE' ? copy.photoTooLarge : copy.photoError, tone: 'error' });
         return;
       }
 
@@ -165,7 +165,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
         showToast(copy.photoUpdated);
       } catch {
         setPreviewUri(null);
-        showToast(copy.photoError);
+        showToast({ message: copy.photoError, tone: 'error' });
       } finally {
         setIsLoading(false);
       }
@@ -176,7 +176,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
   const takePhoto = useCallback(async () => {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      showToast(copy.cameraPermissionDenied);
+      showToast({ message: copy.cameraPermissionDenied, tone: 'error' });
       return;
     }
     // CP-C3b: falha ao abrir a câmera (ex.: sem app de câmera) vira aviso.
@@ -184,7 +184,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
     try {
       result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
     } catch {
-      showToast(copy.photoError);
+      showToast({ message: copy.photoError, tone: 'error' });
       return;
     }
     if (!result.canceled && result.assets[0]?.uri) {
@@ -199,7 +199,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
     try {
       result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
     } catch {
-      showToast(copy.photoError);
+      showToast({ message: copy.photoError, tone: 'error' });
       return;
     }
     if (!result.canceled && result.assets[0]?.uri) {
@@ -216,7 +216,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
         onPress: () => {
           void (async () => {
             if (!displayUserId) {
-              showToast(copy.photoError);
+              showToast({ message: copy.photoError, tone: 'error' });
               return;
             }
             setPreviewUri(null);
@@ -232,7 +232,7 @@ export function useProfilePhotoActions(displayUserId: string | null, hasProfileP
               await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
               showToast(copy.photoRemoved);
             } catch {
-              showToast(copy.photoError);
+              showToast({ message: copy.photoError, tone: 'error' });
             } finally {
               setIsLoading(false);
             }

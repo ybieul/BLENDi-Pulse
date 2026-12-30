@@ -12,12 +12,17 @@
 // tratamento, só cobre a lacuna que ele nunca cobriu. (CP-N0.1: exceções
 // não tratadas e promises rejeitadas fora daqui vão ao PostHog pelo
 // autocapture do SDK — ver services/analytics.service.ts.)
+//
+// CP-R9 — a tela de erro no kit: ícone do alerta no quadrado da paleta,
+// texto do tema e o PrimaryButton no lugar do AuthButton (apagado). O
+// "Tentar de novo" faz o mesmo (remonta a árvore).
 
 import { Component, type ErrorInfo, type PropsWithChildren, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { fonts, fontSizes, fontWeights, spacing, type Colors } from '@blendi/shared';
+import { fonts, fontSizes, fontWeights, spacing, surface, type Colors } from '@blendi/shared';
 
-import { AuthButton } from './AuthButton';
+import { PrimaryButton } from '../surface/Buttons';
+import { IconSquare } from '../surface/IconSquare';
 import { useAppTranslation, type UseAppTranslationReturn } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { reportAppError } from '../../services/errorReporting';
@@ -66,30 +71,19 @@ class ErrorBoundaryClass extends Component<ErrorBoundaryClassProps, ErrorBoundar
     }
 
     const { colors } = this.props;
-    const styles = StyleSheet.create({
-      container: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: spacing.xl,
-        backgroundColor: colors.background.primary,
-      },
-      message: {
-        fontFamily: fonts.body,
-        fontSize: fontSizes.md,
-        fontWeight: fontWeights.medium,
-        color: colors.text.primary,
-        textAlign: 'center',
-        marginBottom: spacing['3xl'],
-      },
-    });
 
     return (
-      <View style={styles.container}>
-        <Text style={styles.message}>{this.props.t('errors.unexpected_error')}</Text>
-        <AuthButton onPress={this.handleRetry}>
-          {this.props.t('common.actions.retry')}
-        </AuthButton>
+      <View style={[styles.container, { backgroundColor: colors.background.primary }]}>
+        <IconSquare icon="alert" tone="red" size="lg" />
+        <Text accessibilityRole="alert" style={[styles.message, { color: colors.text.primary }]}>
+          {this.props.t('errors.unexpected_error')}
+        </Text>
+        <PrimaryButton
+          testID="error-boundary-retry"
+          label={this.props.t('common.actions.retry')}
+          onPress={this.handleRetry}
+          style={styles.button}
+        />
         {/*
           TODO (Fase 4): botão "Limpar dados e reiniciar". Limpar MMKV e o
           cache do React Query requer avaliação cuidadosa de quais dados
@@ -107,5 +101,27 @@ export function ErrorBoundary({ children }: PropsWithChildren): ReactNode {
   const { t } = useAppTranslation();
   const colors = useColors();
 
-  return <ErrorBoundaryClass t={t} colors={colors}>{children}</ErrorBoundaryClass>;
+  return (
+    <ErrorBoundaryClass t={t} colors={colors}>
+      {children}
+    </ErrorBoundaryClass>
+  );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xl,
+    paddingHorizontal: surface.screen.paddingX,
+  },
+  message: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.medium,
+    textAlign: 'center',
+    marginBottom: spacing.md,
+  },
+  button: { alignSelf: 'stretch' },
+});

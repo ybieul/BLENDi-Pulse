@@ -8,14 +8,16 @@
 // tamanho; crescer um card no lugar mudaria a altura do carrossel inteiro e
 // empurraria a Home a cada toque. A folha tem rolagem própria, bloqueia o
 // tutorial enquanto aberta e fecha pelo botão, pelo fundo e pelo voltar.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+// CP-R9 — moldura de folha do kit (SheetFrame), ingredientes num grupo do
+// kit, passos numerados nas cores da paleta e os botões do kit. Mesmos
+// textos, testIDs, rótulos falados e ações; o tour pausa com a folha aberta.
+import { StyleSheet, Text, View } from 'react-native';
 
-import { fontSizes, fonts, fontWeights, spacing, type PulseAiRecipe } from '@blendi/shared';
+import { fontSizes, fontWeights, fonts, lineHeights, spacing, surface, type PulseAiRecipe } from '@blendi/shared';
 
-import { AuthButton } from '../ui/AuthButton';
-import { HowToUseSheetFrame } from '../ui/HowToUseSheetFrame';
 import { MacroChips } from '../ui/MacroChips';
+import { ListGroup, ListRow, PrimaryButton, SecondaryButton, SectionHeader, SheetFrame } from '../surface';
+import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
@@ -31,105 +33,13 @@ export interface DailyRecipeDetailSheetProps {
 
 export function DailyRecipeDetailSheet({ recipe, onClose, onStartBlend, onOpenPantry }: DailyRecipeDetailSheetProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
-
-  const styles = StyleSheet.create({
-    meta: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      marginTop: spacing.md,
-    },
-    sectionTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 16,
-      fontWeight: fontWeights.bold,
-      marginTop: spacing['2xl'],
-      marginBottom: spacing.md,
-    },
-    ingredientRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.lg,
-      paddingVertical: spacing.md,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.overlay.plum[10],
-    },
-    ingredientName: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    ingredientAmount: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-      lineHeight: 20,
-      textAlign: 'right',
-    },
-    stepRow: {
-      flexDirection: 'row',
-      gap: spacing.md,
-      marginBottom: spacing.md,
-    },
-    stepNumber: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      overflow: 'hidden',
-      textAlign: 'center',
-      lineHeight: 24,
-      color: colors.brand.pulse,
-      backgroundColor: colors.overlay.pulse[22],
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
-    },
-    stepText: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    note: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      marginTop: spacing.sm,
-    },
-    actions: {
-      marginTop: spacing['2xl'],
-      gap: spacing.md,
-    },
-    pantryButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-      minHeight: 44,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[15],
-    },
-    pantryLabel: {
-      flexShrink: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-    },
-  });
+  // CP-C2: com esta folha aberta, o tutorial guiado espera (antes vinha da moldura).
+  useTutorialBlockingSurface(recipe !== null);
 
   return (
-    <HowToUseSheetFrame
+    <SheetFrame
       visible={recipe !== null}
       onClose={onClose}
       title={recipe?.title ?? ''}
@@ -137,67 +47,84 @@ export function DailyRecipeDetailSheet({ recipe, onClose, onStartBlend, onOpenPa
       testIDPrefix="daily-recipe-detail"
     >
       {recipe ? (
-        <View>
-          <MacroChips
-            protein={recipe.macros.protein}
-            carbs={recipe.macros.carbs}
-            fat={recipe.macros.fat}
-            calories={recipe.macros.calories}
-          />
-          <Text style={styles.meta}>
-            {t('home.blendTime', { minutes: Math.round(recipe.prepTimeSeconds / SECONDS_PER_MINUTE) })}
-          </Text>
-          <Text style={styles.note}>{t('home.dailyRecipes.estimatesNote')}</Text>
+        <View style={styles.body}>
+          <View style={styles.summary}>
+            <MacroChips
+              protein={recipe.macros.protein}
+              carbs={recipe.macros.carbs}
+              fat={recipe.macros.fat}
+              calories={recipe.macros.calories}
+            />
+            <Text style={[styles.meta, { color: colors.text.secondary }]}>
+              {t('home.blendTime', { minutes: Math.round(recipe.prepTimeSeconds / SECONDS_PER_MINUTE) })}
+            </Text>
+            <Text style={[styles.note, { color: palette.textMuted }]}>{t('home.dailyRecipes.estimatesNote')}</Text>
+          </View>
 
-          <Text style={styles.sectionTitle} accessibilityRole="header">
-            {t('home.dailyRecipes.ingredientsTitle')}
-          </Text>
-          {recipe.ingredients.map((ingredient, index) => (
-            <View
-              key={`${ingredient.name}-${index}`}
-              style={styles.ingredientRow}
-              accessible
-              accessibilityLabel={`${ingredient.amount} ${ingredient.name}`}
-              testID="daily-recipe-detail-ingredient"
-            >
-              <Text style={styles.ingredientName}>{ingredient.name}</Text>
-              <Text style={styles.ingredientAmount}>{ingredient.amount}</Text>
-            </View>
-          ))}
+          <SectionHeader title={t('home.dailyRecipes.ingredientsTitle')} />
+          <ListGroup>
+            {recipe.ingredients.map((ingredient, index) => (
+              <ListRow
+                key={`${ingredient.name}-${index}`}
+                title={ingredient.name}
+                trailing={ingredient.amount}
+                divider={index > 0}
+                accessibilityLabel={`${ingredient.amount} ${ingredient.name}`}
+                testID="daily-recipe-detail-ingredient"
+              />
+            ))}
+          </ListGroup>
 
-          <Text style={styles.sectionTitle} accessibilityRole="header">
-            {t('home.dailyRecipes.stepsTitle')}
-          </Text>
-          {(recipe.steps ?? []).map((step, index) => (
-            <View key={`step-${index}`} style={styles.stepRow} testID="daily-recipe-detail-step">
-              <Text style={styles.stepNumber} accessibilityElementsHidden importantForAccessibility="no">
-                {String(index + 1)}
-              </Text>
-              <Text style={styles.stepText}>{step.text}</Text>
-            </View>
-          ))}
+          <SectionHeader title={t('home.dailyRecipes.stepsTitle')} />
+          <View style={styles.steps}>
+            {(recipe.steps ?? []).map((step, index) => (
+              <View key={`step-${index}`} style={styles.stepRow} testID="daily-recipe-detail-step">
+                <View style={[styles.stepNumber, { backgroundColor: palette.accentBg }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Text style={[styles.stepNumberText, { color: palette.accentText }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+                    {String(index + 1)}
+                  </Text>
+                </View>
+                <Text style={[styles.stepText, { color: colors.text.primary }]}>{step.text}</Text>
+              </View>
+            ))}
+          </View>
 
           <View style={styles.actions}>
-            <AuthButton
+            <PrimaryButton
+              label={t('home.startBlend')}
               onPress={() => onStartBlend(recipe)}
               accessibilityLabel={t('home.startBlend')}
               testID="daily-recipe-detail-start-blend"
-            >
-              {t('home.startBlend')}
-            </AuthButton>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('home.dailyRecipes.noIngredients')}
+            />
+            <SecondaryButton
+              label={t('home.dailyRecipes.noIngredients')}
+              icon="camera"
               onPress={onOpenPantry}
+              accessibilityLabel={t('home.dailyRecipes.noIngredients')}
               testID="daily-recipe-detail-open-pantry"
-              style={styles.pantryButton}
-            >
-              <Ionicons name="camera-outline" size={18} color={colors.text.primary} />
-              <Text style={styles.pantryLabel}>{t('home.dailyRecipes.noIngredients')}</Text>
-            </Pressable>
+            />
           </View>
         </View>
       ) : null}
-    </HowToUseSheetFrame>
+    </SheetFrame>
   );
 }
+
+const styles = StyleSheet.create({
+  body: { gap: spacing.lg },
+  summary: { gap: spacing.sm },
+  meta: { fontFamily: fonts.body, fontSize: fontSizes.xs },
+  note: { fontFamily: fonts.body, fontSize: fontSizes.xs },
+  steps: { gap: spacing.md },
+  stepRow: { flexDirection: 'row', gap: spacing.md },
+  stepNumber: {
+    width: surface.recipeDetail.stepNumber,
+    height: surface.recipeDetail.stepNumber,
+    borderRadius: surface.recipeDetail.stepNumber / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNumberText: { fontFamily: fonts.body, fontSize: fontSizes.xs, fontWeight: fontWeights.bold },
+  stepText: { flex: 1, fontFamily: fonts.body, fontSize: surface.type.body, lineHeight: surface.type.body * lineHeights.normal },
+  actions: { marginTop: spacing.md, gap: spacing.md },
+});

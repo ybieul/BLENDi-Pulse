@@ -32,8 +32,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
-
 const mockApiGet = jest.fn<Promise<unknown>, unknown[]>();
 const mockApiPatch = jest.fn<Promise<unknown>, unknown[]>();
 jest.mock('../config/api', () => ({

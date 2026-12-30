@@ -36,7 +36,7 @@ const pantryEvents: string[] = [];
 let pantryMounts = 0;
 let backgroundMounts = 0;
 
-// CP-D2a: fundo único do navegador (no app, a Aurora).
+// CP-D2a: fundo único do navegador (no app, o fundo do tema — CP-R9).
 function TestBackground() {
   useEffect(() => {
     backgroundMounts += 1;

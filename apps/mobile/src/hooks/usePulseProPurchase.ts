@@ -121,7 +121,7 @@ export function usePulseProPurchase() {
           ? error.translationKey
           : 'errors.purchases_failed';
 
-      showToast(t(translationKey));
+      showToast({ message: t(translationKey), tone: 'error' });
     },
     [t],
   );

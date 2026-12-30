@@ -43,7 +43,6 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 // CP-N2.3a: o DiaryScreen não usa mais useFocusEffect (só a troca de aba
 // volta para Dia — DiaryScreen.segment.cpN23a.test.tsx, com navegadores reais).
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/ui', () => ({ RecipeCardSkeleton: () => null }));
 jest.mock('../features/tutorial/TutorialAnchor', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock

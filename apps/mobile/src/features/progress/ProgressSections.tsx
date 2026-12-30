@@ -514,7 +514,7 @@ export const LockedPeriodSections = memo(function LockedPeriodSections({
 
 const styles = StyleSheet.create({
   caption: { fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.normal },
-  captionStrong: { fontWeight: fontWeights.bold },
+  captionStrong: { fontFamily: fonts.body, fontWeight: fontWeights.bold },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   axisLabel: { fontFamily: fonts.body, fontSize: type.axisSize },
   macro: { gap: spacing.sm },

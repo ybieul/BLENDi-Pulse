@@ -49,7 +49,6 @@ const mockShowToast = jest.fn();
 jest.mock('../utils/toast.utils', () => ({ showToast: (...args: unknown[]) => mockShowToast(...args) as unknown }));
 jest.mock('../features/tutorial/TutorialAnchor', () => ({ TutorialAnchor: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('../features/tutorial/useTutorialScrollRef', () => ({ useTutorialScrollRef: () => ({ current: null }) }));
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/ui', () => ({ ProfileSkeleton: () => null, RecipeCardSkeleton: () => null, SkeletonLoader: () => null }));
 jest.mock('../components/gamification/LevelDetailSheet', () => ({ LevelDetailSheet: () => null }));
 jest.mock('../components/home/HomeGreetingHeader', () => ({ HomeGreetingHeader: () => null, LEVEL_PROGRESS_BAR_WIDTH: 100 }));
@@ -168,7 +167,7 @@ describe('CP-N2.2 — Home com o dia inteiro', () => {
     invalidateSpy.mockClear();
     mockLogWater.mockRejectedValue(new Error('x'));
     await act(async () => { fireEvent.press(screen.getByTestId('agua')); await Promise.resolve(); });
-    expect(mockShowToast).toHaveBeenCalledWith('errors.network.server');
+    expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.network.server', tone: 'error' });
     expect(invalidateSpy).not.toHaveBeenCalled();
   });
 });

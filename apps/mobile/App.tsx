@@ -20,6 +20,7 @@ import { StatusBar } from 'expo-status-bar';
 import { CommonActions, DefaultTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { surface } from '@blendi/shared';
 
 // Auth — interceptors Axios e restauração de sessão
 import { setupAxiosInterceptors, useAuthStore } from './src/store/auth.store';
@@ -326,7 +327,7 @@ function AppShell() {
       showToast({
         title: notificationTitle && notificationBody ? notificationTitle : undefined,
         message: notificationBody ?? notificationTitle ?? '',
-        duration: 4000,
+        duration: surface.motion.notificationToastMs,
         dismissOnPress: true,
         forceCustom: true,
       });

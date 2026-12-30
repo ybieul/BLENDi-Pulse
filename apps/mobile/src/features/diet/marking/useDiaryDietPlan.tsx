@@ -20,7 +20,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
 import {
   borderRadius,
   fontSizes,
@@ -31,12 +30,14 @@ import {
   textLines,
   type LocalDate,
   type MealSlot,
+  surface,
 } from '@blendi/shared';
 
 import type { DiaryDietRowInfo } from '../../../components/diary/DiaryMealsSection';
 import type { DiaryRow } from '../../diary/diaryDay.utils';
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
+import { AppIcon } from '../../../components/surface/icons';
 import type { TrackStackNavigationProp } from '../../../navigation/types';
 import { useDietFormat } from '../hooks/useDietFormat';
 import { useDietPaywall } from '../hooks/useDietPaywall';
@@ -120,10 +121,10 @@ export function useDiaryDietPlan(date: LocalDate, today: LocalDate, { readOnly =
       gap: spacing.lg,
       paddingVertical: spacing.md,
       paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.md,
+      borderRadius: surface.inner.radiusSm,
       borderWidth: sizes.hairline,
       borderStyle: 'dashed',
-      borderColor: colors.overlay.plum[8],
+      borderColor: colors.surface.dashed,
     },
     body: { flex: 1, gap: spacing.xs },
     label: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.xs },
@@ -134,10 +135,10 @@ export function useDiaryDietPlan(date: LocalDate, today: LocalDate, { readOnly =
       borderRadius: borderRadius.full,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.overlay.plum[8],
+      backgroundColor: colors.surface.accentBg,
     },
     markText: {
-      color: colors.brand.pulse,
+      color: colors.surface.accentText,
       fontFamily: fonts.body,
       fontSize: fontSizes.sm,
       fontWeight: fontWeights.bold,
@@ -193,7 +194,7 @@ export function useDiaryDietPlan(date: LocalDate, today: LocalDate, { readOnly =
               else openSheet(meal, false);
             }}
           >
-            <Ionicons name="nutrition-outline" size={sizes.iconMd} color={colors.text.secondary} />
+            <AppIcon name="topicDiet" size={sizes.iconMd} color={colors.text.secondary} />
             <Pressable
               style={styles.body}
               onLongPress={() => openSheet(meal, false)}

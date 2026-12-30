@@ -132,8 +132,9 @@ describe('CP-N3.3 — folha da marcação (DietMarkSheet)', () => {
 
   it('grátis: B com cadeado e "Pro" no rótulo; tocar abre o paywall (depois de fechar) e não marca', async () => {
     renderSheet(mealView({ isPro: false }));
-    expect(screen.getByTestId('diet-mark-sheet-option-b-lock')).toBeTruthy();
-    expect(screen.queryByTestId('diet-mark-sheet-option-a-lock')).toBeNull();
+    // CP-R9 — o cadeado é AppIcon (oculto do leitor; o rótulo do botão já diz "Pro").
+    expect(screen.getByTestId('diet-mark-sheet-option-b-lock', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('diet-mark-sheet-option-a-lock', { includeHiddenElements: true })).toBeNull();
     const optionB = screen.getByTestId('diet-mark-sheet-option-b');
     expect(String(optionB.props.accessibilityLabel)).toContain('dietMark.optionLocked');
     fireEvent.press(optionB);
@@ -147,7 +148,7 @@ describe('CP-N3.3 — folha da marcação (DietMarkSheet)', () => {
   it('Pro: trocar para B marca B inteira', async () => {
     const view = mealView({ isPro: true });
     renderSheet(view);
-    expect(screen.queryByTestId('diet-mark-sheet-option-b-lock')).toBeNull();
+    expect(screen.queryByTestId('diet-mark-sheet-option-b-lock', { includeHiddenElements: true })).toBeNull();
     fireEvent.press(screen.getByTestId('diet-mark-sheet-option-b'));
     await afterSheetCloses();
     expect(marker.markEaten).toHaveBeenCalledWith(view, TODAY, 'o2', 1);

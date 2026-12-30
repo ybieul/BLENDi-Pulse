@@ -49,7 +49,7 @@ export function useRestoreArchivedFood(): RestoreArchivedFood {
         showToast(t('userFoods.restored'));
       } catch (error) {
         const typed = toDietServiceError(error);
-        if (!handleProRequiredError(typed)) showToast(t(typed.translationKey));
+        if (!handleProRequiredError(typed)) showToast({ message: t(typed.translationKey), tone: 'error' });
       } finally {
         inFlight.current.delete(userFoodId);
         setRestoringIds(new Set(inFlight.current));

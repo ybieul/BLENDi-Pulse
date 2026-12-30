@@ -16,7 +16,6 @@ import { darkSurface, lightSurface, surface, surfaceShadows, type SurfacePalette
 const brand = {
   pulse: '#9a4893',   // Roxo vibrante — CTA, acentos, Goal Rings
   plum: '#2b1429',    // Deep Plum — ícone/splash/share cards (sempre escuros)
-  light: '#f4e9f3',   // Lilac Mist — backgrounds claros, chips, badges
 } as const;
 
 /** Cores semânticas de feedback ao usuário. Fixas nos dois temas. */
@@ -70,10 +69,7 @@ interface BackgroundPalette {
   primaryTransparent: string;
 }
 
-type OverlayAlphaKey =
-  | 3 | 4 | 5 | 6 | 7 | 8 | 10 | 12 | 14 | 15 | 16 | 18 | 20 | 22 | 24 | 25
-  | 26 | 28 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 72 | 78 | 80 | 82
-  | 90 | 92 | 95;
+type OverlayAlphaKey = 4 | 5 | 6 | 8 | 10 | 12 | 15 | 16 | 20 | 22 | 40 | 70 | 72 | 78 | 80;
 type OverlayScale = Record<OverlayAlphaKey, string>;
 
 /**
@@ -142,154 +138,79 @@ const darkBackground: BackgroundPalette = {
  * de marca — fixas, não trocam de direção.
  */
 const overlayPlumBase: OverlayScale = {
-  3: 'rgba(43,20,41,0.03)',
   4: 'rgba(43,20,41,0.04)',
   5: 'rgba(43,20,41,0.05)',
   6: 'rgba(43,20,41,0.06)',
-  7: 'rgba(43,20,41,0.07)',
   8: 'rgba(43,20,41,0.08)',
   10: 'rgba(43,20,41,0.1)',
   12: 'rgba(43,20,41,0.12)',
-  14: 'rgba(43,20,41,0.14)',
   15: 'rgba(43,20,41,0.15)',
   16: 'rgba(43,20,41,0.16)',
-  18: 'rgba(43,20,41,0.18)',
   20: 'rgba(43,20,41,0.2)',
   22: 'rgba(43,20,41,0.22)',
-  24: 'rgba(43,20,41,0.24)',
-  25: 'rgba(43,20,41,0.25)',
-  26: 'rgba(43,20,41,0.26)',
-  28: 'rgba(43,20,41,0.28)',
-  30: 'rgba(43,20,41,0.3)',
-  35: 'rgba(43,20,41,0.35)',
   40: 'rgba(43,20,41,0.4)',
-  45: 'rgba(43,20,41,0.45)',
-  50: 'rgba(43,20,41,0.5)',
-  55: 'rgba(43,20,41,0.55)',
-  60: 'rgba(43,20,41,0.6)',
-  65: 'rgba(43,20,41,0.65)',
   70: 'rgba(43,20,41,0.7)',
   72: 'rgba(43,20,41,0.72)',
   78: 'rgba(43,20,41,0.78)',
   80: 'rgba(43,20,41,0.8)',
-  82: 'rgba(43,20,41,0.82)',
-  90: 'rgba(43,20,41,0.9)',
-  92: 'rgba(43,20,41,0.92)',
-  95: 'rgba(43,20,41,0.95)',
 };
 
 const overlayWhiteBase: OverlayScale = {
-  3: 'rgba(255,255,255,0.03)',
   4: 'rgba(255,255,255,0.04)',
   5: 'rgba(255,255,255,0.05)',
   6: 'rgba(255,255,255,0.06)',
-  7: 'rgba(255,255,255,0.07)',
   8: 'rgba(255,255,255,0.08)',
   10: 'rgba(255,255,255,0.1)',
   12: 'rgba(255,255,255,0.12)',
-  14: 'rgba(255,255,255,0.14)',
   15: 'rgba(255,255,255,0.15)',
   16: 'rgba(255,255,255,0.16)',
-  18: 'rgba(255,255,255,0.18)',
   20: 'rgba(255,255,255,0.2)',
   22: 'rgba(255,255,255,0.22)',
-  24: 'rgba(255,255,255,0.24)',
-  25: 'rgba(255,255,255,0.25)',
-  26: 'rgba(255,255,255,0.26)',
-  28: 'rgba(255,255,255,0.28)',
-  30: 'rgba(255,255,255,0.3)',
-  35: 'rgba(255,255,255,0.35)',
   40: 'rgba(255,255,255,0.4)',
-  45: 'rgba(255,255,255,0.45)',
-  50: 'rgba(255,255,255,0.5)',
-  55: 'rgba(255,255,255,0.55)',
-  60: 'rgba(255,255,255,0.6)',
-  65: 'rgba(255,255,255,0.65)',
   70: 'rgba(255,255,255,0.7)',
   72: 'rgba(255,255,255,0.72)',
   78: 'rgba(255,255,255,0.78)',
   80: 'rgba(255,255,255,0.8)',
-  82: 'rgba(255,255,255,0.82)',
-  90: 'rgba(255,255,255,0.9)',
-  92: 'rgba(255,255,255,0.92)',
-  95: 'rgba(255,255,255,0.95)',
 };
 
 /** Famílias de overlay semânticas/de marca — fixas, não trocam por tema. */
 const sharedOverlay = {
   /** Base Pulse Purple — badges, chips, bordas de destaque roxas. */
   pulse: {
-    10: 'rgba(154,72,147,0.1)',
-    12: 'rgba(154,72,147,0.12)',
-    15: 'rgba(154,72,147,0.15)',
     18: 'rgba(154,72,147,0.18)',
-    20: 'rgba(154,72,147,0.2)',
-    22: 'rgba(154,72,147,0.22)',
     25: 'rgba(154,72,147,0.25)',
     30: 'rgba(154,72,147,0.3)',
-    35: 'rgba(154,72,147,0.35)',
-    40: 'rgba(154,72,147,0.4)',
     42: 'rgba(154,72,147,0.42)',
-    50: 'rgba(154,72,147,0.5)',
-    55: 'rgba(154,72,147,0.55)',
-    65: 'rgba(154,72,147,0.65)',
-    75: 'rgba(154,72,147,0.75)',
-    92: 'rgba(154,72,147,0.92)',
   },
   /** Base feedback.warning (âmbar) — alertas e acentos de aviso translúcidos. */
   warning: {
     8: 'rgba(245,158,11,0.08)',
     10: 'rgba(245,158,11,0.1)',
-    12: 'rgba(245,158,11,0.12)',
-    14: 'rgba(245,158,11,0.14)',
-    15: 'rgba(245,158,11,0.15)',
-    16: 'rgba(245,158,11,0.16)',
     18: 'rgba(245,158,11,0.18)',
     25: 'rgba(245,158,11,0.25)',
-    34: 'rgba(245,158,11,0.34)',
     42: 'rgba(245,158,11,0.42)',
-    45: 'rgba(245,158,11,0.45)',
-    60: 'rgba(245,158,11,0.6)',
-    70: 'rgba(245,158,11,0.7)',
-    85: 'rgba(245,158,11,0.85)',
     90: 'rgba(245,158,11,0.9)',
-    95: 'rgba(245,158,11,0.95)',
   },
   /** Base feedback.success (verde) — confirmações e acentos de sucesso translúcidos. */
   success: {
-    10: 'rgba(34,197,94,0.1)',
     25: 'rgba(34,197,94,0.25)',
-    30: 'rgba(34,197,94,0.3)',
-    70: 'rgba(34,197,94,0.7)',
-    75: 'rgba(34,197,94,0.75)',
     80: 'rgba(34,197,94,0.8)',
     90: 'rgba(34,197,94,0.9)',
-    92: 'rgba(34,197,94,0.92)',
-    95: 'rgba(34,197,94,0.95)',
   },
   /** Base feedback.error (vermelho) — erros e acentos de erro translúcidos. */
   error: {
     6: 'rgba(239,68,68,0.06)',
     12: 'rgba(239,68,68,0.12)',
-    18: 'rgba(239,68,68,0.18)',
-    20: 'rgba(239,68,68,0.2)',
-    25: 'rgba(239,68,68,0.25)',
     40: 'rgba(239,68,68,0.4)',
     65: 'rgba(239,68,68,0.65)',
-    70: 'rgba(239,68,68,0.7)',
-    95: 'rgba(239,68,68,0.95)',
   },
   /** Base feedback.info / hidratação (azul) — acentos informativos translúcidos. */
   info: {
     8: 'rgba(59,130,246,0.08)',
-    15: 'rgba(59,130,246,0.15)',
     60: 'rgba(59,130,246,0.6)',
-    70: 'rgba(59,130,246,0.7)',
-    80: 'rgba(59,130,246,0.8)',
   },
   /** Preto — backdrops de modal, escurecimento de imagem/câmera, sombra sólida (100). */
   black: {
-    30: 'rgba(0,0,0,0.3)',
     32: 'rgba(0,0,0,0.32)',
     45: 'rgba(0,0,0,0.45)',
     55: 'rgba(0,0,0,0.55)',
@@ -299,13 +220,11 @@ const sharedOverlay = {
   /** Cinza neutro — macro "gordura", badge BLENDi Lite. */
   neutralGray: {
     25: 'rgba(107,114,128,0.25)',
-    35: 'rgba(107,114,128,0.35)',
     90: 'rgba(107,114,128,0.9)',
   },
   /** Rosa decorativo — brilho de hero nos cards de conquista/upgrade. */
   pink: {
     10: 'rgba(236,72,153,0.1)',
-    12: 'rgba(236,72,153,0.12)',
     14: 'rgba(236,72,153,0.14)',
   },
 } as const;
@@ -346,19 +265,15 @@ const thirdParty = {
 
 /**
  * Acentos decorativos de uso único — efeitos visuais específicos de um
- * componente (aurora, confete de level-up, balão de erro do chat, toast).
+ * componente (aurora, confete de level-up). CP-R9: os do toast antigo e do
+ * balão de erro do chat saíram (sem leitor).
  * Fixos nos dois temas.
  */
 const decorative = {
-  toastBorder: 'rgba(255,107,107,0.22)',   // ToastViewport (iOS) — mesmo estilo pra todo toast, não só erro
-  toastBackground: 'rgba(60,24,24,0.94)',
   shareSheetBackground: 'rgba(21,10,20,0.98)', // ShareFormatSheet — sempre escuro, como os share cards
   auroraGlow2: 'rgba(120,40,120,0.12)',        // AuroraBackground — 2ª luz do efeito aurora
   auroraGlow3: 'rgba(80,20,90,0.15)',          // AuroraBackground — 3ª luz do efeito aurora
   auroraDeep: '#1a0d1a',                        // AuroraBackground — stop do meio do gradiente escuro fixo (share cards)
-  errorBubbleBackground: 'rgba(220,60,60,0.12)',
-  errorBubbleBorder: 'rgba(220,80,80,0.28)',
-  errorBubbleIcon: 'rgba(255,100,100,0.9)',
   levelUpCardBorder: 'rgba(211,120,203,1)',
 } as const;
 
@@ -419,7 +334,7 @@ export const darkColors: Colors = {
 /**
  * Export estático — resolve sempre pro tema claro. Usado só pelos poucos
  * arquivos que ficam com visual fixo independente do tema ativo do app
- * (share cards, ShareFormatSheet, AuthButton, overlay de câmera do
+ * (share cards, ShareFormatSheet, overlay de câmera do
  * PantryScannerScreen). Todo o resto do app deve usar o hook `useColors()`
  * (apps/mobile/src/hooks/useColors.ts), que escolhe entre `lightColors` e
  * `darkColors` conforme o tema efetivo do usuário (Claro, Escuro ou Automático, que
@@ -521,6 +436,7 @@ export const layoutFractions = {
   sheetMaxHeight: '90%', // folha (Modal) de baixo para cima: altura máxima, como as folhas do app
   halfColumn: '45%',     // campo numérico em duas colunas (sobra espaço para o gap entre elas)
   full: '100%',          // ocupa a largura toda do pai (botão de confirmar da folha)
+  copySheetMaxHeight: '70%', // CP-R9 — folha "Copiar para qual dia?" (mesma altura de antes)
 } as const;
 
 // ─── Movimento das folhas (CP-N3.5) ──────────────────────────────────────────

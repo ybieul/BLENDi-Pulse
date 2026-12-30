@@ -139,6 +139,17 @@ export const APP_ICONS = {
   topicDiet: 'nutrition-outline',
   topicBlend: 'timer-outline',
   topicPulseAi: 'sparkles-outline',
+  // ── CP-R9 · Listas de compras (mesmos desenhos de antes) ──
+  clearChecked: 'checkmark-done-outline',
+  importFavorites: 'download-outline',
+  // Fila de envio (PendingQueueNotice): os mesmos desenhos de antes.
+  queueUpload: 'cloud-upload-outline',
+  queueUserFood: 'basket-outline',
+  // Relatório semanal (bloco 4): os mesmos desenhos de antes.
+  shareOutline: 'share-outline',
+  lockOutline: 'lock-closed-outline',
+  // ── CP-R9 · Folhas da dieta ──
+  skipped: 'remove-circle-outline',
 } as const satisfies Record<string, IoniconName>;
 
 export type AppIconName = keyof typeof APP_ICONS;

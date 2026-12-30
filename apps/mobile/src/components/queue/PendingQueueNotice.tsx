@@ -10,12 +10,18 @@
 // • Toque: folha com a lista simples (tipo, dia, hora) e "Tentar enviar agora".
 // • A regra de "não conta" é refeita a cada minuto enquanto houver fila
 //   (meio-dia e as 36 h do blend passam com o app aberto).
+// • CP-R9 — visual do kit: linha em cartão interno da paleta (borda âmbar
+//   quando algum não conta), ícones pelo mapa (os mesmos desenhos), folha
+//   com alça/título/botões do kit. Regras, tempos e textos iguais.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing, textLines } from '@blendi/shared';
+import { fontSizes, fonts, opacities, sizes, spacing, surface, textLines } from '@blendi/shared';
 
+import { LinkButton } from '../surface/LinkButton';
+import { PrimaryButton } from '../surface/Buttons';
+import { SheetHandle, SheetTitle, sheetStyles } from '../surface/SheetFrame';
+import { AppIcon, type AppIconName } from '../surface/icons';
 import { usePendingLogs } from '../../features/diary/usePendingBlends';
 import {
   hasLateItems,
@@ -47,22 +53,22 @@ export const QUEUE_NOTICE = {
 } as const;
 
 /** Ícone de cada tipo da fila (CP-N3.3: tipo novo sem ícone é erro de tipo). */
-function queueItemIcon(type: PendingLogType): keyof typeof Ionicons.glyphMap {
+function queueItemIcon(type: PendingLogType): AppIconName {
   switch (type) {
     case 'hydration':
-      return 'water-outline';
+      return 'water';
     case 'blend':
-      return 'flash-outline';
+      return 'blend';
     case 'food':
-      return 'create-outline';
+      return 'quickLog';
     case 'diet_meal':
-      return 'nutrition-outline';
+      return 'topicDiet';
     case 'user_food_log':
-      return 'basket-outline';
+      return 'queueUserFood';
     case 'saved_meal_log':
-      return 'bookmark-outline';
+      return 'savedMeal';
     case 'supplement_check':
-      return 'medkit-outline';
+      return 'supplement';
     default:
       return assertNever(type, 'tipo da fila');
   }
@@ -102,52 +108,17 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
       setOpen(false);
       return;
     }
-    Animated.timing(opacity, { toValue: 1, duration: QUEUE_NOTICE.fadeInMs, useNativeDriver: true }).start();
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: QUEUE_NOTICE.fadeInMs,
+      useNativeDriver: true,
+    }).start();
   }, [hasItems, opacity]);
 
   const timeZone = resolveAccountTimeZone(accountTimeZone);
   const late = hasItems && hasLateItems(items, timeZone, now);
 
-  const styles = StyleSheet.create({
-    pill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      minHeight: sizes.touchTarget,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.md,
-      borderWidth: sizes.hairline,
-      borderColor: late ? colors.feedback.warning : colors.overlay.plum[12],
-      backgroundColor: colors.overlay.plum[5],
-    },
-    pillText: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay.black[45] },
-    sheet: {
-      maxHeight: QUEUE_NOTICE.sheetMaxHeight,
-      padding: spacing.xl,
-      gap: spacing.lg,
-      borderTopLeftRadius: borderRadius.lg,
-      borderTopRightRadius: borderRadius.lg,
-      backgroundColor: colors.background.primary,
-    },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
-    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
-    rowText: { flex: 1, color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    rowBody: { flex: 1 },
-    rowLate: { color: colors.feedback.warning, fontFamily: fonts.body, fontSize: fontSizes.xs },
-    hint: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
-    button: {
-      minHeight: sizes.control,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      backgroundColor: colors.brand.pulse,
-    },
-    buttonText: { color: colors.text.inverse, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
-    secondary: { minHeight: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },
-    secondaryText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.md },
-  });
+  const palette = colors.surface;
 
   if (!hasItems) return null;
 
@@ -175,27 +146,55 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
           setOfflineHint(false);
           setOpen(true);
         }}
-        style={styles.pill}
+        style={({ pressed }) => [
+          styles.pill,
+          {
+            backgroundColor: palette.inner,
+            borderColor: late ? palette.warningBorder : palette.divider,
+          },
+          pressed && { opacity: opacities.pressed },
+        ]}
       >
-        <Ionicons
-          name={late ? 'alert-circle-outline' : 'cloud-upload-outline'}
+        <AppIcon
+          name={late ? 'alert' : 'queueUpload'}
           size={sizes.iconMd}
-          color={late ? colors.feedback.warning : colors.brand.pulse}
+          color={late ? palette.warningIcon : palette.accentText}
         />
-        <Text style={styles.pillText} numberOfLines={textLines.double} testID={`${testID}-text`}>
+        <Text
+          style={[styles.pillText, { color: colors.text.primary }]}
+          numberOfLines={textLines.double}
+          testID={`${testID}-text`}
+        >
           {label}
         </Text>
-        <Ionicons name="chevron-forward" size={sizes.iconSm} color={colors.text.secondary} />
+        <AppIcon name="forward" size={sizes.iconSm} color={palette.textMuted} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityRole="none">
-          <Pressable style={styles.sheet} onPress={() => undefined} accessibilityViewIsModal testID={`${testID}-sheet`}>
-            <Text style={styles.title} accessibilityRole="header">
-              {t('queue.sheetTitle')}
-            </Text>
+        <Pressable
+          style={[sheetStyles.root, { backgroundColor: palette.dim }]}
+          onPress={() => setOpen(false)}
+          accessibilityRole="none"
+        >
+          <Pressable
+            style={[
+              sheetStyles.sheet,
+              styles.sheet,
+              {
+                backgroundColor: palette.sheet,
+                borderColor: palette.sheetBorder,
+              },
+            ]}
+            onPress={() => undefined}
+            accessibilityViewIsModal
+            testID={`${testID}-sheet`}
+          >
+            <SheetHandle />
+            <View style={styles.titleRow}>
+              <SheetTitle>{t('queue.sheetTitle')}</SheetTitle>
+            </View>
             <ScrollView>
-              {sorted.map(item => {
+              {sorted.map((item, index) => {
                 const type = t(`queue.types.${pendingLogType(item)}`);
                 const day = formatQueueDay(item.localDate, locale);
                 const time = formatTime(item.loggedAt ?? item.queuedAt);
@@ -203,40 +202,80 @@ export function PendingQueueNotice({ testID = 'pending-queue-notice' }: PendingQ
                 return (
                   <View
                     key={item.localId}
-                    style={styles.row}
+                    style={[
+                      styles.row,
+                      index > 0 && {
+                        borderTopWidth: sizes.hairline,
+                        borderTopColor: palette.divider,
+                      },
+                    ]}
                     accessible
-                    accessibilityLabel={[t('queue.itemA11y', { type, day, time }), itemLate ? t('queue.late') : null]
+                    accessibilityLabel={[
+                      t('queue.itemA11y', { type, day, time }),
+                      itemLate ? t('queue.late') : null,
+                    ]
                       .filter(Boolean)
                       .join('. ')}
                     testID={`${testID}-item-${item.clientRequestId}`}
                   >
-                    <Ionicons
+                    <AppIcon
                       name={queueItemIcon(pendingLogType(item))}
                       size={sizes.iconSm}
                       color={colors.text.secondary}
                     />
                     <View style={styles.rowBody}>
-                      <Text style={styles.rowText}>{t('queue.itemA11y', { type, day, time })}</Text>
-                      {itemLate ? <Text style={styles.rowLate}>{t('queue.late')}</Text> : null}
+                      <Text style={[styles.rowText, { color: colors.text.primary }]}>
+                        {t('queue.itemA11y', { type, day, time })}
+                      </Text>
+                      {itemLate ? (
+                        <Text style={[styles.rowLate, { color: palette.tones.amber.fg }]}>
+                          {t('queue.late')}
+                        </Text>
+                      ) : null}
                     </View>
                   </View>
                 );
               })}
             </ScrollView>
             {offlineHint ? (
-              <Text style={styles.hint} accessibilityLiveRegion="polite" testID={`${testID}-offline`}>
+              <Text
+                style={[styles.hint, { color: colors.text.secondary }]}
+                accessibilityLiveRegion="polite"
+                testID={`${testID}-offline`}
+              >
                 {t('queue.sendNowOffline')}
               </Text>
             ) : null}
-            <Pressable testID={`${testID}-send`} accessibilityRole="button" onPress={handleSendNow} style={styles.button}>
-              <Text style={styles.buttonText}>{t('queue.sendNow')}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={styles.secondary}>
-              <Text style={styles.secondaryText}>{t('queue.close')}</Text>
-            </Pressable>
+            <PrimaryButton
+              testID={`${testID}-send`}
+              label={t('queue.sendNow')}
+              onPress={handleSendNow}
+            />
+            <LinkButton tone="muted" label={t('queue.close')} onPress={() => setOpen(false)} />
           </Pressable>
         </Pressable>
       </Modal>
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: sizes.touchTarget,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: surface.inner.radius,
+    borderWidth: sizes.hairline,
+  },
+  pillText: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.sm },
+  sheet: { maxHeight: QUEUE_NOTICE.sheetMaxHeight, gap: spacing.lg, paddingBottom: spacing['4xl'] },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  rowText: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.sm },
+  rowBody: { flex: 1 },
+  rowLate: { fontFamily: fonts.body, fontSize: fontSizes.xs },
+  hint: { fontFamily: fonts.body, fontSize: fontSizes.sm },
+});

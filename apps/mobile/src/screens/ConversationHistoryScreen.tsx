@@ -107,7 +107,7 @@ export function ConversationHistoryScreen({
         const conversation = await getConversationById(item.id);
         navigation.navigate('PulseAITabs', { screen: 'PulseAIChat', params: { conversation } });
       } catch {
-        showToast(t('common.states.error'));
+        showToast({ message: t('common.states.error'), tone: 'error' });
       } finally {
         setOpeningConversationId(null);
       }

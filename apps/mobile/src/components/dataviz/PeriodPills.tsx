@@ -1,8 +1,8 @@
 // CP-N4.1 — Pílulas de escolha única (o período do Progresso). A opção do Pro
 // mostra um cadeado, mas continua tocável: ela abre o exemplo bloqueado.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
+import { AppIcon } from '../surface/icons';
 
 import { useColors } from '../../hooks/useColors';
 
@@ -52,7 +52,7 @@ export function PeriodPills<T extends string | number>({
               { borderColor: palette.cardBorder, backgroundColor: selected ? palette.pillSelected : palette.card },
             ]}
           >
-            {option.locked ? <Ionicons name="lock-closed" size={sizes.iconXs} color={color} /> : null}
+            {option.locked ? <AppIcon name="lock" size={sizes.iconXs} color={color} /> : null}
             <Text style={[styles.label, { color }]} numberOfLines={1}>
               {option.label}
             </Text>

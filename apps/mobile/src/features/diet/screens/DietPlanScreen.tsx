@@ -234,7 +234,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
         }
         case 'error':
           if (handleProRequiredError(outcome.error)) return;
-          showToast(t(outcome.error.translationKey));
+          showToast({ message: t(outcome.error.translationKey), tone: 'error' });
           return;
       }
     },
@@ -318,7 +318,7 @@ export function DietPlanScreen({ navigation }: TrackStackScreenProps<'DietPlan'>
               const serviceError = toDietServiceError(error);
               if (serviceError.isNetwork) showToast({ message: t('diet.common.needsInternet'), forceCustom: true });
               else if (serviceError.timedOut) showToast({ message: t('diet.common.saveUnconfirmed'), forceCustom: true });
-              else showToast(t(serviceError.translationKey));
+              else showToast({ message: t(serviceError.translationKey), tone: 'error' });
             },
           });
         },

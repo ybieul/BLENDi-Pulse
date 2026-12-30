@@ -33,7 +33,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/pulseAi/UsageIndicator', () => ({ UsageIndicator: () => null }));
 jest.mock('../components/pulseAi/ChatMessageSkeleton', () => ({ ChatMessageSkeleton: () => null }));
 jest.mock('../assets', () => ({ images: { blendiLogo: 1 } }));
@@ -101,7 +100,6 @@ jest.mock('../utils/toast.utils', () => ({ showToast: jest.fn() }));
 jest.mock('../components/shareCards/RecipeShareCard', () => ({ RecipeShareCard: () => null }));
 jest.mock('../components/shareCards/ShareFormatSheet', () => ({ ShareFormatSheet: () => null }));
 jest.mock('../components/shoppingList/AddToListSheet', () => ({ AddToListSheet: () => null }));
-jest.mock('../components/ui/AuthButton', () => ({ AuthButton: () => null }));
 
 jest.mock('../config/api', () => ({ api: {} }));
 jest.mock('../locales/i18n', () => ({ __esModule: true, default: { language: 'en' } }));

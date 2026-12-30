@@ -17,7 +17,7 @@
 
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors as staticColors, fonts, fontWeights, spacing } from '@blendi/shared';
+import { colors as staticColors, fonts, fontWeights, spacing, surface } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -117,7 +117,7 @@ export function MacroChips(props: MacroChipsProps) {
     row: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: isCompact ? spacing.sm : 6,
+      gap: isCompact ? spacing.sm : surface.macroChips.gap,
       justifyContent: isCompact ? 'flex-end' : 'flex-start',
     },
     chip: {
@@ -125,9 +125,9 @@ export function MacroChips(props: MacroChipsProps) {
       flexGrow: isCompact ? 0 : 1,
       flexBasis: isCompact ? 'auto' : MACRO_CHIP_MIN_WIDTH,
       alignItems: 'center',
-      borderRadius: 12,
+      borderRadius: surface.macroChips.radius,
       paddingHorizontal: isCompact ? 0 : spacing.sm,
-      paddingVertical: isCompact ? 0 : 6,
+      paddingVertical: isCompact ? 0 : surface.macroChips.paddingY,
     },
     compactChip: {
       minWidth: 0,
@@ -135,16 +135,16 @@ export function MacroChips(props: MacroChipsProps) {
     value: {
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: surface.macroChips.valueSize,
       fontWeight: fontWeights.medium,
-      lineHeight: 16,
+      lineHeight: surface.macroChips.valueLineHeight,
     },
     label: {
       color: colors.text.secondary,
       fontFamily: fonts.body,
-      fontSize: 10,
+      fontSize: surface.macroChips.labelSize,
       fontWeight: fontWeights.regular,
-      lineHeight: 13,
+      lineHeight: surface.macroChips.labelLineHeight,
     },
   });
 

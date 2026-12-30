@@ -103,7 +103,7 @@ function ListStep({ onSelect, onOpenSavedMeals }: { onSelect: (meal: SavedMealRe
       paddingVertical: spacing.md,
       justifyContent: 'center',
       borderBottomWidth: sizes.hairline,
-      borderBottomColor: colors.overlay.plum[10],
+      borderBottomColor: colors.surface.divider,
     },
     name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
     meta: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },

@@ -10,15 +10,25 @@
 //
 // Cada campo se liga à barra com `inputAccessoryViewID={keyboardAccessoryId(id)}`
 // (undefined fora do iOS). Extraída da NutritionGoalsScreen (CP-1.1.1b).
+// CP-R9 — cores da folha do tema e o rosa do destaque (paleta), altura pelo
+// alvo de toque. Mesmo comportamento.
 
-import { InputAccessoryView, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  InputAccessoryView,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
-const ACCESSORY_BAR_HEIGHT = 44;
+const ACCESSORY_BAR_HEIGHT = sizes.touchTarget;
 
 /** Valor de `inputAccessoryViewID` do campo: o id no iOS, undefined no Android. */
 export function keyboardAccessoryId(nativeID: string): string | undefined {
@@ -34,7 +44,11 @@ export interface NumericKeyboardAccessoryProps {
   onNext: () => void;
 }
 
-export function NumericKeyboardAccessory({ nativeID, isLastField, onNext }: NumericKeyboardAccessoryProps) {
+export function NumericKeyboardAccessory({
+  nativeID,
+  isLastField,
+  onNext,
+}: NumericKeyboardAccessoryProps) {
   const colors = useColors();
   const { t } = useAppTranslation();
 
@@ -49,9 +63,9 @@ export function NumericKeyboardAccessory({ nativeID, isLastField, onNext }: Nume
       justifyContent: 'flex-end',
       alignItems: 'center',
       paddingHorizontal: spacing.xl,
-      backgroundColor: colors.background.secondary,
-      borderTopWidth: 1,
-      borderTopColor: colors.overlay.plum[10],
+      backgroundColor: colors.surface.sheet,
+      borderTopWidth: sizes.hairline,
+      borderTopColor: colors.surface.divider,
     },
     button: {
       minHeight: ACCESSORY_BAR_HEIGHT,
@@ -59,7 +73,7 @@ export function NumericKeyboardAccessory({ nativeID, isLastField, onNext }: Nume
       paddingHorizontal: spacing.md,
     },
     buttonText: {
-      color: colors.brand.pulse,
+      color: colors.surface.accentText,
       fontFamily: fonts.body,
       fontSize: fontSizes.md,
       fontWeight: fontWeights.bold,

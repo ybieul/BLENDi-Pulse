@@ -17,18 +17,6 @@ jest.mock('../hooks/useAppTranslation', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
-jest.mock('../components/ui/AuthButton', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- idem
-  const { Pressable, Text } = require('react-native');
-  return {
-    AuthButton: ({ children, onPress, disabled, testID }: { children: string; onPress: () => void; disabled?: boolean; testID?: string }) => (
-      <Pressable testID={testID} onPress={disabled ? undefined : onPress} accessibilityState={{ disabled }}>
-        <Text>{children}</Text>
-      </Pressable>
-    ),
-  };
-});
 const mockShowToast = jest.fn<void, unknown[]>();
 jest.mock('../utils/toast.utils', () => ({ showToast: (...args: unknown[]) => { mockShowToast(...args); } }));
 

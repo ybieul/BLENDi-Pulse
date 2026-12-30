@@ -258,7 +258,7 @@ export function HomeScreen({ navigation }: AppTabScreenProps<'Home'>) {
     } catch (error) {
       // Antes a falha sumia calada depois da animação de "+1 copo".
       const key = error instanceof HydrationServiceError ? error.translationKey : 'errors.network.server';
-      showToast(t(key as TranslationKey));
+      showToast({ message: t(key as TranslationKey), tone: 'error' });
       return;
     }
     await invalidateAfterDiaryChange(queryClient, [ids.localDate], 'water');

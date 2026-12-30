@@ -1,15 +1,18 @@
 // CP-N2.3 — "Copiar para outro dia…" / "Copiar dia para…": lista de dias da
 // janela de registro (hoje − 30 … hoje), sem o dia de origem. Sem biblioteca
 // nova de calendário: uma lista simples, do mais novo ao mais antigo.
+// CP-R9 — partes da folha do kit (véu, alça, título), os dias num grupo do
+// kit (ListRow) e "Cancelar" no LinkButton. Mesma lista, testIDs e ações.
 
-import { Modal, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { addDays, borderRadius, fontSizes, fonts, fontWeights, spacing, type LocalDate } from '@blendi/shared';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { addDays, layoutFractions, spacing, type LocalDate } from '@blendi/shared';
 
 import { diaryDateTitle, oldestNavigableDate } from '../../features/diary/diaryDay.utils';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useDateFormat } from '../../hooks/useDateFormat';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { LinkButton, ListGroup, ListRow, SheetHandle, SheetTitle, sheetStyles } from '../surface';
 
 export interface CopyDayPickerSheetProps {
   visible: boolean;
@@ -42,22 +45,7 @@ export function CopyDayPickerSheet({ visible, today, fromDate, onPick, onClose, 
   // CP-N3.5 — aberta, o tour pausa (não fica balão por cima da folha).
   useTutorialBlockingSurface(visible);
 
-  const styles = StyleSheet.create({
-    backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay.black[45] },
-    sheet: {
-      maxHeight: '70%',
-      padding: spacing.xl,
-      gap: spacing.md,
-      borderTopLeftRadius: borderRadius.lg,
-      borderTopRightRadius: borderRadius.lg,
-      backgroundColor: colors.background.primary,
-    },
-    title: { color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
-    day: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
-    dayText: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md },
-    cancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-    cancelText: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.md },
-  });
+  const palette = colors.surface;
 
   const label = (day: LocalDate) => {
     const kind = diaryDateTitle(day, today);
@@ -68,31 +56,43 @@ export function CopyDayPickerSheet({ visible, today, fromDate, onPick, onClose, 
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="none">
-        <Pressable style={styles.sheet} onPress={() => undefined} accessibilityViewIsModal testID="copy-day-picker">
-          <Text style={styles.title} accessibilityRole="header">
-            {title ?? t('copy.pickDayTitle')}
-          </Text>
+      <View style={sheetStyles.root}>
+        <Pressable
+          style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim }]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={t('copy.cancel')}
+        />
+        <View
+          style={[sheetStyles.sheet, styles.sheet, { backgroundColor: palette.sheet, borderColor: palette.sheetBorder }]}
+          accessibilityViewIsModal
+          testID="copy-day-picker"
+        >
+          <SheetHandle />
+          <View style={styles.titleRow}>
+            <SheetTitle>{title ?? t('copy.pickDayTitle')}</SheetTitle>
+          </View>
           <ScrollView>
-            {visible
-              ? copyTargetDays(today, fromDate).map(day => (
-                  <Pressable
-                    key={day}
-                    testID={`copy-day-${day}`}
-                    accessibilityRole="button"
-                    onPress={() => onPick(day)}
-                    style={styles.day}
-                  >
-                    <Text style={styles.dayText}>{label(day)}</Text>
-                  </Pressable>
-                ))
-              : null}
+            {visible ? (
+              <ListGroup>
+                {copyTargetDays(today, fromDate).map((day, index) => (
+                  <ListRow key={day} testID={`copy-day-${day}`} title={label(day)} divider={index > 0} onPress={() => onPick(day)} />
+                ))}
+              </ListGroup>
+            ) : null}
           </ScrollView>
-          <Pressable accessibilityRole="button" onPress={onClose} style={styles.cancel}>
-            <Text style={styles.cancelText}>{t('copy.cancel')}</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
+          <View style={styles.cancel}>
+            <LinkButton label={t('copy.cancel')} tone="muted" onPress={onClose} />
+          </View>
+        </View>
+      </View>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  // Mesma altura máxima de antes (70% da tela).
+  sheet: { maxHeight: layoutFractions.copySheetMaxHeight, gap: spacing.md, paddingBottom: spacing['2xl'] },
+  titleRow: { flexDirection: 'row' },
+  cancel: { alignItems: 'center' },
+});

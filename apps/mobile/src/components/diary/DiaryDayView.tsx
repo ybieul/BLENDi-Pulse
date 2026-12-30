@@ -194,7 +194,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
     },
     onError: error => {
       const key = error instanceof HydrationServiceError ? error.translationKey : 'errors.network.server';
-      showToast({ message: t(key as TranslationKey), forceCustom: true });
+      showToast({ message: t(key as TranslationKey), forceCustom: true, tone: 'error' });
     },
   });
 
@@ -255,7 +255,7 @@ export function DiaryDayView({ today, onManageStack, onOpenPaywall = noop, onUnl
       if (context?.snapshot !== undefined) queryClient.setQueryData(supplementStackKey(localDate), context.snapshot);
       // CP-N2.3a: antes o check voltava atrás em silêncio.
       const key: TranslationKey = error instanceof SupplementStackServiceError ? error.translationKey : 'errors.network.server';
-      showToast({ message: t(key), forceCustom: true });
+      showToast({ message: t(key), forceCustom: true, tone: 'error' });
     },
     onSettled: (outcome, _error, { localDate }) => {
       // Na fila, a releitura sai quando o envio chegar (reconnectSync).

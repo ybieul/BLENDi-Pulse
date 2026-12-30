@@ -119,7 +119,7 @@ export function useSettingEdit() {
         }
       } catch (error) {
         const translationKey = axios.isAxiosError(error) ? getAxiosErrorTranslationKey(error) : 'errors.network_internal_server_error';
-        showToast(t(translationKey));
+        showToast({ message: t(translationKey), tone: 'error' });
       } finally {
         setEditingType(null);
       }

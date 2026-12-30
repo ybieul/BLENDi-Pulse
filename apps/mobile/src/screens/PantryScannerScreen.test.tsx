@@ -29,8 +29,6 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
-
 jest.mock('../components/pulseAi/RecipeCard', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- idem
   const { Text } = require('react-native');
@@ -338,7 +336,7 @@ describe('PantryScannerScreen â€” fluxo em duas etapas (CP-B7)', () => {
     );
     pressGenerate(utils);
 
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_expired'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_read_expired', tone: 'error' }));
     await waitFor(() => expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy());
   });
 
@@ -347,7 +345,7 @@ describe('PantryScannerScreen â€” fluxo em duas etapas (CP-B7)', () => {
     pressGenerate(utils);
 
     expect(mockGeneratePantry).not.toHaveBeenCalled();
-    expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_expired');
+    expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_read_expired', tone: 'error' });
     await waitFor(() => expect(utils.getByLabelText('pantryScanner.captureA11yLabel')).toBeTruthy());
   });
 });
@@ -501,7 +499,7 @@ describe('PantryScannerScreen â€” os outros estados continuam com a mensagem prÃ
     await waitFor(() => {
       expect(mockNavigateUpgrade).toHaveBeenCalledWith('Upgrade', { trigger: 'quota_exhausted' });
     });
-    expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_limit_reached');
+    expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_read_limit_reached', tone: 'error' });
     await expectBackToCameraWithoutEmptyState(utils);
   });
 
@@ -512,7 +510,7 @@ describe('PantryScannerScreen â€” os outros estados continuam com a mensagem prÃ
     );
     const utils = await renderAndRead();
     await waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_read_rate_limited');
+      expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_read_rate_limited', tone: 'error' });
     });
     expect(mockNavigateUpgrade).not.toHaveBeenCalled();
     await expectBackToCameraWithoutEmptyState(utils);
@@ -537,7 +535,7 @@ describe('PantryScannerScreen â€” os outros estados continuam com a mensagem prÃ
     );
     pressGenerate(utils);
     await waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_dietary_restriction_unmet');
+      expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_dietary_restriction_unmet', tone: 'error' });
     });
     expect(utils.getByTestId('pantry-generate-button')).toBeTruthy();
     expect(utils.queryByTestId('pantry-no-recipes')).toBeNull();
@@ -547,7 +545,7 @@ describe('PantryScannerScreen â€” os outros estados continuam com a mensagem prÃ
     mockReadPantryPhoto.mockRejectedValueOnce(new Error('Network Error'));
     const utils = await renderAndRead();
     await waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalledWith('errors.network_internal_server_error');
+      expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.network_internal_server_error', tone: 'error' });
     });
     await expectBackToCameraWithoutEmptyState(utils);
   });

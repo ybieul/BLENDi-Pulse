@@ -4,7 +4,8 @@
 // zero (falsy) como valor legítimo, vazamento de listeners e entradas enormes.
 //
 // Mesmo harness de NutritionGoalsScreen.test.tsx (tema/i18n/área segura/API/
-// toast/store mockados; React Query, AuthInput, AuthButton e SelectionCard reais).
+// toast/store mockados; React Query e os campos/botões do kit reais; CP-R9: AuthInput, AuthButton
+// e SelectionCard foram apagados).
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Keyboard, TextInput, type EmitterSubscription } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -28,8 +29,6 @@ jest.mock('../hooks/useAppTranslation', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
-
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 
 const mockApiGet = jest.fn<Promise<unknown>, unknown[]>();
 const mockApiPatch = jest.fn<Promise<unknown>, unknown[]>();

@@ -27,7 +27,7 @@ import type { NavigationProp, ParamListBase } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import { borderRadius, fontSizes, fonts, fontWeights, oldestWritableDate, sizes, spacing, surface, type LocalDate } from '@blendi/shared';
 
-import { AuroraBackground } from '../components/ui/AuroraBackground';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
 import { DiaryDayView } from '../components/diary/DiaryDayView';
 import { DiarySegmentedControl } from '../components/diary/DiarySegmentedControl';
 import { AppIcon } from '../components/surface/icons';
@@ -159,7 +159,8 @@ export function DiaryScreen({ navigation, route }: TrackStackScreenProps<'TrackM
 
   return (
     <View style={styles.root}>
-      <AuroraBackground intensity="reduced" />
+      {/* CP-R9 (decisão 2) — fundo único do redesign atrás de Dia, Progresso e Listas. */}
+      <ScreenGlow />
       <View style={styles.header}>
         <ScreenTitle title={t('track.title')} />
         <DiarySegmentedControl value={segment} onChange={handleSegment} />

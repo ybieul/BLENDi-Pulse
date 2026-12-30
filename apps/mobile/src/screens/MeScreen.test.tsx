@@ -48,7 +48,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/profile/ProfilePhoto', () => ({
   ProfilePhoto: () => null,
   cacheProfilePhoto: jest.fn(),
@@ -485,19 +484,19 @@ describe('MeScreen — foto de perfil sem permissão de galeria (CP-C3b)', () =>
   it('câmera negada: aviso de hoje e a câmera não abre', async () => {
     mockRequestCameraPermissions.mockResolvedValueOnce({ granted: false });
     chooseOnIos(0);
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(en.me.cameraPermissionDenied));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: en.me.cameraPermissionDenied, tone: 'error' }));
     expect(mockLaunchCamera).not.toHaveBeenCalled();
   });
 
   it('seletor ou câmera que falham ao abrir viram aviso de erro (sem promessa solta)', async () => {
     mockLaunchImageLibrary.mockRejectedValueOnce(new Error('picker/unavailable'));
     chooseOnIos(1);
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(en.me.photoError));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: en.me.photoError, tone: 'error' }));
 
     mockShowToast.mockReset();
     mockLaunchCamera.mockRejectedValueOnce(new Error('camera/unavailable'));
     chooseOnIos(0);
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(en.me.photoError));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: en.me.photoError, tone: 'error' }));
   });
 
   it('Android (Alert): galeria também sem pedir permissão de galeria', async () => {

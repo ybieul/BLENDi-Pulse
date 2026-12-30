@@ -5,6 +5,8 @@
     "actionRequiresConnection": "This action requires an internet connection",
     "lastUpdated": "Updated {{hours}}h ago",
     "lastUpdatedYesterday": "Updated yesterday",
+    "lastUpdatedDays_one": "Updated {{count}} day ago",
+    "lastUpdatedDays_other": "Updated {{count}} days ago",
     "daysAgoToday": "Today at {{time}}",
     "daysAgoYesterday": "Yesterday",
     "daysAgoN": "{{days}} days ago",
@@ -47,7 +49,8 @@
       }
     },
     "stepCount": "{{current}} of {{total}}",
-    "stepCountA11y": "Step {{current}} of {{total}}"
+    "stepCountA11y": "Step {{current}} of {{total}}",
+    "appName": "BLENDi Pulse"
   },
   "navigation": {
     "home": "Home",
@@ -1519,7 +1522,12 @@
     "noActiveLists": "You don't have any active shopping lists yet.",
     "addedToList": "Items added to {{listName}}",
     "savedLocally": "Saved locally — will sync when connected",
-    "syncFailedPersistent": "Couldn't sync after 3 attempts"
+    "syncFailedPersistent": "Couldn't sync after 3 attempts",
+    "optionsA11y": "Options for {{name}}",
+    "listNameLabel": "List name",
+    "itemLabel": "Item",
+    "quantityLabel": "Quantity",
+    "deleteItemA11y": "Remove {{name}}"
   },
   "track": {
     "title": "Diary",
@@ -2134,9 +2142,6 @@
     },
     "upgrade": {
       "title": "Upgrade to Pulse Pro",
-      "benefit1": "Unlimited Pulse AI queries",
-      "benefit2": "Advanced recipe customization",
-      "benefit3": "Priority feature access",
       "price": "{{monthlyPrice}} / month or {{annualPrice}} / year",
       "button": "Upgrade Now"
     },

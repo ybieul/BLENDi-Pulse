@@ -18,6 +18,9 @@
 // snap nativo alinha), o valor escolhido acompanha o onScroll (confirmar no
 // meio do embalo grava o que está no centro) e a abertura tira uma foto dos
 // valores iniciais só na transição fechado → aberto.
+// CP-R9 — aparência das folhas do kit (véu, folha, alça e sombra do tema, faixa
+// do centro na cor do bloco interno, PrimaryButton). Rodas, gestos, leitor de
+// tela, animação e testIDs iguais.
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -37,8 +40,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  borderRadius,
-  colors as staticColors,
   fonts,
   fontSizes,
   fontWeights,
@@ -46,19 +47,17 @@ import {
   layoutFractions,
   MINUTES_PER_HOUR,
   sheetMotion,
-  sizes,
   spacing,
   timeWheel,
 } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { AuthButton } from './AuthButton';
+import { PrimaryButton, SheetHandle, sheetStyles } from '../surface';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
-const BACKDROP_COLOR = staticColors.overlay.black[55];
 const ITEM_HEIGHT = timeWheel.itemHeight;
 const WHEEL_HEIGHT = ITEM_HEIGHT * timeWheel.visibleItems;
 /** Quantos itens cabem acima (e abaixo) do centro. */
@@ -177,8 +176,8 @@ function WheelColumn({ items, initialIndex, onIndexChange, accessibilityLabel, t
   const themed = StyleSheet.create({
     centerHighlight: {
       ...wheelLayout.centerHighlightBase,
-      backgroundColor: colors.overlay.plum[7],
-      borderColor: colors.overlay.plum[14],
+      backgroundColor: colors.surface.inner,
+      borderColor: colors.surface.divider,
     },
     itemText: {
       color: colors.text.primary,
@@ -369,25 +368,11 @@ export function TimeWheelSheet({
     onClose();
   }, [onConfirm, onClose]);
 
+  const palette = colors.surface;
+
   const styles = StyleSheet.create({
-    sheet: {
-      backgroundColor: colors.background.secondary,
-      borderTopLeftRadius: timeWheel.sheetRadius,
-      borderTopRightRadius: timeWheel.sheetRadius,
-      borderTopWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[10],
-      alignItems: 'center',
-      paddingTop: spacing.lg,
-      paddingHorizontal: spacing['3xl'],
-    },
-    handle: {
-      width: timeWheel.handleWidth,
-      height: timeWheel.handleHeight,
-      borderRadius: borderRadius.full,
-      backgroundColor: colors.overlay.plum[22],
-    },
     title: {
-      marginTop: spacing.xl,
+      marginTop: spacing.md,
       color: colors.text.primary,
       fontFamily: fonts.display,
       fontSize: fontSizes.lg,
@@ -411,25 +396,28 @@ export function TimeWheelSheet({
 
   return (
     <Modal transparent visible={isMounted} animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <View style={sheetLayout.modalRoot}>
+      <View style={sheetStyles.root}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('timeWheel.close')}
           onPress={onClose}
           style={StyleSheet.absoluteFillObject}
         >
-          <Animated.View style={[sheetLayout.backdrop, { opacity: backdropOpacity }]} />
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]} />
         </Pressable>
 
         <Animated.View
           style={[
-            styles.sheet,
+            sheetStyles.sheet,
+            sheetLayout.sheet,
+            { backgroundColor: palette.sheet, borderColor: palette.sheetBorder },
             { paddingBottom: Math.max(insets.bottom, spacing.xl) },
             { transform: [{ translateY }] },
           ]}
           testID="time-wheel-sheet"
+          accessibilityViewIsModal
         >
-          <View style={styles.handle} />
+          <SheetHandle />
 
           <Text style={styles.title} accessibilityRole="header">
             {title ?? t('me.notifications.timePicker.title')}
@@ -458,9 +446,11 @@ export function TimeWheelSheet({
           </View>
 
           <View style={sheetLayout.confirmButton}>
-            <AuthButton onPress={handleConfirm} testID="time-wheel-confirm">
-              {confirmLabel ?? t('me.notifications.timePicker.done')}
-            </AuthButton>
+            <PrimaryButton
+              label={confirmLabel ?? t('me.notifications.timePicker.done')}
+              onPress={handleConfirm}
+              testID="time-wheel-confirm"
+            />
           </View>
         </Animated.View>
       </View>
@@ -469,14 +459,7 @@ export function TimeWheelSheet({
 }
 
 const sheetLayout = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: BACKDROP_COLOR,
-  },
+  sheet: { alignItems: 'center' },
   wheelsRow: {
     flexDirection: 'row',
     alignItems: 'center',

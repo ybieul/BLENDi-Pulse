@@ -8,15 +8,18 @@
 // Ação que sai da folha (Alert, navegação, paywall): use useRunAfterSheetClose
 // — ela roda DEPOIS que a folha terminou de descer (onDismiss no iOS; senão
 // SHEET_CLOSE_MS), não no mesmo toque que a fecha (M3).
+// CP-R9 — aparência das folhas do kit (alça, título, fechar de 44 pt, véu e
+// cores do tema, sombra). Modal, teclado, título mantido ao descer, testIDs e
+// rótulos iguais.
 
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSizes, fonts, fontWeights, layoutFractions, sizes, spacing } from '@blendi/shared';
+import { layoutFractions, spacing } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
+import { IconButton, SheetHandle, SheetTitle, sheetStyles } from '../../../components/surface';
 import { SHEET_CLOSE_MS } from '../../../utils/sheetTiming';
 import { useTutorialBlockingSurface } from '../../tutorial/useTutorialBlockingSurface';
 
@@ -81,61 +84,48 @@ export function DietSheet({ visible, onClose, title, children, footer, onDismiss
   const lastTitle = useRef(title);
   if (visible) lastTitle.current = title;
 
-  const styles = StyleSheet.create({
-    root: { flex: 1, justifyContent: 'flex-end' },
-    backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.overlay.black[45] },
-    sheet: {
-      maxHeight: layoutFractions.sheetMaxHeight,
-      borderTopLeftRadius: borderRadius.lg,
-      borderTopRightRadius: borderRadius.lg,
-      backgroundColor: colors.background.primary,
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[10],
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingTop: spacing.xl,
-      paddingHorizontal: spacing.xl,
-    },
-    title: { flex: 1, color: colors.text.primary, fontFamily: fonts.display, fontSize: fontSizes.xl, fontWeight: fontWeights.bold },
-    close: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },
-    content: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, paddingBottom: spacing['3xl'] },
-    footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: insets.bottom + spacing.xl },
-  });
+  const palette = colors.surface;
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={onDismiss} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={sheetStyles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable
-          style={styles.backdrop}
+          style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim }]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('diet.common.close')}
           testID={`${testID}-backdrop`}
         />
-        <View style={styles.sheet} testID={testID} accessibilityViewIsModal>
+        <View
+          style={[sheetStyles.sheet, styles.sheet, { backgroundColor: palette.sheet, borderColor: palette.sheetBorder }]}
+          testID={testID}
+          accessibilityViewIsModal
+        >
+          <SheetHandle />
           <View style={styles.header}>
-            <Text style={styles.title} accessibilityRole="header">
-              {lastTitle.current}
-            </Text>
-            <Pressable
-              testID={`${testID}-close`}
-              accessibilityRole="button"
+            <SheetTitle>{lastTitle.current}</SheetTitle>
+            <IconButton
+              icon="close"
+              variant="ghost"
               accessibilityLabel={t('diet.common.close')}
               onPress={onClose}
-              style={styles.close}
-            >
-              <Ionicons name="close" size={sizes.iconLg} color={colors.text.primary} />
-            </Pressable>
+              testID={`${testID}-close`}
+            />
           </View>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
+          {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.xl }]}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  // O respiro de baixo fica no conteúdo e no rodapé (o rodapé soma a área segura).
+  sheet: { maxHeight: layoutFractions.sheetMaxHeight, paddingBottom: 0 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  content: { paddingTop: spacing.lg, paddingBottom: spacing['3xl'] },
+  footer: { paddingTop: spacing.md },
+});

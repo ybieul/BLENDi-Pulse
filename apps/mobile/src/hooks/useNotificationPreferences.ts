@@ -112,7 +112,7 @@ export function useNotificationPreferences() {
         updateUserProfile({ notificationPreferences: context.previousPreferences });
       }
 
-      showToast(t(getErrorTranslationKey(error)));
+      showToast({ message: t(getErrorTranslationKey(error)), tone: 'error' });
     },
   });
 
@@ -136,7 +136,7 @@ export function useNotificationPreferences() {
         updateUserProfile({ dailyPulseTime: context.previousDailyPulseTime });
       }
 
-      showToast(t(getErrorTranslationKey(error)));
+      showToast({ message: t(getErrorTranslationKey(error)), tone: 'error' });
     },
   });
 

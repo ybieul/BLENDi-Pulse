@@ -10,8 +10,8 @@
 // da pessoa (ex.: pasta de amendoim) não aparece.
 //
 // CP-R2: folha do kit (SheetFrame), exemplos em linhas tocáveis do kit e os
-// avisos em blocos internos. A moldura antiga (HowToUseSheetFrame) ficou só
-// para a folha da receita do dia na Home (rodada 1, sem mudança).
+// avisos em blocos internos. (CP-R9: a moldura antiga, HowToUseSheetFrame,
+// saiu com a folha da receita do dia passando ao SheetFrame.)
 
 import { StyleSheet, Text, View } from 'react-native';
 import { fontWeights, fonts, spacing, surface } from '@blendi/shared';

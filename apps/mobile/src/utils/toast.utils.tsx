@@ -1,25 +1,35 @@
+// Toast do topo do app (um por vez): mensagem, título e ação opcionais,
+// some sozinho (ou fica, com duration null) e é anunciado ao leitor de tela.
+//
+// CP-R9 — visual do kit: cartão na cor da folha do tema (claro e escuro, com o
+// contraste testado em surfaceTokens.test.ts), borda e sombra da folha e a
+// ação no botão compacto do kit. Antes era um cartão avermelhado fixo para
+// todo aviso, inclusive os de sucesso. Tempos, posição, fila e anúncio iguais
+// (announceForAccessibility nos dois sistemas; sem região viva para não falar
+// duas vezes no Android).
+// CP-R9 (ajustes) — tom do toast (ToastPayload.tone): 'error' e 'success'
+// ganham ícone e borda da paleta (vermelho e verde dos tons, contraste testado
+// nos dois temas); 'default' fica como estava.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { borderRadius, colors, fontSizes, fonts, shadows, spacing } from '@blendi/shared';
+import { fontSizes, fonts, lineHeights, sizes, spacing, surface, surfaceShadows } from '@blendi/shared';
 
-import { subscribeToToastDismissals, subscribeToToasts, type ToastPayload } from './toast.events';
+import { CompactButton } from '../components/surface/Buttons';
+import { AppIcon, type AppIconName } from '../components/surface/icons';
+import { useColors } from '../hooks/useColors';
+import { subscribeToToastDismissals, subscribeToToasts, type ToastPayload, type ToastTone } from './toast.events';
 
-export { showPersistentToast, showToast } from './toast.events';
+export { showPersistentToast, showToast, type ToastTone } from './toast.events';
 
-const IOS_TOAST_ENTRY_OFFSET = -12;
-const IOS_TOAST_BORDER_COLOR = colors.decorative.toastBorder;
-const IOS_TOAST_BACKGROUND_COLOR = colors.decorative.toastBackground;
-const TOAST_ACTION_BACKGROUND_COLOR = colors.brand.pulse;
+const TONE_ICON: Record<Exclude<ToastTone, 'default'>, AppIconName> = { error: 'error', success: 'checkCircle' };
+
+const motion = surface.motion;
+const IOS_TOAST_ENTRY_OFFSET = motion.toastEntryOffset;
 
 export function ToastViewport() {
+  const colors = useColors();
+  const palette = colors.surface;
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<ToastPayload | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
@@ -32,12 +42,12 @@ export function ToastViewport() {
       Animated.parallel([
         Animated.timing(opacity, {
           toValue: 0,
-          duration: 180,
+          duration: motion.toastMs,
           useNativeDriver: true,
         }),
         Animated.timing(translateY, {
           toValue: IOS_TOAST_ENTRY_OFFSET,
-          duration: 180,
+          duration: motion.toastMs,
           useNativeDriver: true,
         }),
       ]).start(({ finished }) => {
@@ -78,12 +88,12 @@ export function ToastViewport() {
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 180,
+        duration: motion.toastMs,
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: 0,
-        duration: 180,
+        duration: motion.toastMs,
         useNativeDriver: true,
       }),
     ]).start();
@@ -105,6 +115,9 @@ export function ToastViewport() {
     return null;
   }
 
+  const toneColor =
+    toast.tone === 'error' ? palette.tones.red.fg : toast.tone === 'success' ? palette.tones.green.fg : null;
+
   const handleActionPress = () => {
     toast.action?.onPress();
     dismissToast(toast.id);
@@ -123,26 +136,28 @@ export function ToastViewport() {
       <Pressable onPress={handleToastPress}>
         <Animated.View
           pointerEvents={toast.action || toast.dismissOnPress ? 'auto' : 'none'}
-        style={[
-          styles.toast,
-          {
-            opacity,
-            transform: [{ translateY }],
-          },
-        ]}
+          style={[
+            styles.toast,
+            { backgroundColor: palette.sheet, borderColor: toneColor ?? palette.sheetBorder },
+            { opacity, transform: [{ translateY }] },
+          ]}
+          testID="toast"
         >
-          {toast.title ? <Text style={styles.toastTitle}>{toast.title}</Text> : null}
-          <Text style={styles.toastText}>{toast.message}</Text>
+          <View style={styles.body}>
+            {toneColor && toast.tone !== 'default' ? (
+              <View testID={`toast-icon-${toast.tone}`}>
+                <AppIcon name={TONE_ICON[toast.tone]} size={sizes.iconSm} color={toneColor} />
+              </View>
+            ) : null}
+            <View style={styles.texts}>
+              {toast.title ? <Text style={[styles.toastTitle, { color: colors.text.primary }]}>{toast.title}</Text> : null}
+              <Text style={[styles.toastText, { color: colors.text.primary }]}>{toast.message}</Text>
+            </View>
+          </View>
           {toast.action ? (
-            <Pressable
-              onPress={handleActionPress}
-              style={styles.actionButton}
-              accessibilityRole="button"
-              accessibilityLabel={toast.action.label}
-              hitSlop={8}
-            >
-              <Text style={styles.actionButtonText}>{toast.action.label}</Text>
-            </Pressable>
+            <View style={styles.action}>
+              <CompactButton label={toast.action.label} onPress={handleActionPress} />
+            </View>
           ) : null}
         </Animated.View>
       </Pressable>
@@ -155,47 +170,26 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.lg,
     right: spacing.lg,
-    zIndex: 200,
+    zIndex: surface.layers.toast,
   },
   toast: {
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: IOS_TOAST_BORDER_COLOR,
-    backgroundColor: IOS_TOAST_BACKGROUND_COLOR,
+    borderRadius: surface.inner.radius,
+    borderWidth: sizes.hairline,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    shadowColor: shadows.high.shadowColor,
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    shadowOffset: {
-      width: 0,
-      height: 8,
-    },
+    ...surfaceShadows.toast,
   },
+  body: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  texts: { flex: 1 },
   toastTitle: {
-    color: colors.text.inverse,
     fontFamily: fonts.display,
     fontSize: fontSizes.md,
     marginBottom: spacing.xs,
   },
   toastText: {
-    color: colors.text.inverse,
     fontFamily: fonts.body,
     fontSize: fontSizes.sm,
-    lineHeight: 20,
+    lineHeight: fontSizes.sm * lineHeights.normal,
   },
-  actionButton: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
-    backgroundColor: TOAST_ACTION_BACKGROUND_COLOR,
-  },
-  actionButtonText: {
-    color: colors.text.inverse,
-    fontFamily: fonts.body,
-    fontSize: fontSizes.sm,
-    lineHeight: 18,
-  },
+  action: { alignItems: 'flex-start', marginTop: spacing.md },
 });

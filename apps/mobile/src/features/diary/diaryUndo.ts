@@ -139,6 +139,7 @@ async function commit(entry: PendingDeletion): Promise<void> {
     // volta e o aviso diz por quê.
     const offline = classifyQueueError(error).kind === 'network';
     showToast({
+      tone: 'error',
       message: String(i18n.t(offline ? 'diary.needsInternet' : 'diary.deleteFailed')),
       duration: FAILURE_TOAST_MS,
       forceCustom: true,

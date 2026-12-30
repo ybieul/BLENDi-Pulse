@@ -1,7 +1,6 @@
 // CP-N4.1 — Estados do Progresso: esqueleto no formato das seções, erro com
 // tentar de novo, vazio com convite e o aviso de dado guardado.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
   borderRadius,
   dataviz,
@@ -11,6 +10,7 @@ import {
   sizes,
   spacing,
 } from '@blendi/shared';
+import { AppIcon } from '../../components/surface/icons';
 
 import { SkeletonLoader } from '../../components/ui';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
@@ -29,7 +29,7 @@ export function ProgressError({ message, onRetry, testID }: { message: string; o
   const { t } = useAppTranslation();
   return (
     <View style={[useCardStyle(), styles.centered]} testID={testID}>
-      <Ionicons name="alert-circle-outline" size={sizes.iconLg} color={colors.dataviz.textAbove} />
+      <AppIcon name="alert" size={sizes.iconLg} color={colors.dataviz.textAbove} />
       <Text style={[styles.message, { color: colors.text.secondary }]}>{message}</Text>
       <Pressable accessibilityRole="button" onPress={onRetry} style={[styles.button, { borderColor: colors.dataviz.emptyStroke }]}>
         <Text style={[styles.buttonText, { color: colors.text.primary }]}>{t('common.actions.retry')}</Text>
@@ -44,7 +44,7 @@ export function ProgressEmpty({ onRegister }: { onRegister: () => void }) {
   const { t } = useAppTranslation();
   return (
     <View style={[useCardStyle(), styles.centered]} testID="progress-empty">
-      <Ionicons name="sparkles-outline" size={sizes.iconXl} color={colors.brand.pulse} />
+      <AppIcon name="topicPulseAi" size={sizes.iconXl} color={colors.brand.pulse} />
       <Text style={[styles.title, { color: colors.text.primary }]} accessibilityRole="header">
         {t('progress.empty.title')}
       </Text>
@@ -66,7 +66,7 @@ export function SavedNotice({ text }: { text: string }) {
   const colors = useColors();
   return (
     <View style={styles.notice} testID="progress-saved-notice">
-      <Ionicons name="cloud-offline-outline" size={sizes.iconSm} color={colors.text.secondary} />
+      <AppIcon name="offline" size={sizes.iconSm} color={colors.text.secondary} />
       <Text style={[styles.noticeText, { color: colors.text.secondary }]}>{text}</Text>
     </View>
   );

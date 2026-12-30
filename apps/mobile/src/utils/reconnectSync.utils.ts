@@ -442,6 +442,7 @@ async function sendWithRateLimit(
           // CP-N1.2: o servidor recusou de vez — sai com um aviso, e o resto segue.
           removePendingLog(item.localId);
           showToast({
+            tone: 'error',
             message: getPermanentFailureMessage(item, classified.translationKey, classified.apiCode),
             duration: PERMANENT_FAILURE_TOAST_DURATION_MS,
           });
@@ -453,7 +454,7 @@ async function sendWithRateLimit(
           const nextAttemptCount = item.attemptCount + 1;
           if (nextAttemptCount >= QUEUE_MAX_SERVER_ATTEMPTS) {
             removePendingLog(item.localId);
-            showPersistentToast(getSyncFailureMessage(item), buildRetryAction(item, ownerId));
+            showPersistentToast(getSyncFailureMessage(item), buildRetryAction(item, ownerId), { tone: 'error' });
             return 'dropped';
           }
           setPendingLogAttemptCount(item.localId, nextAttemptCount);
@@ -545,6 +546,7 @@ async function syncDirtyShoppingLists(queryClient: QueryClient): Promise<void> {
         showPersistentToast(
           getShoppingListSyncFailureMessage(shoppingList),
           buildShoppingListRetryAction(listId),
+          { tone: 'error' },
         );
         continue;
       }

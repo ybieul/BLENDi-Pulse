@@ -116,7 +116,7 @@ export function QuickLogForm({ clientRequestId, localDate, initialMealSlot, onDo
       const text = t(toNutritionServiceError(error).translationKey);
       // Folha já fechada: só aí o toast aparece.
       if (mountedRef.current) setMessage(text);
-      else showToast({ message: text, forceCustom: true });
+      else showToast({ message: text, forceCustom: true, tone: 'error' });
       // Só a falha destrava: gravado, um toque na folha descendo não reenvia.
       savingRef.current = false;
       if (mountedRef.current) setIsSaving(false);

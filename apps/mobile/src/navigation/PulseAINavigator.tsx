@@ -2,10 +2,13 @@
 // Pilha do Pulse AI. CP-D2: a primeira tela são as abas do topo ("Pulse AI" |
 // "Pantry Scanner", PulseAITabNavigator); Favoritos e Histórico abrem por
 // cima delas, como antes.
-// CP-D2a: a Aurora fica atrás do navegador inteiro (seletor + telas); as
+// CP-D2a: um fundo só atrás do navegador inteiro (seletor + telas); as
 // duas telas e o seletor são transparentes.
+// CP-R9 (decisão 2): a Aurora saiu; o fundo é o do tema com o brilho do kit
+// (ScreenGlow), como nas outras telas. A Aurora fica só nos compartilháveis.
 
 import { useCallback } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { PulseAIScreen } from '../screens/PulseAIScreen';
@@ -13,7 +16,8 @@ import { FavoritesListScreen as FavoritesScreen } from '../screens/FavoritesList
 import { PantryScannerScreen } from '../screens/PantryScannerScreen';
 import { ConversationHistoryScreen } from '../screens/ConversationHistoryScreen';
 import { PulseAITabBar, type PulseAITabKey } from '../components/pulseAi/PulseAITabBar';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { useColors } from '../hooks/useColors';
 import { usePantryScanStatus } from '../hooks/usePantryScanStatus';
 import { createPulseAITabNavigator, type PulseAITabBarRenderProps } from './PulseAITabNavigator';
 import type { PulseAIStackParamList, PulseAITabParamList } from './types';
@@ -55,8 +59,17 @@ function renderTabBar(props: PulseAITabBarRenderProps) {
   return <PulseAITabBarConnected {...props} />;
 }
 
+function PulseAIBackground() {
+  const colors = useColors();
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background.primary }]}>
+      <ScreenGlow />
+    </View>
+  );
+}
+
 function renderBackground() {
-  return <AuroraBackground intensity="reduced" />;
+  return <PulseAIBackground />;
 }
 
 function PulseAITabs() {

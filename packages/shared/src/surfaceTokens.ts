@@ -55,6 +55,12 @@ export interface SurfacePalette {
   sheetTileBorder: string;
   /** Véu atrás da folha. */
   dim: string;
+  /** CP-R9 — véu do tutorial em volta do recorte (mais fechado que o da folha; mesmos valores de antes). */
+  tutorialDim: string;
+  /** CP-R9 — faixa "Sem conexão" / "Conectado de novo" no topo, e o texto dela. */
+  bannerOffline: string;
+  bannerOnline: string;
+  bannerText: string;
   /** Contorno tracejado (Planejado, "Copiar o dia", "+ Adicionar refeição"). */
   dashed: string;
   /** Texto apagado (metadados, aba inativa) — ≥ 4,5:1 sobre o fundo e o card. */
@@ -302,6 +308,10 @@ export const darkSurface: SurfacePalette = {
   sheetTile: 'rgba(18,6,16,0.22)',
   sheetTileBorder: 'rgba(255,255,255,0.05)',
   dim: 'rgba(18,6,16,0.62)',
+  tutorialDim: 'rgba(0,0,0,0.82)',
+  bannerOffline: '#b42318',
+  bannerOnline: '#15803d',
+  bannerText: '#ffffff',
   dashed: '#a888a5',
   textMuted: '#bfa3bc',
   hero: { colors: ['#6a2e64', '#46203f', '#3d1f3b'], locations: [0, 0.55, 1] },
@@ -365,6 +375,10 @@ export const lightSurface: SurfacePalette = {
   sheetTile: '#f6f3f6',
   sheetTileBorder: 'rgba(43,20,41,0.08)',
   dim: 'rgba(43,20,41,0.38)',
+  tutorialDim: 'rgba(0,0,0,0.55)',
+  bannerOffline: '#b42318',
+  bannerOnline: '#15803d',
+  bannerText: '#ffffff',
   dashed: '#9b7d97',
   textMuted: '#7a5c76',
   hero: { colors: ['#9a4893', '#6e2f69', '#4f2a4d'], locations: [0, 0.6, 1] },
@@ -663,6 +677,53 @@ export const surface = {
   /** CP-R2 — folhas com campo (editar ajuste, excluir conta): altura máxima
    *  como fração da janela, para o teclado (mesmo valor de antes). */
   formSheet: { maxHeightRatio: 0.86 },
+  /** CP-R9 — camadas por cima do app (toast < faixa de conexão < tutorial; mesmos valores de antes). */
+  layers: { toast: 200, banner: 999, missionToast: 999, tutorial: 1000 },
+  /** CP-R9 — avisos: faixa de conexão, toast da missão (distância do topo) e
+   *  o balão do tutorial (altura antes de medir, contorno do recorte). */
+  notice: { bannerHeight: 36, missionToastTop: 60, balloonDefaultHeight: 200, balloonBodyLineHeight: 21, spotlightStroke: 2 },
+  /** CP-R9 — detalhe da receita do dia (Home): número do passo (mesma medida de antes). */
+  recipeDetail: { stepNumber: 24 },
+  /** CP-R9 — listas de compras: esqueleto dos cartões e das linhas (mesmas
+   *  medidas de antes), campo da quantidade no rodapé do detalhe, folha de
+   *  escolher a lista e a lista arquivada esmaecida. */
+  shoppingList: {
+    skeletonCards: 3,
+    cardSkeletonHeight: 96,
+    rowSkeletonHeight: 60,
+    quantityWidth: 96,
+    sheetMaxHeightRatio: 0.82,
+    archivedOpacity: 0.65,
+  },
+  /** CP-R9 — SkeletonLoader: os padrões das variantes, o pulso (ciclo e
+   *  opacidade mínima) e as composições (receita, mensagem do chat, perfil).
+   *  Os mesmos valores de antes. */
+  skeleton: {
+    cycleMs: 1200,
+    minOpacity: 0.3,
+    lineHeight: 14,
+    circleSize: 40,
+    cardHeight: 200,
+    inputHeight: 48,
+    recipeTitleHeight: 18,
+    recipeLineHeight: 13,
+    chatAvatar: 32,
+    profileAvatar: 80,
+    profileNameHeight: 20,
+    widths: {
+      recipeTitle: '65%',
+      recipeLines: ['80%', '60%', '72%'],
+      chatSecondLine: '70%',
+      profileName: '50%',
+      profileSubtitle: '38%',
+    },
+  },
+  /** CP-R9 — MacroChips (receitas e favoritos): canto, espaços e o tipo do
+   *  valor e do rótulo. Os mesmos valores de antes (desenho igual). */
+  macroChips: { radius: 12, paddingY: 6, gap: 6, valueSize: 12, valueLineHeight: 16, labelSize: 10, labelLineHeight: 13 },
+  /** CP-R9 — GoalRing (Home): separador "/", meta e rótulo embaixo. Os mesmos
+   *  valores de antes (desenho igual). */
+  goalRing: { separatorMarginX: 2, targetOpacity: 0.9, labelMarginTop: 2, labelSize: 11 },
   /** CP-R2 — folha do nível (Home e Perfil): número grande e a barra. */
   levelSheet: { number: 52, numberLineHeight: 58, numberLetterSpacing: -3, barHeight: 8 },
   /** CP-R2 — folha da conquista: medalha grande e a barra até a próxima faixa. */
@@ -792,6 +853,28 @@ export const surface = {
     sheetOutMs: 180,
     sheetSlideOutMs: 220,
     sheetSpring: { stiffness: 220, damping: 26, mass: 0.9 },
+    /** CP-R9 — toast do topo: entra e sai em fade + subida curta (mesmos valores de antes). */
+    toastMs: 180,
+    toastEntryOffset: -12,
+    /** CP-R9 (ajustes) — tempo na tela do toast de notificação recebida com o app aberto (App.tsx; mesmo valor de antes). */
+    notificationToastMs: 4000,
+    /** CP-R9 — faixa de conexão: desce com mola e some 2,5 s depois de voltar (mesmos valores de antes). */
+    bannerSpring: { tension: 80, friction: 10 },
+    bannerFadeMs: 180,
+    bannerHideMs: 300,
+    bannerVisibleMs: 2500,
+    /** CP-R9 — "Missão concluída · +XP": entra, fica 2 s e sai (mesmos valores de antes). */
+    missionToastInMs: 250,
+    missionToastVisibleMs: 2000,
+    missionToastOutMs: 200,
+    missionToastOffset: -20,
+    /** CP-R9 — balão do tutorial: o recorte anda, o balão aparece e o leitor vai ao texto (mesmos valores de antes). */
+    tutorialMoveMs: 260,
+    tutorialFadeMs: 180,
+    tutorialFocusDelayMs: 250,
+    /** CP-R9 — esqueleto que pulsa enquanto carrega (lista de compras; mesmos valores de antes). */
+    skeletonPulseMs: 700,
+    skeletonPulseFrom: 0.55,
     /** Avaliação do blend: a estrela tocada pula (mesmos valores de antes). */
     starScale: 1.3,
     starSpringUp: { stiffness: 300, damping: 12, mass: 0.45 },
@@ -850,6 +933,13 @@ export const surfaceShadows = {
     elevation: 4,
   },
   /** Folha de baixo para cima. */
+  /** CP-R9 — toast do topo: sombra para baixo (mesmos valores de antes; sem elevation, como antes). */
+  toast: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+  },
   sheet: {
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -20 },

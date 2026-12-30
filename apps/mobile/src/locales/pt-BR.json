@@ -5,6 +5,8 @@
     "actionRequiresConnection": "Esta ação requer conexão com a internet",
     "lastUpdated": "Atualizado há {{hours}}h",
     "lastUpdatedYesterday": "Atualizado ontem",
+    "lastUpdatedDays_one": "Atualizado há {{count}} dia",
+    "lastUpdatedDays_other": "Atualizado há {{count}} dias",
     "daysAgoToday": "Hoje às {{time}}",
     "daysAgoYesterday": "Ontem",
     "daysAgoN": "Há {{days}} dias",
@@ -47,7 +49,8 @@
       }
     },
     "stepCount": "{{current}} de {{total}}",
-    "stepCountA11y": "Passo {{current}} de {{total}}"
+    "stepCountA11y": "Passo {{current}} de {{total}}",
+    "appName": "BLENDi Pulse"
   },
   "navigation": {
     "home": "Início",
@@ -1519,7 +1522,12 @@
     "noActiveLists": "Você ainda não tem listas de compras ativas.",
     "addedToList": "Itens adicionados a {{listName}}",
     "savedLocally": "Salvo localmente — será sincronizado com conexão",
-    "syncFailedPersistent": "Não foi possível sincronizar após 3 tentativas"
+    "syncFailedPersistent": "Não foi possível sincronizar após 3 tentativas",
+    "optionsA11y": "Opções da lista {{name}}",
+    "listNameLabel": "Nome da lista",
+    "itemLabel": "Item",
+    "quantityLabel": "Quantidade",
+    "deleteItemA11y": "Remover {{name}}"
   },
   "track": {
     "title": "Diário",
@@ -2134,9 +2142,6 @@
     },
     "upgrade": {
       "title": "Assinar Pulse Pro",
-      "benefit1": "Consultas ilimitadas ao Pulse AI",
-      "benefit2": "Personalização avançada de receitas",
-      "benefit3": "Acesso prioritário a novidades",
       "price": "{{monthlyPrice}} / mês ou {{annualPrice}} / ano",
       "button": "Assinar Agora"
     },

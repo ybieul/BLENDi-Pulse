@@ -11,9 +11,10 @@
 // Toda ação roda DEPOIS de a folha fechar (M11/M3: toast, paywall e
 // navegação não podem disputar a tela com o Modal descendo — iOS).
 // useTutorialBlockingSurface vem do DietSheet; nunca abre Modal sobre Modal.
+// CP-R9 — ícones pelo mapa e cores da paleta (o resto já vinha do kit pelos
+// estilos da dieta). Mesmas ações, rótulos e testIDs.
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
   DIET_PORTION_FRACTIONS,
   DIET_PORTION_FULL,
@@ -26,6 +27,7 @@ import {
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietSheet, useRunAfterSheetClose } from '../components/DietSheet';
 import { NutrientTotalsRow } from '../components/NutrientTotalsRow';
 import { useDietFormStyles } from '../components/useDietFormStyles';
@@ -95,11 +97,7 @@ export function DietMarkSheet({
         <View style={styles.body}>
           {mark ? (
             <View style={styles.state} testID={`${testID}-state`}>
-              <Ionicons
-                name={mark.status === 'skipped' ? 'remove-circle-outline' : 'checkmark-circle'}
-                size={sizes.iconSm}
-                color={colors.brand.pulse}
-              />
+              <AppIcon name={mark.status === 'skipped' ? 'skipped' : 'checkCircle'} size={sizes.iconSm} color={colors.surface.accentText} />
               <Text style={form.note}>{texts.markStateText(view, mark)}</Text>
             </View>
           ) : null}
@@ -163,10 +161,10 @@ export function DietMarkSheet({
                       style={[form.chip, selected && form.chipSelected]}
                     >
                       {option.markable ? null : (
-                        <Ionicons
-                          name="lock-closed"
+                        <AppIcon
+                          name="lock"
                           size={sizes.iconXs}
-                          color={selected ? colors.text.inverse : colors.brand.pulse}
+                          color={selected ? colors.surface.pillOnText : colors.surface.accentText}
                           testID={`${testID}-option-${option.label}-lock`}
                         />
                       )}

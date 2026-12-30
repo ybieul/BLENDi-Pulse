@@ -1,17 +1,24 @@
-// CP-R1 (decisão 6) — Guarda do redesign (rodadas 1 a 3). Nada escrito à mão
-// nas telas redesenhadas. Dois níveis, como a guarda do bloco 4
-// (progress/progress.guard.test.ts):
-// • KIT (arquivos novos): nenhum número além de 0, 1 e 2 e nenhuma cor;
-// • TELAS (arquivos redesenhados): nenhuma medida de layout nem cor.
+// CP-R1 (decisão 6) — Guarda do redesign. Nada escrito à mão nas telas.
+// Dois níveis, como a guarda do bloco 4 (progress/progress.guard.test.ts):
+// • KIT (components/surface): nenhum número além de 0, 1 e 2 e nenhuma cor;
+// • TELAS (o resto do app): nenhuma medida de layout nem cor.
 // Nos dois: nenhum texto visível fora do i18n, nenhum ícone fora do mapa
 // (components/surface/icons.tsx), nenhum fontFamily com nome de chave
-// ('Syne_800ExtraBold') e nenhum fontWeight sem fontFamily no mesmo estilo.
+// ('Syne_800ExtraBold'), nenhum fontWeight sem fontFamily no mesmo estilo e
+// nenhum botão só com ícone sem accessibilityLabel.
 //
-// LISTA ÚNICA: as rodadas 2 e 3 só ACRESCENTAM arquivos aqui.
+// CP-R9 (decisão 4) — a guarda vale por PASTA para o app inteiro: todo
+// .ts/.tsx de apps/mobile/src, menos components/shareCards (bloco 8, com a
+// ShareFormatSheet), testes, testUtils e __mocks__, mais o apps/mobile/App.tsx. O bloco 4 também passa
+// por aqui (e continua com a guarda própria). As rodadas 1 a 3 mantinham uma
+// lista de arquivos; ela virou REDESIGN_EXCEPTIONS (vazia: nenhum arquivo do
+// app precisou de exceção no fechamento). Pasta nova no topo de
+// apps/mobile/src falha até entrar em COVERED_DIRS (ou, justificada, em
+// EXCLUDED_DIRS).
 // Rodar com: pnpm --filter @blendi/shared test
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, normalize, relative } from 'node:path';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import * as ts from 'typescript';
 
@@ -24,146 +31,39 @@ export const REDESIGN_KIT_DIRS = [`${MOBILE}/components/surface`];
 /** Arquivos novos fora das pastas do kit (mesma regra do kit). */
 export const REDESIGN_KIT_FILES: string[] = [];
 
-/** Telas e componentes redesenhados, por rodada. */
-export const REDESIGN_SCREEN_FILES: string[] = [
-  // ── Rodada 1 · Fase 1 (Home) ──
-  `${MOBILE}/screens/HomeScreen.tsx`,
-  `${MOBILE}/components/home/HomeGreetingHeader.tsx`,
-  `${MOBILE}/components/home/QuickActionTrigger.tsx`,
-  `${MOBILE}/components/home/GoalRingsSection.tsx`,
-  `${MOBILE}/components/home/StreakBadge.tsx`,
-  `${MOBILE}/components/home/QuickProtocolCards.tsx`,
-  `${MOBILE}/components/home/DailyRecipeCard.tsx`,
-  `${MOBILE}/components/home/PantryFridgeCard.tsx`,
-  `${MOBILE}/components/missions/MissionCard.tsx`,
-  `${MOBILE}/features/diet/today/TodayCard.tsx`,
-  `${MOBILE}/navigation/AppNavigator.tsx`,
-  // ── Rodada 1 · Fase 2 (Diário e "+") ──
-  `${MOBILE}/features/register/RegisterMenu.tsx`,
-  `${MOBILE}/features/register/RegisterSheet.tsx`,
-  `${MOBILE}/features/register/useRegisterFormStyles.ts`,
-  `${MOBILE}/screens/DiaryScreen.tsx`,
-  `${MOBILE}/components/diary/DiarySegmentedControl.tsx`,
-  `${MOBILE}/components/diary/DiaryDateNavigator.tsx`,
-  `${MOBILE}/components/diary/DiarySummaryCard.tsx`,
-  `${MOBILE}/components/diary/SameAsYesterdayCard.tsx`,
-  `${MOBILE}/components/diary/DiaryMealsSection.tsx`,
-  `${MOBILE}/components/diary/DiaryWaterEntries.tsx`,
-  `${MOBILE}/components/diary/SwipeToDeleteRow.tsx`,
-  `${MOBILE}/components/diary/DiaryDayView.tsx`,
-  `${MOBILE}/components/diary/DiaryEditSheet.tsx`,
-  `${MOBILE}/components/track/HydrationSection.tsx`,
-  `${MOBILE}/components/track/MyStackSection.tsx`,
-  `${MOBILE}/components/track/SupplementCheckItem.tsx`,
-  // ── Rodada 1 · Fase 3 (Minha dieta, Editor, Metas) ──
-  `${MOBILE}/features/diet/screens/DietPlanScreen.tsx`,
-  `${MOBILE}/features/diet/screens/DietMealEditorScreen.tsx`,
-  `${MOBILE}/features/diet/components/DietScreenHeader.tsx`,
-  `${MOBILE}/features/diet/components/useDietFormStyles.ts`,
-  `${MOBILE}/features/diet/components/NutrientTotalsRow.tsx`,
-  `${MOBILE}/features/diet/components/DietItemsEditor.tsx`,
-  `${MOBILE}/screens/NutritionGoalsScreen.tsx`,
-  `${MOBILE}/features/targets/components/TargetModeSelector.tsx`,
-  `${MOBILE}/features/targets/components/DietTargetsPanel.tsx`,
-  `${MOBILE}/features/targets/components/ManualTargetsPanel.tsx`,
-  `${MOBILE}/features/targets/components/TargetWarningBox.tsx`,
-  `${MOBILE}/features/targets/components/TargetNoticeBanner.tsx`,
-  // ── Rodada 1 · ajustes (componentes compartilhados que passaram a usar o kit) ──
-  `${MOBILE}/components/ui/InfoButton.tsx`,
-  `${MOBILE}/components/home/homeDayInfo.tsx`,
-  // ── Rodada 2 · Fase 1 (Perfil, folhas e telas ligadas) ──
-  `${MOBILE}/screens/MeScreen.tsx`,
-  `${MOBILE}/features/me/meProfile.ts`,
-  `${MOBILE}/features/me/badgeIcons.ts`,
-  `${MOBILE}/features/me/useProfilePhotoActions.ts`,
-  `${MOBILE}/features/me/useSettingEdit.ts`,
-  `${MOBILE}/features/me/useWeeklyShare.ts`,
-  `${MOBILE}/features/me/sections/ProfileHeroSection.tsx`,
-  `${MOBILE}/features/me/sections/ProgressSections.tsx`,
-  `${MOBILE}/features/me/sections/PlanSections.tsx`,
-  `${MOBILE}/features/me/sections/SettingsSections.tsx`,
-  `${MOBILE}/components/me/SettingRow.tsx`,
-  `${MOBILE}/components/me/EditSettingSheet.tsx`,
-  `${MOBILE}/components/me/BadgeDetailSheet.tsx`,
-  `${MOBILE}/components/me/DeleteAccountSheet.tsx`,
-  `${MOBILE}/components/gamification/LevelDetailSheet.tsx`,
-  `${MOBILE}/components/gamification/LevelUpCelebration.tsx`,
-  `${MOBILE}/components/profile/ProfilePhoto.tsx`,
-  `${MOBILE}/components/allergies/AllergiesPicker.tsx`,
-  `${MOBILE}/screens/ProfileNameScreen.tsx`,
-  `${MOBILE}/screens/AllergiesScreen.tsx`,
-  `${MOBILE}/screens/ManageStackScreen.tsx`,
-  // ── Rodada 2 · Fase 2 (Pulse AI e Pantry) ──
-  `${MOBILE}/components/pulseAi/PulseAITabBar.tsx`,
-  `${MOBILE}/components/pulseAi/ChatMessage.tsx`,
-  `${MOBILE}/components/pulseAi/ChatInput.tsx`,
-  `${MOBILE}/components/pulseAi/RecipeCard.tsx`,
-  `${MOBILE}/components/pulseAi/UsageIndicator.tsx`,
-  `${MOBILE}/components/pulseAi/ChatMessageSkeleton.tsx`,
-  `${MOBILE}/components/pulseAi/HowToUseSheet.tsx`,
-  `${MOBILE}/components/pulseAi/AgeConfirmationSheet.tsx`,
-  `${MOBILE}/components/allergies/AllergyConfirmationSheet.tsx`,
-  `${MOBILE}/components/favorites/FavoriteCard.tsx`,
-  `${MOBILE}/components/pantryScanner/PantryHowToUseSheet.tsx`,
-  `${MOBILE}/components/pantryScanner/IngredientCheckItem.tsx`,
-  `${MOBILE}/components/pantryScanner/PantryCamera.tsx`,
-  `${MOBILE}/screens/PulseAIScreen.tsx`,
-  `${MOBILE}/screens/ConversationHistoryScreen.tsx`,
-  `${MOBILE}/screens/FavoritesListScreen.tsx`,
-  `${MOBILE}/screens/PantryScannerScreen.tsx`,
-  // ── Rodada 2 · Fase 3 (Blend) ──
-  `${MOBILE}/screens/BlendScreen.tsx`,
-  `${MOBILE}/components/blend/TimerCircle.tsx`,
-  `${MOBILE}/components/blend/TimerControls.tsx`,
-  `${MOBILE}/components/blend/StepModeView.tsx`,
-  `${MOBILE}/components/blend/ActiveRecipeHeader.tsx`,
-  `${MOBILE}/components/blend/RatingBottomSheet.tsx`,
-  `${MOBILE}/components/blend/CleaningReminder.tsx`,
-  // ── Rodada 2 · Fase 4 (telas vizinhas da dieta) ──
-  `${MOBILE}/features/diet/screens/DietTargetsScreen.tsx`,
-  `${MOBILE}/features/diet/screens/DietDayTypesScreen.tsx`,
-  `${MOBILE}/features/diet/screens/SavedMealEditorScreen.tsx`,
-  `${MOBILE}/features/diet/screens/DietMealPreviewScreen.tsx`,
-  `${MOBILE}/features/diet/screens/DietDeviationScreen.tsx`,
-  `${MOBILE}/features/diet/screens/SavedMealsScreen.tsx`,
-  `${MOBILE}/features/diet/screens/UserFoodsScreen.tsx`,
-  `${MOBILE}/features/diet/screens/FoodPickerScreen.tsx`,
-  `${MOBILE}/features/diet/screens/UserFoodFormScreen.tsx`,
-  `${MOBILE}/features/diet/components/UserFoodListParts.tsx`,
-  `${MOBILE}/features/diet/components/ProLockBadge.tsx`,
-  `${MOBILE}/features/diet/components/DietQuotaLine.tsx`,
-  // ── Rodada 3 · Fase 1 (login e cadastro) ──
-  `${MOBILE}/screens/auth/LoginScreen.tsx`,
-  `${MOBILE}/screens/auth/RegisterScreen.tsx`,
-  `${MOBILE}/screens/auth/VerifyOtpScreen.tsx`,
-  `${MOBILE}/screens/auth/ForgotPasswordScreen.tsx`,
-  `${MOBILE}/screens/auth/ResetPasswordScreen.tsx`,
-  `${MOBILE}/features/auth/AuthWordmark.tsx`,
-  `${MOBILE}/features/auth/AuthBackHeader.tsx`,
-  `${MOBILE}/features/auth/PasswordStrengthMeter.tsx`,
-  `${MOBILE}/components/ui/AppleSignInButton.tsx`,
-  `${MOBILE}/components/ui/GoogleSignInButton.tsx`,
-  `${MOBILE}/components/profile/PersonNameFields.tsx`,
-  // ── Rodada 3 · Fase 2 (onboarding) ──
-  `${MOBILE}/features/onboarding/OnboardingStepLayout.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingModelScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingGoalScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingPlanFollowingScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingDietScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingHealthConsentScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingBodyScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingMacrosScreen.tsx`,
-  `${MOBILE}/screens/onboarding/OnboardingBuildingPlanScreen.tsx`,
-  `${MOBILE}/components/ui/DietaryPreferencesPicker.tsx`,
-  // ── Rodada 3 · Fase 3 (paywall) ──
-  `${MOBILE}/screens/UpgradeScreen.tsx`,
-  // ── Rodada 3 · Fase 4 (conta e consentimento) ──
-  `${MOBILE}/features/consent/HealthDataConsentContent.tsx`,
-  `${MOBILE}/features/consent/HealthDataConsentGateScreen.tsx`,
-  `${MOBILE}/features/consent/HealthDataPrivacyScreen.tsx`,
-  `${MOBILE}/screens/CompleteProfileScreen.tsx`,
-  `${MOBILE}/features/tutorial/TutorialsScreen.tsx`,
-];
+/** CP-R9 (ajustes) — Entrada do app, fora de src/ (o lint do mobile também a inclui). */
+export const APP_ENTRY = 'apps/mobile/App.tsx';
+
+/** CP-R9 — Pastas do topo de apps/mobile/src cobertas pela guarda (tudo dentro). */
+export const COVERED_DIRS = [
+  'assets',
+  'components',
+  'config',
+  'features',
+  'hooks',
+  'locales',
+  'navigation',
+  'screens',
+  'services',
+  'store',
+  'theme',
+  'utils',
+] as const;
+
+/**
+ * CP-R9 — Fora da guarda, com o motivo:
+ * • components/shareCards: cards de compartilhar e ShareFormatSheet, visual
+ *   fixo escuro com a Aurora (decisão 8, bloco 8 cuida deles);
+ * • testUtils: utilitários de teste.
+ */
+export const EXCLUDED_DIRS = [`${MOBILE}/components/shareCards`, `${MOBILE}/testUtils`] as const;
+
+/**
+ * CP-R9 — Arquivo do app que não consegue seguir as regras de tela, com o
+ * motivo ao lado. Vazio no fechamento do redesign: antes de pôr um arquivo
+ * aqui, prefira token, i18n ou o mapa de ícones.
+ */
+export const REDESIGN_EXCEPTIONS: Record<string, string> = {};
 
 /** O mapa de ícones é o único lugar que importa a biblioteca de ícones. */
 const ICON_MAP = `${MOBILE}/components/surface/icons.tsx`;
@@ -215,11 +115,7 @@ function kitFiles(): string[] {
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
-const KIT_DIR = `${MOBILE}/components/surface`;
-/** import/export ... from '…' e require('…') (só caminhos relativos importam aqui). */
-const IMPORT_FROM = /(?:from\s+|require\()\s*['"](\.{1,2}\/[^'"]+)['"]/g;
-
-/** Todo .ts/.tsx do app, menos testes e utilitários de teste. */
+/** Todo .ts/.tsx do app, menos testes, utilitários de teste e mocks. */
 function appSourceFiles(dir = MOBILE): string[] {
   return readdirSync(join(ROOT, dir)).flatMap(name => {
     const path = `${dir}/${name}`;
@@ -228,14 +124,14 @@ function appSourceFiles(dir = MOBILE): string[] {
   });
 }
 
-/** O arquivo importa algo de components/surface (pelo índice ou por um arquivo do kit)? */
-function importsKit(path: string, source: string): boolean {
-  return [...withoutComments(source).matchAll(IMPORT_FROM)].some(match => {
-    const target = relative(KIT_DIR, normalize(join(dirname(path), match[1] as string)));
-    return target === '' || (!target.startsWith('..') && !target.startsWith('/'));
-  });
-}
-const allFiles = () => [...kitFiles(), ...REDESIGN_SCREEN_FILES];
+const isExcluded = (path: string) => EXCLUDED_DIRS.some(dir => path.startsWith(`${dir}/`));
+/** Telas: todo arquivo coberto fora do kit e das exceções. */
+const screenFiles = () => {
+  const kit = new Set(kitFiles());
+  const files = appSourceFiles().filter(path => !isExcluded(path) && !kit.has(path) && !(path in REDESIGN_EXCEPTIONS));
+  return [...files, APP_ENTRY];
+};
+const allFiles = () => [...kitFiles(), ...screenFiles()];
 
 // ── CP-R2 (ajustes) — botão só com ícone precisa de rótulo ──────────────────
 // Pela árvore do TypeScript (não por texto): um Pressable/Touchable* cujo
@@ -305,20 +201,45 @@ function iconOnlyWithoutLabel(path: string, source: string): string[] {
 
 
 describe('CP-R1 — guarda do redesign', () => {
-  it('a lista aponta para arquivos que existem, sem repetição', () => {
+  it('a cobertura pega o app inteiro (e as exceções existem)', () => {
     const files = allFiles();
-    for (const path of files) assert.ok(existsSync(join(ROOT, path)), path);
     assert.equal(new Set(files).size, files.length);
     assert.ok(kitFiles().length > REDESIGN_KIT_FILES.length);
+    for (const path of Object.keys(REDESIGN_EXCEPTIONS)) assert.ok(existsSync(join(ROOT, path)), path);
+    for (const dir of EXCLUDED_DIRS) assert.ok(existsSync(join(ROOT, dir)), dir);
+    // Telas do redesign de todas as rodadas estão cobertas (amostra).
+    for (const path of [
+      `${MOBILE}/screens/HomeScreen.tsx`,
+      `${MOBILE}/screens/ShoppingListDetailScreen.tsx`,
+      `${MOBILE}/features/tutorial/TutorialOverlay.tsx`,
+      `${MOBILE}/screens/WeeklyReportScreen.tsx`,
+      `${MOBILE}/navigation/RootNavigator.tsx`,
+      APP_ENTRY,
+    ]) {
+      assert.ok(files.includes(path), path);
+    }
+    assert.ok(!files.some(path => path.startsWith(`${MOBILE}/components/shareCards/`)));
   });
 
-  // CP-R1 (ajuste 7) — Quem usa o kit é tela redesenhada: entra na lista e
-  // passa por todas as regras. Arquivo novo que importa o kit sem estar aqui
-  // falha (a lista não fica para trás).
-  it('todo arquivo que importa components/surface está na lista (ou no kit)', () => {
-    const listed = new Set(allFiles());
-    const missing = appSourceFiles().filter(path => !listed.has(path) && importsKit(path, read(path)));
-    assert.deepEqual(missing, []);
+  // CP-R9 — Pasta nova no topo (ou arquivo solto em apps/mobile/src) falha:
+  // entra em COVERED_DIRS ou, justificada, em EXCLUDED_DIRS.
+  it('nenhum .ts/.tsx fora das pastas cobertas', () => {
+    const covered = COVERED_DIRS.map(dir => `${MOBILE}/${dir}/`);
+    const outside = appSourceFiles().filter(path => !isExcluded(path) && !covered.some(dir => path.startsWith(dir)));
+    assert.deepEqual(outside, []);
+    const topDirs = readdirSync(join(ROOT, MOBILE)).filter(name => statSync(join(ROOT, MOBILE, name)).isDirectory());
+    const unknown = topDirs.filter(
+      name => !(COVERED_DIRS as readonly string[]).includes(name) && !EXCLUDED_DIRS.some(dir => dir === `${MOBILE}/${name}`),
+    );
+    assert.deepEqual(unknown, []);
+  });
+
+  // CP-R9 (decisão 7) — As telas de teste dos navegadores só existem nos
+  // arquivos de teste: nenhuma entra no app.
+  it('telas de teste dos navegadores só em arquivos de teste', () => {
+    const names = /\b(?:ChatTestScreen|HomeTestScreen|FavoritesTestScreen|PantryTestScreen|PulseAIStackTest|PulseAITabsTest)\b/;
+    const found = appSourceFiles().filter(path => names.test(read(path)));
+    assert.deepEqual(found, []);
   });
 
   it('a guarda pega o que deve pegar', () => {
@@ -335,10 +256,6 @@ describe('CP-R1 — guarda do redesign', () => {
     assert.doesNotMatch('accessibilityLabel={t(\'common.close\')}', TEXT_PROP);
     assert.match("import { Ionicons } from '@expo/vector-icons';", ICON_LIBRARY);
     assert.match("fontFamily: 'Syne_800ExtraBold'", FONT_KEY_NAME);
-    assert.equal(importsKit(`${MOBILE}/screens/X.tsx`, "import { SurfaceCard } from '../components/surface';"), true);
-    assert.equal(importsKit(`${MOBILE}/components/home/X.tsx`, "import { AppIcon } from '../surface/icons';"), true);
-    assert.equal(importsKit(`${MOBILE}/components/home/X.tsx`, "import { Foo } from '../surfaceOld/x';"), false);
-    assert.equal(importsKit(`${MOBILE}/screens/X.tsx`, "// import { SurfaceCard } from '../components/surface';"), false);
     assert.deepEqual(weightWithoutFamily('const s = { a: { fontWeight: fontWeights.bold }, b: { fontFamily: fonts.body, fontWeight: x } };'), [
       '{ fontWeight: fontWeights.bold }',
     ]);
@@ -354,7 +271,7 @@ describe('CP-R1 — guarda do redesign', () => {
   });
 
   it('telas: nenhuma medida de layout nem cor', () => {
-    const found = REDESIGN_SCREEN_FILES.flatMap(path =>
+    const found = screenFiles().flatMap(path =>
       codeOf(read(path))
         .split('\n')
         .filter(line => LAYOUT_NUMBER.test(line) || COLOR.test(line))
@@ -411,56 +328,47 @@ describe('CP-R2 — guarda do redesign: acessibilidade', () => {
   });
 });
 
-// ── CP-R3 — campo e botão antigos só onde já estavam (pendência do R9) ──────
-// O R3 trocou o AuthInput pelo TextField e o AuthButton pelo PrimaryButton nas
-// telas da rodada. Os dois continuam vivos só nos arquivos abaixo (listas de
-// compras, folhas e o ErrorBoundary — decisão do Gabriel: ficam para o R9).
-// Arquivo novo que importar um deles falha aqui: use o kit.
-const LEGACY_COMPONENTS: Record<string, readonly string[]> = {
-  AuthInput: [`${MOBILE}/screens/ShoppingListsScreen.tsx`],
-  AuthButton: [
-    `${MOBILE}/screens/ShoppingListsScreen.tsx`,
-    `${MOBILE}/components/ui/ErrorBoundary.tsx`,
-    `${MOBILE}/components/ui/TimeWheelSheet.tsx`,
-    `${MOBILE}/components/home/DailyRecipeDetailSheet.tsx`,
-    `${MOBILE}/components/shoppingList/AddToListSheet.tsx`,
-    `${MOBILE}/components/shoppingList/ImportFromFavoritesSheet.tsx`,
-  ],
+// ── CP-R9 — peças antigas apagadas não voltam ────────────────────────────────
+// O R3 deixou o AuthInput e o AuthButton vivos só em listas de compras, folhas
+// e no ErrorBoundary (pendência do R9). O R9 trocou todos pelo kit (TextField,
+// PrimaryButton) e apagou os arquivos, junto com o StatCard (sem uso) e a
+// moldura HowToUseSheetFrame (a folha da receita do dia foi para o SheetFrame).
+// A regra de "só onde já estavam" virou esta: o arquivo não existe e ninguém
+// importa o nome.
+const REMOVED_COMPONENTS: Record<string, string> = {
+  AuthInput: `${MOBILE}/components/ui/AuthInput.tsx`,
+  AuthButton: `${MOBILE}/components/ui/AuthButton.tsx`,
+  StatCard: `${MOBILE}/components/history/StatCard.tsx`,
+  HowToUseSheetFrame: `${MOBILE}/components/ui/HowToUseSheetFrame.tsx`,
 };
-const UI_DIR = `${MOBILE}/components/ui`;
-const NAMED_IMPORT = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+const IMPORT_NAMES = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"][^'"]+['"]|import\s+(\w+)\s+from\s*['"][^'"]+['"]/g;
 
-/** Nomes que o arquivo importa de components/ui (índice ou o arquivo do componente). */
-function legacyImports(path: string, source: string): string[] {
-  return [...withoutComments(source).matchAll(NAMED_IMPORT)].flatMap(match => {
-    const target = relative(UI_DIR, normalize(join(dirname(path), match[2] as string)));
-    const names = (match[1] as string).split(',').map(part => part.trim().split(/\s+as\s+/)[0]?.trim() ?? '');
-    return names.filter(name => name in LEGACY_COMPONENTS && (target === '' || target === 'index' || target === name));
-  });
+/** Nomes que o arquivo importa (com alias, só o nome original). */
+function importedNames(source: string): string[] {
+  return [...withoutComments(source).matchAll(IMPORT_NAMES)].flatMap(match =>
+    match[2]
+      ? [match[2]]
+      : (match[1] as string).split(',').map(part => part.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]?.trim() ?? ''),
+  );
 }
 
-describe('CP-R3 — AuthInput e AuthButton só onde já estavam (R9)', () => {
-  it('a leitura pega o import pelo índice, pelo arquivo e com alias (e ignora comentário)', () => {
-    const at = `${MOBILE}/screens/X.tsx`;
-    assert.deepEqual(legacyImports(at, "import { AuthButton, AuthInput } from '../components/ui';"), ['AuthButton', 'AuthInput']);
-    assert.deepEqual(legacyImports(at, "import { AuthInput as Campo } from '../components/ui/AuthInput';"), ['AuthInput']);
-    assert.deepEqual(legacyImports(at, "// import { AuthInput } from '../components/ui';"), []);
-    assert.deepEqual(legacyImports(at, "import { SkeletonLoader } from '../components/ui';"), []);
+describe('CP-R9 — peças antigas apagadas não voltam', () => {
+  it('a leitura pega o nome com alias e ignora comentário', () => {
+    const sample = "// import { AuthInput } from './AuthInput';\nimport { AuthButton as B, type X } from '../ui';\nimport StatCard from './StatCard';";
+    assert.deepEqual(importedNames(sample), ['AuthButton', 'X', 'StatCard']);
   });
 
-  it('nenhum arquivo novo importa AuthInput ou AuthButton', () => {
-    const found = appSourceFiles()
-      .filter(path => !path.startsWith(`${UI_DIR}/Auth`) && path !== `${UI_DIR}/index.ts`)
-      .flatMap(path => legacyImports(path, read(path)).map(name => ({ name, path })))
-      .filter(({ name, path }) => !(LEGACY_COMPONENTS[name] ?? []).includes(path))
-      .map(({ name, path }) => `${path} → ${name}`);
-    assert.deepEqual(found, []);
+  it('os arquivos não existem', () => {
+    const back = Object.values(REMOVED_COMPONENTS).filter(path => existsSync(join(ROOT, path)));
+    assert.deepEqual(back, []);
   });
 
-  it('a lista não tem sobra: cada arquivo listado ainda importa o componente', () => {
-    const stale = Object.entries(LEGACY_COMPONENTS).flatMap(([name, paths]) =>
-      paths.filter(path => !legacyImports(path, read(path)).includes(name)).map(path => `${path} → ${name}`),
+  it('nenhum arquivo do app importa um desses nomes', () => {
+    const found = appSourceFiles().flatMap(path =>
+      importedNames(read(path))
+        .filter(name => name in REMOVED_COMPONENTS)
+        .map(name => `${path} → ${name}`),
     );
-    assert.deepEqual(stale, []);
+    assert.deepEqual(found, []);
   });
 });

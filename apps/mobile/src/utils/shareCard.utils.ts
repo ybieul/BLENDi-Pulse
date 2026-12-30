@@ -37,14 +37,14 @@ export async function generateAndShare(
     });
 
     if (!capturedUri) {
-      showToast(messages.shareError);
+      showToast({ message: messages.shareError, tone: 'error' });
       return;
     }
 
     const isSharingAvailable = await Sharing.isAvailableAsync();
 
     if (!isSharingAvailable) {
-      showToast(messages.sharingUnavailable);
+      showToast({ message: messages.sharingUnavailable, tone: 'error' });
       return;
     }
 
@@ -52,6 +52,6 @@ export async function generateAndShare(
       mimeType: 'image/jpeg',
     });
   } catch {
-    showToast(messages.shareError);
+    showToast({ message: messages.shareError, tone: 'error' });
   }
 }

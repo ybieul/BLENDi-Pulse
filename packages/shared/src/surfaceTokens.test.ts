@@ -255,6 +255,40 @@ for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] a
       }
     });
 
+    // ── CP-R9 — avisos e balão do tutorial ──
+    it('CP-R9 · faixa de conexão: texto ≥ 4,5:1 em "sem conexão" e em "conectado de novo"', () => {
+      for (const key of ['bannerOffline', 'bannerOnline'] as const) {
+        const ratio = contrast(palette.bannerText, palette[key]);
+        assert.ok(ratio >= TEXT_MIN, `${key}: ${ratio.toFixed(2)}`);
+      }
+    });
+
+    it('CP-R9 · toast e balão do tutorial (cor da folha): título, texto e contador ≥ 4,5:1; contorno do recorte ≥ 3:1 na tela', () => {
+      for (const [name, color] of [
+        ['texto', colors.text.primary],
+        ['secundário', colors.text.secondary],
+        ['apagado', palette.textMuted],
+      ] as const) {
+        const ratio = contrast(color, palette.sheet);
+        assert.ok(ratio >= TEXT_MIN, `${name} na folha: ${ratio.toFixed(2)}`);
+      }
+      // O contorno fica na borda do recorte: do lado de dentro está a tela sem véu.
+      const ring = contrast(palette.accentText, screen);
+      assert.ok(ring >= MARK_MIN, `contorno do recorte na tela: ${ring.toFixed(2)}`);
+      // O véu escurece a tela (o balão e o recorte se destacam).
+      assert.ok(contrast(over(palette.tutorialDim, screen), screen) > 1, 'véu escurece a tela');
+    });
+
+    it('CP-R9 (ajustes) · tom do toast: ícone e borda de erro e de sucesso ≥ 3:1 na folha', () => {
+      for (const [name, color] of [
+        ['erro', palette.tones.red.fg],
+        ['sucesso', palette.tones.green.fg],
+      ] as const) {
+        const ratio = contrast(color, palette.sheet);
+        assert.ok(ratio >= MARK_MIN, `${name} na folha: ${ratio.toFixed(2)}`);
+      }
+    });
+
     // ── CP-R3 — campo, passos, login e paywall ──
     it('CP-R3 · campo: texto, dica e erro ≥ 4,5:1 no campo e na tela; borda de foco e de erro ≥ 3:1', () => {
       for (const surfaceColor of [screen, card]) {

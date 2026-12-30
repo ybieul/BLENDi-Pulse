@@ -71,9 +71,9 @@ import { useWeeklyShare } from '../features/me/useWeeklyShare';
 import { ProfileHeroSection } from '../features/me/sections/ProfileHeroSection';
 import { BadgesSection, WeeklyReportRow } from '../features/me/sections/ProgressSections';
 import { ProfileNotices, UpgradeHero } from '../features/me/sections/PlanSections';
+import { PROFILE_CARD_BENEFIT_KEYS } from '../config/proBenefits';
 import { AccountSection, AppSection, NutritionSection, ProfileFooter } from '../features/me/sections/SettingsSections';
 
-const UPGRADE_BENEFIT_KEYS = ['me.upgrade.benefit1', 'me.upgrade.benefit2', 'me.upgrade.benefit3'] as const;
 const TERMS_URL = 'https://blendiblender.com/terms';
 const PRIVACY_URL = 'https://blendiblender.com/privacy';
 
@@ -379,7 +379,7 @@ export function MeScreen({ navigation }: AppTabScreenProps<'Me'>) {
           <UpgradeHero
             overline={t('me.plan.pro')}
             title={t('me.upgrade.title')}
-            benefits={UPGRADE_BENEFIT_KEYS.map(key => t(key))}
+            benefits={PROFILE_CARD_BENEFIT_KEYS.map(key => t(key))}
             price={upgradePriceSummary}
             ctaLabel={t('me.upgrade.button')}
             onUpgrade={() => openRoot?.navigate('Upgrade', { trigger: 'settings' })}

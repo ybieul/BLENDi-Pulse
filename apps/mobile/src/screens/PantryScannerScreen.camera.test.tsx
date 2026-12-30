@@ -25,7 +25,6 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('../components/pulseAi/RecipeCard', () => ({ RecipeCard: () => null, LockedRecipeCard: () => null }));
 jest.mock('../components/pulseAi/AgeConfirmationSheet', () => ({ AgeConfirmationSheet: () => null }));
 jest.mock('../services/pulseAi.service', () => ({ confirmAlcoholAge: jest.fn() }));
@@ -171,7 +170,7 @@ describe('PantryScannerScreen — câmera (CP-C3)', () => {
     visionCameraState.takePhoto.mockRejectedValueOnce(new Error('capture/unknown'));
     const { getByLabelText } = renderScreen();
     fireEvent.press(getByLabelText('pantryScanner.captureA11yLabel'));
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('errors.network_internal_server_error'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.network_internal_server_error', tone: 'error' }));
     expect(mockCompress).not.toHaveBeenCalled();
   });
 
@@ -328,7 +327,7 @@ describe('PantryScannerScreen — permissão negada e foto temporária (CP-C3a)'
     mockCompress.mockResolvedValueOnce({ ok: false, error: { translationKey: 'errors.scanner_image_processing_failed' } });
     const { getByLabelText } = renderScreen();
     fireEvent.press(getByLabelText('pantryScanner.captureA11yLabel'));
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('errors.scanner_image_processing_failed'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.scanner_image_processing_failed', tone: 'error' }));
     expect(mockDeleteAsync).toHaveBeenCalledWith('file:///tmp/photo.jpg', { idempotent: true });
     expect(mockReadPantryPhoto).not.toHaveBeenCalled();
   });
@@ -439,7 +438,7 @@ describe('PantryScannerScreen — permissão: plataforma, fechar e galeria (CP-C
     mockLaunchImageLibrary.mockRejectedValueOnce(new Error('picker/unavailable'));
     const { getByLabelText } = renderScreen();
     fireEvent.press(getByLabelText('pantryScanner.galleryA11yLabel'));
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('errors.network_internal_server_error'));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith({ message: 'errors.network_internal_server_error', tone: 'error' }));
     expect(mockCompress).not.toHaveBeenCalled();
   });
 });

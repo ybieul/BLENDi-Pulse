@@ -5,8 +5,8 @@
 import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, dataviz, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
+import { AppIcon } from '../surface/icons';
 
 import { useColors } from '../../hooks/useColors';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
@@ -54,7 +54,7 @@ export function LockedOverlay({ children, label, accessibilityHint, onPress, sty
       )}
       <View style={styles.message}>
         <View style={[styles.icon, { backgroundColor: palette.pillSelected }]}>
-          <Ionicons name="lock-closed" size={sizes.iconMd} color={palette.pillSelectedText} />
+          <AppIcon name="lock" size={sizes.iconMd} color={palette.pillSelectedText} />
         </View>
         <View style={[styles.labelPill, { backgroundColor: palette.card }]}>
           <Text style={[styles.label, { color: colors.text.primary }]}>{label}</Text>

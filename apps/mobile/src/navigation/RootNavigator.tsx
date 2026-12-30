@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { fontSizes, fonts, spacing } from '@blendi/shared';
+import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
@@ -29,6 +30,7 @@ const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function NavigationSplashScreen() {
   const colors = useColors();
+  const { t } = useAppTranslation();
 
   const splashStyles = StyleSheet.create({
     splashScreen: {
@@ -48,8 +50,8 @@ function NavigationSplashScreen() {
 
   return (
     <View style={splashStyles.splashScreen}>
-      <Text style={splashStyles.splashTitle}>BLENDi Pulse</Text>
-      <ActivityIndicator size="large" color={colors.brand.pulse} />
+      <Text style={splashStyles.splashTitle}>{t('common.appName')}</Text>
+      <ActivityIndicator size="large" color={colors.surface.accentText} />
     </View>
   );
 }

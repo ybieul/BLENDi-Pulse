@@ -88,7 +88,7 @@ export function useWeeklyShare(createdAt: string, timezone: string, currentStrea
       });
     } catch {
       setIsLoading(false);
-      showToast(t('me.weeklyShare.error'));
+      showToast({ message: t('me.weeklyShare.error'), tone: 'error' });
     }
   }, [blendKey, canShare, currentStreak, isLoading, queryClient, range.from, range.to, supplementKey, t]);
 

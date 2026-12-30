@@ -724,7 +724,7 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
                 : item,
             ),
           );
-          showToast(t(resolveBlenderTextKey(err.translationKey, blendiOwnershipRef.current)));
+          showToast({ message: t(resolveBlenderTextKey(err.translationKey, blendiOwnershipRef.current)), tone: 'error' });
         }
         // 403 (backend ainda não vê o Pro) ou falha de rede: o card continua
         // bloqueado e a próxima mudança tenta de novo.

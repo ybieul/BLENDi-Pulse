@@ -1,20 +1,14 @@
-import { Ionicons } from '@expo/vector-icons';
+// "Missão concluída · +XP" no topo da Home: entra, fica 2 s e sai.
+// CP-R9 — cores da paleta (verde da faixa "conectado", contraste testado),
+// ícone pelo mapa, medidas e tempos pelos tokens (os mesmos valores de antes)
+// e anúncio ao leitor de tela quando aparece.
 import { useEffect, useRef } from 'react';
-import {
-  Animated,
-  Easing,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {
-  colors,
-  fonts,
-  fontWeights,
-} from '@blendi/shared';
+import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing, surface } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { AppIcon } from '../surface/icons';
 
 interface MissionCompletionToastProps {
   xpAmount: number;
@@ -22,16 +16,17 @@ interface MissionCompletionToastProps {
   onDismiss: () => void;
 }
 
-const TOAST_BACKGROUND = colors.overlay.success[92];
-const TOAST_TOP = 60;
-const ENTRY_DURATION = 250;
-const VISIBLE_DURATION = 2000;
-const EXIT_DURATION = 200;
-const HIDDEN_TRANSLATE_Y = -20;
+const motion = surface.motion;
+const ENTRY_DURATION = motion.missionToastInMs;
+const VISIBLE_DURATION = motion.missionToastVisibleMs;
+const EXIT_DURATION = motion.missionToastOutMs;
+const HIDDEN_TRANSLATE_Y = motion.missionToastOffset;
 
 export function MissionCompletionToast({ xpAmount, visible, onDismiss }: MissionCompletionToastProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
+  const message = t('home.missionComplete', { xp: xpAmount });
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(HIDDEN_TRANSLATE_Y)).current;
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -120,29 +115,9 @@ export function MissionCompletionToast({ xpAmount, visible, onDismiss }: Mission
     });
   }, [onDismiss, opacity, translateY, visible]);
 
-  const styles = StyleSheet.create({
-    toast: {
-      position: 'absolute',
-      top: TOAST_TOP,
-      alignSelf: 'center',
-      zIndex: 999,
-      borderRadius: 20,
-      backgroundColor: TOAST_BACKGROUND,
-      paddingHorizontal: 20,
-      paddingVertical: 10,
-    },
-    content: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    text: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  useEffect(() => {
+    if (visible) AccessibilityInfo.announceForAccessibility?.(message);
+  }, [message, visible]);
 
   if (!visible) {
     return null;
@@ -151,20 +126,29 @@ export function MissionCompletionToast({ xpAmount, visible, onDismiss }: Mission
   return (
     <Animated.View
       pointerEvents="none"
-      style={[
-        styles.toast,
-        {
-          opacity,
-          transform: [{ translateY }],
-        },
-      ]}
+      style={[styles.toast, { backgroundColor: palette.bannerOnline, opacity, transform: [{ translateY }] }]}
+      testID="mission-completion-toast"
     >
       <View style={styles.content}>
-        <Ionicons name="checkmark-circle" size={16} color={colors.text.primary} />
-        <Text numberOfLines={1} style={styles.text}>
-          {t('home.missionComplete', { xp: xpAmount })}
+        <AppIcon name="checkCircle" size={sizes.iconSm} color={palette.bannerText} />
+        <Text numberOfLines={1} style={[styles.text, { color: palette.bannerText }]}>
+          {message}
         </Text>
       </View>
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  toast: {
+    position: 'absolute',
+    top: surface.notice.missionToastTop,
+    alignSelf: 'center',
+    zIndex: surface.layers.missionToast,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing['2xl'],
+    paddingVertical: spacing.md,
+  },
+  content: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  text: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
+});

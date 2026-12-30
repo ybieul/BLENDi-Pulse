@@ -77,7 +77,7 @@ export function WaterForm({ localDate, onDone }: WaterFormProps) {
       const key = error instanceof HydrationServiceError ? error.translationKey : 'errors.network.server';
       const text = t(key as TranslationKey);
       if (mountedRef.current) setMessage(text);
-      else showToast({ message: text, forceCustom: true });
+      else showToast({ message: text, forceCustom: true, tone: 'error' });
       // Só a falha destrava: gravado, um toque na folha descendo não reenvia.
       savingRef.current = false;
       if (mountedRef.current) setIsSaving(false);

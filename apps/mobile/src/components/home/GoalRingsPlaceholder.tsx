@@ -2,7 +2,7 @@
 // (sem rede e sem cache). Só os anéis esperam: o resto da Home já aparece.
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderRadius, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -39,11 +39,11 @@ export function GoalRingsPlaceholder({ isError, onRetry }: GoalRingsPlaceholderP
     },
     text: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.md, textAlign: 'center' },
     retry: {
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       justifyContent: 'center',
       paddingHorizontal: spacing['2xl'],
       borderRadius: borderRadius.full,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[15],
     },
     retryText: {

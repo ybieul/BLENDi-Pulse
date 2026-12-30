@@ -427,7 +427,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
       .catch((err: unknown) => {
         if (cancelled) return;
         setStep('capture');
-        showToast(errorMessage(err));
+        showToast({ message: errorMessage(err), tone: 'error' });
 
         // Free sem leituras no ciclo: o mesmo caminho do limite de scans.
         if (
@@ -493,7 +493,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
           if (userId) {
             clearLastPantryPreview(userId);
           }
-          showToast(t(resolveBlenderTextKey(err.translationKey, blendiOwnershipRef.current)));
+          showToast({ message: t(resolveBlenderTextKey(err.translationKey, blendiOwnershipRef.current)), tone: 'error' });
         }
       })
       .finally(() => {
@@ -541,11 +541,13 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
         setLastPreview(null);
       }
 
-      showToast(
-        err instanceof PantryScannerServiceError
-          ? t(resolveBlenderTextKey(err.translationKey, blendiOwnershipRef.current))
-          : t('errors.network_internal_server_error'),
-      );
+      showToast({
+        message:
+          err instanceof PantryScannerServiceError
+            ? t(resolveBlenderTextKey(err.translationKey, blendiOwnershipRef.current))
+            : t('errors.network_internal_server_error'),
+        tone: 'error',
+      });
     } finally {
       setIsOpeningLastPreview(false);
     }
@@ -630,7 +632,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
     async (uri: string) => {
       const result = await compressAndEncodeImage(uri);
       if (!result.ok) {
-        showToast(t(result.error.translationKey));
+        showToast({ message: t(result.error.translationKey), tone: 'error' });
         return;
       }
       // Scan novo depois de ver as receitas desbloqueadas: a prévia guardada sai.
@@ -662,7 +664,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
     } catch (error) {
       // CP-N0.1: falha da câmera (ou da compressão) no PostHog — só o erro, nunca a foto.
       reportAppError(error, { area: 'camera', operation: 'take-photo' });
-      showToast(t('errors.network_internal_server_error'));
+      showToast({ message: t('errors.network_internal_server_error'), tone: 'error' });
     } finally {
       isCapturingRef.current = false;
     }
@@ -680,7 +682,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
       });
     } catch (error) {
       reportAppError(error, { area: 'camera', operation: 'open-gallery' });
-      showToast(t('errors.network_internal_server_error'));
+      showToast({ message: t('errors.network_internal_server_error'), tone: 'error' });
       return;
     }
     if (!result.canceled && result.assets[0]) {
@@ -801,7 +803,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
 
     // Leitura vencida: pede nova foto sem gastar a chamada.
     if (readExpiresAt && Date.parse(readExpiresAt) <= Date.now()) {
-      showToast(t('errors.scanner_read_expired'));
+      showToast({ message: t('errors.scanner_read_expired'), tone: 'error' });
       handleScanAgain();
       return;
     }
@@ -874,7 +876,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
       }
 
       if (apiCode === PANTRY_READ_EXPIRED_CODE) {
-        showToast(errorMessage(err));
+        showToast({ message: errorMessage(err), tone: 'error' });
         handleScanAgain();
         return;
       }
@@ -886,7 +888,7 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
         return;
       }
 
-      showToast(errorMessage(err));
+      showToast({ message: errorMessage(err), tone: 'error' });
     }
   }, [
     addedItems,
@@ -926,11 +928,13 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
         await handleGenerateRecipes();
       }
     } catch (err) {
-      showToast(
-        err instanceof Error && 'translationKey' in err
-          ? t((err as { translationKey: TranslationKey }).translationKey)
-          : t('errors.network_internal_server_error'),
-      );
+      showToast({
+        message:
+          err instanceof Error && 'translationKey' in err
+            ? t((err as { translationKey: TranslationKey }).translationKey)
+            : t('errors.network_internal_server_error'),
+        tone: 'error',
+      });
     }
   }, [ageSheet, checkIngredient, handleGenerateRecipes, t]);
 

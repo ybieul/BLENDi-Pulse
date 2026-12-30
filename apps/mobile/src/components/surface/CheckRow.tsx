@@ -3,6 +3,9 @@
 // ("Alergia", em vermelho), linha de detalhe embaixo (garrafa alcoólica) e um
 // valor apagado à direita (quantidade estimada). Papel de checkbox com o
 // estado anunciado. Recebe textos prontos.
+// CP-R9 — também é a linha do item da lista de compras: `struck` risca e
+// apaga o nome (comprado) e `action` põe um botão ao lado, fora da área do
+// check (a lixeira), para o toque e o leitor de tela não se misturarem.
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderRadius, fontSizes, fontWeights, fonts, opacities, sizes, spacing, surface, textLines } from '@blendi/shared';
@@ -26,6 +29,10 @@ export interface CheckRowProps {
   /** Ao lado do nome (ex.: ponto de confiança média). */
   titleAccessory?: ReactNode;
   accessibilityLabel?: string;
+  /** CP-R9 — nome riscado e apagado (item comprado). */
+  struck?: boolean;
+  /** CP-R9 — botão à direita, fora da área do check (ex.: IconButton de apagar). */
+  action?: ReactNode;
   testID?: string;
 }
 
@@ -41,11 +48,13 @@ export function CheckRow({
   trailing,
   titleAccessory,
   accessibilityLabel,
+  struck,
+  action,
   testID,
 }: CheckRowProps) {
   const colors = useColors();
   const palette = colors.surface;
-  return (
+  const row = (
     <Pressable
       testID={testID}
       accessibilityRole="checkbox"
@@ -55,7 +64,7 @@ export function CheckRow({
       onPress={onToggle}
       style={({ pressed }) => [
         styles.row,
-        divider && { borderTopWidth: sizes.hairline, borderTopColor: palette.divider },
+        action ? styles.grow : divider && { borderTopWidth: sizes.hairline, borderTopColor: palette.divider },
         disabled && styles.disabled,
         pressed && !disabled && styles.pressed,
       ]}
@@ -70,7 +79,10 @@ export function CheckRow({
       </View>
       <View style={styles.texts}>
         <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: colors.text.primary }]} numberOfLines={textLines.double}>
+          <Text
+            style={[styles.title, { color: struck ? palette.missionDoneText : colors.text.primary }, struck && styles.struck]}
+            numberOfLines={textLines.double}
+          >
             {title}
           </Text>
           {titleAccessory}
@@ -95,6 +107,13 @@ export function CheckRow({
       ) : null}
     </Pressable>
   );
+  if (!action) return row;
+  return (
+    <View style={[styles.withAction, divider && { borderTopWidth: sizes.hairline, borderTopColor: palette.divider }]}>
+      {row}
+      {action}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -105,6 +124,9 @@ const styles = StyleSheet.create({
     minHeight: surface.check.rowMinHeight,
     paddingVertical: spacing.md,
   },
+  grow: { flex: 1, minWidth: 0 },
+  withAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  struck: { textDecorationLine: 'line-through' },
   pressed: { opacity: opacities.pressed },
   disabled: { opacity: opacities.disabled },
   box: {

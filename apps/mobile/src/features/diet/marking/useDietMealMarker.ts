@@ -129,7 +129,7 @@ export function useDietMealMarker(): DietMealMarker {
       if (isDietServiceError(error) && error.hasCode(DIET_PLAN_ERROR_CODES.mealNotFound)) {
         void queryClient.invalidateQueries({ queryKey: dietQueryKeys.dietDay(localDate) });
       }
-      showToast({ message: t(markErrorKey(error)), forceCustom: true });
+      showToast({ message: t(markErrorKey(error)), forceCustom: true, tone: 'error' });
     },
     [paywall, queryClient, t],
   );

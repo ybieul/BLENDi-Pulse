@@ -74,7 +74,7 @@ export async function runCopy(
       return 'paywall';
     }
     const offline = (error as { status?: unknown } | null)?.status === undefined;
-    showToast({ message: String(i18n.t(offline ? 'copy.needsInternet' : 'copy.failed')), forceCustom: true });
+    showToast({ message: String(i18n.t(offline ? 'copy.needsInternet' : 'copy.failed')), forceCustom: true, tone: 'error' });
     return 'failed';
   }
 }

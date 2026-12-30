@@ -298,7 +298,7 @@ describe('CP-N4.4 — relatório semanal (grátis)', () => {
     await open();
     fireEvent.press(screen.getByTestId('weekly-water-locked'));
     expect(mockPaywall).toHaveBeenLastCalledWith(navigation, 'pro_feature');
-    expect(screen.getByTestId('weekly-share-lock')).toBeTruthy();
+    expect(screen.getByTestId('weekly-share-lock', { includeHiddenElements: true })).toBeTruthy();
     fireEvent.press(screen.getByTestId('weekly-share'));
     expect(mockPaywall).toHaveBeenCalledTimes(2);
     expect(mockShare).not.toHaveBeenCalled();
