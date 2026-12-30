@@ -45,7 +45,9 @@
         "calories": "{{value}} quilocalorias",
         "alcohol": "{{value}} gramas de álcool"
       }
-    }
+    },
+    "stepCount": "{{current}} de {{total}}",
+    "stepCountA11y": "Passo {{current}} de {{total}}"
   },
   "navigation": {
     "home": "Início",
@@ -173,7 +175,9 @@
         "umassEngineers": "11 engenheiros da UMass ajudaram a chegar ao design final.",
         "firstBatchSoldOut": "Os primeiros 300 BLENDi esgotaram em 2018."
       }
-    }
+    },
+    "activityLevelLabel": "Nível de atividade",
+    "unitSystemLabel": "Sistema de unidades"
   },
   "home": {
     "dailyRecipes": {
@@ -1858,7 +1862,9 @@
     "termsConnector": "e",
     "privacyPolicy": "Política de Privacidade",
     "google_sign_in": "Continuar com Google",
-    "apple_sign_in": "Continuar com Apple"
+    "apple_sign_in": "Continuar com Apple",
+    "otpInputA11y": "Código de verificação, {{length}} dígitos",
+    "otpEntered": "{{count}} de {{length}} dígitos digitados"
   },
   "errors": {
     "validation": {
@@ -2135,29 +2141,32 @@
       "button": "Assinar Agora"
     },
     "upgradeScreen": {
-      "badge": "Pro",
-      "title": "Desbloqueie todo o potencial do BLENDi Pulse",
-      "subtitle": "Ative o Pro para remover na hora os limites do plano gratuito e acessar experiências premium conforme elas forem chegando.",
-      "benefitPulseAI": "Conversas ilimitadas com o assistente de receitas",
-      "benefitPantry": "Leitor de despensa por câmera sem limite mensal",
-      "benefitLists": "Crie várias listas de compras ao mesmo tempo",
-      "benefitReport": "Relatório semanal completo: mapa da dieta, melhor dia, água, suplementos e XP",
-      "benefitBadge": "Selo exclusivo de assinante visível no seu perfil",
+      "badge": "PULSE PRO",
+      "title": "Sua dieta inteira, sem limites.",
+      "subtitle": "Tudo o que você precisa para seguir o plano da nutricionista todos os dias.",
       "plans": {
         "monthly": "Mensal",
         "annual": "Anual",
-        "monthlyDescription": "Pague mês a mês com total flexibilidade",
-        "annualDescription": "Melhor valor para usar o app o ano todo",
         "annualEquivalent": "{{price}} / mês no plano anual",
-        "save": "Economize {{percent}}%"
+        "save": "Economize {{percent}}%",
+        "perMonth": "por mês",
+        "groupA11y": "Escolha o plano"
       },
-      "ctaMonthly": "Assinar plano mensal",
-      "ctaAnnual": "Assinar plano anual",
       "purchaseSuccess": "Pulse Pro ativado com sucesso.",
       "restoreSuccess": "Sua assinatura Pulse Pro foi restaurada com sucesso.",
-      "restoreDescription": "Já assinou antes? Restaure sua compra.",
       "restoreNotFoundTitle": "Nenhuma assinatura para restaurar",
-      "restoreNotFoundMessage": "Não encontramos uma assinatura ativa do Pulse Pro nesta conta da App Store ou Google Play. Se você assinou com outra conta da loja, entre nela e tente novamente."
+      "restoreNotFoundMessage": "Não encontramos uma assinatura ativa do Pulse Pro nesta conta da App Store ou Google Play. Se você assinou com outra conta da loja, entre nela e tente novamente.",
+      "benefitMealOptions": "Opções B e C em todas as refeições",
+      "benefitDayTypes": "Metas por tipo de dia (treino e descanso)",
+      "benefitHistory": "Histórico completo, sem limite de 30 dias",
+      "benefitReport": "Relatório semanal completo",
+      "benefitAiPantry": "Pulse AI ilimitado e Pantry Scanner sem limite",
+      "benefitCopyDays": "Copiar dias e \"Igual a ontem?\"",
+      "benefitsA11y": "O que o Pulse Pro inclui",
+      "cta": "Assinar o Pulse Pro",
+      "footerRestore": "Restaurar compra",
+      "footerTerms": "Termos",
+      "footerPrivacy": "Privacidade"
     },
     "isPro": "Você está no Pulse Pro ✓",
     "isProDescription": "Aproveite o Pulse AI ilimitado e todos os recursos premium",

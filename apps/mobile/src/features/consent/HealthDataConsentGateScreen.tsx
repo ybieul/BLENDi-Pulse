@@ -9,23 +9,20 @@
 // rede (o RootNavigator decide); sem rede, o app abre normalmente e a tela
 // volta numa próxima vez. Respondeu → o perfil perde o
 // healthDataConsentRequired e o RootNavigator troca para o AppFlow sozinho.
+//
+// CP-R3 — visual do redesign (FlowScreen): o texto do consentimento rola e
+// "Aceitar" / "Não aceitar" ficam fixos embaixo. Confirmação e envio: iguais.
 
 import { useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, StyleSheet, View } from 'react-native';
 
-import { fontSizes, fonts, fontWeights, opacities, sizes, spacing } from '@blendi/shared';
 import type { HealthDataConsentStatus } from '@blendi/shared';
-import { AuroraBackground } from '../../components/ui/AuroraBackground';
-import { AuthButton } from '../../components/ui/AuthButton';
+import { FlowScreen, InlineNotice, LinkButton, PrimaryButton } from '../../components/surface';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
-import { useColors } from '../../hooks/useColors';
 import { HealthDataConsentContent } from './HealthDataConsentContent';
 import { submitHealthDataConsent } from './healthDataConsent.service';
 
 export function HealthDataConsentGateScreen() {
-  const colors = useColors();
-  const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
   const [submitting, setSubmitting] = useState<HealthDataConsentStatus | null>(null);
   const [error, setError] = useState(false);
@@ -63,81 +60,40 @@ export function HealthDataConsentGateScreen() {
 
   const busy = submitting !== null;
 
-  const styles = StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    scrollContent: {
-      flexGrow: 1,
-      justifyContent: 'space-between',
-      gap: spacing['3xl'],
-      paddingHorizontal: spacing['3xl'],
-    },
-    actions: {
-      gap: spacing.lg,
-    },
-    errorText: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-    },
-    declineButton: {
-      minHeight: sizes.touchTarget,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    declineButtonDisabled: {
-      opacity: opacities.disabled,
-    },
-    declineText: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
   return (
-    <View style={styles.screen} testID="health-data-consent-gate">
-      <View style={StyleSheet.absoluteFillObject}>
-        <AuroraBackground />
-      </View>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: insets.top + spacing['4xl'], paddingBottom: insets.bottom + spacing['3xl'] },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <HealthDataConsentContent lead={t('consent.gate.subtitle')} />
-        <View style={styles.actions}>
+    <FlowScreen
+      testID="health-data-consent-gate"
+      footer={(
+        <>
           {error ? (
-            <Text style={styles.errorText} accessibilityLiveRegion="polite" accessibilityRole="alert">
-              {t('consent.healthData.error')}
-            </Text>
+            <InlineNotice tone="danger" strong accessibilityRole="alert" text={t('consent.healthData.error')} testID="consent-gate-error" />
           ) : null}
-          <AuthButton
+          <PrimaryButton
+            size="tall"
             testID="consent-gate-accept"
+            label={t('consent.healthData.accept')}
             disabled={busy}
             loading={submitting === 'granted'}
             onPress={() => { void answer('granted'); }}
-          >
-            {t('consent.healthData.accept')}
-          </AuthButton>
-          <Pressable
-            testID="consent-gate-decline"
-            disabled={busy}
-            onPress={confirmDecline}
-            style={[styles.declineButton, busy && styles.declineButtonDisabled]}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy, busy: submitting === 'declined' }}
-          >
-            <Text style={styles.declineText}>{t('consent.healthData.decline')}</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </View>
+          />
+          <View style={styles.centered}>
+            <LinkButton
+              testID="consent-gate-decline"
+              tone="muted"
+              label={t('consent.healthData.decline')}
+              disabled={busy}
+              busy={submitting === 'declined'}
+              onPress={confirmDecline}
+            />
+          </View>
+        </>
+      )}
+    >
+      <HealthDataConsentContent lead={t('consent.gate.subtitle')} />
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  centered: { alignItems: 'center' },
+});

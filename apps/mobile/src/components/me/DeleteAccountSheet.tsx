@@ -11,8 +11,7 @@ import { fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { AuthInput } from '../ui/AuthInput';
-import { InlineNotice, PrimaryButton, SheetHandle, sheetStyles } from '../surface';
+import { InlineNotice, PrimaryButton, SheetHandle, TextField, sheetStyles } from '../surface';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
 
 const motion = surface.motion;
@@ -145,13 +144,13 @@ export function DeleteAccountSheet({ onConfirm, onClose }: DeleteAccountSheetPro
                 {t('me.deleteAccount.confirmInstruction', { phrase: confirmPhrase })}
               </Text>
 
-              <AuthInput
+              <TextField
                 autoCapitalize="characters"
                 autoCorrect={false}
                 editable={!isSubmitting}
                 error={errorMessage ?? undefined}
                 onChangeText={setConfirmationText}
-                placeholder={t('me.deleteAccount.inputPlaceholder')}
+                label={t('me.deleteAccount.inputPlaceholder')}
                 value={confirmationText}
               />
             </ScrollView>

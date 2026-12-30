@@ -116,6 +116,29 @@ export const APP_ICONS = {
   radioOff: 'radio-button-off',
   search: 'search',
   shield: 'shield-checkmark-outline',
+  // ── CP-R3 · Login, onboarding e paywall ──
+  eye: 'eye-outline',
+  eyeOff: 'eye-off-outline',
+  mail: 'mail-outline',
+  password: 'lock-closed-outline',
+  success: 'checkmark-circle',
+  // Opções do onboarding (quadrado de ícone do OptionCard, como no mockup).
+  goalMuscle: 'barbell-outline',
+  goalWellness: 'heart-outline',
+  goalEnergy: 'flash-outline',
+  goalRecovery: 'moon-outline',
+  goalWeightLoss: 'trending-down-outline',
+  planNutritionist: 'medkit-outline',
+  planSelf: 'create-outline',
+  planNone: 'close-circle-outline',
+  modelOther: 'help-circle-outline',
+  modelNone: 'bag-handle-outline',
+  // Perfil → Tutoriais (mesmos desenhos de antes do CP-R3).
+  tutorialFull: 'play-circle-outline',
+  topicRegister: 'add-circle-outline',
+  topicDiet: 'nutrition-outline',
+  topicBlend: 'timer-outline',
+  topicPulseAi: 'sparkles-outline',
 } as const satisfies Record<string, IoniconName>;
 
 export type AppIconName = keyof typeof APP_ICONS;

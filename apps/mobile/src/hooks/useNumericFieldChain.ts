@@ -4,7 +4,7 @@
 // formas de avançar:
 //   • iOS: a barra NumericKeyboardAccessory (o teclado numérico não tem retorno);
 //   • Android: a tecla de ação do teclado (returnKeyType + onSubmitEditing).
-// `fieldProps(field)` devolve tudo o que o AuthInput precisa para isso.
+// `fieldProps(field)` devolve tudo o que o campo de texto (TextField) precisa para isso.
 
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, type TextInput } from 'react-native';

@@ -19,6 +19,11 @@
 // o próprio) vê, no fim, o card "Cadastrar minha dieta agora" / "Depois" —
 // a tela espera a escolha em vez de sair sozinha. "Cadastrar" deixa a
 // intenção para a Home abrir a Minha dieta (postOnboardingIntent.ts).
+//
+// CP-R3 — visual do redesign com a mesma animação e a mesma sequência: fundo e
+// brilho do kit, título grande, anel nas cores do tema, passos com os ícones
+// do kit, card de fatos e card da dieta no SurfaceCard. Tempos e medidas em
+// surface.motion.buildingPlan* / factRotationMs / factFadeMs e surface.buildingPlan.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -26,20 +31,18 @@ import {
   Animated,
   BackHandler,
   Easing,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { borderRadius, fontSizes, fonts, fontWeights, lineHeights, sizes, spacing } from '@blendi/shared';
-import { AuroraBackground } from '../../components/ui/AuroraBackground';
-import { AUTH_INPUT_MAX_FONT_SIZE_MULTIPLIER } from '../../components/ui/AuthInput';
+import { fontSizes, fonts, fontWeights, lineHeights, spacing, surface } from '@blendi/shared';
+import { AppIcon, FlowHeading, LinkButton, PrimaryButton, SurfaceCard, TEXT_FIELD_MAX_FONT_SCALE } from '../../components/surface';
+import { ScreenGlow } from '../../components/dataviz/RadialGlow';
 import { DIET_OPTIONS } from '../../components/ui/DietaryPreferencesPicker';
 import { getRingGeometry, RingArc } from '../../components/ui/RingArc';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
@@ -50,23 +53,22 @@ import type { OnboardingScreenProps } from '../../navigation/types';
 import { useAuthStore } from '../../store/auth.store';
 import { useOnboardingStore } from '../../store/onboarding.store';
 import { BLENDER_OPTIONS } from '../../utils/blenderOwnership.utils';
-import { AuthButton } from '../../components/ui/AuthButton';
 import { setPostOnboardingIntent } from '../../features/onboarding/postOnboardingIntent';
 
 // ─── Constantes ────────────────────────────────────────────────────────────────
 
 /** Duração total da tela, do início do anel até abrir a Home. */
-export const BUILDING_PLAN_DURATION_MS = 6000;
+export const BUILDING_PLAN_DURATION_MS = surface.motion.buildingPlanMs;
 /** No fim, o anel fica parado em 100% com "Seu plano está pronto" marcado. */
-const READY_HOLD_MS = 600;
+const READY_HOLD_MS = surface.motion.buildingPlanHoldMs;
 const FILL_DURATION_MS = BUILDING_PLAN_DURATION_MS - READY_HOLD_MS;
 /** De quanto em quanto tempo a porcentagem e os passos são atualizados. */
-const TICK_MS = 100;
+const TICK_MS = surface.motion.buildingPlanTickMs;
 
 /** Intervalo entre um fato e o próximo. */
-export const FACT_ROTATION_MS = 2000;
+export const FACT_ROTATION_MS = surface.motion.factRotationMs;
 /** Duração de cada metade do fade (some → troca → aparece). */
-export const FACT_FADE_MS = 250;
+export const FACT_FADE_MS = surface.motion.factFadeMs;
 
 /**
  * Fatos do BLENDi, na ordem em que aparecem. Fonte:
@@ -81,14 +83,10 @@ export const BLENDI_FACT_KEYS = [
   'onboarding.buildingPlan.facts.firstBatchSoldOut',
 ] as const satisfies readonly TranslationKey[];
 
-/** Mesmo teto de fonte grande do sistema usado nos campos do app (AuthInput). */
-const MAX_FONT_SCALE = AUTH_INPUT_MAX_FONT_SIZE_MULTIPLIER;
+/** Mesmo teto de fonte grande do sistema usado nos campos do app (TextField). */
+const MAX_FONT_SCALE = TEXT_FIELD_MAX_FONT_SCALE;
 
-const RING_MIN_SIZE = 120;
-const RING_MAX_SIZE = 180;
-const RING_STROKE_WIDTH = 10;
-const STEP_ICON_SIZE = 20;
-const FACT_CARD_MIN_HEIGHT = 96;
+const ring = surface.buildingPlan;
 
 type Step = { id: string; text: string };
 
@@ -109,6 +107,7 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
   const offersDietSetup = planFollowing === 'nutritionist' || planFollowing === 'self';
 
   const colors = useColors();
+  const palette = colors.surface;
   const { t, locale } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
   const insets = useSafeAreaInsets();
@@ -302,9 +301,9 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
   // ── Layout ───────────────────────────────────────────────────────────────────
 
   const ringSize = Math.round(
-    Math.min(Math.max(Math.min(width * 0.45, height * 0.22), RING_MIN_SIZE), RING_MAX_SIZE),
+    Math.min(Math.max(Math.min(width * ring.ringWidthRatio, height * ring.ringHeightRatio), ring.ringMin), ring.ringMax),
   );
-  const { circumference } = getRingGeometry(ringSize, RING_STROKE_WIDTH);
+  const { circumference } = getRingGeometry(ringSize, ring.ringStroke);
   const dashOffset = useMemo(
     () => ringProgress.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] }),
     [circumference, ringProgress],
@@ -314,122 +313,11 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
   const factLabel = t('onboarding.buildingPlan.factLabel');
   const factText = t(factKey);
 
-  const styles = StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    scrollContent: {
-      flexGrow: 1,
-      justifyContent: 'space-between',
-      gap: spacing['3xl'],
-      paddingHorizontal: spacing['3xl'],
-    },
-    header: {
-      gap: spacing.md,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['3xl'],
-      lineHeight: 40,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-    },
-    ringWrapper: {
-      alignSelf: 'center',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    ringContent: {
-      position: 'absolute',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    percent: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: Math.round(ringSize * 0.2),
-    },
-    steps: {
-      gap: spacing.lg,
-    },
-    stepRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.lg,
-    },
-    stepText: {
-      flex: 1,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-    },
-    factCard: {
-      minHeight: FACT_CARD_MIN_HEIGHT,
-      gap: spacing.sm,
-      padding: spacing.xl,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.overlay.plum[7],
-    },
-    factLabel: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-      letterSpacing: 0.6,
-      textTransform: 'uppercase',
-    },
-    factText: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-    },
-    dietCard: {
-      gap: spacing.lg,
-      padding: spacing.xl,
-      borderRadius: borderRadius.lg,
-      borderWidth: sizes.hairline,
-      borderColor: colors.brand.pulse,
-      backgroundColor: colors.overlay.plum[7],
-    },
-    dietCardTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.xl,
-    },
-    dietCardBody: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: fontSizes.md * lineHeights.normal,
-    },
-    laterButton: {
-      minHeight: sizes.touchTarget,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    laterText: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const ringColor = isComplete ? palette.tones.green.fg : palette.optionOnBorder;
 
   return (
-    <View style={styles.screen}>
-      <View style={StyleSheet.absoluteFillObject}>
-        <AuroraBackground />
-      </View>
+    <View style={[styles.screen, { backgroundColor: colors.background.primary }]}>
+      <ScreenGlow />
 
       <ScrollView
         contentContainerStyle={[
@@ -442,14 +330,7 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
-            {t('onboarding.buildingPlan.title')}
-          </Text>
-          <Text style={styles.subtitle} maxFontSizeMultiplier={MAX_FONT_SCALE}>
-            {t('onboarding.buildingPlan.subtitle')}
-          </Text>
-        </View>
+        <FlowHeading title={t('onboarding.buildingPlan.title')} subtitle={t('onboarding.buildingPlan.subtitle')} />
 
         <View
           testID="building-plan-ring"
@@ -461,13 +342,16 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
         >
           <RingArc
             size={ringSize}
-            strokeWidth={RING_STROKE_WIDTH}
-            color={isComplete ? colors.feedback.success : colors.brand.pulse}
-            trackColor={colors.overlay.plum[8]}
+            strokeWidth={ring.ringStroke}
+            color={ringColor}
+            trackColor={palette.track}
             dashOffset={dashOffset}
           />
           <View pointerEvents="none" style={styles.ringContent}>
-            <Text style={styles.percent} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            <Text
+              style={[styles.percent, { color: colors.text.primary, fontSize: Math.round(ringSize * ring.percentRatio) }]}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
               {`${percent}%`}
             </Text>
           </View>
@@ -485,12 +369,14 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
                 accessibilityLabel={`${step.text}, ${t(done ? 'onboarding.buildingPlan.stepDone' : 'onboarding.buildingPlan.stepPending')}`}
                 accessibilityState={{ checked: done }}
               >
-                <Ionicons
-                  testID={done ? `building-plan-step-${step.id}-done` : undefined}
-                  name={done ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={STEP_ICON_SIZE}
-                  color={done ? colors.brand.pulse : colors.text.tertiary}
-                />
+                {/* O ✓ não fala sozinho (o rótulo da linha diz "Concluído"); o testID fica no contêiner. */}
+                <View testID={done ? `building-plan-step-${step.id}-done` : undefined}>
+                  <AppIcon
+                    name={done ? 'checkCircle' : 'circleOutline'}
+                    size={ring.stepIcon}
+                    color={done ? palette.optionOnBorder : palette.textMuted}
+                  />
+                </View>
                 <Text
                   style={[styles.stepText, { color: done ? colors.text.primary : colors.text.secondary }]}
                   maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -503,50 +389,83 @@ export function OnboardingBuildingPlanScreen({ route }: OnboardingScreenProps<'O
         </View>
 
         {offersDietSetup && isComplete ? (
-          <View testID="building-plan-diet-card" style={styles.dietCard}>
-            <Text style={styles.dietCardTitle} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE}>
+          <SurfaceCard testID="building-plan-diet-card" style={[styles.dietCard, { borderColor: palette.optionOnBorder }]}>
+            <Text
+              style={[styles.dietCardTitle, { color: colors.text.primary }]}
+              accessibilityRole="header"
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
               {t('onboardingPlan.dietCard.title')}
             </Text>
-            <Text style={styles.dietCardBody} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+            <Text style={[styles.dietCardBody, { color: colors.text.secondary }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {t(planFollowing === 'nutritionist' ? 'onboardingPlan.dietCard.bodyNutritionist' : 'onboardingPlan.dietCard.body')}
             </Text>
-            <AuthButton
+            <PrimaryButton
               testID="building-plan-diet-now"
+              label={t('onboardingPlan.dietCard.cta')}
               onPress={() => { void concluirOnboarding({ openDietPlan: true }); }}
-            >
-              {t('onboardingPlan.dietCard.cta')}
-            </AuthButton>
-            <Pressable
-              testID="building-plan-diet-later"
-              onPress={() => { void concluirOnboarding(); }}
-              style={styles.laterButton}
-              accessibilityRole="button"
-            >
-              <Text style={styles.laterText} maxFontSizeMultiplier={MAX_FONT_SCALE}>
-                {t('onboardingPlan.dietCard.later')}
-              </Text>
-            </Pressable>
-          </View>
+            />
+            <View style={styles.centered}>
+              <LinkButton
+                testID="building-plan-diet-later"
+                tone="muted"
+                label={t('onboardingPlan.dietCard.later')}
+                onPress={() => { void concluirOnboarding(); }}
+              />
+            </View>
+          </SurfaceCard>
         ) : null}
 
-        <View
-          testID="building-plan-fact"
-          style={styles.factCard}
-          accessible
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={`${factLabel} ${factText}`}
-        >
-          <Text style={styles.factLabel} maxFontSizeMultiplier={MAX_FONT_SCALE}>
-            {factLabel}
-          </Text>
-          <Animated.Text
-            style={[styles.factText, { opacity: factOpacity }]}
-            maxFontSizeMultiplier={MAX_FONT_SCALE}
+        <SurfaceCard style={styles.factCard}>
+          <View
+            testID="building-plan-fact"
+            style={styles.factInner}
+            accessible
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={`${factLabel} ${factText}`}
           >
-            {factText}
-          </Animated.Text>
-        </View>
+            <Text style={[styles.factLabel, { color: palette.textMuted }]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+              {factLabel}
+            </Text>
+            <Animated.Text
+              style={[styles.factText, { color: colors.text.primary, opacity: factOpacity }]}
+              maxFontSizeMultiplier={MAX_FONT_SCALE}
+            >
+              {factText}
+            </Animated.Text>
+          </View>
+        </SurfaceCard>
       </ScrollView>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    gap: spacing['3xl'],
+    paddingHorizontal: surface.screen.paddingX,
+  },
+  ringWrapper: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
+  ringContent: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  percent: { fontFamily: fonts.display, fontWeight: fontWeights.bold },
+  steps: { gap: spacing.lg },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  stepText: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+  factCard: { minHeight: ring.factMinHeight },
+  factInner: { gap: spacing.sm },
+  factLabel: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.overline,
+    fontWeight: fontWeights.bold,
+    letterSpacing: surface.type.overlineLetterSpacing,
+    textTransform: 'uppercase',
+  },
+  factText: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+  dietCard: { gap: spacing.lg, borderWidth: surface.stroke.selected },
+  dietCardTitle: { fontFamily: fonts.display, fontWeight: fontWeights.bold, fontSize: fontSizes.xl },
+  dietCardBody: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+  centered: { alignItems: 'center' },
+});

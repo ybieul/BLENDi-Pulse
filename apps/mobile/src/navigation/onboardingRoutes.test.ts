@@ -64,9 +64,14 @@ describe('rotas do onboarding', () => {
     expect(STEP_ROUTES.map((route) => onboardingStepOf(route as (typeof ONBOARDING_STEP_ROUTES)[number]))).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it('BuildingPlan não entra no indicador de passos (não usa OnboardingLayout, cujo total vem da ordem única)', () => {
-    expect(read('src/screens/onboarding/OnboardingBuildingPlanScreen.tsx')).not.toContain('OnboardingLayout');
-    expect(read('src/components/ui/OnboardingLayout.tsx')).toContain('const TOTAL_STEPS = ONBOARDING_TOTAL_STEPS;');
+  // CP-R3: o layout dos passos passou a ser o OnboardingStepLayout (o
+  // OnboardingLayout saiu); a regra é a mesma — total da ordem única, e o
+  // BuildingPlan fora do indicador.
+  it('BuildingPlan não entra no indicador de passos (não usa OnboardingStepLayout, cujo total vem da ordem única)', () => {
+    expect(read('src/screens/onboarding/OnboardingBuildingPlanScreen.tsx')).not.toContain('OnboardingStepLayout');
+    const layout = read('src/features/onboarding/OnboardingStepLayout.tsx');
+    expect(layout).toContain('total={ONBOARDING_TOTAL_STEPS}');
+    expect(layout).toContain('total: ONBOARDING_TOTAL_STEPS');
   });
 
   it('goal → plano alimentar → dieta → consentimento → corpo', () => {

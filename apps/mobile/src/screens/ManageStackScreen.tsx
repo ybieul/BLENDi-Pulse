@@ -16,8 +16,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { fontSizes, fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
 import { ScreenGlow } from '../components/dataviz/RadialGlow';
-import { AuthInput } from '../components/ui/AuthInput';
-import { DashedButton, IconButton, Pill, PrimaryButton, ScreenTitle, SheetHandle, SurfaceCard, sheetStyles } from '../components/surface';
+import { DashedButton, IconButton, Pill, PrimaryButton, ScreenTitle, SheetHandle, SurfaceCard, TextField, sheetStyles } from '../components/surface';
 import { NumericKeyboardAccessory } from '../components/ui/NumericKeyboardAccessory';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
@@ -437,8 +436,8 @@ export function ManageStackScreen({
 
                 {/* Name */}
                 <View style={styles.inputSpacing}>
-                  <AuthInput
-                    placeholder={t('track.supplementName')}
+                  <TextField
+                    label={t('track.supplementName')}
                     value={formName}
                     onChangeText={(text) => {
                       setFormName(text);
@@ -452,9 +451,9 @@ export function ManageStackScreen({
 
                 {/* Dosage */}
                 <View style={styles.inputSpacing}>
-                  <AuthInput
+                  <TextField
                     ref={dosageRef}
-                    placeholder={t('track.dosage')}
+                    label={t('track.dosage')}
                     value={formDosage}
                     onChangeText={setFormDosage}
                     returnKeyType="next"
@@ -464,7 +463,7 @@ export function ManageStackScreen({
 
                 {/* Daily target */}
                 <View style={styles.inputSpacing}>
-                  <AuthInput
+                  <TextField
                     {...dailyTargetChainProps}
                     ref={(node) => {
                       // O "Próximo" da dosagem foca por dailyTargetRef; a
@@ -472,7 +471,7 @@ export function ManageStackScreen({
                       dailyTargetRef.current = node;
                       dailyTargetChainRef(node);
                     }}
-                    placeholder={t('track.dailyTarget')}
+                    label={t('track.dailyTarget')}
                     value={formDailyTargetCount}
                     onChangeText={(text) => {
                       setFormDailyTargetCount(text.replace(/[^\d]/g, ''));

@@ -12,25 +12,28 @@
 // modelos, os campos Nome (obrigatório) e Sobrenome (opcional, já preenchido
 // se a Apple/Google mandou). O nome é salvo (PATCH /users/me) ao continuar —
 // não depende do resto do onboarding.
+//
+// CP-R3 — visual do mockup: OptionCard com quadrado de ícone, a potência
+// como selo e o "Continuar" fixo embaixo; nome e "outro modelo" no campo do kit.
 
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import axios from 'axios';
 
 import {
   composeFullName,
   fontSizes,
   fonts,
+  fontWeights,
   OTHER_BLENDER_MODEL_MAX_LENGTH,
   resolvePersonNameParts,
   spacing,
+  type SurfaceToneKey,
 } from '@blendi/shared';
 import { api } from '../../config/api';
 import { PersonNameFields } from '../../components/profile/PersonNameFields';
-import { AuthButton } from '../../components/ui/AuthButton';
-import { AuthInput } from '../../components/ui/AuthInput';
-import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
-import { SelectionCard } from '../../components/ui/SelectionCard';
+import { FlowHeading, InlineNotice, OptionCard, PrimaryButton, TextField, type AppIconName } from '../../components/surface';
+import { OnboardingStepLayout } from '../../features/onboarding/OnboardingStepLayout';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useAuthStore } from '../../store/auth.store';
@@ -38,12 +41,22 @@ import { onboardingStepOf } from '../../navigation/onboardingSteps';
 import { useOnboardingStore } from '../../store/onboarding.store';
 import { getAxiosErrorTranslationKey } from '../../utils/error.utils';
 import { validatePersonName } from '../../utils/personName.utils';
-import { BLENDER_OPTIONS, resolveBlenderOption } from '../../utils/blenderOwnership.utils';
+import { BLENDER_OPTIONS, resolveBlenderOption, type BlenderOptionKey } from '../../utils/blenderOwnership.utils';
 
 type OnboardingModelScreenProps = {
   navigation: {
     navigate: (screen: 'OnboardingGoal') => void;
   };
+};
+
+/** Ícone e cor do quadrado de cada opção (os modelos usam o ícone da conquista do modelo). */
+const OPTION_ICON: Record<BlenderOptionKey, { icon: AppIconName; tone: SurfaceToneKey }> = {
+  Burst: { icon: 'badgeModelBurst', tone: 'red' },
+  ProPlus: { icon: 'badgeModelProPlus', tone: 'plum' },
+  Steel: { icon: 'badgeModelSteel', tone: 'blue' },
+  Lite: { icon: 'badgeModelLite', tone: 'green' },
+  other: { icon: 'modelOther', tone: 'amber' },
+  none: { icon: 'modelNone', tone: 'pink' },
 };
 
 export function OnboardingModelScreen({ navigation }: OnboardingModelScreenProps) {
@@ -131,144 +144,87 @@ export function OnboardingModelScreen({ navigation }: OnboardingModelScreenProps
     ? null
     : blendiOwnership === 'blendi' ? selectedModel : blendiOwnership;
 
-  const opacity    = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [opacity, translateY]);
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    topContent: {
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['4xl'],
-      lineHeight: 48,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-    },
-    cardList: {
-      gap: spacing.md,
-      paddingTop: spacing.sm,
-    },
-    nameBlock: {
-      gap: spacing.md,
-      paddingBottom: spacing.sm,
-    },
-    nameTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['2xl'],
-      lineHeight: 30,
-    },
-    nameError: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-  });
-
   return (
-    <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
-      <OnboardingLayout
-        step={onboardingStepOf('OnboardingModel')}
-        topContent={(
-          <View style={styles.topContent}>
-            {isNameStepVisible ? (
-              <View style={styles.nameBlock} testID="onboarding-name-step">
-                <Text accessibilityRole="header" style={styles.nameTitle}>
-                  {t('onboarding.nameStep.title')}
-                </Text>
-                <Text style={styles.subtitle}>{t('onboarding.nameStep.subtitle')}</Text>
-                <PersonNameFields
-                  firstName={firstName}
-                  lastName={lastName}
-                  onChangeFirstName={(value) => {
-                    setFirstName(value);
-                    setNameSaveError(null);
-                  }}
-                  onChangeLastName={(value) => {
-                    setLastName(value);
-                    setNameSaveError(null);
-                  }}
-                  firstNameLabel={t('onboarding.nameStep.firstNameLabel')}
-                  lastNameLabel={t('onboarding.nameStep.lastNameLabel')}
-                  firstNameError={showNameErrors ? nameValidation.firstNameError : null}
-                  lastNameError={showNameErrors ? nameValidation.lastNameError : null}
-                  editable={!isSavingName}
-                  testIDPrefix="onboarding-name"
-                />
-                {nameSaveError ? (
-                  <Text accessibilityRole="alert" style={styles.nameError}>
-                    {nameSaveError}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-            <Text style={styles.title}>{t('onboarding.modelTitle')}</Text>
-            <Text style={styles.subtitle}>{t('onboarding.modelSubtitle')}</Text>
-            <View style={styles.cardList}>
-              {BLENDER_OPTIONS.map(({ key, titleKey, badge, descKey }) => (
-                <SelectionCard
-                  key={key}
-                  title={t(titleKey)}
-                  badge={badge}
-                  subtitle={t(descKey)}
-                  selected={selectedOptionKey === key}
-                  onPress={() => {
-                    const { blendiModel, blendiOwnership: ownership } = resolveBlenderOption(key);
-                    setModel(blendiModel, ownership);
-                  }}
-                />
-              ))}
-            </View>
-            {selectedOptionKey === 'other' ? (
-              <AuthInput
-                value={otherBlenderModel}
-                onChangeText={setOtherBlenderModel}
-                placeholder={t('onboarding.otherModelPlaceholder')}
-                maxLength={OTHER_BLENDER_MODEL_MAX_LENGTH}
-                autoCapitalize="words"
-                autoCorrect={false}
-                returnKeyType="done"
-              />
-            ) : null}
-          </View>
-        )}
-        bottomContent={(
-          <AuthButton
-            disabled={selectedModel === null || isSavingName}
-            loading={isSavingName}
-            onPress={() => { void handleContinue(); }}
-            testID="onboarding-model-continue"
-          >
-            {t('onboarding.continue')}
-          </AuthButton>
-        )}
-      />
-    </Animated.View>
+    <OnboardingStepLayout
+      step={onboardingStepOf('OnboardingModel')}
+      testID="onboarding-model-screen"
+      footer={(
+        <PrimaryButton
+          size="tall"
+          label={t('onboarding.continue')}
+          disabled={selectedModel === null || isSavingName}
+          loading={isSavingName}
+          onPress={() => { void handleContinue(); }}
+          testID="onboarding-model-continue"
+        />
+      )}
+    >
+      {isNameStepVisible ? (
+        <View style={styles.nameBlock} testID="onboarding-name-step">
+          <Text accessibilityRole="header" style={[styles.nameTitle, { color: colors.text.primary }]}>
+            {t('onboarding.nameStep.title')}
+          </Text>
+          <Text style={[styles.nameSubtitle, { color: colors.text.secondary }]}>{t('onboarding.nameStep.subtitle')}</Text>
+          <PersonNameFields
+            firstName={firstName}
+            lastName={lastName}
+            onChangeFirstName={(value) => {
+              setFirstName(value);
+              setNameSaveError(null);
+            }}
+            onChangeLastName={(value) => {
+              setLastName(value);
+              setNameSaveError(null);
+            }}
+            firstNameLabel={t('onboarding.nameStep.firstNameLabel')}
+            lastNameLabel={t('onboarding.nameStep.lastNameLabel')}
+            firstNameError={showNameErrors ? nameValidation.firstNameError : null}
+            lastNameError={showNameErrors ? nameValidation.lastNameError : null}
+            editable={!isSavingName}
+            testIDPrefix="onboarding-name"
+          />
+          {nameSaveError ? <InlineNotice tone="danger" strong accessibilityRole="alert" text={nameSaveError} /> : null}
+        </View>
+      ) : null}
+      <FlowHeading title={t('onboarding.modelTitle')} subtitle={t('onboarding.modelSubtitle')} />
+      <View style={styles.cardList}>
+        {BLENDER_OPTIONS.map(({ key, titleKey, badge, descKey }) => (
+          <OptionCard
+            key={key}
+            testID={`onboarding-model-${key}`}
+            role="button"
+            title={t(titleKey)}
+            badge={badge}
+            description={t(descKey)}
+            icon={OPTION_ICON[key].icon}
+            iconTone={OPTION_ICON[key].tone}
+            selected={selectedOptionKey === key}
+            onPress={() => {
+              const { blendiModel, blendiOwnership: ownership } = resolveBlenderOption(key);
+              setModel(blendiModel, ownership);
+            }}
+          />
+        ))}
+      </View>
+      {selectedOptionKey === 'other' ? (
+        <TextField
+          label={t('onboarding.otherModelPlaceholder')}
+          value={otherBlenderModel}
+          onChangeText={setOtherBlenderModel}
+          maxLength={OTHER_BLENDER_MODEL_MAX_LENGTH}
+          autoCapitalize="words"
+          autoCorrect={false}
+          returnKeyType="done"
+          testID="onboarding-model-other"
+        />
+      ) : null}
+    </OnboardingStepLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  cardList: { gap: spacing.lg },
+  nameBlock: { gap: spacing.md, paddingBottom: spacing.sm },
+  nameTitle: { fontFamily: fonts.display, fontWeight: fontWeights.bold, fontSize: fontSizes['2xl'] },
+  nameSubtitle: { fontFamily: fonts.body, fontSize: fontSizes.md },
+});

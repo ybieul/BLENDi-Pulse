@@ -118,7 +118,13 @@ const CONVERSION_RULES: Rule[] = [
     pattern: /\b236\.\d+\b/,
     except: ['apps/api/src/utils/recipeVolume.utils.ts', 'apps/api/src/utils/recipeText.utils.ts'],
   },
-  { label: 'colher americana (14,78… / 4,92…)', pattern: /\b(14\.78\d*|4\.92\d*)\b/, except: ['apps/api/src/utils/recipeVolume.utils.ts'] },
+  {
+    label: 'colher americana (14,78… / 4,92…)',
+    pattern: /\b(14\.78\d*|4\.92\d*)\b/,
+    // CP-R3: o "G" oficial do Google (caminhos do SVG da marca) tem
+    // coordenadas como 14.78 — desenho, não conversão de medida.
+    except: ['apps/api/src/utils/recipeVolume.utils.ts', 'apps/mobile/src/components/ui/GoogleSignInButton.tsx'],
+  },
   { label: 'ml → fl oz (0,0338…)', pattern: /\b0\.0338\d*\b/, except: ['apps/api/src/services/notificationContent.service.ts'] },
   { label: 'conta com 240 (xícara)', pattern: /[*/]\s*240\b|\b240\s*[*/]/, except: [SOURCE] },
   {

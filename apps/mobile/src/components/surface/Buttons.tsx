@@ -28,6 +28,7 @@ interface BaseButtonProps {
 
 export function PrimaryButton({
   tone = 'primary',
+  size = 'md',
   label,
   onPress,
   icon,
@@ -37,7 +38,12 @@ export function PrimaryButton({
   loading,
   style,
   testID,
-}: BaseButtonProps & { /** 'danger': ação destrutiva (degradê vermelho). */ tone?: 'primary' | 'danger' }) {
+}: BaseButtonProps & {
+  /** 'danger': ação destrutiva (degradê vermelho). */
+  tone?: 'primary' | 'danger';
+  /** CP-R3 — 'tall': botão fixo embaixo (onboarding, login, paywall), 58 pt. */
+  size?: 'md' | 'tall';
+}) {
   const { surface: palette } = useColors();
   const inactive = disabled || loading;
   return (
@@ -49,9 +55,19 @@ export function PrimaryButton({
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => [styles.primaryShell, (pressed || inactive) && { opacity: inactive ? opacities.disabled : opacities.pressed }, style]}
+      style={({ pressed }) => [
+        styles.primaryShell,
+        size === 'tall' && styles.tallShell,
+        (pressed || inactive) && { opacity: inactive ? opacities.disabled : opacities.pressed },
+        style,
+      ]}
     >
-      <LinearGradient colors={palette[tone].colors} start={GRADIENT_START} end={GRADIENT_END} style={styles.primary}>
+      <LinearGradient
+        colors={palette[tone].colors}
+        start={GRADIENT_START}
+        end={GRADIENT_END}
+        style={[styles.primary, size === 'tall' && styles.tall]}
+      >
         {loading ? (
           <ActivityIndicator color={palette.primaryText} />
         ) : (
@@ -186,6 +202,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
   },
+  tallShell: { borderRadius: surface.button.tallRadius },
+  tall: { minHeight: surface.button.tallHeight, borderRadius: surface.button.tallRadius },
   content: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   primaryLabel: { fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
   secondary: {

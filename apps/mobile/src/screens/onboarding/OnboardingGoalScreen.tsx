@@ -5,25 +5,18 @@
 // O CTA só fica habilitado após a seleção; ao confirmar, o valor é gravado no
 // onboarding store e o fluxo avança para o plano alimentar (CP-N3.4). Weight
 // Loss já grava weightGoal 'lose' no store (setGoal, onboarding.store.ts).
+//
+// CP-R3 — visual do mockup: OptionCard com quadrado de ícone e rádio, e o
+// "Continuar" fixo embaixo (OnboardingStepLayout).
 
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, View } from 'react-native';
+import { spacing, type SurfaceToneKey, type UserGoal } from '@blendi/shared';
 
-import type { ComponentProps } from 'react';
-import { fontSizes, fonts, spacing } from '@blendi/shared';
-import type { UserGoal } from '@blendi/shared';
-import { AuthButton } from '../../components/ui/AuthButton';
-import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
-import { SelectionCard } from '../../components/ui/SelectionCard';
+import { OptionCard, PrimaryButton, type AppIconName } from '../../components/surface';
+import { OnboardingStepLayout } from '../../features/onboarding/OnboardingStepLayout';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
-import { useColors } from '../../hooks/useColors';
 import { onboardingStepOf } from '../../navigation/onboardingSteps';
 import { useOnboardingStore } from '../../store/onboarding.store';
-
-const ICON_SIZE = 22;
-
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
 type OnboardingGoalScreenProps = {
   navigation: {
@@ -35,122 +28,56 @@ const GOALS: ReadonlyArray<{
   key: UserGoal;
   titleKey: `onboarding.goal${UserGoal}`;
   descKey: `onboarding.goal${UserGoal}Desc`;
-  iconName: IoniconName;
+  icon: AppIconName;
+  tone: SurfaceToneKey;
 }> = [
-  {
-    key: 'Muscle',
-    titleKey: 'onboarding.goalMuscle',
-    descKey: 'onboarding.goalMuscleDesc',
-    iconName: 'barbell-outline',
-  },
-  {
-    key: 'Wellness',
-    titleKey: 'onboarding.goalWellness',
-    descKey: 'onboarding.goalWellnessDesc',
-    iconName: 'heart-outline',
-  },
-  {
-    key: 'Energy',
-    titleKey: 'onboarding.goalEnergy',
-    descKey: 'onboarding.goalEnergyDesc',
-    iconName: 'flash-outline',
-  },
-  {
-    key: 'Recovery',
-    titleKey: 'onboarding.goalRecovery',
-    descKey: 'onboarding.goalRecoveryDesc',
-    iconName: 'moon-outline',
-  },
-  {
-    key: 'WeightLoss',
-    titleKey: 'onboarding.goalWeightLoss',
-    descKey: 'onboarding.goalWeightLossDesc',
-    iconName: 'trending-down-outline',
-  },
+  { key: 'Muscle', titleKey: 'onboarding.goalMuscle', descKey: 'onboarding.goalMuscleDesc', icon: 'goalMuscle', tone: 'blue' },
+  { key: 'Wellness', titleKey: 'onboarding.goalWellness', descKey: 'onboarding.goalWellnessDesc', icon: 'goalWellness', tone: 'pink' },
+  { key: 'Energy', titleKey: 'onboarding.goalEnergy', descKey: 'onboarding.goalEnergyDesc', icon: 'goalEnergy', tone: 'amber' },
+  { key: 'Recovery', titleKey: 'onboarding.goalRecovery', descKey: 'onboarding.goalRecoveryDesc', icon: 'goalRecovery', tone: 'plum' },
+  { key: 'WeightLoss', titleKey: 'onboarding.goalWeightLoss', descKey: 'onboarding.goalWeightLossDesc', icon: 'goalWeightLoss', tone: 'green' },
 ];
 
 export function OnboardingGoalScreen({ navigation }: OnboardingGoalScreenProps) {
-  const colors = useColors();
   const { t } = useAppTranslation();
   const selectedGoal = useOnboardingStore((state) => state.selectedGoal);
   const setGoal = useOnboardingStore((state) => state.setGoal);
 
-  const opacity    = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [opacity, translateY]);
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    topContent: {
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['4xl'],
-      lineHeight: 48,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-    },
-    cardList: {
-      gap: spacing.md,
-      paddingTop: spacing.sm,
-    },
-  });
-
   return (
-    <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
-      <OnboardingLayout
-        step={onboardingStepOf('OnboardingGoal')}
-        topContent={(
-          <View style={styles.topContent}>
-            <Text style={styles.title}>{t('onboarding.goal.title')}</Text>
-            <Text style={styles.subtitle}>{t('onboarding.goal.subtitle')}</Text>
-            <View style={styles.cardList}>
-              {GOALS.map(({ key, titleKey, descKey, iconName }) => (
-                <SelectionCard
-                  key={key}
-                  title={t(titleKey)}
-                  subtitle={t(descKey)}
-                  icon={<Ionicons name={iconName} size={ICON_SIZE} color={colors.text.primary} />}
-                  selected={selectedGoal === key}
-                  onPress={() => { setGoal(key); }}
-                />
-              ))}
-            </View>
-          </View>
-        )}
-        bottomContent={(
-          <AuthButton
-            disabled={selectedGoal === null}
-            onPress={() => { navigation.navigate('OnboardingPlanFollowing'); }}
-          >
-            {t('onboarding.continue')}
-          </AuthButton>
-        )}
-      />
-    </Animated.View>
+    <OnboardingStepLayout
+      step={onboardingStepOf('OnboardingGoal')}
+      title={t('onboarding.goal.title')}
+      subtitle={t('onboarding.goal.subtitle')}
+      testID="onboarding-goal-screen"
+      footer={(
+        <PrimaryButton
+          size="tall"
+          label={t('onboarding.continue')}
+          disabled={selectedGoal === null}
+          onPress={() => { navigation.navigate('OnboardingPlanFollowing'); }}
+          testID="onboarding-goal-continue"
+        />
+      )}
+    >
+      <View style={styles.cardList}>
+        {GOALS.map(({ key, titleKey, descKey, icon, tone }) => (
+          <OptionCard
+            key={key}
+            testID={`onboarding-goal-${key}`}
+            role="button"
+            title={t(titleKey)}
+            description={t(descKey)}
+            icon={icon}
+            iconTone={tone}
+            selected={selectedGoal === key}
+            onPress={() => { setGoal(key); }}
+          />
+        ))}
+      </View>
+    </OnboardingStepLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  cardList: { gap: spacing.lg },
+});

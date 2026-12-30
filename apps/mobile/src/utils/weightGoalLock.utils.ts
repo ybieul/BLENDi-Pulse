@@ -10,9 +10,6 @@ import {
   type WeightGoal,
 } from '@blendi/shared';
 
-/** Opacidade das opções de objetivo de peso desabilitadas pelo Weight Loss. */
-export const LOCKED_WEIGHT_GOAL_CHIP_OPACITY = 0.4;
-
 export function isWeightGoalLockedByGoal(goal: UserGoal | null | undefined): boolean {
   return goal === WEIGHT_LOSS_GOAL;
 }

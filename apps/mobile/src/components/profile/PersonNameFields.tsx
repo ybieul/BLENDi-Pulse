@@ -11,7 +11,7 @@ import { FIRST_NAME_MAX_LENGTH, LAST_NAME_MAX_LENGTH, spacing } from '@blendi/sh
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import type { TranslationKey } from '../../locales/i18n';
-import { AuthInput } from '../ui/AuthInput';
+import { TextField } from '../surface';
 
 export interface PersonNameFieldsProps {
   firstName: string;
@@ -46,11 +46,10 @@ export function PersonNameFields({
 
   return (
     <View style={styles.container}>
-      <AuthInput
+      <TextField
         value={firstName}
         onChangeText={onChangeFirstName}
-        placeholder={firstNameLabel}
-        accessibilityLabel={firstNameLabel}
+        label={firstNameLabel}
         error={firstNameError ? t(firstNameError, { max: FIRST_NAME_MAX_LENGTH }) : undefined}
         maxLength={FIRST_NAME_MAX_LENGTH}
         editable={editable}
@@ -62,12 +61,11 @@ export function PersonNameFields({
         onSubmitEditing={() => lastNameRef.current?.focus()}
         testID={`${testIDPrefix}-first`}
       />
-      <AuthInput
+      <TextField
         ref={lastNameRef}
         value={lastName}
         onChangeText={onChangeLastName}
-        placeholder={lastNameLabel}
-        accessibilityLabel={lastNameLabel}
+        label={lastNameLabel}
         error={lastNameError ? t(lastNameError, { max: LAST_NAME_MAX_LENGTH }) : undefined}
         maxLength={LAST_NAME_MAX_LENGTH}
         editable={editable}

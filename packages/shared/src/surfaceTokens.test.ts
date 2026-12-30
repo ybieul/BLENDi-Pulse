@@ -254,6 +254,60 @@ for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] a
         assert.ok(contrast(palette.protocolText, bottom) >= TEXT_MIN, bottom);
       }
     });
+
+    // ── CP-R3 — campo, passos, login e paywall ──
+    it('CP-R3 · campo: texto, dica e erro ≥ 4,5:1 no campo e na tela; borda de foco e de erro ≥ 3:1', () => {
+      for (const surfaceColor of [screen, card]) {
+        const field = over(palette.field, surfaceColor);
+        for (const [name, color] of [['texto', colors.text.primary], ['dica', palette.textMuted], ['erro', palette.fieldError]] as const) {
+          const ratio = contrast(color, field);
+          assert.ok(ratio >= TEXT_MIN, `${name} no campo sobre ${surfaceColor}: ${ratio.toFixed(2)}`);
+        }
+        assert.ok(contrast(palette.fieldError, surfaceColor) >= TEXT_MIN, `erro sob o campo em ${surfaceColor}`);
+        assert.ok(contrast(colors.text.secondary, surfaceColor) >= TEXT_MIN, `rótulo em ${surfaceColor}`);
+        assert.ok(contrast(palette.optionOnBorder, field) >= MARK_MIN, `foco em ${surfaceColor}`);
+        assert.ok(contrast(palette.fieldError, field) >= MARK_MIN, `borda de erro em ${surfaceColor}`);
+      }
+    });
+
+    it('CP-R3 · barra de passos: passo feito ≥ 3:1 na tela; contador "N de M" ≥ 4,5:1', () => {
+      assert.ok(contrast(palette.stepOn, screen) >= MARK_MIN, `stepOn: ${contrast(palette.stepOn, screen).toFixed(2)}`);
+      assert.ok(contrast(colors.text.secondary, screen) >= TEXT_MIN);
+    });
+
+    it('CP-R3 · botão do Google: texto ≥ 4,5:1 no fundo do botão; o botão se separa da tela (borda ≥ 3:1)', () => {
+      const button = palette.googleButton;
+      assert.ok(contrast(button.text, button.bg) >= TEXT_MIN);
+      assert.ok(contrast(button.border, screen) >= MARK_MIN, `borda do Google em ${screen}`);
+      // Apple: branco no escuro, preto no claro (HIG). O botão precisa se destacar da tela.
+      const appleFill = palette.appleButtonStyle === 'white' ? '#ffffff' : '#000000';
+      assert.ok(contrast(appleFill, screen) >= MARK_MIN, `botão da Apple (${palette.appleButtonStyle}) em ${screen}`);
+    });
+
+    it('CP-R3 · paywall: título, subtítulo, selo e fechar ≥ mínimos em cada parada do topo', () => {
+      const glowColor = `rgba(${rgb(palette.paywallGlow.color).join(',')},${palette.paywallGlow.opacity})`;
+      for (const stop of stops(palette.paywallHero)) {
+        for (const key of ['heroText', 'heroTextSecondary'] as const) {
+          const ratio = contrast(palette[key], stop);
+          assert.ok(ratio >= TEXT_MIN, `${key} no topo ${stop}: ${ratio.toFixed(2)}`);
+        }
+        // O fechar fica no canto, sobre o brilho âmbar: fundo escuro translúcido
+        // (heroStatBg). Com a pílula branca do mockup ficava em 2,7:1.
+        const close = over(palette.heroStatBg, over(glowColor, stop));
+        assert.ok(contrast(palette.heroText, close) >= MARK_MIN, `fechar no brilho sobre ${stop}`);
+      }
+      for (const stop of stops(palette.proBadge)) assert.ok(contrast(palette.proBadgeText, stop) >= TEXT_MIN, `selo PULSE PRO ${stop}`);
+    });
+
+    it('CP-R3 · planos do paywall: textos no cartão marcado e no selo de economia ≥ 4,5:1', () => {
+      const selected = over(palette.accentBg, screen);
+      assert.ok(contrast(colors.text.primary, selected) >= TEXT_MIN, 'preço no marcado');
+      assert.ok(contrast(colors.text.secondary, selected) >= TEXT_MIN, 'equivalente no marcado');
+      assert.ok(contrast(colors.text.secondary, screen) >= TEXT_MIN, 'equivalente no não marcado');
+      assert.ok(contrast(palette.saveBadgeText, palette.saveBadge) >= TEXT_MIN, 'selo de economia');
+      assert.ok(contrast(palette.optionOnBorder, screen) >= MARK_MIN, 'borda do marcado');
+      assert.ok(contrast(palette.tones.green.fg, over(palette.tones.green.bg, card)) >= MARK_MIN, '✓ dos benefícios');
+    });
   });
 }
 
@@ -265,6 +319,10 @@ describe('CP-R1 — medidas das superfícies', () => {
     assert.ok(surface.setting.minHeight >= 44 && surface.check.rowMinHeight >= 44);
     assert.ok(surface.button.height >= 44 && surface.button.secondaryHeight >= 44);
     assert.ok(surface.tabBar.center >= 44);
+    // CP-R3: Apple pede ≥ 30 pt (44 recomendado) e o mesmo tamanho dos outros
+    // botões de login; o Google pede o mesmo peso visual dos outros.
+    assert.ok(surface.socialButton.height >= 44 && surface.otp.boxWidth >= 44);
+    assert.ok(surface.paywall.perkMinHeight >= 44);
   });
 
   it('degradês com paradas têm uma posição por cor', () => {

@@ -1,36 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+// CP-R3 — Cadastro no visual do redesign (decisão 2): voltar + barra "1 de 2",
+// título grande, campos do kit, medidor de força compartilhado, "Criar conta"
+// com degradê fixo embaixo. O aviso dos Termos e da Privacidade mantém o mesmo
+// texto (chaves auth.termsNotice/termsOfService/termsConnector/privacyPolicy).
+// Validação, payload do cadastro, mensagens e destino: iguais.
+import { useRef, useState } from 'react';
 import axios from 'axios';
-import {
-  Animated,
-  Easing,
-  Linking,
-  StyleSheet,
-  Text,
-  TextInput as RNTextInput,
-  View,
-} from 'react-native';
+import { Linking, StyleSheet, Text, View, type TextInput as RNTextInput } from 'react-native';
 import {
   FIRST_NAME_MAX_LENGTH,
   firstNameSchema,
+  fonts,
+  fontWeights,
   LAST_NAME_MAX_LENGTH,
   lastNameSchema,
   registerSchema,
-} from '@blendi/shared';
-import {
-  colors,
-  fonts,
-  fontWeights,
   spacing,
+  surface,
 } from '@blendi/shared';
+
+import { AppleSignInButton, GoogleSignInButton } from '../../components/ui';
 import {
-  AppleSignInButton,
-  AuthButton,
-  AuthInput,
-  AuthProgressDots,
-  AuthScreenLayout,
-  GoogleSignInButton,
-} from '../../components/ui';
+  DividerLabel,
+  FlowScreen,
+  InlineNotice,
+  LinkButton,
+  PrimaryButton,
+  StepHeader,
+  TextField,
+} from '../../components/surface';
 import { TERMS_URL, PRIVACY_URL } from '../../config/legal';
+import { PasswordStrengthMeter } from '../../features/auth/PasswordStrengthMeter';
+import { useAuthMessage } from '../../features/auth/useAuthMessage';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useAppleAuth } from '../../hooks/useAppleAuth';
 import { useColors } from '../../hooks/useColors';
@@ -38,20 +38,11 @@ import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import { useAuthStore } from '../../store/auth.store';
 import { getAxiosErrorTranslationKey } from '../../utils/error.utils';
 import type { AuthScreenProps } from '../../navigation/types';
-import type { TranslationKey } from '../../locales/i18n';
 
-const PASSWORD_MIN_LENGTH = 8;
-const PASSWORD_IDEAL_LENGTH = 12;
-const PASSWORD_STRENGTH_ANIMATION_DURATION = 300;
+/** O cadastro é o passo 1 de 2 (o 2 é o código enviado por e-mail). */
+const REGISTER_STEP = 1;
+const REGISTER_TOTAL_STEPS = 2;
 
-const SEGMENT_ACTIVE_COLORS = [
-  colors.feedback.error,
-  colors.feedback.warning,
-  colors.feedback.warning,
-  colors.feedback.success,
-] as const;
-
-type ValidationIssue = { message: string; code?: string; minimum?: number | bigint; maximum?: number | bigint };
 // Nome e sobrenome separados (teste no build EAS 25-26/11): o backend monta
 // o nome completo. Sobrenome é opcional.
 type FieldName = 'firstName' | 'lastName' | 'email' | 'password' | 'confirmPassword';
@@ -59,128 +50,13 @@ type FieldName = 'firstName' | 'lastName' | 'email' | 'password' | 'confirmPassw
 type FieldErrors = Record<FieldName, string | null>;
 type FieldTouched = Record<FieldName, boolean>;
 
-interface PasswordStrengthMeterProps {
-  password: string;
-}
-
 interface ApiErrorResponse {
   code?: string;
 }
 
-function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) {
-  const colors = useColors();
-  const SEGMENT_INACTIVE_COLOR = colors.overlay.plum[10];
-
-  const { t } = useAppTranslation();
-
-  const criteria = useMemo(
-    () => [
-      password.length >= PASSWORD_MIN_LENGTH,
-      /[A-Z]/.test(password),
-      /\d/.test(password),
-      password.length >= PASSWORD_IDEAL_LENGTH,
-    ],
-    [password]
-  );
-
-  const strengthCount = criteria.filter(Boolean).length;
-  const segmentAnimations = useRef(criteria.map((isMet) => new Animated.Value(isMet ? 1 : 0))).current;
-  const labelProgress = useRef(new Animated.Value(strengthCount)).current;
-
-  useEffect(() => {
-    criteria.forEach((isMet, index) => {
-      Animated.timing(segmentAnimations[index], {
-        toValue: isMet ? 1 : 0,
-        duration: PASSWORD_STRENGTH_ANIMATION_DURATION,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }).start();
-    });
-  }, [criteria, segmentAnimations]);
-
-  useEffect(() => {
-    Animated.timing(labelProgress, {
-      toValue: strengthCount,
-      duration: PASSWORD_STRENGTH_ANIMATION_DURATION,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
-    }).start();
-  }, [labelProgress, strengthCount]);
-
-  const strengthLabel =
-    password.length === 0
-      ? ''
-      : strengthCount <= 1
-        ? t('auth.passwordStrengthWeak')
-        : strengthCount === 2
-          ? t('auth.passwordStrengthFair')
-          : strengthCount === 3
-            ? t('auth.passwordStrengthGood')
-            : t('auth.passwordStrengthStrong');
-
-  const labelColor = labelProgress.interpolate({
-    inputRange: [0, 1, 2, 3, 4],
-    outputRange: [
-      colors.text.tertiary,
-      colors.feedback.error,
-      colors.feedback.warning,
-      colors.feedback.warning,
-      colors.feedback.success,
-    ],
-  });
-
-  const meterStyles = StyleSheet.create({
-    passwordStrengthBlock: {
-      gap: spacing.md,
-    },
-    passwordStrengthSegments: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    passwordStrengthSegment: {
-      flex: 1,
-      height: 3,
-      borderRadius: 2,
-    },
-    passwordStrengthLabel: {
-      minHeight: 14,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
-  return (
-    <View style={meterStyles.passwordStrengthBlock}>
-      <View style={meterStyles.passwordStrengthSegments}>
-        {segmentAnimations.map((animation, index) => {
-          const backgroundColor = animation.interpolate({
-            inputRange: [0, 1],
-            outputRange: [SEGMENT_INACTIVE_COLOR, SEGMENT_ACTIVE_COLORS[index]],
-          });
-
-          return (
-            <Animated.View
-              key={`password-strength-${index}`}
-              style={[meterStyles.passwordStrengthSegment, { backgroundColor }]}
-            />
-          );
-        })}
-      </View>
-
-      <Animated.Text style={[meterStyles.passwordStrengthLabel, { color: labelColor }]}>
-        {strengthLabel}
-      </Animated.Text>
-    </View>
-  );
-}
-
 export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
-  const colors = useColors();
-  const DIVIDER_LINE_COLOR = colors.overlay.plum[8];
-  const DIVIDER_TEXT_COLOR = colors.overlay.plum[40];
-
   const { t, locale } = useAppTranslation();
+  const translateKey = useAuthMessage();
   const register = useAuthStore((state) => state.register);
   const isLoading = useAuthStore((state) => state.isLoading);
   const {
@@ -221,31 +97,6 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
     password: false,
     confirmPassword: false,
   });
-
-  const translateKey = (input: string | ValidationIssue) => {
-    const raw = typeof input === 'string' ? input : input.message;
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && 'key' in parsed) {
-        const { key, ...vars } = parsed as { key: TranslationKey } & Record<string, unknown>;
-        return t(key, vars);
-      }
-    } catch {
-      // não é uma mensagem serializada — trata como chave literal
-    }
-
-    if (typeof input !== 'string') {
-      if (input.code === 'too_small' && typeof input.minimum === 'number') {
-        return t(raw as TranslationKey, { min: input.minimum });
-      }
-      if (input.code === 'too_big' && typeof input.maximum === 'number') {
-        return t(raw as TranslationKey, { max: input.maximum });
-      }
-    }
-
-    return t(raw as TranslationKey);
-  };
 
   const validateFirstName = (value: string): string | null => {
     if (value.trim().length === 0) {
@@ -496,106 +347,57 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
     // Mesmo destino pós-login do Google — ver comentário acima.
   };
 
-  const styles = StyleSheet.create({
-    progressBlock: {
-      marginBottom: spacing['4xl'],
-    },
-    headingBlock: {
-      marginBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 28,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      letterSpacing: -0.8,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      textAlign: 'center',
-      opacity: 0.6,
-    },
-    formBlock: {
-      gap: spacing.lg,
-    },
-    passwordFieldGroup: {
-      gap: spacing.md,
-    },
-    dividerRow: {
-      marginTop: spacing.xl,
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    dividerLine: {
-      flex: 1,
-      height: 1,
-      backgroundColor: DIVIDER_LINE_COLOR,
-    },
-    dividerText: {
-      color: DIVIDER_TEXT_COLOR,
-      fontFamily: 'DMSans_400Regular',
-      fontSize: 12,
-      backgroundColor: colors.background.primary,
-      paddingHorizontal: 12,
-    },
-    bottomText: {
-      marginTop: spacing.xl,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      textAlign: 'center',
-    },
-    formError: {
-      marginBottom: spacing.lg,
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-    },
-    bottomLink: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-    },
-    termsText: {
-      marginTop: spacing.lg,
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.regular,
-      lineHeight: 16,
-      textAlign: 'center',
-    },
-    termsLink: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const colors = useColors();
+  const palette = colors.surface;
 
-  const topContent = (
-    <View>
-      <View style={styles.progressBlock}>
-        <AuthProgressDots currentStep={1} totalSteps={2} />
-      </View>
+  const handleBack = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    }
+  };
 
-      <View style={styles.headingBlock}>
-        <Text style={styles.title}>{t('auth.registerTitle')}</Text>
-        <Text style={styles.subtitle}>{t('auth.registerSubtitle')}</Text>
-      </View>
+  const shownError =
+    formError ?? (googleError ? translateKey(googleError) : null) ?? (appleError ? translateKey(appleError) : null);
 
-      <View style={styles.formBlock}>
-        <AuthInput
+  return (
+    <FlowScreen
+      testID="register-screen"
+      header={
+        <StepHeader
+          step={REGISTER_STEP}
+          total={REGISTER_TOTAL_STEPS}
+          countLabel={t('common.stepCount', { current: REGISTER_STEP, total: REGISTER_TOTAL_STEPS })}
+          progressAccessibilityLabel={t('common.stepCountA11y', { current: REGISTER_STEP, total: REGISTER_TOTAL_STEPS })}
+          onBack={handleBack}
+          backAccessibilityLabel={t('common.actions.back')}
+          testID="register-step"
+        />
+      }
+      title={t('auth.registerTitle')}
+      subtitle={t('auth.registerSubtitle')}
+      footer={
+        <>
+          <PrimaryButton
+            size="tall"
+            label={t('auth.registerCta')}
+            onPress={() => void handleSubmit()}
+            loading={isLoading}
+            testID="register-submit"
+          />
+          <View style={styles.centered}>
+            <LinkButton
+              lead={t('auth.alreadyHaveAccount')}
+              label={t('auth.signIn')}
+              onPress={() => navigation.navigate('Login')}
+              testID="register-login-link"
+            />
+          </View>
+        </>
+      }
+    >
+      <View style={styles.form}>
+        <TextField
+          label={t('auth.firstNameLabel')}
           value={firstName}
           onChangeText={handleFirstNameChange}
           onBlur={() => {
@@ -603,7 +405,6 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
             updateFieldError('firstName');
           }}
           error={fieldErrors.firstName ?? undefined}
-          placeholder={t('auth.firstNameLabel')}
           maxLength={FIRST_NAME_MAX_LENGTH}
           autoCapitalize="words"
           autoCorrect={false}
@@ -614,8 +415,9 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
           testID="register-first-name"
         />
 
-        <AuthInput
+        <TextField
           ref={lastNameInputRef}
+          label={t('auth.lastNameLabel')}
           value={lastName}
           onChangeText={handleLastNameChange}
           onBlur={() => {
@@ -623,7 +425,6 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
             updateFieldError('lastName');
           }}
           error={fieldErrors.lastName ?? undefined}
-          placeholder={t('auth.lastNameLabel')}
           maxLength={LAST_NAME_MAX_LENGTH}
           autoCapitalize="words"
           autoCorrect={false}
@@ -634,8 +435,9 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
           testID="register-last-name"
         />
 
-        <AuthInput
+        <TextField
           ref={emailInputRef}
+          label={t('auth.emailLabel')}
           value={email}
           onChangeText={handleEmailChange}
           onBlur={() => {
@@ -643,7 +445,7 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
             updateFieldError('email');
           }}
           error={fieldErrors.email ?? undefined}
-          placeholder={t('auth.emailLabel')}
+          icon="mail"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
@@ -651,11 +453,13 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
           autoComplete="email"
           returnKeyType="next"
           onSubmitEditing={() => passwordInputRef.current?.focus()}
+          testID="register-email"
         />
 
-        <View style={styles.passwordFieldGroup}>
-          <AuthInput
+        <View style={styles.passwordGroup}>
+          <TextField
             ref={passwordInputRef}
+            label={t('auth.passwordLabel')}
             value={password}
             onChangeText={handlePasswordChange}
             onBlur={() => {
@@ -663,21 +467,23 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
               updateFieldError('password');
             }}
             error={fieldErrors.password ?? undefined}
-            placeholder={t('auth.passwordLabel')}
-            secureTextEntry
+            icon="password"
+            passwordToggle={{ show: t('auth.showPassword'), hide: t('auth.hidePassword'), testID: 'register-password-toggle' }}
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="newPassword"
             autoComplete="new-password"
             returnKeyType="next"
             onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
+            testID="register-password"
           />
 
-          <PasswordStrengthMeter password={password} />
+          <PasswordStrengthMeter password={password} testID="register-password-strength" />
         </View>
 
-        <AuthInput
+        <TextField
           ref={confirmPasswordInputRef}
+          label={t('auth.confirmPasswordLabel')}
           value={confirmPassword}
           onChangeText={handleConfirmPasswordChange}
           onBlur={() => {
@@ -685,68 +491,60 @@ export function RegisterScreen({ navigation }: AuthScreenProps<'Register'>) {
             updateFieldError('confirmPassword');
           }}
           error={fieldErrors.confirmPassword ?? undefined}
-          placeholder={t('auth.confirmPasswordLabel')}
-          secureTextEntry
+          icon="password"
+          passwordToggle={{ show: t('auth.showPassword'), hide: t('auth.hidePassword'), testID: 'register-confirm-password-toggle' }}
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="newPassword"
           autoComplete="new-password"
           returnKeyType="done"
-          onSubmitEditing={() => { void handleSubmit(); }}
+          onSubmitEditing={() => void handleSubmit()}
+          testID="register-confirm-password"
         />
 
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>{t('common.or')}</Text>
-          <View style={styles.dividerLine} />
-        </View>
+        {shownError ? <InlineNotice tone="danger" strong accessibilityRole="alert" text={shownError} testID="register-form-error" /> : null}
+      </View>
 
+      <View style={styles.social}>
+        <DividerLabel label={t('common.or')} />
         <AppleSignInButton onPress={() => void handleAppleSignIn()} isLoading={isAppleLoading} />
         <GoogleSignInButton onPress={() => void handleGoogleSignIn()} isLoading={isGoogleLoading} />
       </View>
-    </View>
-  );
 
-  const bottomContent = (
-    <View>
-      {formError || googleError || appleError ? (
-        <Text style={styles.formError}>
-          {formError ??
-            (googleError ? translateKey(googleError) : null) ??
-            (appleError ? translateKey(appleError) : null)}
-        </Text>
-      ) : null}
-
-      <AuthButton loading={isLoading} onPress={() => { void handleSubmit(); }}>
-        {t('auth.registerCta')}
-      </AuthButton>
-
-      <Text style={styles.bottomText}>
-        {t('auth.alreadyHaveAccount')}{' '}
-        <Text style={styles.bottomLink} onPress={() => navigation.navigate('Login')}>
-          {t('auth.signIn')}
-        </Text>
-      </Text>
-
-      <Text style={styles.termsText}>
+      <Text style={[styles.terms, { color: palette.textMuted }]} testID="register-terms">
         {t('auth.termsNotice')}{' '}
-        <Text style={styles.termsLink} onPress={() => void handleOpenExternalUrl(TERMS_URL)}>
+        <Text
+          style={[styles.termsLink, { color: palette.accentText }]}
+          accessibilityRole="link"
+          onPress={() => void handleOpenExternalUrl(TERMS_URL)}
+        >
           {t('auth.termsOfService')}
         </Text>{' '}
         {t('auth.termsConnector')}{' '}
-        <Text style={styles.termsLink} onPress={() => void handleOpenExternalUrl(PRIVACY_URL)}>
+        <Text
+          style={[styles.termsLink, { color: palette.accentText }]}
+          accessibilityRole="link"
+          onPress={() => void handleOpenExternalUrl(PRIVACY_URL)}
+        >
           {t('auth.privacyPolicy')}
         </Text>
         .
       </Text>
-    </View>
-  );
-
-  return (
-    <AuthScreenLayout
-      showBackButton
-      topContent={topContent}
-      bottomContent={bottomContent}
-    />
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  form: { gap: spacing.xl, marginTop: spacing.md },
+  passwordGroup: { gap: spacing.md },
+  social: { gap: spacing.lg },
+  centered: { alignItems: 'center' },
+  terms: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    fontWeight: fontWeights.regular,
+    lineHeight: surface.type.captionLineHeight,
+    textAlign: 'center',
+  },
+  termsLink: { fontFamily: fonts.body, fontWeight: fontWeights.bold },
+});

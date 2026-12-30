@@ -418,6 +418,17 @@ describe('CP-R0 — estilos do código só pedem família + peso com arquivo', (
     expect(usages.flatMap(checkUsage)).toEqual([]);
   });
 
+  // CP-R3 (decisão 7): os 5 usos de nome de chave foram para fonts.* +
+  // fontWeights.*. O guarda aceita a chave com o próprio peso (o useFonts
+  // continua como reserva), mas o código do app não usa mais nenhuma.
+  it('CP-R3: nenhum estilo do app usa nome de chave do useFonts', () => {
+    const keyNames = new Set(Object.keys(fontAssetMap));
+    const withKey = usages
+      .filter((usage) => usage.families?.some((family) => keyNames.has(family)))
+      .map((usage) => `${usage.location} → ${usage.families?.join(' | ') ?? ''}`);
+    expect(withKey).toEqual([]);
+  });
+
   describe('o próprio guarda pega os casos que deve pegar', () => {
     const problemsOf = (code: string) => {
       const analysis = analyzeSource('exemplo.tsx', code);

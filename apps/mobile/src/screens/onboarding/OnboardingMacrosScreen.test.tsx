@@ -38,16 +38,22 @@ jest.mock('../../hooks/useAppTranslation', () => ({
   }),
 }));
 
-jest.mock('../../components/ui/OnboardingLayout', () => {
+// CP-R3: o layout dos passos (OnboardingStepLayout) só desenha título,
+// subtítulo, conteúdo e rodapé aqui — o mesmo papel do mock do OnboardingLayout.
+jest.mock('../../features/onboarding/OnboardingStepLayout', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- ver comentário acima
-  const { View } = require('react-native');
+  const { Text, View } = require('react-native');
   return {
-    OnboardingLayout: ({ topContent, bottomContent }: { topContent: unknown; bottomContent: unknown }) => (
-      <View>
-        <View>{topContent}</View>
-        <View>{bottomContent}</View>
-      </View>
-    ),
+    OnboardingStepLayout: ({ title, subtitle, children, footer }: { title?: string; subtitle?: string; children?: unknown; footer?: unknown }) => {
+      return (
+        <View>
+          {title ? <Text>{title}</Text> : null}
+          {subtitle ? <Text>{subtitle}</Text> : null}
+          <View>{children}</View>
+          <View>{footer}</View>
+        </View>
+      );
+    },
   };
 });
 
@@ -103,7 +109,7 @@ jest.mock('../../store/onboarding.store', () => ({
     }),
 }));
 
-import { AuthInput } from '../../components/ui/AuthInput';
+import { TextField } from '../../components/surface';
 import { OnboardingMacrosScreen } from './OnboardingMacrosScreen';
 
 const mockReset = jest.fn();
@@ -486,7 +492,7 @@ describe('OnboardingMacrosScreen — teclado numérico', () => {
 
 describe('OnboardingMacrosScreen — leitura estrita dos números', () => {
   const fieldErrors = (utils: ReturnType<typeof renderScreen>) =>
-    utils.UNSAFE_getAllByType(AuthInput).map((input) => (input.props.error as string | undefined) ?? null);
+    utils.UNSAFE_getAllByType(TextField).map((input) => (input.props.error as string | undefined) ?? null);
 
   it.each([
     ['12abc', 0],

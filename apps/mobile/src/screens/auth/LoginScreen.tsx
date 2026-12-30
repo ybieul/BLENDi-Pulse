@@ -1,47 +1,30 @@
+// CP-R3 — Login no visual do redesign (decisão 2): marca, título grande,
+// subtítulo, campos do kit, "Entrar" com degradê fixo embaixo e links do kit.
+// Os botões da Apple e do Google seguem o desenho oficial de cada empresa.
+// Validação, mensagens, carregando e destino depois do login: iguais.
 import { useRef, useState } from 'react';
 import axios from 'axios';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput as RNTextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { loginSchema } from '@blendi/shared';
-import {
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
-import {
-  AppleSignInButton,
-  AuthButton,
-  AuthInput,
-  AuthScreenLayout,
-  GoogleSignInButton,
-} from '../../components/ui';
+import { StyleSheet, View, type TextInput as RNTextInput } from 'react-native';
+import { loginSchema, spacing } from '@blendi/shared';
+
+import { AppleSignInButton, GoogleSignInButton } from '../../components/ui';
+import { DividerLabel, FlowScreen, InlineNotice, LinkButton, PrimaryButton, TextField } from '../../components/surface';
+import { AuthWordmark } from '../../features/auth/AuthWordmark';
+import { useAuthMessage } from '../../features/auth/useAuthMessage';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useAppleAuth } from '../../hooks/useAppleAuth';
-import { useColors } from '../../hooks/useColors';
 import { useGoogleAuth } from '../../hooks/useGoogleAuth';
 import { useAuthStore } from '../../store/auth.store';
 import { getAxiosErrorTranslationKey } from '../../utils/error.utils';
 import type { AuthScreenProps } from '../../navigation/types';
-import type { TranslationKey } from '../../locales/i18n';
 
 interface ApiErrorResponse {
   code?: string;
 }
 
-type ValidationIssue = { message: string; code?: string; minimum?: number | bigint; maximum?: number | bigint };
-
 export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
-  const colors = useColors();
-  const DIVIDER_LINE_COLOR = colors.overlay.plum[8];
-  const DIVIDER_TEXT_COLOR = colors.overlay.plum[40];
-
   const { t } = useAppTranslation();
+  const translateKey = useAuthMessage();
   const login = useAuthStore((state) => state.login);
   const isSubmitting = useAuthStore((state) => state.isLoading);
   const {
@@ -64,32 +47,6 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
-
-  const translateKey = (input: string | ValidationIssue) => {
-    const raw = typeof input === 'string' ? input : input.message;
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && 'key' in parsed) {
-        const { key, ...vars } = parsed as { key: TranslationKey } & Record<string, unknown>;
-        return t(key, vars);
-      }
-    } catch {
-      // não é uma mensagem serializada — trata como chave literal
-    }
-
-    if (typeof input !== 'string') {
-      if (input.code === 'too_small' && typeof input.minimum === 'number') {
-        return t(raw as TranslationKey, { min: input.minimum });
-      }
-      if (input.code === 'too_big' && typeof input.maximum === 'number') {
-        return t(raw as TranslationKey, { max: input.maximum });
-      }
-    }
-
-    return t(raw as TranslationKey);
-  };
 
   const clearFormErrors = () => {
     setEmailError(null);
@@ -183,124 +140,42 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
     // Mesmo destino pós-login do Google — ver comentário acima.
   };
 
-  const styles = StyleSheet.create({
-    logoContainer: {
-      alignItems: 'center',
-      paddingTop: spacing['2xl'],
-      marginBottom: spacing['5xl'],
-    },
-    logo: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      letterSpacing: 4,
-      textTransform: 'uppercase',
-    },
-    headingBlock: {
-      marginBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 28,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      letterSpacing: -0.8,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      textAlign: 'center',
-      opacity: 0.6,
-    },
-    formBlock: {
-      gap: spacing.lg,
-    },
-    passwordFieldWrapper: {
-      position: 'relative',
-    },
-    passwordToggle: {
-      position: 'absolute',
-      top: 18,
-      right: spacing.xl,
-      width: 20,
-      height: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 2,
-    },
-    forgotPasswordLink: {
-      alignSelf: 'flex-end',
-    },
-    forgotPasswordText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-    dividerRow: {
-      marginTop: spacing.xl,
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    dividerLine: {
-      flex: 1,
-      height: 1,
-      backgroundColor: DIVIDER_LINE_COLOR,
-    },
-    dividerText: {
-      color: DIVIDER_TEXT_COLOR,
-      fontFamily: 'DMSans_400Regular',
-      fontSize: 12,
-      backgroundColor: colors.background.primary,
-      paddingHorizontal: 12,
-    },
-    formErrorText: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-      textAlign: 'center',
-    },
-    bottomText: {
-      marginTop: spacing.xl,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      textAlign: 'center',
-    },
-    bottomLink: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const shownError =
+    formError ?? (googleError ? translateKey(googleError) : null) ?? (appleError ? translateKey(appleError) : null);
 
-  const topContent = (
-    <View>
-      <View style={styles.logoContainer}>
-        <Text style={styles.logo}>{t('auth.brandWordmark')}</Text>
-      </View>
-
-      <View style={styles.headingBlock}>
-        <Text style={styles.title}>{t('auth.loginTitle')}</Text>
-        <Text style={styles.subtitle}>{t('auth.loginSubtitle')}</Text>
-      </View>
-
-      <View style={styles.formBlock}>
-        <AuthInput
+  return (
+    <FlowScreen
+      testID="login-screen"
+      header={<AuthWordmark />}
+      title={t('auth.loginTitle')}
+      subtitle={t('auth.loginSubtitle')}
+      footer={
+        <>
+          <PrimaryButton
+            size="tall"
+            label={t('auth.loginCta')}
+            onPress={() => void handleLogin()}
+            loading={isSubmitting}
+            testID="login-submit"
+          />
+          <View style={styles.centered}>
+            <LinkButton
+              lead={t('auth.noAccount')}
+              label={t('auth.registerHere')}
+              onPress={handleNavigateToRegister}
+              testID="login-register-link"
+            />
+          </View>
+        </>
+      }
+    >
+      <View style={styles.form}>
+        <TextField
+          label={t('auth.emailLabel')}
           value={email}
           onChangeText={handleChangeEmail}
           error={emailError ?? undefined}
-          placeholder={t('auth.emailLabel')}
+          icon="mail"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
@@ -308,87 +183,45 @@ export function LoginScreen({ navigation }: AuthScreenProps<'Login'>) {
           autoComplete="email"
           returnKeyType="next"
           onSubmitEditing={() => passwordInputRef.current?.focus()}
+          testID="login-email"
         />
 
-        <View style={styles.passwordFieldWrapper}>
-          <AuthInput
-            ref={passwordInputRef}
-            value={password}
-            onChangeText={handleChangePassword}
-            error={passwordError ?? undefined}
-            placeholder={t('auth.passwordLabel')}
-            secureTextEntry={!isPasswordVisible}
-            autoCapitalize="none"
-            autoCorrect={false}
-            textContentType="password"
-            autoComplete="password"
-            returnKeyType="done"
-            onSubmitEditing={() => void handleLogin()}
-          />
+        <TextField
+          ref={passwordInputRef}
+          label={t('auth.passwordLabel')}
+          value={password}
+          onChangeText={handleChangePassword}
+          error={passwordError ?? undefined}
+          icon="password"
+          passwordToggle={{ show: t('auth.showPassword'), hide: t('auth.hidePassword'), testID: 'login-password-toggle' }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="password"
+          autoComplete="password"
+          returnKeyType="done"
+          onSubmitEditing={() => void handleLogin()}
+          testID="login-password"
+        />
 
-          <Pressable
-            onPress={() => setIsPasswordVisible((current) => !current)}
-            style={styles.passwordToggle}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isPasswordVisible
-                ? t('auth.hidePassword')
-                : t('auth.showPassword')
-            }
-            hitSlop={10}
-          >
-            <Ionicons
-              name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
-              size={20}
-              color={colors.text.tertiary}
-            />
-          </Pressable>
+        <View style={styles.forgot}>
+          <LinkButton label={t('auth.forgotPassword')} onPress={handleForgotPassword} testID="login-forgot-password" />
         </View>
 
-        <Pressable onPress={handleForgotPassword} style={styles.forgotPasswordLink}>
-          <Text style={styles.forgotPasswordText}>{t('auth.forgotPassword')}</Text>
-        </Pressable>
+        {shownError ? <InlineNotice tone="danger" strong accessibilityRole="alert" text={shownError} testID="login-form-error" /> : null}
+      </View>
 
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>{t('common.or')}</Text>
-          <View style={styles.dividerLine} />
-        </View>
-
+      <View style={styles.social}>
+        <DividerLabel label={t('common.or')} />
         <AppleSignInButton onPress={() => void handleAppleSignIn()} isLoading={isAppleLoading} />
         <GoogleSignInButton onPress={() => void handleGoogleSignIn()} isLoading={isGoogleLoading} />
-
-        {formError || googleError || appleError ? (
-          <Text style={styles.formErrorText}>
-            {formError ??
-              (googleError ? translateKey(googleError) : null) ??
-              (appleError ? translateKey(appleError) : null)}
-          </Text>
-        ) : null}
       </View>
-    </View>
-  );
-
-  const bottomContent = (
-    <View>
-      <AuthButton onPress={() => void handleLogin()} loading={isSubmitting}>
-        {t('auth.loginCta')}
-      </AuthButton>
-
-      <Text style={styles.bottomText}>
-        {t('auth.noAccount')}{' '}
-        <Text style={styles.bottomLink} onPress={handleNavigateToRegister}>
-          {t('auth.registerHere')}
-        </Text>
-      </Text>
-    </View>
-  );
-
-  return (
-    <AuthScreenLayout
-      showBackButton={false}
-      topContent={topContent}
-      bottomContent={bottomContent}
-    />
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  form: { gap: spacing.xl, marginTop: spacing.md },
+  forgot: { alignItems: 'flex-end', marginTop: -spacing.md },
+  social: { gap: spacing.lg },
+  centered: { alignItems: 'center' },
+});

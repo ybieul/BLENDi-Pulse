@@ -1,22 +1,21 @@
+// CP-R3 — "Esqueci a senha" no visual do redesign: voltar, quadrado do ícone
+// do kit, título grande, campo do kit e o botão fixo embaixo. O tempo mínimo
+// de carregando (surface.motion.forgotMinLoadingMs) e o destino são os mesmos;
+// a próxima tela abre mesmo se a API falhar (de propósito, como antes).
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { forgotPasswordSchema } from '@blendi/shared';
-import { fonts, fontWeights, spacing } from '@blendi/shared';
-import { AuthButton, AuthInput, AuthScreenLayout } from '../../components/ui';
+import { StyleSheet, View } from 'react-native';
+import { forgotPasswordSchema, spacing, surface } from '@blendi/shared';
+
+import { FlowScreen, IconSquare, PrimaryButton, TextField } from '../../components/surface';
+import { AuthBackHeader } from '../../features/auth/AuthBackHeader';
+import { useAuthMessage } from '../../features/auth/useAuthMessage';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
-import { useColors } from '../../hooks/useColors';
 import { forgotPassword } from '../../services/auth.service';
 import type { AuthScreenProps } from '../../navigation/types';
-import type { TranslationKey } from '../../locales/i18n';
 
-const MINIMUM_LOADING_MS = 800;
-
-type ValidationIssue = { message: string; code?: string; minimum?: number | bigint; maximum?: number | bigint };
 type ForgotPasswordRequest = (input: { email: string }) => Promise<void>;
 
 export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'ForgotPassword'>) {
-  const colors = useColors();
   const { t } = useAppTranslation();
   const isMountedRef = useRef(true);
   const requestForgotPassword: ForgotPasswordRequest = forgotPassword;
@@ -25,30 +24,7 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'ForgotPass
   const [emailError, setEmailError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const translateKey = (input: string | ValidationIssue) => {
-    const raw = typeof input === 'string' ? input : input.message;
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && 'key' in parsed) {
-        const { key, ...vars } = parsed as { key: TranslationKey } & Record<string, unknown>;
-        return t(key, vars);
-      }
-    } catch {
-      // não é uma mensagem serializada — trata como chave literal
-    }
-
-    if (typeof input !== 'string') {
-      if (input.code === 'too_small' && typeof input.minimum === 'number') {
-        return t(raw as TranslationKey, { min: input.minimum });
-      }
-      if (input.code === 'too_big' && typeof input.maximum === 'number') {
-        return t(raw as TranslationKey, { max: input.maximum });
-      }
-    }
-
-    return t(raw as TranslationKey);
-  };
+  const translateKey = useAuthMessage();
 
   useEffect(() => {
     return () => {
@@ -99,7 +75,7 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'ForgotPass
     void sendRecoveryCode(parsed.data.email);
 
     await new Promise((resolve) => {
-      setTimeout(resolve, MINIMUM_LOADING_MS);
+      setTimeout(resolve, surface.motion.forgotMinLoadingMs);
     });
 
     if (!isMountedRef.current) {
@@ -109,55 +85,35 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'ForgotPass
     navigation.navigate('VerifyOtp', { email: parsed.data.email });
   };
 
-  const styles = StyleSheet.create({
-    iconBlock: {
-      alignItems: 'center',
-      marginBottom: spacing['4xl'],
-    },
-    headingBlock: {
-      marginBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 28,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      letterSpacing: -0.8,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      textAlign: 'center',
-      opacity: 0.6,
-    },
-    formBlock: {
-      marginTop: spacing['4xl'],
-    },
-  });
-
-  const topContent = (
-    <View>
-      <View style={styles.iconBlock}>
-        <Ionicons name="mail-outline" size={48} color={colors.brand.pulse} />
-      </View>
-
-      <View style={styles.headingBlock}>
-        <Text style={styles.title}>{t('auth.forgotPasswordTitle')}</Text>
-        <Text style={styles.subtitle}>{t('auth.forgotPasswordDescription')}</Text>
-      </View>
-
-      <View style={styles.formBlock}>
-        <AuthInput
+  return (
+    <FlowScreen
+      testID="forgot-password-screen"
+      header={
+        <>
+          <AuthBackHeader />
+          <IconSquare icon="mail" tone="plum" size="xl" />
+        </>
+      }
+      title={t('auth.forgotPasswordTitle')}
+      subtitle={t('auth.forgotPasswordDescription')}
+      footer={
+        <PrimaryButton
+          size="tall"
+          label={t('auth.forgotPasswordCta')}
+          onPress={() => void handleSubmit()}
+          loading={isSubmitting}
+          testID="forgot-password-submit"
+        />
+      }
+    >
+      <View style={styles.form}>
+        <TextField
+          label={t('auth.emailLabel')}
           value={email}
           onChangeText={handleChangeEmail}
           onBlur={() => setEmailError(validateEmail(email))}
           error={emailError ?? undefined}
-          placeholder={t('auth.emailLabel')}
+          icon="mail"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
@@ -165,22 +121,13 @@ export function ForgotPasswordScreen({ navigation }: AuthScreenProps<'ForgotPass
           autoComplete="email"
           returnKeyType="done"
           onSubmitEditing={() => void handleSubmit()}
+          testID="forgot-password-email"
         />
       </View>
-    </View>
-  );
-
-  const bottomContent = (
-    <AuthButton onPress={() => void handleSubmit()} loading={isSubmitting}>
-      {t('auth.forgotPasswordCta')}
-    </AuthButton>
-  );
-
-  return (
-    <AuthScreenLayout
-      showBackButton
-      topContent={topContent}
-      bottomContent={bottomContent}
-    />
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  form: { marginTop: spacing.md },
+});

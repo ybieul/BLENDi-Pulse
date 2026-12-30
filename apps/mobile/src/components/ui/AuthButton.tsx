@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import {
   colors,
+  fonts,
+  fontWeights,
 } from '@blendi/shared';
 
 const BUTTON_HEIGHT = 56;
@@ -158,7 +160,8 @@ const styles = StyleSheet.create({
   },
   label: {
     color: colors.text.inverse,
-    fontFamily: 'DMSans_500Medium',
+    fontFamily: fonts.body,
+    fontWeight: fontWeights.medium,
     fontSize: BUTTON_FONT_SIZE,
     letterSpacing: 0.5,
   },

@@ -163,7 +163,8 @@ function AppShell() {
 
   // CP-R0: no build nativo as fontes já vêm embutidas por família (plugin do expo-font);
   // o useFonts fica como reserva (Expo Go/dev) e registra os nomes de chave
-  // ('DMSans_400Regular' etc.) que alguns estilos usam direto.
+  // ('DMSans_400Regular' etc.). CP-R3: nenhum estilo usa mais esses nomes
+  // (todos em fonts.* + fontWeights.*); o registro fica só como reserva.
   const [fontsLoaded, fontError] = useFonts(fontAssetMap);
 
   // ── Boot: interceptors + restauração imediata de sessão ─────────────────────

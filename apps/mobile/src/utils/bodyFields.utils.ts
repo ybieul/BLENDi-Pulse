@@ -109,7 +109,7 @@ export interface BodyFieldsEvaluation {
   /**
    * Altura imperial completa e válida no formato, mas fora da faixa. A
    * mensagem fica no campo de pés; o campo de polegadas usa isto para não
-   * mostrar o ícone de "ok" (AuthInput `invalid`). Sempre false no métrico.
+   * mostrar o ícone de "ok" (TextField `invalid`). Sempre false no métrico.
    */
   heightOutOfRange: boolean;
   errors: Partial<Record<'weight' | 'height' | 'heightFeet' | 'heightInches', BodyFieldError>>;

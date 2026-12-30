@@ -13,16 +13,20 @@ jest.mock('../../hooks/useAppTranslation', () => ({
   useAppTranslation: () => ({ t: (key: string) => key, locale: 'pt-BR' }),
 }));
 const mockLayoutStep = jest.fn();
-jest.mock('../../components/ui/OnboardingLayout', () => {
+// CP-R3: o layout dos passos (OnboardingStepLayout) só desenha título,
+// subtítulo, conteúdo e rodapé aqui — o mesmo papel do mock do OnboardingLayout.
+jest.mock('../../features/onboarding/OnboardingStepLayout', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
-  const { View } = require('react-native');
+  const { Text, View } = require('react-native');
   return {
-    OnboardingLayout: ({ step, topContent, bottomContent }: { step: number; topContent: unknown; bottomContent: unknown }) => {
+    OnboardingStepLayout: ({ step, title, subtitle, children, footer }: { step: number; title?: string; subtitle?: string; children?: unknown; footer?: unknown }) => {
       mockLayoutStep(step);
       return (
         <View>
-          <View>{topContent}</View>
-          <View>{bottomContent}</View>
+          {title ? <Text>{title}</Text> : null}
+          {subtitle ? <Text>{subtitle}</Text> : null}
+          <View>{children}</View>
+          <View>{footer}</View>
         </View>
       );
     },

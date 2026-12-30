@@ -1,42 +1,43 @@
 // apps/mobile/src/components/ui/AppleSignInButton.tsx
-// Botão de login com Apple — usa o componente oficial do
-// expo-apple-authentication (AppleAuthenticationButton). As guidelines de
-// review da App Store exigem esse componente nativo; um botão customizado
-// aqui (como o do Google) é motivo real de rejeição.
+// Botão "Continuar com a Apple" — o componente OFICIAL do
+// expo-apple-authentication (AppleAuthenticationButton). As regras da App
+// Store pedem o botão do sistema; um botão desenhado à mão é motivo de
+// rejeição. Este componente só:
+//   ✅ verifica a disponibilidade (AppleAuthentication.isAvailableAsync());
+//   ✅ ignora toques e esmaece enquanto isLoading=true;
+//   ✅ repassa o onPress.
 //
-// Diferente do GoogleSignInButton, este componente não controla a própria
-// aparência interna (texto, ícone, spinner) — só:
-//   ✅ Verifica disponibilidade (AppleAuthentication.isAvailableAsync())
-//   ✅ Ignora toques e reduz a opacidade enquanto isLoading=true
-//   ✅ Propaga onPress ao componente pai
-//
-// Este componente NÃO conhece nada sobre OAuth, tokens ou estado de sessão.
-
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
+// CP-R3 (decisão 2) — Human Interface Guidelines, "Sign in with Apple":
+// • estilo pelo tema (token appleButtonStyle): WHITE no escuro ("Use this
+//   style on dark backgrounds") e BLACK no claro ("Use this style on white or
+//   light-color backgrounds"). Antes era WHITE também no tema claro;
+// • título do sistema CONTINUE ("Continue with Apple", traduzido pelo iOS);
+// • cantos em cápsula (permitido: "you can change the corner radius to
+//   produce ... a capsule-shape button") e a mesma altura do botão do Google
+//   ("no smaller than other sign-in buttons"); 52 pt ≥ o mínimo de 30 pt.
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { opacities, surface } from '@blendi/shared';
+
 import { useAppTranslation } from '../../hooks/useAppTranslation';
+import { useColors } from '../../hooks/useColors';
 
-const BUTTON_HEIGHT = 52;
-const BUTTON_CORNER_RADIUS = 14;
-const DISABLED_OPACITY = 0.92;
-
-// ─── Props ─────────────────────────────────────────────────────────────────────
+const CAPSULE_RADIUS = surface.socialButton.height / 2;
 
 export interface AppleSignInButtonProps {
   /** Disparado quando o usuário toca no botão (ignorado se isLoading=true). */
   onPress: () => void;
-  /** Quando true, ignora toques e reduz a opacidade do botão. */
+  /** Quando true, ignora toques e esmaece o botão. */
   isLoading: boolean;
 }
 
-// ─── Componente ────────────────────────────────────────────────────────────────
-
 export function AppleSignInButton({ onPress, isLoading }: AppleSignInButtonProps) {
   const { t } = useAppTranslation();
-  const [isAvailable, setIsAvailable] = React.useState(false);
+  const { appleButtonStyle } = useColors().surface;
+  const [isAvailable, setIsAvailable] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     void AppleAuthentication.isAvailableAsync()
       .then(setIsAvailable)
       .catch(() => setIsAvailable(false));
@@ -55,8 +56,12 @@ export function AppleSignInButton({ onPress, isLoading }: AppleSignInButtonProps
     <View style={[styles.wrapper, isLoading && styles.disabled]}>
       <AppleAuthentication.AppleAuthenticationButton
         buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-        cornerRadius={BUTTON_CORNER_RADIUS}
+        buttonStyle={
+          appleButtonStyle === 'white'
+            ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+            : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+        }
+        cornerRadius={CAPSULE_RADIUS}
         style={styles.button}
         onPress={handlePress}
         accessibilityLabel={t('auth.apple_sign_in')}
@@ -66,14 +71,7 @@ export function AppleSignInButton({ onPress, isLoading }: AppleSignInButtonProps
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    width: '100%',
-  },
-  disabled: {
-    opacity: DISABLED_OPACITY,
-  },
-  button: {
-    width: '100%',
-    height: BUTTON_HEIGHT,
-  },
+  wrapper: { width: '100%' },
+  disabled: { opacity: opacities.disabled },
+  button: { width: '100%', height: surface.socialButton.height },
 });

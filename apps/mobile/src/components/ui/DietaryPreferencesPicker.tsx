@@ -4,18 +4,18 @@
 // alergias. Fonte única das opções, dos textos (chaves onboarding.diet.*) e
 // do alerta: usado pela tela de dieta do onboarding e pela tela "Minhas
 // metas" — quem usa só decide o que acontece ao tocar num card.
+//
+// CP-R3 — cards do kit (OptionCard com a caixinha ✓ da múltipla escolha; o
+// papel lido pelo leitor de tela é o mesmo de antes: botão com selecionado) e
+// o alerta no InlineNotice.
 
-import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, View } from 'react-native';
 
-import { fontSizes, fonts, spacing, type DietaryPreference } from '@blendi/shared';
+import { spacing, type DietaryPreference } from '@blendi/shared';
 
+import { InlineNotice, OptionCard } from '../surface';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
-import { useColors } from '../../hooks/useColors';
 import type { TranslationKey } from '../../locales/i18n';
-import { SelectionCard } from './SelectionCard';
-
-const DISCLAIMER_ICON_SIZE = 16;
 
 export const DIET_OPTIONS: ReadonlyArray<{
   key: DietaryPreference;
@@ -34,53 +34,30 @@ export interface DietaryPreferencesPickerProps {
 }
 
 export function DietaryPreferencesPicker({ selected, onToggle }: DietaryPreferencesPickerProps) {
-  const colors = useColors();
   const { t } = useAppTranslation();
-
-  const styles = StyleSheet.create({
-    root: {
-      gap: spacing.lg,
-    },
-    cardList: {
-      gap: spacing.md,
-      paddingTop: spacing.sm,
-    },
-    disclaimer: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.xs,
-    },
-    disclaimerText: {
-      flex: 1,
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      lineHeight: 18,
-    },
-  });
 
   return (
     <View style={styles.root}>
       <View style={styles.cardList}>
         {DIET_OPTIONS.map(({ key, titleKey, descKey }) => (
-          <SelectionCard
+          <OptionCard
             key={key}
+            testID={`diet-option-${key}`}
+            role="button"
+            mark="check"
             title={t(titleKey)}
-            subtitle={t(descKey)}
+            description={t(descKey)}
             selected={selected.includes(key)}
             onPress={() => { onToggle(key); }}
           />
         ))}
       </View>
-      <View style={styles.disclaimer}>
-        <Ionicons
-          name="information-circle-outline"
-          size={DISCLAIMER_ICON_SIZE}
-          color={colors.text.tertiary}
-        />
-        <Text style={styles.disclaimerText}>{t('onboarding.diet.disclaimer')}</Text>
-      </View>
+      <InlineNotice tone="info" text={t('onboarding.diet.disclaimer')} testID="diet-disclaimer" />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { gap: spacing.lg },
+  cardList: { gap: spacing.md },
+});

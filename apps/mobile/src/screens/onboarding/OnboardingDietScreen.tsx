@@ -10,15 +10,17 @@
 // CP-B6: logo abaixo, a pergunta OPCIONAL "Você tem alguma alergia?" (os 8
 // botões e o campo livre, AllergiesPicker). Pular = não marcar nada; vai no
 // mesmo PATCH final só quando há alguma alergia.
+//
+// CP-R3 — visual do redesign: cards do kit, alergias no desenho do kit
+// (appearance="surface", o mesmo da tela Alergias) e o botão fixo embaixo.
 
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { fontSizes, fonts, spacing } from '@blendi/shared';
-import { AuthButton } from '../../components/ui/AuthButton';
+import { fontSizes, fonts, fontWeights, lineHeights, spacing, surface } from '@blendi/shared';
 import { AllergiesPicker } from '../../components/allergies/AllergiesPicker';
+import { PrimaryButton } from '../../components/surface';
 import { DietaryPreferencesPicker } from '../../components/ui/DietaryPreferencesPicker';
-import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
+import { OnboardingStepLayout } from '../../features/onboarding/OnboardingStepLayout';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { onboardingStepOf } from '../../navigation/onboardingSteps';
@@ -38,83 +40,42 @@ export function OnboardingDietScreen({ navigation }: OnboardingDietScreenProps) 
   const allergies = useOnboardingStore((state) => state.allergies);
   const setAllergies = useOnboardingStore((state) => state.setAllergies);
 
-  const opacity    = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [opacity, translateY]);
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    topContent: {
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['4xl'],
-      lineHeight: 48,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-    },
-    allergySection: {
-      gap: spacing.md,
-      paddingTop: spacing.lg,
-    },
-    allergyTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['2xl'],
-    },
-  });
-
   const hasSelection = dietaryPreferences.length > 0;
 
   return (
-    <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
-      <OnboardingLayout
-        step={onboardingStepOf('OnboardingDiet')}
-        topContent={(
-          <View style={styles.topContent}>
-            <Text style={styles.title}>{t('onboarding.diet.title')}</Text>
-            <Text style={styles.subtitle}>{t('onboarding.diet.subtitle')}</Text>
-            <DietaryPreferencesPicker
-              selected={dietaryPreferences}
-              onToggle={toggleDietaryPreference}
-            />
-            <View style={styles.allergySection} testID="onboarding-allergies-section">
-              <Text style={styles.allergyTitle} accessibilityRole="header">{t('allergies.picker.title')}</Text>
-              <Text style={styles.subtitle}>{t('allergies.picker.subtitle')}</Text>
-              <AllergiesPicker value={allergies} onChange={setAllergies} />
-            </View>
-          </View>
-        )}
-        bottomContent={(
-          <AuthButton onPress={() => { navigation.navigate('OnboardingHealthConsent'); }}>
-            {hasSelection ? t('onboarding.continue') : t('onboarding.diet.continueNoRestrictions')}
-          </AuthButton>
-        )}
-      />
-    </Animated.View>
+    <OnboardingStepLayout
+      step={onboardingStepOf('OnboardingDiet')}
+      title={t('onboarding.diet.title')}
+      subtitle={t('onboarding.diet.subtitle')}
+      testID="onboarding-diet-screen"
+      footer={(
+        <PrimaryButton
+          size="tall"
+          label={hasSelection ? t('onboarding.continue') : t('onboarding.diet.continueNoRestrictions')}
+          onPress={() => { navigation.navigate('OnboardingHealthConsent'); }}
+          testID="onboarding-diet-continue"
+        />
+      )}
+    >
+      <DietaryPreferencesPicker selected={dietaryPreferences} onToggle={toggleDietaryPreference} />
+      <View style={styles.allergySection} testID="onboarding-allergies-section">
+        <Text style={[styles.allergyTitle, { color: colors.text.primary }]} accessibilityRole="header">
+          {t('allergies.picker.title')}
+        </Text>
+        <Text style={[styles.allergySubtitle, { color: colors.text.secondary }]}>{t('allergies.picker.subtitle')}</Text>
+        <AllergiesPicker value={allergies} onChange={setAllergies} appearance="surface" />
+      </View>
+    </OnboardingStepLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  allergySection: { gap: spacing.md, paddingTop: spacing.md },
+  allergyTitle: {
+    fontFamily: fonts.display,
+    fontWeight: fontWeights.bold,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+  },
+  allergySubtitle: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+});

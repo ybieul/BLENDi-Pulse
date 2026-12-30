@@ -27,7 +27,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 20, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-jest.mock('../../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 
 import { TutorialProvider } from './TutorialProvider';
 import { TutorialsScreen } from './TutorialsScreen';

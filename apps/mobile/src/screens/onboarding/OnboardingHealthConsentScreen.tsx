@@ -11,18 +11,20 @@
 // OnboardingMacrosScreen manda antes do PATCH final. Nunca prende: a pessoa
 // segue mesmo sem conseguir gravar (se nem no fim der, a tela única antes da
 // Home pergunta de novo quando houver rede).
+//
+// CP-R3 — visual do redesign: o texto do consentimento (HealthDataConsentContent,
+// sem mudar uma palavra) no passo, "Aceitar" com degradê e "Agora não" como
+// link, os dois fixos embaixo.
 
 import { useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { fontSizes, fonts, fontWeights, opacities, sizes, spacing } from '@blendi/shared';
-import type { HealthDataConsentStatus } from '@blendi/shared';
-import { AuthButton } from '../../components/ui/AuthButton';
-import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
+import { fontSizes, fonts, type HealthDataConsentStatus } from '@blendi/shared';
+import { LinkButton, PrimaryButton } from '../../components/surface';
 import { HealthDataConsentContent } from '../../features/consent/HealthDataConsentContent';
 import { applyHealthDataConsentResult, postHealthDataConsent } from '../../features/consent/healthDataConsent.service';
 import { skipOnboardingBody } from '../../features/onboarding/onboardingBodySkip';
-import { useOnboardingEntryAnimation } from '../../features/onboarding/useOnboardingEntryAnimation';
+import { OnboardingStepLayout } from '../../features/onboarding/OnboardingStepLayout';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { onboardingStepOf } from '../../navigation/onboardingSteps';
@@ -37,10 +39,9 @@ type OnboardingHealthConsentScreenProps = {
 };
 
 export function OnboardingHealthConsentScreen({ navigation }: OnboardingHealthConsentScreenProps) {
-  const colors = useColors();
+  const palette = useColors().surface;
   const { t } = useAppTranslation();
   const isOnline = useNetworkStore((state) => state.isConnected && state.isInternetReachable);
-  const { opacity, translateY } = useOnboardingEntryAnimation();
   const [submitting, setSubmitting] = useState<HealthDataConsentStatus | null>(null);
   const submittingRef = useRef(false);
 
@@ -81,71 +82,46 @@ export function OnboardingHealthConsentScreen({ navigation }: OnboardingHealthCo
     skipOnboardingBody(navigation);
   };
 
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    bottomContent: {
-      gap: spacing.lg,
-    },
-    offlineNote: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-    },
-    declineButton: {
-      minHeight: sizes.touchTarget,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: spacing.sm,
-    },
-    declineButtonDisabled: {
-      opacity: opacities.disabled,
-    },
-    declineText: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
   const busy = submitting !== null;
 
   return (
-    <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
-      <OnboardingLayout
-        step={onboardingStepOf('OnboardingHealthConsent')}
-        topContent={<HealthDataConsentContent />}
-        bottomContent={(
-          <View style={styles.bottomContent}>
-            {!isOnline ? (
-              <Text style={styles.offlineNote} accessibilityLiveRegion="polite">
-                {t('consent.healthData.offlineSaved')}
-              </Text>
-            ) : null}
-            <AuthButton
-              testID="consent-accept"
-              disabled={busy}
-              loading={submitting === 'granted'}
-              onPress={() => { void answer('granted'); }}
-            >
-              {t('consent.healthData.accept')}
-            </AuthButton>
-            <Pressable
+    <OnboardingStepLayout
+      step={onboardingStepOf('OnboardingHealthConsent')}
+      testID="onboarding-consent-screen"
+      footer={(
+        <>
+          {!isOnline ? (
+            <Text style={[styles.offlineNote, { color: palette.textMuted }]} accessibilityLiveRegion="polite">
+              {t('consent.healthData.offlineSaved')}
+            </Text>
+          ) : null}
+          <PrimaryButton
+            size="tall"
+            testID="consent-accept"
+            label={t('consent.healthData.accept')}
+            disabled={busy}
+            loading={submitting === 'granted'}
+            onPress={() => { void answer('granted'); }}
+          />
+          <View style={styles.centered}>
+            <LinkButton
               testID="consent-decline"
+              tone="muted"
+              label={t('consent.healthData.decline')}
               onPress={() => { void answer('declined'); }}
               disabled={busy}
-              style={[styles.declineButton, busy && styles.declineButtonDisabled]}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy, busy: submitting === 'declined' }}
-            >
-              <Text style={styles.declineText}>{t('consent.healthData.decline')}</Text>
-            </Pressable>
+              busy={submitting === 'declined'}
+            />
           </View>
-        )}
-      />
-    </Animated.View>
+        </>
+      )}
+    >
+      <HealthDataConsentContent />
+    </OnboardingStepLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  offlineNote: { fontFamily: fonts.body, fontSize: fontSizes.sm, textAlign: 'center' },
+  centered: { alignItems: 'center' },
+});

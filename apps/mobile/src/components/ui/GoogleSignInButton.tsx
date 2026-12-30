@@ -1,39 +1,34 @@
 // apps/mobile/src/components/ui/GoogleSignInButton.tsx
-// Botão de login com Google — componente de apresentação pura.
+// Botão "Continuar com o Google" — só apresentação; a lógica do login fica no
+// hook useGoogleAuth.
 //
-// Responsabilidades:
-//   ✅ Exibir ícone do Google + texto traduzido
-//   ✅ Indicar carregamento (ActivityIndicator) e bloquear cliques duplos
-//   ✅ Propagar onPress ao componente pai
-//
-// Este componente NÃO conhece nada sobre OAuth, tokens ou estado de sessão.
-// Toda a lógica de autenticação fica no hook useGoogleAuth — este componente
-// apenas reflete o estado recebido via props.
+// CP-R3 (decisão 2) — segue o Sign in with Google branding
+// (developers.google.com/identity/branding-guidelines):
+// • o "G" é o logo OFICIAL colorido, desenhado aqui em SVG com os caminhos do
+//   asset do Google, sem mudar cor nem proporção ("Don't use monochrome
+//   versions of the Google 'G'"). Antes era o 'google' do AntDesign numa cor só;
+// • tema light (#FFFFFF, borda #747775, texto #1F1F1F) no tema claro e dark
+//   (#131314, borda #8E918F, texto #E3E3E3) no escuro — tokens googleButton;
+// • formato pílula, respiro do iOS (16 / 12 / 16) e a mesma altura do botão
+//   da Apple ("at least as prominently as other third party sign-in options");
+// • texto "Continuar com o Google" / "Continue with Google" (permitido e
+//   traduzível). A fonte pedida é a Google Sans Medium, que o app não embute:
+//   fica DM Sans Medium (divergência anotada no relatório do CP-R3).
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { borderRadius, fontSizes, fontWeights, fonts, opacities, sizes, surface } from '@blendi/shared';
 
-import React from 'react';
-import {
-  Animated,
-  TouchableOpacity,
-  Text,
-  ActivityIndicator,
-  StyleSheet,
-  Easing,
-  type GestureResponderEvent,
-} from 'react-native';
-import { AntDesign } from '@expo/vector-icons';
-import {
-  colors,
-} from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
-const BUTTON_HEIGHT = 52;
-const PRESS_SCALE = 0.97;
-const LOADING_FADE_DURATION = 150;
-
-const AnimatedTouchableOpacity = Animated.createAnimatedComponent(TouchableOpacity);
-
-// ─── Props ─────────────────────────────────────────────────────────────────────
+/** Caixa e caminhos do "G" oficial (asset do Google, 48 × 48). */
+const G_VIEWBOX = '0 0 48 48';
+const G_PATHS = {
+  red: 'M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z',
+  blue: 'M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z',
+  yellow: 'M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z',
+  green: 'M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z',
+} as const;
 
 export interface GoogleSignInButtonProps {
   /** Disparado quando o usuário toca no botão (ignorado se isLoading=true). */
@@ -42,105 +37,56 @@ export interface GoogleSignInButtonProps {
   isLoading: boolean;
 }
 
-// ─── Componente ────────────────────────────────────────────────────────────────
-
 export function GoogleSignInButton({ onPress, isLoading }: GoogleSignInButtonProps) {
-  const themeColors = useColors();
-  const GOOGLE_BUTTON_BORDER = themeColors.overlay.plum[15];
-
   const { t } = useAppTranslation();
-  const scale = React.useRef(new Animated.Value(1)).current;
-  const contentOpacity = React.useRef(new Animated.Value(isLoading ? 0 : 1)).current;
-  const loaderOpacity = React.useRef(new Animated.Value(isLoading ? 1 : 0)).current;
-
-  React.useEffect(() => {
-    Animated.parallel([
-      Animated.timing(contentOpacity, {
-        toValue: isLoading ? 0 : 1,
-        duration: LOADING_FADE_DURATION,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(loaderOpacity, {
-        toValue: isLoading ? 1 : 0,
-        duration: LOADING_FADE_DURATION,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [contentOpacity, isLoading, loaderOpacity]);
-
-  const animateScale = (toValue: number) => {
-    Animated.spring(scale, {
-      toValue,
-      stiffness: 420,
-      damping: 28,
-      mass: 0.45,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressIn = (_event: GestureResponderEvent) => {
-    animateScale(PRESS_SCALE);
-  };
-
-  const handlePressOut = (_event: GestureResponderEvent) => {
-    animateScale(1);
-  };
-
-  const styles = StyleSheet.create({
-    button: {
-      width: '100%',
-      height: BUTTON_HEIGHT,
-      borderRadius: 14,
-      borderWidth: 1.5,
-      borderColor: GOOGLE_BUTTON_BORDER,
-      overflow: 'hidden',
-    },
-    pressLayer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    content: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-    },
-    label: {
-      color: themeColors.text.primary,
-      fontFamily: 'DMSans_400Regular',
-      fontSize: 16,
-    },
-    loader: {
-      ...StyleSheet.absoluteFillObject,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-  });
+  const palette = useColors().surface;
+  const button = palette.googleButton;
+  const logo = palette.googleLogo;
+  const label = t('auth.google_sign_in');
 
   return (
-    <AnimatedTouchableOpacity
-      style={styles.button}
+    <Pressable
+      testID="google-sign-in-button"
       onPress={onPress}
       disabled={isLoading}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      activeOpacity={1}
       accessibilityRole="button"
-      accessibilityLabel={t('auth.google_sign_in')}
+      accessibilityLabel={label}
       accessibilityState={{ busy: isLoading, disabled: isLoading }}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: button.bg, borderColor: button.border },
+        pressed && !isLoading && { opacity: opacities.pressed },
+      ]}
     >
-      <Animated.View style={[styles.pressLayer, { transform: [{ scale }] }]}>
-        <Animated.View style={[styles.content, { opacity: contentOpacity }]}>
-          <AntDesign name="google" size={18} color={colors.thirdParty.google} />
-          <Text style={styles.label}>{t('auth.google_sign_in')}</Text>
-        </Animated.View>
-
-        <Animated.View pointerEvents="none" style={[styles.loader, { opacity: loaderOpacity }]}>
-          <ActivityIndicator size="small" color={themeColors.text.primary} />
-        </Animated.View>
-      </Animated.View>
-    </AnimatedTouchableOpacity>
+      {isLoading ? (
+        <ActivityIndicator color={button.text} />
+      ) : (
+        <View style={styles.content}>
+          <Svg width={surface.socialButton.logo} height={surface.socialButton.logo} viewBox={G_VIEWBOX}>
+            <Path fill={logo.red} d={G_PATHS.red} />
+            <Path fill={logo.blue} d={G_PATHS.blue} />
+            <Path fill={logo.yellow} d={G_PATHS.yellow} />
+            <Path fill={logo.green} d={G_PATHS.green} />
+          </Svg>
+          <Text style={[styles.label, { color: button.text }]} numberOfLines={1} maxFontSizeMultiplier={surface.type.maxFontScale}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  button: {
+    width: '100%',
+    minHeight: surface.socialButton.height,
+    paddingHorizontal: surface.socialButton.paddingX,
+    borderRadius: borderRadius.full,
+    borderWidth: sizes.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: { flexDirection: 'row', alignItems: 'center', gap: surface.socialButton.logoGap },
+  label: { flexShrink: 1, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
+});

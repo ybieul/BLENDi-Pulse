@@ -21,9 +21,12 @@
 //
 // CP-N3.4: consentimento RECUSADO → sem campos de meta (o servidor usa as
 // metas padrão e ignora corpo/metas no PATCH); a tela explica e só conclui.
+//
+// CP-R3 — visual do redesign: campos do kit, a recomendação e os erros no
+// InlineNotice e o "Finalizar" fixo embaixo. Envio, validação e destino: iguais.
 
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import axios from 'axios';
 
 import {
@@ -38,18 +41,17 @@ import {
   DAILY_PROTEIN_TARGET_VALIDATION_MIN,
   fontSizes,
   fonts,
-  fontWeights,
   hasAllergies,
+  lineHeights,
   resolveDailyTargets,
   spacing,
   TARGETS_ERROR_CODES,
 } from '@blendi/shared';
 import type { BlendiModel as SharedBlendiModel, UserGoal } from '@blendi/shared';
 import { api } from '../../config/api';
-import { AuthButton } from '../../components/ui/AuthButton';
-import { AuthInput } from '../../components/ui/AuthInput';
+import { InlineNotice, LinkButton, PrimaryButton, TextField } from '../../components/surface';
 import { NumericKeyboardAccessory } from '../../components/ui/NumericKeyboardAccessory';
-import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
+import { OnboardingStepLayout } from '../../features/onboarding/OnboardingStepLayout';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useNumericFieldChain } from '../../hooks/useNumericFieldChain';
@@ -193,26 +195,6 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
   const [formError, setFormError]       = useState<string | null>(null);
   // CP-N3.4: o servidor barrou meta de perder peso para menor de 18.
   const [minorBlocked, setMinorBlocked] = useState(false);
-
-  const opacity    = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [opacity, translateY]);
 
   // ── Derived ──────────────────────────────────────────────────────────────────
 
@@ -400,164 +382,118 @@ export function OnboardingMacrosScreen({ navigation }: OnboardingScreenProps<'On
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    topContent: {
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['4xl'],
-      lineHeight: 48,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-    },
-    fields: {
-      gap: spacing.md,
-    },
-    recommendation: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      lineHeight: 18,
-      paddingHorizontal: spacing.xs,
-    },
-    bottomContent: {
-      gap: spacing.md,
-    },
-    backLink: {
-      alignItems: 'center',
-      paddingVertical: spacing.sm,
-    },
-    backLinkText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    errorText: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      fontWeight: fontWeights.medium,
-    },
+  const field = (name: 'protein' | 'calories' | 'carbs') => ({
+    ...fieldProps(name),
+    keyboardType: 'number-pad' as const,
   });
 
   return (
-    <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
-      <OnboardingLayout
-        step={onboardingStepOf('OnboardingMacros')}
-        topContent={(
-          <View style={styles.topContent}>
-            <Text style={styles.title}>{t('onboarding.macrosTitle')}</Text>
-            {consentDeclined ? (
-              <Text style={styles.subtitle} testID="macros-consent-declined">
-                {t('onboardingPlan.macrosDeclined')}
-              </Text>
-            ) : (
+    <OnboardingStepLayout
+      step={onboardingStepOf('OnboardingMacros')}
+      title={t('onboarding.macrosTitle')}
+      subtitle={consentDeclined ? undefined : t('onboarding.macrosSubtitle')}
+      testID="onboarding-macros-screen"
+      footer={(
+        <>
+          {formError ? <InlineNotice tone="danger" strong accessibilityRole="alert" text={formError} testID="macros-form-error" /> : null}
+
+          {minorBlocked ? (
             <>
-            <Text style={styles.subtitle}>{t('onboarding.macrosSubtitle')}</Text>
-
-            <View style={styles.fields}>
-              <AuthInput
-                {...fieldProps('protein')}
-                value={proteinText}
-                onChangeText={(text) => {
-                  setProteinText(text);
-                  setFormError(null);
-                }}
-                placeholder={t('onboarding.proteinPlaceholder')}
-                error={proteinError}
-                keyboardType="number-pad"
-              />
-              <AuthInput
-                {...fieldProps('calories')}
-                value={caloriesText}
-                onChangeText={(text) => {
-                  setCaloriesText(text);
-                  setFormError(null);
-                }}
-                placeholder={t('onboarding.caloriesPlaceholder')}
-                error={caloriesError}
-                keyboardType="number-pad"
-              />
-              <AuthInput
-                {...fieldProps('carbs')}
-                value={carbsText}
-                onChangeText={(text) => {
-                  setCarbsText(text);
-                  setFormError(null);
-                }}
-                placeholder={t('onboarding.carbTarget')}
-                error={carbsError}
-                keyboardType="number-pad"
-              />
-            </View>
-
-            {/* Linha informativa com ranges recomendados — proteína/calorias
-                variam por goal (goalConfig); carboidratos usa uma faixa fixa
-                de recomendação própria (CARBS_RECOMMENDATION_MIN/MAX), já que
-                não há um range por goal para esse macro. NÃO usar aqui a faixa
-                de validação (CARBS_MIN/MAX): aceitar um valor não é recomendá-lo. */}
-            <Text style={styles.recommendation}>
-              {t('onboarding.macroRecommendation', {
-                goal: goalLabel,
-                proteinMin: goalConfig.proteinMin,
-                proteinMax: goalConfig.proteinMax,
-                caloriesMin: goalConfig.caloriesMin,
-                caloriesMax: goalConfig.caloriesMax,
-                carbsMin: CARBS_RECOMMENDATION_MIN,
-                carbsMax: CARBS_RECOMMENDATION_MAX,
-              })}
-            </Text>
-            </>
-            )}
-          </View>
-        )}
-        bottomContent={(
-          <View style={styles.bottomContent}>
-            {formError ? (
-              <Text style={styles.errorText}>{formError}</Text>
-            ) : null}
-
-            {minorBlocked ? (
-              <>
-                <Text style={styles.errorText} testID="macros-minor-blocked">
-                  {t('onboardingPlan.minorBlocked')}
-                </Text>
-                <Pressable
+              <InlineNotice tone="danger" strong accessibilityRole="alert" text={t('onboardingPlan.minorBlocked')} testID="macros-minor-blocked" />
+              <View style={styles.centered}>
+                <LinkButton
+                  label={t('onboardingPlan.minorBlockedBack')}
                   onPress={() => {
                     setMinorBlocked(false);
                     navigation.navigate('OnboardingGoal');
                   }}
-                  style={styles.backLink}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.backLinkText}>{t('onboardingPlan.minorBlockedBack')}</Text>
-                </Pressable>
-              </>
-            ) : null}
+                  testID="macros-minor-blocked-back"
+                />
+              </View>
+            </>
+          ) : null}
 
-            <AuthButton
-              disabled={!canSubmit}
-              loading={isSubmitting}
-              onPress={() => { void handleFinish(); }}
-            >
-              {t('onboarding.finishSetup')}
-            </AuthButton>
+          <PrimaryButton
+            size="tall"
+            label={t('onboarding.finishSetup')}
+            disabled={!canSubmit}
+            loading={isSubmitting}
+            onPress={() => { void handleFinish(); }}
+            testID="onboarding-macros-finish"
+          />
+        </>
+      )}
+    >
+      {consentDeclined ? (
+        <Text style={[styles.subtitle, { color: colors.text.secondary }]} testID="macros-consent-declined">
+          {t('onboardingPlan.macrosDeclined')}
+        </Text>
+      ) : (
+        <>
+          <View style={styles.fields}>
+            <TextField
+              {...field('protein')}
+              label={t('onboarding.proteinPlaceholder')}
+              value={proteinText}
+              onChangeText={(text) => {
+                setProteinText(text);
+                setFormError(null);
+              }}
+              error={proteinError}
+              testID="onboarding-macros-protein"
+            />
+            <TextField
+              {...field('calories')}
+              label={t('onboarding.caloriesPlaceholder')}
+              value={caloriesText}
+              onChangeText={(text) => {
+                setCaloriesText(text);
+                setFormError(null);
+              }}
+              error={caloriesError}
+              testID="onboarding-macros-calories"
+            />
+            <TextField
+              {...field('carbs')}
+              label={t('onboarding.carbTarget')}
+              value={carbsText}
+              onChangeText={(text) => {
+                setCarbsText(text);
+                setFormError(null);
+              }}
+              error={carbsError}
+              testID="onboarding-macros-carbs"
+            />
           </View>
-        )}
-      />
+
+          {/* Linha informativa com ranges recomendados — proteína/calorias
+              variam por goal (goalConfig); carboidratos usa uma faixa fixa
+              de recomendação própria (CARBS_RECOMMENDATION_MIN/MAX), já que
+              não há um range por goal para esse macro. NÃO usar aqui a faixa
+              de validação (CARBS_MIN/MAX): aceitar um valor não é recomendá-lo. */}
+          <InlineNotice
+            tone="info"
+            testID="macros-recommendation"
+            text={t('onboarding.macroRecommendation', {
+              goal: goalLabel,
+              proteinMin: goalConfig.proteinMin,
+              proteinMax: goalConfig.proteinMax,
+              caloriesMin: goalConfig.caloriesMin,
+              caloriesMax: goalConfig.caloriesMax,
+              carbsMin: CARBS_RECOMMENDATION_MIN,
+              carbsMax: CARBS_RECOMMENDATION_MAX,
+            })}
+          />
+        </>
+      )}
 
       <NumericKeyboardAccessory nativeID={KEYBOARD_ACCESSORY_ID} {...accessoryProps} />
-    </Animated.View>
+    </OnboardingStepLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  fields: { gap: spacing.lg },
+  subtitle: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+  centered: { alignItems: 'center' },
+});

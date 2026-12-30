@@ -45,7 +45,9 @@
         "calories": "{{value}} kilocalories",
         "alcohol": "{{value}} grams of alcohol"
       }
-    }
+    },
+    "stepCount": "{{current}} of {{total}}",
+    "stepCountA11y": "Step {{current}} of {{total}}"
   },
   "navigation": {
     "home": "Home",
@@ -173,7 +175,9 @@
         "umassEngineers": "11 UMass engineers helped shape the final design.",
         "firstBatchSoldOut": "The first 300 BLENDi blenders sold out in 2018."
       }
-    }
+    },
+    "activityLevelLabel": "Activity level",
+    "unitSystemLabel": "Unit system"
   },
   "home": {
     "dailyRecipes": {
@@ -1858,7 +1862,9 @@
     "termsConnector": "and",
     "privacyPolicy": "Privacy Policy",
     "google_sign_in": "Continue with Google",
-    "apple_sign_in": "Continue with Apple"
+    "apple_sign_in": "Continue with Apple",
+    "otpInputA11y": "Verification code, {{length}} digits",
+    "otpEntered": "{{count}} of {{length}} digits entered"
   },
   "errors": {
     "validation": {
@@ -2135,29 +2141,32 @@
       "button": "Upgrade Now"
     },
     "upgradeScreen": {
-      "badge": "Pro",
-      "title": "Unlock the full potential of BLENDi Pulse",
-      "subtitle": "Go Pro to remove the free plan limits instantly and get access to premium experiences as they roll out.",
-      "benefitPulseAI": "Unlimited conversations with the recipe assistant",
-      "benefitPantry": "Unlimited pantry camera scans",
-      "benefitLists": "Create multiple shopping lists at the same time",
-      "benefitReport": "Full weekly report: diet map, best day, water, supplements and XP",
-      "benefitBadge": "Exclusive subscriber badge visible on your profile",
+      "badge": "PULSE PRO",
+      "title": "Your whole diet, no limits.",
+      "subtitle": "Everything you need to follow your nutritionist's plan every day.",
       "plans": {
         "monthly": "Monthly",
         "annual": "Annual",
-        "monthlyDescription": "Pay every month with full flexibility",
-        "annualDescription": "Best value for year-round access",
         "annualEquivalent": "{{price}} / month billed annually",
-        "save": "Save {{percent}}%"
+        "save": "Save {{percent}}%",
+        "perMonth": "per month",
+        "groupA11y": "Choose a plan"
       },
-      "ctaMonthly": "Start monthly plan",
-      "ctaAnnual": "Start annual plan",
       "purchaseSuccess": "Pulse Pro is now active.",
       "restoreSuccess": "Your Pulse Pro subscription was restored successfully.",
-      "restoreDescription": "Already subscribed before? Restore your purchase.",
       "restoreNotFoundTitle": "No subscription to restore",
-      "restoreNotFoundMessage": "We couldn't find an active Pulse Pro subscription on this App Store or Google Play account. If you subscribed with a different store account, switch to it and try again."
+      "restoreNotFoundMessage": "We couldn't find an active Pulse Pro subscription on this App Store or Google Play account. If you subscribed with a different store account, switch to it and try again.",
+      "benefitMealOptions": "Options B and C in every meal",
+      "benefitDayTypes": "Targets by day type (training and rest)",
+      "benefitHistory": "Full history, no 30-day limit",
+      "benefitReport": "Full weekly report",
+      "benefitAiPantry": "Unlimited Pulse AI and Pantry Scanner",
+      "benefitCopyDays": "Copy days and \"Same as yesterday?\"",
+      "benefitsA11y": "What Pulse Pro includes",
+      "cta": "Subscribe to Pulse Pro",
+      "footerRestore": "Restore purchase",
+      "footerTerms": "Terms",
+      "footerPrivacy": "Privacy"
     },
     "isPro": "You're on Pulse Pro ✓",
     "isProDescription": "Enjoy unlimited Pulse AI and all premium features",

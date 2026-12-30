@@ -1,161 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+// CP-R3 — Nova senha no visual do redesign: título grande, campos do kit com
+// "mostrar senha", medidor de força compartilhado e o botão fixo embaixo.
+// A animação de sucesso (esmaecer, onda, ✓ com mola e o texto subindo) é a
+// mesma, com as durações e medidas em surface.motion.reset* / surface.resetSuccess,
+// e agora é anunciada ao leitor de tela. Sem voltar (como antes); depois do
+// sucesso volta ao login no mesmo tempo.
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
+  AccessibilityInfo,
   Animated,
   Easing,
   StyleSheet,
-  Text,
-  TextInput as RNTextInput,
   useWindowDimensions,
   View,
+  type TextInput as RNTextInput,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { resetPasswordSchema } from '@blendi/shared';
-import {
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
-import { AuthButton, AuthInput, AuthScreenLayout } from '../../components/ui';
+import { fonts, fontSizes, fontWeights, resetPasswordSchema, spacing, surface } from '@blendi/shared';
+
+import { AppIcon, FlowHeading, FlowScreen, InlineNotice, PrimaryButton, TextField } from '../../components/surface';
+import { PasswordStrengthMeter } from '../../features/auth/PasswordStrengthMeter';
+import { useAuthMessage } from '../../features/auth/useAuthMessage';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { resetPassword } from '../../services/auth.service';
 import { getAxiosErrorTranslationKey } from '../../utils/error.utils';
 import type { AuthScreenProps } from '../../navigation/types';
-import type { TranslationKey } from '../../locales/i18n';
 
-const PASSWORD_MIN_LENGTH = 8;
-const PASSWORD_IDEAL_LENGTH = 12;
-const PASSWORD_STRENGTH_ANIMATION_DURATION = 300;
-const SEGMENT_ACTIVE_COLORS = [
-  colors.feedback.error,
-  colors.feedback.warning,
-  colors.feedback.warning,
-  colors.feedback.success,
-] as const;
-const CONTENT_FADE_DURATION_MS = 300;
-const SUCCESS_TEXT_DURATION_MS = 200;
-const SUCCESS_RESET_DELAY_MS = 2500;
-const WAVE_SIZE = 80;
-
-type ValidationIssue = { message: string; code?: string; minimum?: number | bigint; maximum?: number | bigint };
 type ResetPasswordRequest = (input: { resetToken: string; newPassword: string }) => Promise<void>;
-
-interface PasswordStrengthMeterProps {
-  password: string;
-}
-
-function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) {
-  const colors = useColors();
-  const SEGMENT_INACTIVE_COLOR = colors.overlay.plum[10];
-
-  const { t } = useAppTranslation();
-
-  const criteria = useMemo(
-    () => [
-      password.length >= PASSWORD_MIN_LENGTH,
-      /[A-Z]/.test(password),
-      /\d/.test(password),
-      password.length >= PASSWORD_IDEAL_LENGTH,
-    ],
-    [password]
-  );
-
-  const strengthCount = criteria.filter(Boolean).length;
-  const segmentAnimations = useRef(criteria.map((isMet) => new Animated.Value(isMet ? 1 : 0))).current;
-  const labelProgress = useRef(new Animated.Value(strengthCount)).current;
-
-  useEffect(() => {
-    criteria.forEach((isMet, index) => {
-      Animated.timing(segmentAnimations[index], {
-        toValue: isMet ? 1 : 0,
-        duration: PASSWORD_STRENGTH_ANIMATION_DURATION,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
-      }).start();
-    });
-  }, [criteria, segmentAnimations]);
-
-  useEffect(() => {
-    Animated.timing(labelProgress, {
-      toValue: strengthCount,
-      duration: PASSWORD_STRENGTH_ANIMATION_DURATION,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
-    }).start();
-  }, [labelProgress, strengthCount]);
-
-  const strengthLabel =
-    password.length === 0
-      ? ''
-      : strengthCount <= 1
-        ? t('auth.passwordStrengthWeak')
-        : strengthCount === 2
-          ? t('auth.passwordStrengthFair')
-          : strengthCount === 3
-            ? t('auth.passwordStrengthGood')
-            : t('auth.passwordStrengthStrong');
-
-  const labelColor = labelProgress.interpolate({
-    inputRange: [0, 1, 2, 3, 4],
-    outputRange: [
-      colors.text.tertiary,
-      colors.feedback.error,
-      colors.feedback.warning,
-      colors.feedback.warning,
-      colors.feedback.success,
-    ],
-  });
-
-  const meterStyles = StyleSheet.create({
-    passwordStrengthBlock: {
-      gap: spacing.md,
-    },
-    passwordStrengthSegments: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    passwordStrengthSegment: {
-      flex: 1,
-      height: 3,
-      borderRadius: 2,
-    },
-    passwordStrengthLabel: {
-      minHeight: 14,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
-  return (
-    <View style={meterStyles.passwordStrengthBlock}>
-      <View style={meterStyles.passwordStrengthSegments}>
-        {segmentAnimations.map((animation, index) => {
-          const backgroundColor = animation.interpolate({
-            inputRange: [0, 1],
-            outputRange: [SEGMENT_INACTIVE_COLOR, SEGMENT_ACTIVE_COLORS[index]],
-          });
-
-          return (
-            <Animated.View
-              key={`reset-password-strength-${index}`}
-              style={[meterStyles.passwordStrengthSegment, { backgroundColor }]}
-            />
-          );
-        })}
-      </View>
-
-      <Animated.Text style={[meterStyles.passwordStrengthLabel, { color: labelColor }]}>
-        {strengthLabel}
-      </Animated.Text>
-    </View>
-  );
-}
 
 export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'ResetPassword'>) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const { height } = useWindowDimensions();
   const isMountedRef = useRef(true);
@@ -168,7 +43,7 @@ export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'Rese
   const waveScale = useRef(new Animated.Value(0)).current;
   const waveOpacity = useRef(new Animated.Value(0)).current;
   const successTextOpacity = useRef(new Animated.Value(0)).current;
-  const successTextTranslateY = useRef(new Animated.Value(12)).current;
+  const successTextTranslateY = useRef(new Animated.Value(surface.motion.resetTextDistance)).current;
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -178,30 +53,7 @@ export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'Rese
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const translateKey = (input: string | ValidationIssue) => {
-    const raw = typeof input === 'string' ? input : input.message;
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && 'key' in parsed) {
-        const { key, ...vars } = parsed as { key: TranslationKey } & Record<string, unknown>;
-        return t(key, vars);
-      }
-    } catch {
-      // não é uma mensagem serializada — trata como chave literal
-    }
-
-    if (typeof input !== 'string') {
-      if (input.code === 'too_small' && typeof input.minimum === 'number') {
-        return t(raw as TranslationKey, { min: input.minimum });
-      }
-      if (input.code === 'too_big' && typeof input.maximum === 'number') {
-        return t(raw as TranslationKey, { max: input.maximum });
-      }
-    }
-
-    return t(raw as TranslationKey);
-  };
+  const translateKey = useAuthMessage();
   const passwordsDiffer =
     newPassword.length > 0 && confirmPassword.length > 0 && newPassword !== confirmPassword;
   const passwordStrongEnough = resetPasswordSchema.shape.newPassword.safeParse(newPassword).success;
@@ -229,7 +81,7 @@ export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'Rese
         index: 0,
         routes: [{ name: 'Login' }],
       });
-    }, SUCCESS_RESET_DELAY_MS);
+    }, surface.motion.resetReturnDelayMs);
 
     return () => {
       clearTimeout(timeoutId);
@@ -282,38 +134,38 @@ export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'Rese
 
   const runSuccessAnimation = () => {
     setIsSuccess(true);
+    // CP-R3 — quem usa leitor de tela ouve o sucesso (antes era só visual).
+    AccessibilityInfo.announceForAccessibility(t('auth.passwordResetSuccess'));
 
     celebrationOpacity.setValue(0);
     checkScale.setValue(0);
     waveScale.setValue(0);
     waveOpacity.setValue(1);
     successTextOpacity.setValue(0);
-    successTextTranslateY.setValue(12);
+    successTextTranslateY.setValue(surface.motion.resetTextDistance);
 
     Animated.parallel([
       Animated.timing(contentOpacity, {
         toValue: 0,
-        duration: CONTENT_FADE_DURATION_MS,
+        duration: surface.motion.resetFadeMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(celebrationOpacity, {
         toValue: 1,
-        duration: CONTENT_FADE_DURATION_MS,
+        duration: surface.motion.resetFadeMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
     ]).start(() => {
       Animated.spring(checkScale, {
-        toValue: 1.2,
-        stiffness: 260,
-        damping: 16,
-        mass: 0.7,
+        toValue: surface.motion.resetCheckScale,
+        ...surface.motion.resetCheckSpring,
         useNativeDriver: true,
       }).start(() => {
         Animated.timing(checkScale, {
           toValue: 1,
-          duration: 150,
+          duration: surface.motion.resetCheckSettleMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }).start();
@@ -322,25 +174,25 @@ export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'Rese
       Animated.parallel([
         Animated.timing(waveScale, {
           toValue: 1,
-          duration: 500,
+          duration: surface.motion.resetWaveMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(waveOpacity, {
           toValue: 0,
-          duration: 500,
+          duration: surface.motion.resetWaveMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(successTextOpacity, {
           toValue: 1,
-          duration: SUCCESS_TEXT_DURATION_MS,
+          duration: surface.motion.resetTextMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(successTextTranslateY, {
           toValue: 0,
-          duration: SUCCESS_TEXT_DURATION_MS,
+          duration: surface.motion.resetTextMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
@@ -398,176 +250,130 @@ export function ResetPasswordScreen({ navigation, route }: AuthScreenProps<'Rese
     }
   };
 
-  const styles = StyleSheet.create({
-    topContentContainer: {
-      position: 'relative',
-      justifyContent: 'center',
-    },
-    headingBlock: {
-      marginBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 28,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      letterSpacing: -0.8,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      textAlign: 'center',
-      opacity: 0.6,
-    },
-    formBlock: {
-      gap: spacing.lg,
-    },
-    passwordFieldGroup: {
-      gap: spacing.md,
-    },
-    formErrorText: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-      textAlign: 'center',
-    },
-    successOverlay: {
-      ...StyleSheet.absoluteFillObject,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    successVisual: {
-      width: WAVE_SIZE,
-      height: WAVE_SIZE,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing['3xl'],
-    },
-    successWave: {
-      position: 'absolute',
-      width: WAVE_SIZE,
-      height: WAVE_SIZE,
-      borderRadius: WAVE_SIZE / 2,
-      borderWidth: 1,
-      borderColor: colors.feedback.success,
-    },
-    successText: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 24,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    disabledButton: {
-      opacity: 0.45,
-    },
-  });
+  const success = palette.tones.green.fg;
+  const minHeight = Math.max(height * surface.resetSuccess.minHeightRatio, surface.resetSuccess.minHeight);
 
-  const topContent = (
-    <View style={[styles.topContentContainer, { minHeight: Math.max(height * 0.55, 420) }]}> 
-      <Animated.View style={{ opacity: contentOpacity }}>
-        <View style={styles.headingBlock}>
-          <Text style={styles.title}>{t('auth.resetPasswordTitle')}</Text>
-          <Text style={styles.subtitle}>{t('auth.resetPasswordDescription')}</Text>
-        </View>
+  return (
+    <FlowScreen
+      testID="reset-password-screen"
+      footer={
+        <Animated.View style={{ opacity: contentOpacity }}>
+          <PrimaryButton
+            size="tall"
+            label={t('auth.resetPasswordCta')}
+            onPress={() => void handleSubmit()}
+            loading={isSubmitting}
+            disabled={isButtonDisabled}
+            testID="reset-password-submit"
+          />
+        </Animated.View>
+      }
+    >
+      <View style={[styles.container, { minHeight }]}>
+        <Animated.View
+          style={[styles.form, { opacity: contentOpacity }]}
+          importantForAccessibility={isSuccess ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={isSuccess}
+        >
+          <FlowHeading title={t('auth.resetPasswordTitle')} subtitle={t('auth.resetPasswordDescription')} />
 
-        <View style={styles.formBlock}>
-          <View style={styles.passwordFieldGroup}>
-            <AuthInput
+          <View style={styles.passwordGroup}>
+            <TextField
+              label={t('auth.newPasswordLabel')}
               value={newPassword}
               onChangeText={handleChangeNewPassword}
               onBlur={() => setPasswordError(validatePassword(newPassword))}
               error={passwordError ?? undefined}
-              placeholder={t('auth.newPasswordLabel')}
-              secureTextEntry
+              icon="password"
+              passwordToggle={{ show: t('auth.showPassword'), hide: t('auth.hidePassword'), testID: 'reset-password-new-toggle' }}
               autoCapitalize="none"
               autoCorrect={false}
               textContentType="newPassword"
               autoComplete="new-password"
               returnKeyType="next"
               onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
+              testID="reset-password-new"
             />
 
-            <PasswordStrengthMeter password={newPassword} />
+            <PasswordStrengthMeter password={newPassword} testID="reset-password-strength" />
           </View>
 
-          <AuthInput
+          <TextField
             ref={confirmPasswordInputRef}
+            label={t('auth.confirmPasswordLabel')}
             value={confirmPassword}
             onChangeText={handleChangeConfirmPassword}
             onBlur={() => setConfirmPasswordError(getConfirmPasswordError(newPassword, confirmPassword))}
             error={confirmPasswordError ?? undefined}
-            placeholder={t('auth.confirmPasswordLabel')}
-            secureTextEntry
+            icon="password"
+            passwordToggle={{ show: t('auth.showPassword'), hide: t('auth.hidePassword'), testID: 'reset-password-confirm-toggle' }}
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="newPassword"
             autoComplete="new-password"
             returnKeyType="done"
             onSubmitEditing={() => void handleSubmit()}
+            testID="reset-password-confirm"
           />
 
-          {formError ? <Text style={styles.formErrorText}>{formError}</Text> : null}
-        </View>
-      </Animated.View>
+          {formError ? <InlineNotice tone="danger" strong accessibilityRole="alert" text={formError} testID="reset-password-error" /> : null}
+        </Animated.View>
 
-      <Animated.View pointerEvents="none" style={[styles.successOverlay, { opacity: celebrationOpacity }]}> 
-        <View style={styles.successVisual}> 
-          <Animated.View
-            style={[
-              styles.successWave,
-              {
-                opacity: waveOpacity,
-                transform: [{ scale: waveScale }],
-              },
-            ]}
-          />
-
-          <Animated.View style={{ transform: [{ scale: checkScale }] }}>
-            <Ionicons name="checkmark-circle" size={72} color={colors.feedback.success} />
-          </Animated.View>
-        </View>
-
-        <Animated.Text
-          style={[
-            styles.successText,
-            {
-              opacity: successTextOpacity,
-              transform: [{ translateY: successTextTranslateY }],
-            },
-          ]}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.successOverlay, { opacity: celebrationOpacity }]}
+          importantForAccessibility={isSuccess ? 'auto' : 'no-hide-descendants'}
+          accessibilityElementsHidden={!isSuccess}
+          testID="reset-password-success"
         >
-          {t('auth.passwordResetSuccess')}
-        </Animated.Text>
-      </Animated.View>
-    </View>
-  );
+          <View style={styles.successVisual}>
+            <Animated.View
+              style={[styles.successWave, { borderColor: success, opacity: waveOpacity, transform: [{ scale: waveScale }] }]}
+            />
 
-  const bottomContent = (
-    <Animated.View style={{ opacity: contentOpacity }}>
-      <AuthButton
-        onPress={() => void handleSubmit()}
-        loading={isSubmitting}
-        disabled={isButtonDisabled}
-        style={isButtonDisabled ? styles.disabledButton : undefined}
-      >
-        {t('auth.resetPasswordCta')}
-      </AuthButton>
-    </Animated.View>
-  );
+            <Animated.View style={{ transform: [{ scale: checkScale }] }}>
+              <AppIcon name="success" size={surface.resetSuccess.icon} color={success} />
+            </Animated.View>
+          </View>
 
-  return (
-    <AuthScreenLayout
-      showBackButton={false}
-      topContent={topContent}
-      bottomContent={bottomContent}
-    />
+          <Animated.Text
+            accessibilityRole="header"
+            style={[
+              styles.successText,
+              { color: colors.text.primary, opacity: successTextOpacity, transform: [{ translateY: successTextTranslateY }] },
+            ]}
+          >
+            {t('auth.passwordResetSuccess')}
+          </Animated.Text>
+        </Animated.View>
+      </View>
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  container: { position: 'relative', justifyContent: 'center' },
+  form: { gap: surface.screen.gap },
+  passwordGroup: { gap: spacing.md },
+  successOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  successVisual: {
+    width: surface.resetSuccess.wave,
+    height: surface.resetSuccess.wave,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing['3xl'],
+  },
+  successWave: {
+    position: 'absolute',
+    width: surface.resetSuccess.wave,
+    height: surface.resetSuccess.wave,
+    borderRadius: surface.resetSuccess.wave / 2,
+    borderWidth: surface.stroke.hairline,
+  },
+  successText: {
+    fontFamily: fonts.display,
+    fontSize: fontSizes['2xl'],
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+});

@@ -23,7 +23,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 
 // Perfil da conta (getMe). Lido só no render, então o prefixo "mock" basta.
 let mockProfile: Record<string, unknown> | undefined;
@@ -52,7 +51,7 @@ jest.mock('../store/auth.store', () => {
 
 jest.mock('../utils/toast.utils', () => ({ showToast: jest.fn() }));
 
-import { AuthInput } from '../components/ui/AuthInput';
+import { TextField } from '../components/surface';
 import { CompleteProfileScreen } from './CompleteProfileScreen';
 
 const FORMAT_ERROR = 'errors.validation.decimal_one_place';
@@ -65,7 +64,7 @@ function renderScreen() {
   const utils = render(<CompleteProfileScreen {...props} />);
   const inputs = () => utils.UNSAFE_getAllByType(TextInput);
   const [weight, height, birthDate] = inputs() as [ReactTestInstance, ReactTestInstance, ReactTestInstance];
-  const fieldErrors = () => utils.UNSAFE_getAllByType(AuthInput).map((input) => input.props.error as unknown);
+  const fieldErrors = () => utils.UNSAFE_getAllByType(TextField).map((input) => input.props.error as unknown);
   return { ...utils, navigation, inputs, weight, height, birthDate, fieldErrors };
 }
 
@@ -525,7 +524,7 @@ describe('CompleteProfileScreen — peso salvo, sem mexer', () => {
 
 describe('CompleteProfileScreen — polegadas sem "ok" com altura fora da faixa', () => {
   const inchesInvalid = (utils: ReturnType<typeof renderScreen>) =>
-    utils.UNSAFE_getAllByType(AuthInput)[2]?.props.invalid as unknown;
+    utils.UNSAFE_getAllByType(TextField)[2]?.props.invalid as unknown;
 
   it('8\'3" marca as polegadas como inválidas; 8\'2" não', () => {
     mockProfile = imperialProfile();

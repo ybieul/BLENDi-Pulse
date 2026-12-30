@@ -15,7 +15,6 @@ jest.mock('../../hooks/useColors', () => {
 jest.mock('../../hooks/useAppTranslation', () => ({
   useAppTranslation: () => ({ t: (key: string) => key, locale: 'pt-BR' }),
 }));
-jest.mock('../../components/ui/AuroraBackground', () => ({ AuroraBackground: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));

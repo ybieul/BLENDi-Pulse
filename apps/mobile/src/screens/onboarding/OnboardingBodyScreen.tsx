@@ -11,26 +11,21 @@
 // avança para OnboardingMacros.
 // Caminho alternativo: link "Pular por agora" avança sem salvar dados corporais
 // (skipOnboardingBody — o mesmo caminho da recusa do consentimento).
+//
+// CP-R3 — visual do redesign: unidades no SegmentedControl (sai o
+// UnitSystemToggle), campos do kit com a unidade dentro, atividade, sexo e
+// objetivo de peso em segmentos (botões com selecionado, como antes) e os
+// botões fixos embaixo. Cálculo, debounce, validação e destino: iguais.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import type { CalculateMacrosResponse, UserGoal } from '@blendi/shared';
-import { calculateMacrosSchema, colors, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { calculateMacrosSchema, fontSizes, fonts, fontWeights, spacing, surface } from '@blendi/shared';
 import { api } from '../../config/api';
-import { UnitSystemToggle } from '../../components/ui/UnitSystemToggle';
-import { AuthButton } from '../../components/ui/AuthButton';
-import { AuthInput } from '../../components/ui/AuthInput';
+import { LinkButton, PrimaryButton, SegmentedControl, TextField } from '../../components/surface';
 import { NumericKeyboardAccessory } from '../../components/ui/NumericKeyboardAccessory';
-import { OnboardingLayout } from '../../components/ui/OnboardingLayout';
+import { OnboardingStepLayout } from '../../features/onboarding/OnboardingStepLayout';
 import { formatFixedDecimal } from '../../utils/formatNumbers';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -53,7 +48,6 @@ import {
   translateBodyFieldError,
 } from '../../utils/bodyFields.utils';
 import {
-  LOCKED_WEIGHT_GOAL_CHIP_OPACITY,
   isWeightGoalLockedByGoal,
   isWeightGoalOptionDisabled,
   resolveDisplayedWeightGoal,
@@ -76,13 +70,6 @@ type OnboardingBodyScreenProps = {
 const DEBOUNCE_MS = 600;
 const DEFAULT_ACTIVITY: ActivityLevel = 'moderatelyActive';
 const DEFAULT_GOAL: UserGoal = 'Wellness';
-
-// Altura do campo AuthInput — must match FIELD_HEIGHT in AuthInput.tsx
-const FIELD_HEIGHT = 56;
-
-// Afasta o label de unidade do ícone de check que fica em right: 16 (tamanho 18)
-const UNIT_LABEL_RIGHT = spacing['5xl']; // 40
-const CHIP_SELECTED_BACKGROUND_COLOR = `${colors.brand.pulse}26`;
 
 const KEYBOARD_ACCESSORY_ID = 'onboardingBodyKeyboardAccessory';
 
@@ -134,8 +121,7 @@ const IMC_CLASS_KEYS = {
 
 export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) {
   const colors = useColors();
-  const CHIP_BORDER_COLOR = `${colors.text.primary}26`;
-  const CHIP_BACKGROUND_COLOR = `${colors.text.primary}0d`;
+  const palette = colors.surface;
 
   const { t, locale } = useAppTranslation();
   const selectedGoal = useOnboardingStore((state) => state.selectedGoal);
@@ -290,26 +276,6 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
     void runMacrosCalculation();
   }, [runMacrosCalculation]);
 
-  const opacity    = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [opacity, translateY]);
-
   const handleContinue = () => {
     if (
       !result ||
@@ -359,354 +325,201 @@ export function OnboardingBodyScreen({ navigation }: OnboardingBodyScreenProps) 
     ? t('onboarding.weightPlaceholderImperial')
     : t('onboarding.weightPlaceholderMetric');
 
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-    },
-    topContent: {
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['4xl'],
-      lineHeight: 48,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-    },
-    fields: {
-      gap: spacing.md,
-    },
-    inputContainer: {
-      position: 'relative',
-    },
-    heightRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    heightPart: {
-      flex: 1,
-      position: 'relative',
-    },
-    unitOverlay: {
-      position: 'absolute',
-      right: UNIT_LABEL_RIGHT,
-      top: 0,
-      height: FIELD_HEIGHT,
-      justifyContent: 'center',
-    },
-    unitText: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.mono,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-    },
-    imcContainer: {
-      minHeight: spacing['4xl'],
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xs,
-    },
-    imcContent: {
-      gap: spacing.xs,
-    },
-    imcValue: {
-      color: colors.text.primary,
-      fontFamily: fonts.mono,
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.medium,
-    },
-    imcClassification: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-    imcErrorContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    imcErrorText: {
-      flexShrink: 1,
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-    imcRetryText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.bold,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    chip: {
-      flex: 1,
-      minWidth: 70,
-      paddingVertical: spacing.xs,
-      paddingHorizontal: spacing.md,
-      borderRadius: spacing['4xl'],
-      borderWidth: 1,
-      borderColor: CHIP_BORDER_COLOR,
-      backgroundColor: CHIP_BACKGROUND_COLOR,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    chipSelected: {
-      borderColor: colors.brand.pulse,
-      backgroundColor: CHIP_SELECTED_BACKGROUND_COLOR,
-    },
-    chipLabel: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      textAlign: 'center',
-    },
-    chipLabelSelected: {
-      color: colors.text.primary,
-      fontWeight: fontWeights.medium,
-    },
-    chipDisabled: {
-      opacity: LOCKED_WEIGHT_GOAL_CHIP_OPACITY,
-    },
-    weightGoalLockedHint: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      lineHeight: 18,
-      paddingHorizontal: spacing.xs,
-    },
-    sectionLabel: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      paddingHorizontal: spacing.xs,
-    },
-    bottomContent: {
-      gap: spacing.lg,
-    },
-    skipLink: {
-      alignItems: 'center',
-      paddingVertical: spacing.sm,
-    },
-    skipText: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-  });
-
   return (
-    <Animated.View style={[styles.container, { opacity, transform: [{ translateY }] }]}>
-      <OnboardingLayout
-        step={onboardingStepOf('OnboardingBody')}
-        topContent={(
-          <View style={styles.topContent}>
-            <Text style={styles.title}>{t('onboarding.bodyTitle')}</Text>
-            <Text style={styles.subtitle}>{t('onboarding.bodySubtitle')}</Text>
-
-            <UnitSystemToggle
-              value={effectiveUnitSystem}
-              onChange={handleUnitSystemChange}
-              metricLabel={t('onboarding.unitSystemMetric')}
-              imperialLabel={t('onboarding.unitSystemImperial')}
-            />
-
-            {/* Campos numéricos com label de unidade sobreposto */}
-            <View style={styles.fields}>
-              <View style={styles.inputContainer}>
-                <AuthInput
-                  {...fieldProps('weight')}
-                  value={weightText}
-                  onChangeText={setWeightText}
-                  placeholder={weightPlaceholder}
-                  error={weightError}
-                  keyboardType="decimal-pad"
-                />
-                <View pointerEvents="none" style={styles.unitOverlay}>
-                  <Text style={styles.unitText}>{weightUnit}</Text>
-                </View>
-              </View>
-
-              {isImperial ? (
-                <View style={styles.heightRow}>
-                  <View style={styles.heightPart}>
-                    <AuthInput
-                      {...fieldProps('heightFeet')}
-                      value={feetText}
-                      onChangeText={setFeetText}
-                      placeholder={t('onboarding.heightFeetPlaceholder')}
-                      error={heightFeetError}
-                      keyboardType="number-pad"
-                      maxLength={HEIGHT_FEET_MAX_LENGTH}
-                    />
-                    <View pointerEvents="none" style={styles.unitOverlay}>
-                      <Text style={styles.unitText}>{inputHeightFeetUnit}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.heightPart}>
-                    <AuthInput
-                      {...fieldProps('heightInches')}
-                      value={inchesText}
-                      onChangeText={setInchesText}
-                      placeholder={t('onboarding.heightInchesPlaceholder')}
-                      error={heightInchesError}
-                      invalid={bodyFields.heightOutOfRange}
-                      keyboardType="number-pad"
-                      maxLength={HEIGHT_INCHES_MAX_LENGTH}
-                    />
-                    <View pointerEvents="none" style={styles.unitOverlay}>
-                      <Text style={styles.unitText}>{inputHeightUnit}</Text>
-                    </View>
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.inputContainer}>
-                  <AuthInput
-                    {...fieldProps('height')}
-                    value={heightText}
-                    onChangeText={setHeightText}
-                    placeholder={t('onboarding.heightPlaceholderMetric')}
-                    error={heightError}
-                    keyboardType="decimal-pad"
-                  />
-                  <View pointerEvents="none" style={styles.unitOverlay}>
-                    <Text style={styles.unitText}>{inputHeightUnit}</Text>
-                  </View>
-                </View>
-              )}
-
-              <AuthInput
-                {...fieldProps('birthDate')}
-                value={birthDateText}
-                onChangeText={(text) => { setBirthDateText(maskBirthDateInput(text)); }}
-                placeholder={t('onboarding.birthDatePlaceholder')}
-                error={birthDateError}
-                keyboardType="number-pad"
-                maxLength={BIRTH_DATE_MASKED_LENGTH}
-              />
-            </View>
-
-            {/* IMC em tempo real */}
-            {canFetch ? (
-              <View style={styles.imcContainer}>
-                {isCalculating ? (
-                  <ActivityIndicator size="small" color={colors.brand.pulse} />
-                ) : result ? (
-                  <View style={styles.imcContent}>
-                    <Text style={styles.imcValue}>
-                      {t('onboarding.imcLabel')} {formatFixedDecimal(result.imc, locale)}
-                    </Text>
-                    <Text style={styles.imcClassification}>
-                      {t(IMC_CLASS_KEYS[result.imcClassification])}
-                    </Text>
-                  </View>
-                ) : macrosError ? (
-                  <View style={styles.imcErrorContent}>
-                    <Text style={styles.imcErrorText}>
-                      {t('onboarding.macrosCalculationError')}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={handleRetryMacrosCalculation}
-                    >
-                      <Text style={styles.imcRetryText}>{t('common.actions.retry')}</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-
-            {/* Seletor de nível de atividade */}
-            <View style={styles.chipRow}>
-              {ACTIVITY_LEVELS.map(({ key, labelKey }) => (
-                <Pressable
-                  key={key}
-                  onPress={() => { setActivityLevel(key); }}
-                  style={[styles.chip, activityLevel === key && styles.chipSelected]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activityLevel === key }}
-                >
-                  <Text style={[styles.chipLabel, activityLevel === key && styles.chipLabelSelected]}>
-                    {t(labelKey)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Seletor de sexo biológico */}
-            <Text style={styles.sectionLabel}>{t('onboarding.biologicalSexLabel')}</Text>
-            <View style={styles.chipRow}>
-              {BIOLOGICAL_SEX_OPTIONS.map(({ key, labelKey }) => (
-                <Pressable
-                  key={key}
-                  onPress={() => { setBiologicalSex(key); }}
-                  style={[styles.chip, biologicalSex === key && styles.chipSelected]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: biologicalSex === key }}
-                >
-                  <Text style={[styles.chipLabel, biologicalSex === key && styles.chipLabelSelected]}>
-                    {t(labelKey)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Seletor de objetivo de peso */}
-            <Text style={styles.sectionLabel}>{t('onboarding.weightGoalLabel')}</Text>
-            <View style={styles.chipRow}>
-              {WEIGHT_GOAL_OPTIONS.map(({ key, labelKey }) => {
-                const isDisabled = isWeightGoalOptionDisabled(selectedGoal, key);
-
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => { setWeightGoal(key); }}
-                    disabled={isDisabled}
-                    style={[
-                      styles.chip,
-                      weightGoal === key && styles.chipSelected,
-                      isDisabled && styles.chipDisabled,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: weightGoal === key, disabled: isDisabled }}
-                  >
-                    <Text style={[styles.chipLabel, weightGoal === key && styles.chipLabelSelected]}>
-                      {t(labelKey)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {isWeightGoalLocked ? (
-              <Text style={styles.weightGoalLockedHint}>{t('onboarding.weightGoalLockedByWeightLoss')}</Text>
-            ) : null}
+    <OnboardingStepLayout
+      step={onboardingStepOf('OnboardingBody')}
+      title={t('onboarding.bodyTitle')}
+      subtitle={t('onboarding.bodySubtitle')}
+      testID="onboarding-body-screen"
+      footer={(
+        <>
+          <PrimaryButton
+            size="tall"
+            label={t('onboarding.calculateMacros')}
+            disabled={result === null}
+            onPress={handleContinue}
+            testID="onboarding-body-continue"
+          />
+          <View style={styles.centered}>
+            <LinkButton tone="muted" label={t('onboarding.skipCalculation')} onPress={handleSkip} testID="onboarding-body-skip" />
           </View>
-        )}
-        bottomContent={(
-          <View style={styles.bottomContent}>
-            <AuthButton
-              disabled={result === null}
-              onPress={handleContinue}
-            >
-              {t('onboarding.calculateMacros')}
-            </AuthButton>
-            <Pressable onPress={handleSkip} style={styles.skipLink} accessibilityRole="button">
-              <Text style={styles.skipText}>{t('onboarding.skipCalculation')}</Text>
-            </Pressable>
-          </View>
-        )}
+        </>
+      )}
+    >
+      <SegmentedControl<'metric' | 'imperial'>
+        options={[
+          { value: 'metric', label: t('onboarding.unitSystemMetric') },
+          { value: 'imperial', label: t('onboarding.unitSystemImperial') },
+        ]}
+        value={effectiveUnitSystem}
+        onChange={handleUnitSystemChange}
+        accessibilityLabel={t('onboarding.unitSystemLabel')}
+        role="radiogroup"
+        size="touch"
+        labelLines={2}
+        testIDPrefix="onboarding-units"
       />
 
+      <View style={styles.fields}>
+        <TextField
+          {...fieldProps('weight')}
+          label={weightPlaceholder}
+          suffix={weightUnit}
+          value={weightText}
+          onChangeText={setWeightText}
+          error={weightError}
+          keyboardType="decimal-pad"
+          testID="onboarding-body-weight"
+        />
+
+        {isImperial ? (
+          <View style={styles.heightRow}>
+            <View style={styles.heightPart}>
+              <TextField
+                {...fieldProps('heightFeet')}
+                label={t('onboarding.heightFeetPlaceholder')}
+                suffix={inputHeightFeetUnit}
+                value={feetText}
+                onChangeText={setFeetText}
+                error={heightFeetError}
+                keyboardType="number-pad"
+                maxLength={HEIGHT_FEET_MAX_LENGTH}
+                testID="onboarding-body-height-feet"
+              />
+            </View>
+            <View style={styles.heightPart}>
+              <TextField
+                {...fieldProps('heightInches')}
+                label={t('onboarding.heightInchesPlaceholder')}
+                suffix={inputHeightUnit}
+                value={inchesText}
+                onChangeText={setInchesText}
+                error={heightInchesError}
+                invalid={bodyFields.heightOutOfRange}
+                keyboardType="number-pad"
+                maxLength={HEIGHT_INCHES_MAX_LENGTH}
+                testID="onboarding-body-height-inches"
+              />
+            </View>
+          </View>
+        ) : (
+          <TextField
+            {...fieldProps('height')}
+            label={t('onboarding.heightPlaceholderMetric')}
+            suffix={inputHeightUnit}
+            value={heightText}
+            onChangeText={setHeightText}
+            error={heightError}
+            keyboardType="decimal-pad"
+            testID="onboarding-body-height"
+          />
+        )}
+
+        <TextField
+          {...fieldProps('birthDate')}
+          label={t('onboarding.birthDatePlaceholder')}
+          value={birthDateText}
+          onChangeText={(text) => { setBirthDateText(maskBirthDateInput(text)); }}
+          error={birthDateError}
+          keyboardType="number-pad"
+          maxLength={BIRTH_DATE_MASKED_LENGTH}
+          testID="onboarding-body-birth-date"
+        />
+      </View>
+
+      {/* IMC em tempo real */}
+      {canFetch ? (
+        <View style={styles.imcContainer} accessibilityLiveRegion="polite">
+          {isCalculating ? (
+            <ActivityIndicator size="small" color={palette.optionOnBorder} />
+          ) : result ? (
+            <View style={styles.imcContent}>
+              <Text style={[styles.imcValue, { color: colors.text.primary }]}>
+                {t('onboarding.imcLabel')} {formatFixedDecimal(result.imc, locale)}
+              </Text>
+              <Text style={[styles.imcClassification, { color: colors.text.secondary }]}>
+                {t(IMC_CLASS_KEYS[result.imcClassification])}
+              </Text>
+            </View>
+          ) : macrosError ? (
+            <View style={styles.imcErrorContent}>
+              <Text style={[styles.imcErrorText, { color: palette.fieldError }]} accessibilityRole="alert">
+                {t('onboarding.macrosCalculationError')}
+              </Text>
+              <LinkButton label={t('common.actions.retry')} onPress={handleRetryMacrosCalculation} testID="onboarding-body-retry" />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Nível de atividade */}
+      <View style={styles.group}>
+        <Text style={[styles.sectionLabel, { color: colors.text.secondary }]}>{t('onboarding.activityLevelLabel')}</Text>
+        <SegmentedControl<ActivityLevel>
+          options={ACTIVITY_LEVELS.map(({ key, labelKey }) => ({ value: key, label: t(labelKey) }))}
+          value={activityLevel}
+          onChange={setActivityLevel}
+          accessibilityLabel={t('onboarding.activityLevelLabel')}
+          role="buttons"
+          size="touch"
+          labelLines={2}
+          testIDPrefix="onboarding-activity"
+        />
+      </View>
+
+      {/* Sexo biológico */}
+      <View style={styles.group}>
+        <Text style={[styles.sectionLabel, { color: colors.text.secondary }]}>{t('onboarding.biologicalSexLabel')}</Text>
+        <SegmentedControl<BiologicalSex | ''>
+          options={BIOLOGICAL_SEX_OPTIONS.map(({ key, labelKey }) => ({ value: key, label: t(labelKey) }))}
+          value={biologicalSex ?? ''}
+          onChange={(next) => { if (next) setBiologicalSex(next); }}
+          accessibilityLabel={t('onboarding.biologicalSexLabel')}
+          role="buttons"
+          size="touch"
+          testIDPrefix="onboarding-sex"
+        />
+      </View>
+
+      {/* Objetivo de peso */}
+      <View style={styles.group}>
+        <Text style={[styles.sectionLabel, { color: colors.text.secondary }]}>{t('onboarding.weightGoalLabel')}</Text>
+        <SegmentedControl<WeightGoalOption | ''>
+          options={WEIGHT_GOAL_OPTIONS.map(({ key, labelKey }) => ({
+            value: key,
+            label: t(labelKey),
+            disabled: isWeightGoalOptionDisabled(selectedGoal, key),
+          }))}
+          value={weightGoal ?? ''}
+          onChange={(next) => { if (next) setWeightGoal(next); }}
+          accessibilityLabel={t('onboarding.weightGoalLabel')}
+          role="buttons"
+          size="touch"
+          labelLines={2}
+          testIDPrefix="onboarding-weight-goal"
+        />
+        {isWeightGoalLocked ? (
+          <Text style={[styles.lockedHint, { color: palette.textMuted }]}>{t('onboarding.weightGoalLockedByWeightLoss')}</Text>
+        ) : null}
+      </View>
+
       <NumericKeyboardAccessory nativeID={KEYBOARD_ACCESSORY_ID} {...accessoryProps} />
-    </Animated.View>
+    </OnboardingStepLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  fields: { gap: spacing.lg },
+  heightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  heightPart: { flex: 1 },
+  imcContainer: { minHeight: spacing['4xl'], justifyContent: 'center' },
+  imcContent: { gap: spacing.xs },
+  imcValue: { fontFamily: fonts.mono, fontSize: fontSizes.lg, fontWeight: fontWeights.medium },
+  imcClassification: { fontFamily: fonts.body, fontSize: fontSizes.sm },
+  imcErrorContent: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  imcErrorText: { flexShrink: 1, fontFamily: fonts.body, fontSize: fontSizes.sm },
+  group: { gap: spacing.md },
+  sectionLabel: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
+  lockedHint: { fontFamily: fonts.body, fontSize: fontSizes.xs, lineHeight: surface.type.captionLineHeight },
+  centered: { alignItems: 'center' },
+});

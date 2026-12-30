@@ -24,16 +24,22 @@ jest.mock('../../hooks/useAppTranslation', () => ({
   }),
 }));
 
-jest.mock('../../components/ui/OnboardingLayout', () => {
+// CP-R3: o layout dos passos (OnboardingStepLayout) só desenha título,
+// subtítulo, conteúdo e rodapé aqui — o mesmo papel do mock do OnboardingLayout.
+jest.mock('../../features/onboarding/OnboardingStepLayout', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- idem
-  const { View } = require('react-native');
+  const { Text, View } = require('react-native');
   return {
-    OnboardingLayout: ({ topContent, bottomContent }: { topContent: unknown; bottomContent: unknown }) => (
-      <View>
-        <View>{topContent}</View>
-        <View>{bottomContent}</View>
-      </View>
-    ),
+    OnboardingStepLayout: ({ title, subtitle, children, footer }: { title?: string; subtitle?: string; children?: unknown; footer?: unknown }) => {
+      return (
+        <View>
+          {title ? <Text>{title}</Text> : null}
+          {subtitle ? <Text>{subtitle}</Text> : null}
+          <View>{children}</View>
+          <View>{footer}</View>
+        </View>
+      );
+    },
   };
 });
 
@@ -69,7 +75,7 @@ jest.mock('../../store/onboarding.store', () => ({
     }),
 }));
 
-import { AuthInput } from '../../components/ui/AuthInput';
+import { TextField } from '../../components/surface';
 import { OnboardingBodyScreen } from './OnboardingBodyScreen';
 
 const FORMAT_ERROR = 'errors.validation.decimal_one_place';
@@ -79,7 +85,7 @@ function renderScreen() {
   const inputs = () => utils.UNSAFE_getAllByType(TextInput);
   const [weight, height, birthDate] = inputs() as [ReactTestInstance, ReactTestInstance, ReactTestInstance];
   // Erro de cada campo, na ordem: peso, altura, data de nascimento.
-  const fieldErrors = () => utils.UNSAFE_getAllByType(AuthInput).map((input) => input.props.error as unknown);
+  const fieldErrors = () => utils.UNSAFE_getAllByType(TextField).map((input) => input.props.error as unknown);
   return { ...utils, inputs, weight, height, birthDate, fieldErrors };
 }
 
@@ -254,7 +260,7 @@ function renderImperial() {
     ReactTestInstance,
   ];
   // Erro de cada campo, na ordem: peso, pés, polegadas, data de nascimento.
-  const fieldErrors = () => utils.UNSAFE_getAllByType(AuthInput).map((input) => input.props.error as unknown);
+  const fieldErrors = () => utils.UNSAFE_getAllByType(TextField).map((input) => input.props.error as unknown);
   return { ...utils, inputs, weight, feet, inches, birthDate, fieldErrors };
 }
 
@@ -476,7 +482,7 @@ describe('OnboardingBodyScreen — mensagem de fora da faixa', () => {
 describe('OnboardingBodyScreen — polegadas sem "ok" com altura fora da faixa', () => {
   it('8\'3" marca as polegadas como inválidas; 8\'2" e polegadas com erro próprio não', () => {
     const utils = renderImperial();
-    const inchesInvalid = () => utils.UNSAFE_getAllByType(AuthInput)[2]?.props.invalid as unknown;
+    const inchesInvalid = () => utils.UNSAFE_getAllByType(TextField)[2]?.props.invalid as unknown;
     expect(inchesInvalid()).toBe(false);
     fireEvent.changeText(utils.feet, '8');
     fireEvent.changeText(utils.inches, '3');

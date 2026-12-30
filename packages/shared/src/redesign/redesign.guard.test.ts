@@ -132,6 +132,37 @@ export const REDESIGN_SCREEN_FILES: string[] = [
   `${MOBILE}/features/diet/components/UserFoodListParts.tsx`,
   `${MOBILE}/features/diet/components/ProLockBadge.tsx`,
   `${MOBILE}/features/diet/components/DietQuotaLine.tsx`,
+  // ── Rodada 3 · Fase 1 (login e cadastro) ──
+  `${MOBILE}/screens/auth/LoginScreen.tsx`,
+  `${MOBILE}/screens/auth/RegisterScreen.tsx`,
+  `${MOBILE}/screens/auth/VerifyOtpScreen.tsx`,
+  `${MOBILE}/screens/auth/ForgotPasswordScreen.tsx`,
+  `${MOBILE}/screens/auth/ResetPasswordScreen.tsx`,
+  `${MOBILE}/features/auth/AuthWordmark.tsx`,
+  `${MOBILE}/features/auth/AuthBackHeader.tsx`,
+  `${MOBILE}/features/auth/PasswordStrengthMeter.tsx`,
+  `${MOBILE}/components/ui/AppleSignInButton.tsx`,
+  `${MOBILE}/components/ui/GoogleSignInButton.tsx`,
+  `${MOBILE}/components/profile/PersonNameFields.tsx`,
+  // ── Rodada 3 · Fase 2 (onboarding) ──
+  `${MOBILE}/features/onboarding/OnboardingStepLayout.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingModelScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingGoalScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingPlanFollowingScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingDietScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingHealthConsentScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingBodyScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingMacrosScreen.tsx`,
+  `${MOBILE}/screens/onboarding/OnboardingBuildingPlanScreen.tsx`,
+  `${MOBILE}/components/ui/DietaryPreferencesPicker.tsx`,
+  // ── Rodada 3 · Fase 3 (paywall) ──
+  `${MOBILE}/screens/UpgradeScreen.tsx`,
+  // ── Rodada 3 · Fase 4 (conta e consentimento) ──
+  `${MOBILE}/features/consent/HealthDataConsentContent.tsx`,
+  `${MOBILE}/features/consent/HealthDataConsentGateScreen.tsx`,
+  `${MOBILE}/features/consent/HealthDataPrivacyScreen.tsx`,
+  `${MOBILE}/screens/CompleteProfileScreen.tsx`,
+  `${MOBILE}/features/tutorial/TutorialsScreen.tsx`,
 ];
 
 /** O mapa de ícones é o único lugar que importa a biblioteca de ícones. */
@@ -377,5 +408,59 @@ describe('CP-R2 — guarda do redesign: acessibilidade', () => {
   it('nos arquivos listados, Pressable/Touchable só com AppIcon tem accessibilityLabel', () => {
     const found = allFiles().flatMap(path => iconOnlyWithoutLabel(path, read(path)));
     assert.deepEqual(found, []);
+  });
+});
+
+// ── CP-R3 — campo e botão antigos só onde já estavam (pendência do R9) ──────
+// O R3 trocou o AuthInput pelo TextField e o AuthButton pelo PrimaryButton nas
+// telas da rodada. Os dois continuam vivos só nos arquivos abaixo (listas de
+// compras, folhas e o ErrorBoundary — decisão do Gabriel: ficam para o R9).
+// Arquivo novo que importar um deles falha aqui: use o kit.
+const LEGACY_COMPONENTS: Record<string, readonly string[]> = {
+  AuthInput: [`${MOBILE}/screens/ShoppingListsScreen.tsx`],
+  AuthButton: [
+    `${MOBILE}/screens/ShoppingListsScreen.tsx`,
+    `${MOBILE}/components/ui/ErrorBoundary.tsx`,
+    `${MOBILE}/components/ui/TimeWheelSheet.tsx`,
+    `${MOBILE}/components/home/DailyRecipeDetailSheet.tsx`,
+    `${MOBILE}/components/shoppingList/AddToListSheet.tsx`,
+    `${MOBILE}/components/shoppingList/ImportFromFavoritesSheet.tsx`,
+  ],
+};
+const UI_DIR = `${MOBILE}/components/ui`;
+const NAMED_IMPORT = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/** Nomes que o arquivo importa de components/ui (índice ou o arquivo do componente). */
+function legacyImports(path: string, source: string): string[] {
+  return [...withoutComments(source).matchAll(NAMED_IMPORT)].flatMap(match => {
+    const target = relative(UI_DIR, normalize(join(dirname(path), match[2] as string)));
+    const names = (match[1] as string).split(',').map(part => part.trim().split(/\s+as\s+/)[0]?.trim() ?? '');
+    return names.filter(name => name in LEGACY_COMPONENTS && (target === '' || target === 'index' || target === name));
+  });
+}
+
+describe('CP-R3 — AuthInput e AuthButton só onde já estavam (R9)', () => {
+  it('a leitura pega o import pelo índice, pelo arquivo e com alias (e ignora comentário)', () => {
+    const at = `${MOBILE}/screens/X.tsx`;
+    assert.deepEqual(legacyImports(at, "import { AuthButton, AuthInput } from '../components/ui';"), ['AuthButton', 'AuthInput']);
+    assert.deepEqual(legacyImports(at, "import { AuthInput as Campo } from '../components/ui/AuthInput';"), ['AuthInput']);
+    assert.deepEqual(legacyImports(at, "// import { AuthInput } from '../components/ui';"), []);
+    assert.deepEqual(legacyImports(at, "import { SkeletonLoader } from '../components/ui';"), []);
+  });
+
+  it('nenhum arquivo novo importa AuthInput ou AuthButton', () => {
+    const found = appSourceFiles()
+      .filter(path => !path.startsWith(`${UI_DIR}/Auth`) && path !== `${UI_DIR}/index.ts`)
+      .flatMap(path => legacyImports(path, read(path)).map(name => ({ name, path })))
+      .filter(({ name, path }) => !(LEGACY_COMPONENTS[name] ?? []).includes(path))
+      .map(({ name, path }) => `${path} → ${name}`);
+    assert.deepEqual(found, []);
+  });
+
+  it('a lista não tem sobra: cada arquivo listado ainda importa o componente', () => {
+    const stale = Object.entries(LEGACY_COMPONENTS).flatMap(([name, paths]) =>
+      paths.filter(path => !legacyImports(path, read(path)).includes(name)).map(path => `${path} → ${name}`),
+    );
+    assert.deepEqual(stale, []);
   });
 });

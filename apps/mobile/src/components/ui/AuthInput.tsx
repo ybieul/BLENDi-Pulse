@@ -282,7 +282,8 @@ export const AuthInput = forwardRef<TextInput, AuthInputProps>(function AuthInpu
       height: '100%',
       paddingRight: HORIZONTAL_PADDING + TRAILING_SLOT_WIDTH,
       color: colors.text.primary,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.body,
+      fontWeight: fontWeights.regular,
       fontSize: fontSizes.md,
     },
     inputWithLeadingIcon: {

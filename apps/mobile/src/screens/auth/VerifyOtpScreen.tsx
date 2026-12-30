@@ -1,38 +1,31 @@
+// CP-R3 — Código de verificação no visual do redesign: voltar, título grande,
+// e-mail destacado, seis caixas do kit (mesmas medidas, pulso, tremor e borda
+// de erro de antes, pelos tokens surface.otp), contador e "Reenviar código".
+// O campo escondido que recebe os dígitos agora tem nome para o leitor de tela
+// e o erro é anunciado. Envio automático no 6º dígito, reenvio e destino: iguais.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
+import { Animated, Easing, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { forgotPasswordSchema, verifyOtpSchema } from '@blendi/shared';
-import {
-  borderRadius,
   fonts,
+  fontSizes,
   fontWeights,
+  forgotPasswordSchema,
   spacing,
+  surface,
+  verifyOtpSchema,
 } from '@blendi/shared';
-import { AuthButton, AuthScreenLayout } from '../../components/ui';
+
+import { FlowScreen, LinkButton, PrimaryButton } from '../../components/surface';
+import { AuthBackHeader } from '../../features/auth/AuthBackHeader';
+import { useAuthMessage } from '../../features/auth/useAuthMessage';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { forgotPassword, verifyOtp } from '../../services/auth.service';
 import { getAxiosErrorTranslationKey } from '../../utils/error.utils';
 import { showToast } from '../../utils/toast.utils';
 import type { AuthScreenProps } from '../../navigation/types';
-import type { TranslationKey } from '../../locales/i18n';
 
-const OTP_LENGTH = 6;
-const RESEND_COUNTDOWN_SECONDS = 60;
-const ACTIVE_PULSE_DURATION_MS = 1000;
-const SHAKE_DISTANCE = 4;
-const SHAKE_TOTAL_DURATION_MS = 300;
-const ERROR_BORDER_DURATION_MS = 600;
-
-type ValidationIssue = { message: string; code?: string; minimum?: number | bigint; maximum?: number | bigint };
 type ApiErrorResponse = { code?: string };
 type VerifyOtpRequest = (input: { email: string; otp: string }) => Promise<string>;
 type ForgotPasswordRequest = (input: { email: string }) => Promise<void>;
@@ -51,6 +44,7 @@ function maskEmail(email: string): string {
 
 export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOtp'>) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const inputRef = useRef<TextInput | null>(null);
   const isMountedRef = useRef(true);
@@ -65,39 +59,16 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
   const [otpCode, setOtpCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [secondsRemaining, setSecondsRemaining] = useState(RESEND_COUNTDOWN_SECONDS);
+  const [secondsRemaining, setSecondsRemaining] = useState<number>(surface.otp.resendSeconds);
   const [otpErrorMessage, setOtpErrorMessage] = useState<string | null>(null);
 
-  const translateKey = useCallback((input: string | ValidationIssue) => {
-    const raw = typeof input === 'string' ? input : input.message;
-
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && 'key' in parsed) {
-        const { key, ...vars } = parsed as { key: TranslationKey } & Record<string, unknown>;
-        return t(key, vars);
-      }
-    } catch {
-      // não é uma mensagem serializada — trata como chave literal
-    }
-
-    if (typeof input !== 'string') {
-      if (input.code === 'too_small' && typeof input.minimum === 'number') {
-        return t(raw as TranslationKey, { min: input.minimum });
-      }
-      if (input.code === 'too_big' && typeof input.maximum === 'number') {
-        return t(raw as TranslationKey, { max: input.maximum });
-      }
-    }
-
-    return t(raw as TranslationKey);
-  }, [t]);
+  const translateKey = useAuthMessage();
   const maskedEmail = useMemo(() => maskEmail(route.params.email), [route.params.email]);
   const digits = otpCode.split('');
-  const activeIndex = otpCode.length >= OTP_LENGTH ? -1 : otpCode.length;
+  const activeIndex = otpCode.length >= surface.otp.length ? -1 : otpCode.length;
   const pulseScale = pulseAnimation.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 1.03],
+    outputRange: [1, surface.otp.pulseScale],
   });
 
   useEffect(() => {
@@ -105,13 +76,13 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
       Animated.sequence([
         Animated.timing(pulseAnimation, {
           toValue: 1,
-          duration: ACTIVE_PULSE_DURATION_MS / 2,
+          duration: surface.otp.pulseMs / 2,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(pulseAnimation, {
           toValue: 0,
-          duration: ACTIVE_PULSE_DURATION_MS / 2,
+          duration: surface.otp.pulseMs / 2,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
@@ -143,7 +114,7 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
   useEffect(() => {
     Animated.timing(resendOpacity, {
       toValue: secondsRemaining === 0 ? 1 : 0,
-      duration: 200,
+      duration: surface.otp.resendFadeMs,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start();
@@ -158,39 +129,39 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
   }, []);
 
   const triggerInvalidCodeFeedback = useCallback(() => {
-    const oscillationDuration = SHAKE_TOTAL_DURATION_MS / 7;
+    const oscillationDuration = surface.otp.shakeMs / surface.otp.shakeSteps;
 
     errorBorderOpacity.setValue(1);
 
     Animated.parallel([
       Animated.sequence([
         Animated.timing(shakeAnimation, {
-          toValue: -SHAKE_DISTANCE,
+          toValue: -surface.otp.shakeDistance,
           duration: oscillationDuration,
           useNativeDriver: true,
         }),
         Animated.timing(shakeAnimation, {
-          toValue: SHAKE_DISTANCE,
+          toValue: surface.otp.shakeDistance,
           duration: oscillationDuration,
           useNativeDriver: true,
         }),
         Animated.timing(shakeAnimation, {
-          toValue: -SHAKE_DISTANCE,
+          toValue: -surface.otp.shakeDistance,
           duration: oscillationDuration,
           useNativeDriver: true,
         }),
         Animated.timing(shakeAnimation, {
-          toValue: SHAKE_DISTANCE,
+          toValue: surface.otp.shakeDistance,
           duration: oscillationDuration,
           useNativeDriver: true,
         }),
         Animated.timing(shakeAnimation, {
-          toValue: -SHAKE_DISTANCE,
+          toValue: -surface.otp.shakeDistance,
           duration: oscillationDuration,
           useNativeDriver: true,
         }),
         Animated.timing(shakeAnimation, {
-          toValue: SHAKE_DISTANCE,
+          toValue: surface.otp.shakeDistance,
           duration: oscillationDuration,
           useNativeDriver: true,
         }),
@@ -202,7 +173,7 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
       ]),
       Animated.timing(errorBorderOpacity, {
         toValue: 0,
-        duration: ERROR_BORDER_DURATION_MS,
+        duration: surface.otp.errorBorderMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
@@ -215,7 +186,7 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
   }, [focusInput]);
 
   const handleChangeOtp = (value: string) => {
-    const sanitizedValue = value.replace(/\D/g, '').slice(0, OTP_LENGTH);
+    const sanitizedValue = value.replace(/\D/g, '').slice(0, surface.otp.length);
     setOtpCode(sanitizedValue);
 
     if (otpErrorMessage) {
@@ -286,7 +257,7 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
   }, [clearOtpState, navigation, requestVerifyOtp, route.params.email, translateKey, triggerInvalidCodeFeedback]);
 
   useEffect(() => {
-    if (otpCode.length !== OTP_LENGTH) {
+    if (otpCode.length !== surface.otp.length) {
       return;
     }
 
@@ -310,7 +281,7 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
       // o usuário já digitou) continuam válidos.
       if (isMountedRef.current) {
         clearOtpState();
-        setSecondsRemaining(RESEND_COUNTDOWN_SECONDS);
+        setSecondsRemaining(surface.otp.resendSeconds);
       }
     } catch (error) {
       if (isMountedRef.current) {
@@ -326,167 +297,67 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
     }
   };
 
-  const styles = StyleSheet.create({
-    headingBlock: {
-      alignItems: 'center',
-      marginBottom: spacing['6xl'],
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 28,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      letterSpacing: -0.8,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      textAlign: 'center',
-      opacity: 0.6,
-    },
-    emailHighlight: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-      lineHeight: 20,
-      textAlign: 'center',
-    },
-    otpSection: {
-      alignItems: 'center',
-    },
-    otpPressable: {
-      width: '100%',
-      alignItems: 'center',
-    },
-    otpBoxesRow: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      gap: spacing.md,
-    },
-    otpBox: {
-      position: 'relative',
-      width: 44,
-      height: 52,
-      alignItems: 'center',
-      justifyContent: 'center',
-      overflow: 'hidden',
-    },
-    otpBoxBackground: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.text.primary,
-      opacity: 0.05,
-    },
-    otpBoxBorderBase: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.text.primary,
-      opacity: 0.12,
-    },
-    otpBoxBorderActive: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.brand.pulse,
-    },
-    otpBoxBorderError: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.feedback.error,
-    },
-    otpDigit: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 24,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    hiddenInput: {
-      position: 'absolute',
-      width: '100%',
-      height: '100%',
-      opacity: 0,
-    },
-    timerBlock: {
-      width: '100%',
-      alignItems: 'center',
-      marginTop: spacing['3xl'],
-      minHeight: 56,
-    },
-    timerText: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      textAlign: 'center',
-    },
-    resendContainer: {
-      marginTop: spacing.md,
-    },
-    resendText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-    },
-    errorText: {
-      marginTop: spacing.md,
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-      textAlign: 'center',
-    },
-    disabledButton: {
-      opacity: 0.45,
-    },
-  });
+  const otpLength = surface.otp.length;
 
-  const topContent = (
-    <View>
-      <View style={styles.headingBlock}>
-        <Text style={styles.title}>{t('auth.verifyOtpTitle')}</Text>
-        <Text style={styles.subtitle}>{t('auth.verifyOtpDescription')}</Text>
-        <Text style={styles.emailHighlight}>{maskedEmail}</Text>
-      </View>
+  return (
+    <FlowScreen
+      testID="verify-otp-screen"
+      header={<AuthBackHeader />}
+      title={t('auth.verifyOtpTitle')}
+      subtitle={t('auth.verifyOtpDescription')}
+      footer={
+        <PrimaryButton
+          size="tall"
+          label={t('auth.verifyOtpCta')}
+          onPress={focusInput}
+          disabled={!isSubmitting}
+          loading={isSubmitting}
+          testID="verify-otp-submit"
+        />
+      }
+    >
+      <Text style={[styles.email, { color: palette.accentText }]} testID="verify-otp-email">
+        {maskedEmail}
+      </Text>
 
       <View style={styles.otpSection}>
-        <Pressable onPress={focusInput} style={styles.otpPressable}>
+        <Pressable
+          onPress={focusInput}
+          style={styles.otpPressable}
+          accessible={false}
+          importantForAccessibility="no"
+        >
           <Animated.View
-            style={[
-              styles.otpBoxesRow,
-              { transform: [{ translateX: shakeAnimation }] },
-            ]}
+            style={[styles.otpBoxesRow, { transform: [{ translateX: shakeAnimation }] }]}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
           >
-            {Array.from({ length: OTP_LENGTH }, (_, index) => {
+            {Array.from({ length: otpLength }, (_, index) => {
               const isActive = index === activeIndex && !isSubmitting;
 
               return (
                 <Animated.View
                   key={`otp-box-${index}`}
+                  testID={`verify-otp-box-${index}`}
                   style={[
                     styles.otpBox,
+                    {
+                      backgroundColor: palette.field,
+                      borderColor: isActive ? palette.optionOnBorder : palette.fieldBorder,
+                    },
                     isActive && { transform: [{ scale: pulseScale }] },
                   ]}
                 >
-                  <View style={styles.otpBoxBackground} />
-                  <View style={styles.otpBoxBorderBase} />
-                  {isActive ? <View style={styles.otpBoxBorderActive} /> : null}
                   <Animated.View
                     pointerEvents="none"
-                    style={[styles.otpBoxBorderError, { opacity: errorBorderOpacity }]}
+                    style={[styles.otpBoxError, { borderColor: palette.fieldError, opacity: errorBorderOpacity }]}
                   />
-                  <Text style={styles.otpDigit}>{digits[index] ?? ''}</Text>
+                  <Text
+                    style={[styles.otpDigit, { color: colors.text.primary }]}
+                    maxFontSizeMultiplier={surface.type.maxFontScale}
+                  >
+                    {digits[index] ?? ''}
+                  </Text>
                 </Animated.View>
               );
             })}
@@ -501,53 +372,108 @@ export function VerifyOtpScreen({ navigation, route }: AuthScreenProps<'VerifyOt
             textContentType="oneTimeCode"
             autoComplete="one-time-code"
             returnKeyType="done"
-            maxLength={OTP_LENGTH}
+            maxLength={otpLength}
             autoFocus
             caretHidden
             contextMenuHidden
-            selectionColor={colors.brand.pulse}
+            selectionColor={palette.optionOnBorder}
+            accessibilityLabel={t('auth.otpInputA11y', { length: otpLength })}
+            accessibilityHint={otpErrorMessage ?? t('auth.otpEntered', { count: otpCode.length, length: otpLength })}
+            testID="verify-otp-input"
           />
         </Pressable>
 
         <View style={styles.timerBlock}>
           {secondsRemaining > 0 ? (
-            <Text style={styles.timerText}>
+            <Text style={[styles.timerText, { color: palette.textMuted }]} testID="verify-otp-countdown">
               {t('auth.resendCodeIn', { seconds: secondsRemaining })}
             </Text>
           ) : null}
 
           <Animated.View
             pointerEvents={secondsRemaining === 0 ? 'auto' : 'none'}
-            style={[styles.resendContainer, { opacity: resendOpacity }]}
+            style={{ opacity: resendOpacity }}
+            accessibilityElementsHidden={secondsRemaining > 0}
+            importantForAccessibility={secondsRemaining > 0 ? 'no-hide-descendants' : 'auto'}
           >
-            <Pressable onPress={() => void handleResendCode()} disabled={isResending}>
-              <Text style={styles.resendText}>{t('auth.resendCode')}</Text>
-            </Pressable>
+            <LinkButton
+              label={t('auth.resendCode')}
+              onPress={() => void handleResendCode()}
+              disabled={isResending}
+              testID="verify-otp-resend"
+            />
           </Animated.View>
 
           {otpErrorMessage ? (
-            <Text style={styles.errorText}>{otpErrorMessage}</Text>
+            <Text
+              style={[styles.errorText, { color: palette.fieldError }]}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              testID="verify-otp-error"
+            >
+              {otpErrorMessage}
+            </Text>
           ) : null}
         </View>
       </View>
-    </View>
-  );
-
-  const bottomContent = (
-    <AuthButton
-      disabled={!isSubmitting}
-      loading={isSubmitting}
-      style={!isSubmitting ? styles.disabledButton : undefined}
-    >
-      {t('auth.verifyOtpCta')}
-    </AuthButton>
-  );
-
-  return (
-    <AuthScreenLayout
-      showBackButton
-      topContent={topContent}
-      bottomContent={bottomContent}
-    />
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  email: {
+    marginTop: -spacing.md,
+    fontFamily: fonts.body,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.bold,
+  },
+  otpSection: { alignItems: 'center', marginTop: spacing.xl },
+  otpPressable: { width: '100%', alignItems: 'center' },
+  otpBoxesRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md },
+  otpBox: {
+    width: surface.otp.boxWidth,
+    height: surface.otp.boxHeight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: surface.field.radius,
+    borderWidth: surface.stroke.selected,
+  },
+  otpBoxError: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: surface.field.radius,
+    borderWidth: surface.stroke.selected,
+  },
+  otpDigit: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.otpDigit,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  hiddenInput: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+    opacity: 0,
+  },
+  timerBlock: {
+    width: '100%',
+    alignItems: 'center',
+    marginTop: spacing['3xl'],
+    minHeight: surface.otp.timerMinHeight,
+  },
+  timerText: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.regular,
+    textAlign: 'center',
+  },
+  errorText: {
+    marginTop: spacing.md,
+    fontFamily: fonts.body,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    lineHeight: surface.type.bodyLineHeight,
+    textAlign: 'center',
+  },
+});

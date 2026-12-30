@@ -14,8 +14,7 @@ import { OTHER_BLENDER_MODEL_MAX_LENGTH, fontWeights, fonts, spacing, surface, t
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { AuthInput } from '../ui/AuthInput';
-import { OptionCard, PrimaryButton, SegmentedControl, SheetHandle, Tag, sheetStyles } from '../surface';
+import { OptionCard, PrimaryButton, SegmentedControl, SheetHandle, Tag, TextField, sheetStyles } from '../surface';
 import type { TranslationKey } from '../../locales/i18n';
 import { BLENDER_OPTIONS } from '../../utils/blenderOwnership.utils';
 import { resolveBlenderTextKey } from '../../utils/blenderText.utils';
@@ -242,12 +241,12 @@ export function EditSettingSheet({
             </OptionCard>
           ))}
           {selectedValue === 'other' ? (
-            <AuthInput
+            <TextField
               autoCapitalize="words"
               autoCorrect={false}
               maxLength={OTHER_BLENDER_MODEL_MAX_LENGTH}
               onChangeText={setOtherBlenderModelText}
-              placeholder={t('onboarding.otherModelPlaceholder')}
+              label={t('onboarding.otherModelPlaceholder')}
               returnKeyType="done"
               value={otherBlenderModelText}
             />
@@ -305,10 +304,10 @@ export function EditSettingSheet({
     }
 
     return (
-      <AuthInput
+      <TextField
         keyboardType="numeric"
         onChangeText={setSelectedValue}
-        placeholder={t(titleKey)}
+        label={t(titleKey)}
         value={selectedValue}
       />
     );

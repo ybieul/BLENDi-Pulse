@@ -9,34 +9,32 @@
 // Reaproveita os mesmos campos/validação de OnboardingBodyScreen.tsx, mas
 // não toca blendiModel/goal/metas de macro — só os 6 campos de corpo, num
 // único PATCH /users/me com o sinal completingBodyOnboarding: true.
+//
+// CP-R3 — visual do redesign (FlowScreen, TextField com a unidade no campo,
+// SegmentedControl nas unidades e nas opções, PrimaryButton fixo embaixo).
+// Lógica, PATCH e validação iguais.
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import axios from 'axios';
 
-import { calculateMacrosSchema, colors, fonts, fontSizes, fontWeights, spacing } from '@blendi/shared';
+import { calculateMacrosSchema, fonts, fontSizes, fontWeights, spacing, surface } from '@blendi/shared';
 import type { UserGoal } from '@blendi/shared';
 import { api } from '../config/api';
 import { CACHE_CONFIG, QUERY_KEYS } from '../config/cache.config';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton } from '../components/ui/AuthButton';
-import { AuthInput } from '../components/ui/AuthInput';
+import {
+  FlowHeading,
+  FlowScreen,
+  IconButton,
+  InlineNotice,
+  PrimaryButton,
+  SegmentedControl,
+  TextField,
+} from '../components/surface';
 import { NumericKeyboardAccessory } from '../components/ui/NumericKeyboardAccessory';
-import { UnitSystemToggle } from '../components/ui/UnitSystemToggle';
+import { useOnboardingEntryAnimation } from '../features/onboarding/useOnboardingEntryAnimation';
 import { formatFixedDecimal } from '../utils/formatNumbers';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
@@ -63,7 +61,6 @@ import {
   translateBirthDateError,
 } from '../utils/birthDate.utils';
 import {
-  LOCKED_WEIGHT_GOAL_CHIP_OPACITY,
   isWeightGoalLockedByGoal,
   isWeightGoalOptionDisabled,
   resolveDisplayedWeightGoal,
@@ -112,7 +109,6 @@ type CompleteProfileScreenProps = NativeStackScreenProps<RootStackParamList, 'Co
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CHIP_SELECTED_BACKGROUND_COLOR = `${colors.brand.pulse}26`;
 const DEFAULT_ACTIVITY: ActivityLevel = 'moderatelyActive';
 
 const KEYBOARD_ACCESSORY_ID = 'completeProfileKeyboardAccessory';
@@ -163,12 +159,9 @@ async function fetchBodyProfile(): Promise<BodyProfileResponse> {
 
 export function CompleteProfileScreen({ navigation }: CompleteProfileScreenProps) {
   const colorsTheme = useColors();
-  const insets = useSafeAreaInsets();
+  const palette = colorsTheme.surface;
   const { t, locale } = useAppTranslation();
   const queryClient = useQueryClient();
-
-  const CHIP_BORDER_COLOR = `${colorsTheme.text.primary}26`;
-  const CHIP_BACKGROUND_COLOR = `${colorsTheme.text.primary}0d`;
 
   const { data: profileResponse, isLoading: isProfileLoading } = useQuery<BodyProfileResponse>({
     queryKey: QUERY_KEYS.userProfile,
@@ -370,361 +363,194 @@ export function CompleteProfileScreen({ navigation }: CompleteProfileScreenProps
     }
   };
 
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(20)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [opacity, translateY]);
+  const { opacity, translateY } = useOnboardingEntryAnimation();
 
   const weightPlaceholder =
     unitSystem === 'imperial' ? t('onboarding.weightPlaceholderImperial') : t('onboarding.weightPlaceholderMetric');
 
-  const styles = StyleSheet.create({
-    flex: {
-      flex: 1,
-    },
-    root: {
-      flex: 1,
-      backgroundColor: colorsTheme.background.primary,
-    },
-    contentContainer: {
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing['4xl'],
-    },
-    // Aplicado no Animated.View que de fato embrulha as seções (header,
-    // subtitle, toggle, fields, cada par label+chipRow, erro, botão) — ao
-    // contrário de contentContainer, que só tem esse Animated.View como
-    // único filho e por isso nunca aplicava gap nenhum entre as seções
-    // reais (bug: rótulos/chips ficavam colados uns nos outros).
-    innerContent: {
-      gap: spacing.lg,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    backButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 10,
-      backgroundColor: CHIP_BACKGROUND_COLOR,
-      borderWidth: 1,
-      borderColor: CHIP_BORDER_COLOR,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: fontSizes.lg,
-      color: colorsTheme.text.primary,
-    },
-    subtitle: {
-      color: colorsTheme.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-    },
-    fields: {
-      gap: spacing.md,
-    },
-    inputContainer: {
-      position: 'relative',
-    },
-    heightRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    heightPart: {
-      flex: 1,
-      position: 'relative',
-    },
-    unitOverlay: {
-      position: 'absolute',
-      right: spacing['5xl'],
-      top: 0,
-      height: 56,
-      justifyContent: 'center',
-    },
-    unitText: {
-      color: colorsTheme.text.tertiary,
-      fontFamily: fonts.mono,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-    },
-    fieldGroup: {
-      gap: spacing.sm,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    chip: {
-      flex: 1,
-      minWidth: 70,
-      paddingVertical: spacing.xs,
-      paddingHorizontal: spacing.md,
-      borderRadius: spacing['4xl'],
-      borderWidth: 1,
-      borderColor: CHIP_BORDER_COLOR,
-      backgroundColor: CHIP_BACKGROUND_COLOR,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    chipSelected: {
-      borderColor: colors.brand.pulse,
-      backgroundColor: CHIP_SELECTED_BACKGROUND_COLOR,
-    },
-    chipLabel: {
-      color: colorsTheme.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      textAlign: 'center',
-    },
-    chipLabelSelected: {
-      color: colorsTheme.text.primary,
-      fontWeight: fontWeights.medium,
-    },
-    chipDisabled: {
-      opacity: LOCKED_WEIGHT_GOAL_CHIP_OPACITY,
-    },
-    weightGoalLockedHint: {
-      color: colorsTheme.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      lineHeight: 18,
-      paddingHorizontal: spacing.xs,
-    },
-    sectionLabel: {
-      color: colorsTheme.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      paddingHorizontal: spacing.xs,
-    },
-    errorText: {
-      color: colorsTheme.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-  });
-
-  // KeyboardAvoidingView + keyboardShouldPersistTaps: mesmo padrão de teclado
-  // da tela de metas e do OnboardingLayout (sem isso, no iPhone o "Salvar" e os
-  // chips ficavam atrás do teclado e o primeiro toque só fechava o teclado).
+  // FlowScreen já traz o KeyboardAvoidingView + keyboardShouldPersistTaps
+  // (sem isso, no iPhone o "Salvar" e as opções ficavam atrás do teclado e o
+  // primeiro toque só fechava o teclado).
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.flex}
+    <FlowScreen
+      testID="complete-profile-screen"
+      header={(
+        <View style={styles.backRow}>
+          <IconButton
+            variant="ghost"
+            icon="back"
+            onPress={navigation.goBack}
+            accessibilityLabel={t('common.actions.back')}
+            testID="complete-profile-back"
+          />
+        </View>
+      )}
+      footer={(
+        <>
+          {formError ? (
+            <InlineNotice tone="danger" strong accessibilityRole="alert" text={formError} testID="complete-profile-error" />
+          ) : null}
+          <PrimaryButton
+            size="tall"
+            label={t('common.actions.save')}
+            loading={isSubmitting}
+            disabled={!canSubmit || isSubmitting}
+            onPress={() => { void handleSave(); }}
+            testID="complete-profile-save"
+          />
+        </>
+      )}
     >
-      <View style={styles.root}>
-        <AuroraBackground intensity="reduced" />
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.contentContainer, { paddingTop: insets.top + spacing.lg }]}
-        >
-          <Animated.View style={[styles.innerContent, { opacity, transform: [{ translateY }] }]}>
-            <View style={styles.header}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('common.actions.back')}
-                onPress={navigation.goBack}
-                style={styles.backButton}
-              >
-                <Ionicons name="arrow-back" size={18} color={colorsTheme.text.primary} />
-              </Pressable>
-              <Text style={styles.title}>{t('completeProfile.title')}</Text>
-            </View>
+      <Animated.View style={[styles.content, { opacity, transform: [{ translateY }] }]}>
+        <FlowHeading title={t('completeProfile.title')} subtitle={t('completeProfile.subtitle')} />
 
-            <Text style={styles.subtitle}>{t('completeProfile.subtitle')}</Text>
+        <SegmentedControl<'metric' | 'imperial'>
+          options={[
+            { value: 'metric', label: t('onboarding.unitSystemMetric') },
+            { value: 'imperial', label: t('onboarding.unitSystemImperial') },
+          ]}
+          value={unitSystem}
+          onChange={handleUnitSystemChange}
+          accessibilityLabel={t('onboarding.unitSystemLabel')}
+          role="radiogroup"
+          size="touch"
+          labelLines={2}
+          testIDPrefix="complete-profile-units"
+        />
 
-            <UnitSystemToggle
-              value={unitSystem}
-              onChange={handleUnitSystemChange}
-              metricLabel={t('onboarding.unitSystemMetric')}
-              imperialLabel={t('onboarding.unitSystemImperial')}
-            />
+        <View style={styles.fields}>
+          <TextField
+            {...fieldProps('weight')}
+            label={weightPlaceholder}
+            suffix={weightUnit}
+            value={weightText}
+            onChangeText={handleWeightChange}
+            error={weightError}
+            keyboardType="decimal-pad"
+            editable={!isProfileLoading}
+            testID="complete-profile-weight"
+          />
 
-            <View style={styles.fields}>
-              <View style={styles.inputContainer}>
-                <AuthInput
-                  {...fieldProps('weight')}
-                  value={weightText}
-                  onChangeText={handleWeightChange}
-                  placeholder={weightPlaceholder}
-                  error={weightError}
-                  keyboardType="decimal-pad"
+          {isImperial ? (
+            <View style={styles.heightRow}>
+              <View style={styles.heightPart}>
+                <TextField
+                  {...fieldProps('heightFeet')}
+                  label={t('onboarding.heightFeetPlaceholder')}
+                  suffix={inputHeightFeetUnit}
+                  value={feetText}
+                  onChangeText={handleFeetChange}
+                  error={heightFeetError}
+                  keyboardType="number-pad"
+                  maxLength={HEIGHT_FEET_MAX_LENGTH}
                   editable={!isProfileLoading}
+                  testID="complete-profile-height-feet"
                 />
-                <View pointerEvents="none" style={styles.unitOverlay}>
-                  <Text style={styles.unitText}>{weightUnit}</Text>
-                </View>
               </View>
-
-              {isImperial ? (
-                <View style={styles.heightRow}>
-                  <View style={styles.heightPart}>
-                    <AuthInput
-                      {...fieldProps('heightFeet')}
-                      value={feetText}
-                      onChangeText={handleFeetChange}
-                      placeholder={t('onboarding.heightFeetPlaceholder')}
-                      error={heightFeetError}
-                      keyboardType="number-pad"
-                      maxLength={HEIGHT_FEET_MAX_LENGTH}
-                      editable={!isProfileLoading}
-                    />
-                    <View pointerEvents="none" style={styles.unitOverlay}>
-                      <Text style={styles.unitText}>{inputHeightFeetUnit}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.heightPart}>
-                    <AuthInput
-                      {...fieldProps('heightInches')}
-                      value={inchesText}
-                      onChangeText={handleInchesChange}
-                      placeholder={t('onboarding.heightInchesPlaceholder')}
-                      error={heightInchesError}
-                      invalid={bodyFields.heightOutOfRange}
-                      keyboardType="number-pad"
-                      maxLength={HEIGHT_INCHES_MAX_LENGTH}
-                      editable={!isProfileLoading}
-                    />
-                    <View pointerEvents="none" style={styles.unitOverlay}>
-                      <Text style={styles.unitText}>{inputHeightUnit}</Text>
-                    </View>
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.inputContainer}>
-                  <AuthInput
-                    {...fieldProps('height')}
-                    value={heightText}
-                    onChangeText={setHeightText}
-                    placeholder={t('onboarding.heightPlaceholderMetric')}
-                    error={heightError}
-                    keyboardType="decimal-pad"
-                    editable={!isProfileLoading}
-                  />
-                  <View pointerEvents="none" style={styles.unitOverlay}>
-                    <Text style={styles.unitText}>{inputHeightUnit}</Text>
-                  </View>
-                </View>
-              )}
-
-              <AuthInput
-                {...fieldProps('birthDate')}
-                value={birthDateText}
-                onChangeText={(text) => { setBirthDateText(maskBirthDateInput(text)); }}
-                placeholder={t('onboarding.birthDatePlaceholder')}
-                error={birthDateError}
-                keyboardType="number-pad"
-                maxLength={BIRTH_DATE_MASKED_LENGTH}
-                editable={!isProfileLoading}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.sectionLabel}>{t('onboarding.biologicalSexLabel')}</Text>
-              <View style={styles.chipRow}>
-                {BIOLOGICAL_SEX_OPTIONS.map(({ key, labelKey }) => (
-                  <Pressable
-                    key={key}
-                    onPress={() => { setBiologicalSex(key); }}
-                    style={[styles.chip, biologicalSex === key && styles.chipSelected]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: biologicalSex === key }}
-                  >
-                    <Text style={[styles.chipLabel, biologicalSex === key && styles.chipLabelSelected]}>
-                      {t(labelKey)}
-                    </Text>
-                  </Pressable>
-                ))}
+              <View style={styles.heightPart}>
+                <TextField
+                  {...fieldProps('heightInches')}
+                  label={t('onboarding.heightInchesPlaceholder')}
+                  suffix={inputHeightUnit}
+                  value={inchesText}
+                  onChangeText={handleInchesChange}
+                  error={heightInchesError}
+                  invalid={bodyFields.heightOutOfRange}
+                  keyboardType="number-pad"
+                  maxLength={HEIGHT_INCHES_MAX_LENGTH}
+                  editable={!isProfileLoading}
+                  testID="complete-profile-height-inches"
+                />
               </View>
             </View>
+          ) : (
+            <TextField
+              {...fieldProps('height')}
+              label={t('onboarding.heightPlaceholderMetric')}
+              suffix={inputHeightUnit}
+              value={heightText}
+              onChangeText={setHeightText}
+              error={heightError}
+              keyboardType="decimal-pad"
+              editable={!isProfileLoading}
+              testID="complete-profile-height"
+            />
+          )}
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.sectionLabel}>{t('onboarding.weightGoalLabel')}</Text>
-              <View style={styles.chipRow}>
-                {WEIGHT_GOAL_OPTIONS.map(({ key, labelKey }) => {
-                  const isDisabled = isWeightGoalOptionDisabled(savedGoal, key);
+          <TextField
+            {...fieldProps('birthDate')}
+            label={t('onboarding.birthDatePlaceholder')}
+            value={birthDateText}
+            onChangeText={(text) => { setBirthDateText(maskBirthDateInput(text)); }}
+            error={birthDateError}
+            keyboardType="number-pad"
+            maxLength={BIRTH_DATE_MASKED_LENGTH}
+            editable={!isProfileLoading}
+            testID="complete-profile-birth-date"
+          />
+        </View>
 
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => { setWeightGoal(key); }}
-                      disabled={isDisabled}
-                      style={[
-                        styles.chip,
-                        weightGoal === key && styles.chipSelected,
-                        isDisabled && styles.chipDisabled,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: weightGoal === key, disabled: isDisabled }}
-                    >
-                      <Text style={[styles.chipLabel, weightGoal === key && styles.chipLabelSelected]}>
-                        {t(labelKey)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {isWeightGoalLocked ? (
-                <Text style={styles.weightGoalLockedHint}>{t('onboarding.weightGoalLockedByWeightLoss')}</Text>
-              ) : null}
-            </View>
+        <View style={styles.group}>
+          <Text style={[styles.sectionLabel, { color: colorsTheme.text.secondary }]}>{t('onboarding.biologicalSexLabel')}</Text>
+          <SegmentedControl<BiologicalSex | ''>
+            options={BIOLOGICAL_SEX_OPTIONS.map(({ key, labelKey }) => ({ value: key, label: t(labelKey), disabled: false }))}
+            value={biologicalSex ?? ''}
+            onChange={(next) => { if (next) setBiologicalSex(next); }}
+            accessibilityLabel={t('onboarding.biologicalSexLabel')}
+            role="buttons"
+            size="touch"
+            testIDPrefix="complete-profile-sex"
+          />
+        </View>
 
-            <View style={styles.fieldGroup}>
-              <Text style={styles.sectionLabel}>{t('completeProfile.activityLevelLabel')}</Text>
-              <View style={styles.chipRow}>
-                {ACTIVITY_LEVELS.map(({ key, labelKey }) => (
-                  <Pressable
-                    key={key}
-                    onPress={() => { setActivityLevel(key); }}
-                    style={[styles.chip, activityLevel === key && styles.chipSelected]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: activityLevel === key }}
-                  >
-                    <Text style={[styles.chipLabel, activityLevel === key && styles.chipLabelSelected]}>
-                      {t(labelKey)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
+        <View style={styles.group}>
+          <Text style={[styles.sectionLabel, { color: colorsTheme.text.secondary }]}>{t('onboarding.weightGoalLabel')}</Text>
+          <SegmentedControl<WeightGoalOption | ''>
+            options={WEIGHT_GOAL_OPTIONS.map(({ key, labelKey }) => ({
+              value: key,
+              label: t(labelKey),
+              disabled: isWeightGoalOptionDisabled(savedGoal, key),
+            }))}
+            value={weightGoal ?? ''}
+            onChange={(next) => { if (next) setWeightGoal(next); }}
+            accessibilityLabel={t('onboarding.weightGoalLabel')}
+            role="buttons"
+            size="touch"
+            labelLines={2}
+            testIDPrefix="complete-profile-weight-goal"
+          />
+          {isWeightGoalLocked ? (
+            <Text style={[styles.lockedHint, { color: palette.textMuted }]}>{t('onboarding.weightGoalLockedByWeightLoss')}</Text>
+          ) : null}
+        </View>
 
-            {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
-
-            <AuthButton
-              loading={isSubmitting}
-              disabled={!canSubmit || isSubmitting}
-              onPress={() => { void handleSave(); }}
-            >
-              {t('common.actions.save')}
-            </AuthButton>
-          </Animated.View>
-        </ScrollView>
-      </View>
+        <View style={styles.group}>
+          <Text style={[styles.sectionLabel, { color: colorsTheme.text.secondary }]}>{t('completeProfile.activityLevelLabel')}</Text>
+          <SegmentedControl<ActivityLevel>
+            options={ACTIVITY_LEVELS.map(({ key, labelKey }) => ({ value: key, label: t(labelKey), disabled: false }))}
+            value={activityLevel}
+            onChange={setActivityLevel}
+            accessibilityLabel={t('completeProfile.activityLevelLabel')}
+            role="buttons"
+            size="touch"
+            labelLines={2}
+            testIDPrefix="complete-profile-activity"
+          />
+        </View>
+      </Animated.View>
 
       <NumericKeyboardAccessory nativeID={KEYBOARD_ACCESSORY_ID} {...accessoryProps} />
-    </KeyboardAvoidingView>
+    </FlowScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  backRow: { flexDirection: 'row', marginLeft: -spacing.md },
+  content: { gap: spacing.xl },
+  fields: { gap: spacing.lg },
+  heightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  heightPart: { flex: 1 },
+  group: { gap: spacing.md },
+  sectionLabel: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
+  lockedHint: { fontFamily: fonts.body, fontSize: fontSizes.xs, lineHeight: surface.type.captionLineHeight },
+});

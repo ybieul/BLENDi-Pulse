@@ -6,17 +6,19 @@
 //     padrão no servidor) e só então grava.
 // Mudar precisa de rede (o servidor é quem limpa/reabilita). Mesmo padrão
 // visual da tela Alergias (voltar no topo, aurora, claro/escuro).
+//
+// CP-R3 — no kit, como a tela Alergias do R2: ScreenTitle com voltar, estado
+// num SurfaceCard, o texto do consentimento e as ações fixas embaixo.
 
 import { useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { borderRadius, fontSizes, fonts, fontWeights, opacities, sizes, spacing } from '@blendi/shared';
+import { fontSizes, fonts, fontWeights, spacing, surface } from '@blendi/shared';
 import type { HealthDataConsentStatus } from '@blendi/shared';
-import { AuroraBackground } from '../../components/ui/AuroraBackground';
-import { AuthButton } from '../../components/ui/AuthButton';
+import { ScreenGlow } from '../../components/dataviz/RadialGlow';
+import { InlineNotice, LinkButton, PrimaryButton, ScreenTitle, SurfaceCard } from '../../components/surface';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import type { RootStackParamList } from '../../navigation/types';
@@ -37,6 +39,7 @@ const STATUS_LABEL_KEYS = {
 
 export function HealthDataPrivacyScreen({ navigation }: HealthDataPrivacyScreenProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const insets = useSafeAreaInsets();
   const { t, locale } = useAppTranslation();
   const consent = useAuthStore((state) => state.user?.healthDataConsent ?? null);
@@ -83,140 +86,65 @@ export function HealthDataPrivacyScreen({ navigation }: HealthDataPrivacyScreenP
     ]);
   };
 
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    scrollContent: {
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    backButton: {
-      width: sizes.touchTarget,
-      height: sizes.touchTarget,
-      borderRadius: borderRadius.md,
-      backgroundColor: colors.overlay.plum[6],
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[12],
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: fontSizes.lg,
-    },
-    statusCard: {
-      gap: spacing.sm,
-      padding: spacing.xl,
-      borderRadius: borderRadius.lg,
-      borderWidth: sizes.hairline,
-      borderColor: colors.overlay.plum[12],
-      backgroundColor: colors.overlay.plum[6],
-    },
-    statusLabel: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-    statusValue: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.xl,
-    },
-    footer: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      gap: spacing.sm,
-    },
-    error: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-    },
-    declineButton: {
-      minHeight: sizes.touchTarget,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    declineButtonDisabled: {
-      opacity: opacities.disabled,
-    },
-    declineText: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
   return (
-    <View style={styles.root} testID="health-data-privacy-screen">
-      <AuroraBackground intensity="reduced" />
+    <View style={[styles.root, { backgroundColor: colors.background.primary }]} testID="health-data-privacy-screen">
+      <ScreenGlow />
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + spacing.lg }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + surface.screen.topGap }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityLabel={t('common.actions.back')}
-            accessibilityRole="button"
-            onPress={() => { navigation.goBack(); }}
-            style={styles.backButton}
-          >
-            <Ionicons color={colors.text.primary} name="arrow-back" size={sizes.iconMd} />
-          </Pressable>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t('consent.privacy.title')}
-          </Text>
-        </View>
+        <ScreenTitle
+          title={t('consent.privacy.title')}
+          back={{ label: t('navigation.me'), accessibilityLabel: t('common.actions.back'), onPress: () => { navigation.goBack(); } }}
+        />
 
-        <View style={styles.statusCard} accessible testID="privacy-consent-status">
-          <Text style={styles.statusLabel}>{t('consent.privacy.statusLabel')}</Text>
-          <Text style={styles.statusValue}>{t(STATUS_LABEL_KEYS[status])}</Text>
-          {answeredAt ? (
-            <Text style={styles.statusLabel}>{t('consent.privacy.answeredAt', { date: answeredAt })}</Text>
-          ) : null}
-        </View>
+        <SurfaceCard testID="privacy-consent-status">
+          <View accessible style={styles.status}>
+            <Text style={[styles.statusLabel, { color: palette.textMuted }]}>{t('consent.privacy.statusLabel')}</Text>
+            <Text style={[styles.statusValue, { color: colors.text.primary }]}>{t(STATUS_LABEL_KEYS[status])}</Text>
+            {answeredAt ? (
+              <Text style={[styles.statusLabel, { color: palette.textMuted }]}>{t('consent.privacy.answeredAt', { date: answeredAt })}</Text>
+            ) : null}
+          </View>
+        </SurfaceCard>
 
         <HealthDataConsentContent />
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}>
-        {error ? (
-          <Text style={styles.error} accessibilityRole="alert">{error}</Text>
-        ) : null}
+        {error ? <InlineNotice tone="danger" strong accessibilityRole="alert" text={error} testID="privacy-error" /> : null}
         {status !== 'granted' ? (
-          <AuthButton
+          <PrimaryButton
             testID="privacy-accept"
+            label={t('consent.privacy.acceptAction')}
             disabled={submitting}
             loading={submitting}
             onPress={() => { void save('granted'); }}
-          >
-            {t('consent.privacy.acceptAction')}
-          </AuthButton>
+          />
         ) : null}
         {status !== 'declined' ? (
-          <Pressable
-            testID="privacy-decline"
-            disabled={submitting}
-            onPress={confirmDecline}
-            style={[styles.declineButton, submitting && styles.declineButtonDisabled]}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: submitting, busy: submitting }}
-          >
-            <Text style={styles.declineText}>
-              {t(status === 'granted' ? 'consent.privacy.declineAction' : 'consent.healthData.decline')}
-            </Text>
-          </Pressable>
+          <View style={styles.centered}>
+            <LinkButton
+              testID="privacy-decline"
+              tone="danger"
+              label={t(status === 'granted' ? 'consent.privacy.declineAction' : 'consent.healthData.decline')}
+              disabled={submitting}
+              busy={submitting}
+              onPress={confirmDecline}
+            />
+          </View>
         ) : null}
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  scrollContent: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing['4xl'], gap: spacing.lg },
+  status: { gap: spacing.sm },
+  statusLabel: { fontFamily: fonts.body, fontSize: fontSizes.sm },
+  statusValue: { fontFamily: fonts.display, fontWeight: fontWeights.bold, fontSize: fontSizes.xl },
+  footer: { paddingHorizontal: surface.screen.paddingX, paddingTop: spacing.md, gap: spacing.sm },
+  centered: { alignItems: 'center' },
+});

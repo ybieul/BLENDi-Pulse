@@ -3,15 +3,19 @@
 // onboarding, na tela única antes da Home (conta existente) e em Perfil →
 // Privacidade. A versão mostrada é HEALTH_DATA_CONSENT_VERSION (a que vai no
 // POST): mudou o texto, sobe a versão no shared.
+//
+// CP-R3 — só o desenho mudou (título grande do fluxo, o que acontece ao recusar
+// num card do kit, ícones do mapa); as chaves e o texto são os mesmos, e o
+// teste healthDataConsentText.cpR3.test.ts falha se o texto mudar sem subir a versão.
 
 import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 
 import { fontSizes, fonts, fontWeights, HEALTH_DATA_CONSENT_VERSION, lineHeights, sizes, spacing } from '@blendi/shared';
+import { AppIcon, FlowHeading, SurfaceCard } from '../../components/surface';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
-const DECLINE_ITEMS = [
+export const HEALTH_DATA_CONSENT_DECLINE_ITEMS = [
   'consent.healthData.declineNoBody',
   'consent.healthData.declineNoTargets',
   'consent.healthData.declineNoModes',
@@ -27,70 +31,46 @@ interface HealthDataConsentContentProps {
 
 export function HealthDataConsentContent({ showTitle = true, lead }: HealthDataConsentContentProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
-
-  const styles = StyleSheet.create({
-    container: {
-      gap: spacing.lg,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['4xl'],
-      lineHeight: fontSizes['4xl'] * lineHeights.tight,
-    },
-    body: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: fontSizes.md * lineHeights.normal,
-    },
-    declineTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.bold,
-    },
-    declineList: {
-      gap: spacing.md,
-    },
-    declineRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    declineText: {
-      flex: 1,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: fontSizes.sm * lineHeights.normal,
-    },
-    version: {
-      color: colors.text.tertiary,
-      fontFamily: fonts.mono,
-      fontSize: fontSizes.xs,
-    },
-  });
+  const body = [styles.body, { color: colors.text.secondary }];
 
   return (
     <View style={styles.container} testID="health-data-consent-content">
       {showTitle ? (
-        <Text style={styles.title} accessibilityRole="header">{t('consent.healthData.title')}</Text>
+        <FlowHeading title={t('consent.healthData.title')} subtitle={lead} />
+      ) : lead ? (
+        <Text style={body}>{lead}</Text>
       ) : null}
-      {lead ? <Text style={styles.body}>{lead}</Text> : null}
-      <Text style={styles.body}>{t('consent.healthData.intro')}</Text>
-      <Text style={styles.body}>{t('consent.healthData.usage')}</Text>
-      <Text style={styles.declineTitle} accessibilityRole="header">{t('consent.healthData.declineTitle')}</Text>
-      <View style={styles.declineList}>
-        {DECLINE_ITEMS.map((key) => (
-          <View key={key} style={styles.declineRow} accessible accessibilityLabel={t(key)}>
-            <Ionicons name="information-circle-outline" size={sizes.iconSm} color={colors.text.tertiary} />
-            <Text style={styles.declineText}>{t(key)}</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.version}>{t('consent.healthData.version', { version: HEALTH_DATA_CONSENT_VERSION })}</Text>
+      <Text style={body}>{t('consent.healthData.intro')}</Text>
+      <Text style={body}>{t('consent.healthData.usage')}</Text>
+      <SurfaceCard style={styles.declineCard}>
+        <Text style={[styles.declineTitle, { color: colors.text.primary }]} accessibilityRole="header">
+          {t('consent.healthData.declineTitle')}
+        </Text>
+        <View style={styles.declineList}>
+          {HEALTH_DATA_CONSENT_DECLINE_ITEMS.map((key) => (
+            <View key={key} style={styles.declineRow} accessible accessibilityLabel={t(key)}>
+              <AppIcon name="info" size={sizes.iconSm} color={palette.textMuted} />
+              <Text style={[styles.declineText, { color: colors.text.secondary }]}>{t(key)}</Text>
+            </View>
+          ))}
+        </View>
+      </SurfaceCard>
+      <Text style={[styles.version, { color: palette.textMuted }]}>
+        {t('consent.healthData.version', { version: HEALTH_DATA_CONSENT_VERSION })}
+      </Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: { gap: spacing.lg },
+  body: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+  declineCard: { gap: spacing.md },
+  declineTitle: { fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
+  declineList: { gap: spacing.md },
+  declineRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  declineText: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.sm, lineHeight: fontSizes.sm * lineHeights.normal },
+  version: { fontFamily: fonts.mono, fontSize: fontSizes.xs, fontWeight: fontWeights.medium },
+});

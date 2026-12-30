@@ -1,31 +1,28 @@
 // apps/mobile/src/features/onboarding/useOnboardingEntryAnimation.ts
-// CP-N3.4 — Entrada das telas novas do onboarding (aparece subindo), igual às
-// telas que já existiam, sem número solto em cada tela.
+// CP-N3.4 — Entrada dos passos do onboarding (aparece subindo).
+// CP-R3 — a duração e a distância vêm de surface.motion.stepEntry* (mesmos
+// valores de antes: 350 ms e 20); quem usa é o OnboardingStepLayout.
 
 import { useEffect, useRef } from 'react';
 import { Animated, Easing } from 'react-native';
 
-import { spacing } from '@blendi/shared';
-
-/** Mesma duração da entrada das outras telas do onboarding. */
-export const ONBOARDING_ENTRY_DURATION_MS = 350;
-const ENTRY_OFFSET = spacing['2xl'];
+import { surface } from '@blendi/shared';
 
 export function useOnboardingEntryAnimation() {
   const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(ENTRY_OFFSET)).current;
+  const translateY = useRef(new Animated.Value(surface.motion.stepEntryDistance)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: ONBOARDING_ENTRY_DURATION_MS,
+        duration: surface.motion.stepEntryMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: 0,
-        duration: ONBOARDING_ENTRY_DURATION_MS,
+        duration: surface.motion.stepEntryMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),

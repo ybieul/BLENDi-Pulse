@@ -13,7 +13,7 @@
 // Sem esses opcionais o desenho é o mesmo da rodada 1.
 import { Fragment, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { borderRadius, fontSizes, fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
+import { borderRadius, fontSizes, fontWeights, fonts, opacities, sizes, spacing, surface } from '@blendi/shared';
 
 import { useColors } from '../../hooks/useColors';
 import { AppIcon, type AppIconName } from './icons';
@@ -51,6 +51,8 @@ export interface SegmentedControlProps<T extends string> {
   size?: 'md' | 'touch';
   /** CP-R2 — testID também no rótulo: `${testIDPrefix}-${value}-label`. */
   labelTestIDs?: boolean;
+  /** CP-R3 — rótulo em até 2 linhas (ex.: "Imperial (lbs, ft, fl oz)"), sem cortar. */
+  labelLines?: 1 | 2;
   testID?: string;
 }
 
@@ -68,6 +70,7 @@ export function SegmentedControl<T extends string>({
   ownSlot,
   size = 'md',
   labelTestIDs,
+  labelLines = 1,
   testID,
 }: SegmentedControlProps<T>) {
   const colors = useColors();
@@ -94,14 +97,20 @@ export function SegmentedControl<T extends string>({
             disabled={option.disabled}
             hitSlop={touch ? undefined : HIT_SLOP}
             onPress={() => onChange(option.value)}
-            style={[styles.item, touch && styles.itemTouch, selected && { backgroundColor: palette.pillOn }]}
+            style={[
+              styles.item,
+              touch && styles.itemTouch,
+              selected && { backgroundColor: palette.pillOn },
+              // CP-R3 — opção travada (ex.: objetivo de peso com Weight Loss) esmaece.
+              option.disabled && !selected && { opacity: opacities.disabled },
+            ]}
           >
             {option.locked ? <AppIcon name="lock" size={sizes.iconXs} color={color} /> : null}
             {icon ? <AppIcon name={icon} size={sizes.iconSm} color={color} /> : null}
             <Text
               testID={labelTestIDs ? `${testIDPrefix}-${option.value}-label` : undefined}
-              style={[styles.label, selected && styles.labelSelected, { color }]}
-              numberOfLines={1}
+              style={[styles.label, selected && styles.labelSelected, labelLines > 1 && styles.labelCentered, { color }]}
+              numberOfLines={labelLines}
               maxFontSizeMultiplier={surface.type.maxFontScale}
             >
               {option.label}
@@ -158,6 +167,7 @@ const styles = StyleSheet.create({
   itemTouch: { flexGrow: 1, minHeight: sizes.touchTarget },
   label: { flexShrink: 1, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.medium },
   labelSelected: { fontFamily: fonts.body, fontWeight: fontWeights.bold },
+  labelCentered: { textAlign: 'center' },
   badge: {
     flexShrink: 0,
     minWidth: surface.pill.tagHeight,

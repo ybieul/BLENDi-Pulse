@@ -180,6 +180,26 @@ export interface SurfacePalette {
   /** Anel do timer (degradê) e o brilho atrás dele. */
   timerRing: GradientToken;
   timerGlow: RadialGlowToken;
+  // ── CP-R3 · Campo, passos, login e paywall ──
+  /** Erro do campo de texto (mensagem e borda): ≥ 4,5:1 na tela e no campo
+   *  (o feedback.error, #ef4444, fica em 3,76:1 no branco). */
+  fieldError: string;
+  /** Barra de passos do onboarding e do cadastro: passo feito/atual e o resto. */
+  stepOn: string;
+  stepOff: string;
+  /** Botão "Continuar com o Google" — tema do Google (Sign-In branding):
+   *  light no tema claro, dark no escuro. Cores do próprio Google. */
+  googleButton: { bg: string; border: string; text: string };
+  /** O "G" oficial, colorido (o Google proíbe a versão de uma cor só). */
+  googleLogo: { blue: string; green: string; yellow: string; red: string };
+  /** Estilo do botão nativo da Apple (HIG): white no fundo escuro, black no claro. */
+  appleButtonStyle: 'white' | 'black';
+  /** Topo do paywall (plum escuro nos dois temas) e o brilho âmbar do canto. */
+  paywallHero: GradientToken;
+  paywallGlow: RadialGlowToken;
+  /** Selo de economia no cartão do plano anual. */
+  saveBadge: string;
+  saveBadgeText: string;
 }
 
 const PRIMARY: GradientToken = { colors: ['#ab55a3', '#8e4088'] };
@@ -261,6 +281,13 @@ const shared = {
   photoLabel: 'rgba(18,6,16,0.72)',
   photoAction: 'rgba(255,255,255,0.88)',
   photoActionText: '#2b1429',
+  // CP-R3
+  googleLogo: { blue: '#4285F4', green: '#34A853', yellow: '#FBBC05', red: '#EA4335' },
+  // Mockup: #9a4893 → o subtítulo ficava em 4,18:1 no escuro; começa no fim do botão principal.
+  paywallHero: { colors: ['#8e4088', '#5a2755'] },
+  paywallGlow: { color: '#ffd08a', opacity: 0.35 },
+  saveBadge: '#22c55e',
+  saveBadgeText: '#06210f',
 } as const;
 
 export const darkSurface: SurfacePalette = {
@@ -319,6 +346,11 @@ export const darkSurface: SurfacePalette = {
   switchOff: 'rgba(255,255,255,0.22)',
   timerRing: { colors: ['#f0a8e8', '#c86bbf'] },
   timerGlow: { color: '#f0a8e8', opacity: 0.3 },
+  fieldError: '#ff9b9b',
+  stepOn: '#c86bbf',
+  stepOff: 'rgba(168,136,165,0.25)',
+  googleButton: { bg: '#131314', border: '#8E918F', text: '#E3E3E3' },
+  appleButtonStyle: 'white',
 };
 
 export const lightSurface: SurfacePalette = {
@@ -377,6 +409,11 @@ export const lightSurface: SurfacePalette = {
   switchOff: 'rgba(43,20,41,0.22)',
   timerRing: { colors: ['#c86bbf', '#8e4088'] },
   timerGlow: { color: '#f0a8e8', opacity: 0.22 },
+  fieldError: '#b42318',
+  stepOn: '#ab55a3',
+  stepOff: 'rgba(168,136,165,0.25)',
+  googleButton: { bg: '#FFFFFF', border: '#747775', text: '#1F1F1F' },
+  appleButtonStyle: 'black',
 };
 
 /**
@@ -420,6 +457,18 @@ export const surface = {
     maxFontScale: 1.4,
     /** Campo de número (quadro de meta): o mesmo teto dos campos de formulário de antes. */
     fieldMaxFontScale: 1.3,
+    /** CP-R3 — título do passo (onboarding, login e cadastro) e do paywall. */
+    stepTitle: 32,
+    stepTitleLineHeight: 35,
+    stepTitleLetterSpacing: -0.6,
+    paywallTitle: 34,
+    paywallTitleLineHeight: 36,
+    paywallTitleLetterSpacing: -0.8,
+    /** Nome da marca no topo do login e do cadastro (mesmo desenho de antes). */
+    wordmark: 20,
+    wordmarkLetterSpacing: 4,
+    /** Dígito da caixa do código (mesmo tamanho de antes). */
+    otpDigit: 24,
   },
   card: { radius: 24, radiusSm: 22, padding: 18, paddingSm: 16, gap: 14 },
   hero: { radius: 28, radiusSm: 24, radiusMd: 26, padding: 18, paddingX: 20, paddingY: 22, gap: 14 },
@@ -546,6 +595,71 @@ export const surface = {
   chatSkeleton: { cardMinHeight: 220, titleLine: 18, line: 13, pill: 28, pillWidth: 60, pillWidthWide: 72 },
   /** CP-R2 — esqueleto das linhas do Histórico do Pulse AI (mesmas medidas de antes). */
   historySkeleton: { titleWidth: '60%', metaWidth: '30%', countWidth: 18, titleLine: 15, metaLine: 11, rows: 3 },
+  /** CP-R3 — barra de passos ("N de M"): segmentos finos com respiro. */
+  stepper: { segmentHeight: 5, gap: 5 },
+  /** CP-R3 — botões da Apple e do Google: mesma altura e o mesmo peso visual
+   *  (as duas empresas pedem destaque igual); logo e respiro do Google (iOS). */
+  socialButton: { height: 52, logo: 18, paddingX: 16, logoGap: 12 },
+  /** CP-R3 — caixas do código de verificação (mesmas medidas de antes) e o
+   *  tremor do erro, o pulso da caixa ativa e a borda de erro (durações de antes). */
+  otp: {
+    length: 6,
+    boxWidth: 44,
+    boxHeight: 52,
+    resendSeconds: 60,
+    pulseMs: 1000,
+    pulseScale: 1.03,
+    shakeDistance: 4,
+    shakeMs: 300,
+    /** Idas e voltas do tremor (7 trechos dentro de shakeMs, como antes). */
+    shakeSteps: 7,
+    errorBorderMs: 600,
+    /** "Reenviar código" aparece com este esmaecer quando o tempo acaba. */
+    resendFadeMs: 200,
+    /** Área do contador + reenviar + erro, para a tela não pular. */
+    timerMinHeight: 56,
+  },
+  /** CP-R3 — medidor de força da senha (cadastro e nova senha): traço fino. */
+  passwordMeter: { height: 3, segments: 4, minLength: 8, idealLength: 12 },
+  /** CP-R3 — sucesso da nova senha: onda e ✓ (mesmas medidas de antes) e a
+   *  altura mínima do bloco (fração da janela, com piso). */
+  resetSuccess: { wave: 80, icon: 72, minHeightRatio: 0.55, minHeight: 420 },
+  /** CP-R3 — "Montando seu plano": anel (fração da janela com piso e teto),
+   *  porcentagem proporcional ao anel, ícone dos passos e o card de fatos
+   *  (mesmas medidas de antes). */
+  buildingPlan: {
+    ringMin: 120,
+    ringMax: 180,
+    ringStroke: 10,
+    ringWidthRatio: 0.45,
+    ringHeightRatio: 0.22,
+    percentRatio: 0.2,
+    stepIcon: 20,
+    factMinHeight: 96,
+  },
+  /** CP-R3 — paywall: fim do degradê do topo, cartões dos planos e linhas dos benefícios. */
+  paywall: {
+    planRadius: 20,
+    planPadding: 14,
+    saveOffset: 10,
+    perkMinHeight: 52,
+    /** Topo em degradê (160°) atrás do bloco do título — sólido onde há texto,
+     *  e só depois some no fundo da tela em `fadeHeight` (o texto branco nunca
+     *  cai no fundo claro, nem com fonte grande nem rolando). */
+    heroStart: { x: 0.2, y: 0 },
+    heroEnd: { x: 0.8, y: 1 },
+    fadeHeight: 72,
+    /** Brilho âmbar no canto de cima à direita, metade para fora da tela. */
+    glowSize: 280,
+    glowOffsetX: 80,
+    glowOffsetY: 60,
+    /** Centro e raio do brilho dentro do quadrado (frações). */
+    glowCenter: 0.5,
+    glowRadius: 0.5,
+    /** Quadradinho verde do ✓ de cada vantagem. */
+    perkIcon: 28,
+    perkIconRadius: 10,
+  },
   /** CP-R2 — folhas com campo (editar ajuste, excluir conta): altura máxima
    *  como fração da janela, para o teclado (mesmo valor de antes). */
   formSheet: { maxHeightRatio: 0.86 },
@@ -584,6 +698,30 @@ export const surface = {
   },
   motion: {
     fadeMs: 300,
+    /** CP-R3 — medidor da senha: cada traço acende (mesma duração de antes). */
+    passwordMeterMs: 300,
+    /** CP-R3 — nova senha salva: o formulário some, o ✓ pula e assenta, a onda
+     *  se abre, o texto sobe; depois volta para o login (mesmos valores de antes). */
+    resetFadeMs: 300,
+    resetTextMs: 200,
+    resetTextDistance: 12,
+    resetWaveMs: 500,
+    resetCheckScale: 1.2,
+    resetCheckSpring: { stiffness: 260, damping: 16, mass: 0.7 },
+    resetCheckSettleMs: 150,
+    resetReturnDelayMs: 2500,
+    /** CP-R3 — esqueci a senha: espera mínima antes de abrir o código (mesmo valor de antes). */
+    forgotMinLoadingMs: 800,
+    /** CP-R3 — "Montando seu plano" (mesmos tempos de antes): total da tela,
+     *  parada em 100%, passo do relógio, troca dos fatos e cada metade do fade. */
+    buildingPlanMs: 6000,
+    buildingPlanHoldMs: 600,
+    buildingPlanTickMs: 100,
+    factRotationMs: 2000,
+    factFadeMs: 250,
+    /** CP-R3 — passo do onboarding entra subindo (mesmos valores de antes). */
+    stepEntryMs: 350,
+    stepEntryDistance: 20,
     /** CP-R2 — vazio dos Favoritos: aparece crescendo (mesmos valores de antes). */
     emptyEntryMs: 400,
     emptyEntryScale: 0.95,

@@ -1,67 +1,51 @@
-import { type ComponentProps, useEffect, useMemo, useState } from 'react';
-import {
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+// CP-R3 — Paywall no layout e nos textos do mockup (decisão 5): topo em
+// degradê com o brilho âmbar, selo "PULSE PRO", título e subtítulo, as 6
+// vantagens com ✓, dois cartões de plano (anual marcado de início, com o selo
+// de economia), "Assinar o Pulse Pro" e "Restaurar compra · Termos ·
+// Privacidade". Preço (da loja ou o reserva em USD), equivalente por mês,
+// economia, compra, restauração, links legais, paywall_viewed {trigger} e o
+// fechar: iguais. O fechar agora tem nome para o leitor de tela.
+import { useEffect, useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  borderRadius,
-  colors,
-  fontSizes,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton } from '../components/ui';
+import { borderRadius, fontSizes, fonts, fontWeights, lineHeights, opacities, sizes, spacing, surface } from '@blendi/shared';
+import { AppIcon, LinkButton, PrimaryButton, SurfaceCard } from '../components/surface';
+import { RadialGlow } from '../components/dataviz/RadialGlow';
 import { TERMS_URL, PRIVACY_URL } from '../config/legal';
 import { PRICING_CONFIG } from '../config/pricing.config';
 import { usePulseProPurchase } from '../hooks/usePulseProPurchase';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import type { TranslationKey } from '../locales/i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { trackEvent } from '../services/analytics.service';
 import type { PurchasePlanId } from '../services/purchase.service';
 import { formatUsdCurrency } from '../utils/pricing.utils';
-const GOLD_GRADIENT = [colors.premium.amberPale, colors.feedback.warning, colors.premium.amberDeep] as const;
-const BUTTON_GRADIENT = [colors.rating.starFilled, colors.feedback.warning] as const;
-const HERO_GLOW_TOP = [colors.overlay.warning[18], 'transparent'] as const;
-const HERO_GLOW_BOTTOM = [colors.overlay.pink[14], 'transparent'] as const;
-const CARD_SELECTED_BACKGROUND = colors.overlay.warning[16];
-const CARD_SELECTED_BORDER = colors.overlay.warning[42];
-const BADGE_BACKGROUND = colors.overlay.warning[18];
-const BADGE_BORDER = colors.overlay.warning[34];
-const BENEFIT_ICON_BG = colors.overlay.warning[16];
-const GOLD_SHADOW = colors.feedback.warning;
-const GOLD_TEXT = colors.premium.goldPale;
-const PRO_BADGE_TEXT = colors.premium.textOnGold;
-const ORB_PRIMARY_BACKGROUND = colors.overlay.warning[14];
-const ORB_SECONDARY_BACKGROUND = colors.overlay.pink[12];
-const TRANSPARENT = 'transparent';
-const LEGAL_OPACITY = 0.72;
 
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
+const pay = surface.paywall;
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 0 };
+/** O anual aparece primeiro (à esquerda), como no mockup. */
+const PLAN_ORDER: readonly PurchasePlanId[] = ['annual', 'monthly'];
 
-interface BenefitItem {
-  key: string;
-  icon: IoniconName;
-  text: string;
-}
+/** As 6 vantagens do mockup, na ordem. Ressalvas de cada uma: docs/fixes/cp-r3-redesign-rodada-3.md. */
+const BENEFIT_KEYS = [
+  'me.upgradeScreen.benefitMealOptions',
+  'me.upgradeScreen.benefitDayTypes',
+  'me.upgradeScreen.benefitHistory',
+  'me.upgradeScreen.benefitReport',
+  'me.upgradeScreen.benefitAiPantry',
+  'me.upgradeScreen.benefitCopyDays',
+] as const satisfies readonly TranslationKey[];
 
 type UpgradeScreenProps = NativeStackScreenProps<RootStackParamList, 'Upgrade'>;
 
 interface DisplayPlan {
   id: PurchasePlanId;
   title: string;
-  description: string;
   priceString: string;
   monthlyEquivalent?: string;
   savingsText?: string;
@@ -75,10 +59,7 @@ export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
   }, [paywallTrigger]);
 
   const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[8];
-  const CARD_BORDER = colors.overlay.plum[12];
-  const CLOSE_BUTTON_BACKGROUND = colors.overlay.plum[8];
-  const CLOSE_BUTTON_BORDER = colors.overlay.plum[12];
+  const palette = colors.surface;
 
   const insets = useSafeAreaInsets();
   const { t, locale } = useAppTranslation();
@@ -131,7 +112,6 @@ export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
         {
           id: 'monthly',
           title: t('me.upgradeScreen.plans.monthly'),
-          description: t('me.upgradeScreen.plans.monthlyDescription'),
           // Preço real localizado pela loja (RevenueCat/App Store/Play Store) —
           // já formatado na moeda e no idioma do país do usuário.
           priceString: realMonthlyPlan.priceString,
@@ -139,7 +119,6 @@ export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
         {
           id: 'annual',
           title: t('me.upgradeScreen.plans.annual'),
-          description: t('me.upgradeScreen.plans.annualDescription'),
           priceString: realAnnualPlan.priceString,
           monthlyEquivalent: realAnnualPlan.pricePerMonthString
             ? t('me.upgradeScreen.plans.annualEquivalent', {
@@ -162,13 +141,11 @@ export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
       {
         id: 'monthly',
         title: t('me.upgradeScreen.plans.monthly'),
-        description: t('me.upgradeScreen.plans.monthlyDescription'),
         priceString: monthlyPriceString,
       },
       {
         id: 'annual',
         title: t('me.upgradeScreen.plans.annual'),
-        description: t('me.upgradeScreen.plans.annualDescription'),
         priceString: annualPriceString,
         monthlyEquivalent: t('me.upgradeScreen.plans.annualEquivalent', {
           price: annualMonthlyEquivalent,
@@ -178,16 +155,7 @@ export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
     ];
   }, [availablePlans, fallbackAnnualSavingsPercent, locale, t]);
 
-  const benefitItems = useMemo<BenefitItem[]>(
-    () => [
-      { key: 'pulse-ai', icon: 'chatbubble-ellipses', text: t('me.upgradeScreen.benefitPulseAI') },
-      { key: 'pantry', icon: 'camera', text: t('me.upgradeScreen.benefitPantry') },
-      { key: 'lists', icon: 'list', text: t('me.upgradeScreen.benefitLists') },
-      { key: 'report', icon: 'stats-chart', text: t('me.upgradeScreen.benefitReport') },
-      { key: 'badge', icon: 'ribbon', text: t('me.upgradeScreen.benefitBadge') },
-    ],
-    [t],
-  );
+  const benefitItems = useMemo(() => BENEFIT_KEYS.map((key) => ({ key, text: t(key) })), [t]);
 
   const isPurchasingSelectedPlan = activePlanId === selectedPlanId;
   const isBusy = isRestoring || activePlanId !== null;
@@ -209,377 +177,221 @@ export function UpgradeScreen({ navigation, route }: UpgradeScreenProps) {
     void restoreProAccess({ onActivated: handleClose });
   };
 
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    content: {
-      paddingHorizontal: spacing.xl,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: spacing['2xl'],
-    },
-    headerSpacer: {
-      width: 44,
-      height: 44,
-    },
-    closeButton: {
-      width: 44,
-      height: 44,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: CLOSE_BUTTON_BACKGROUND,
-      borderWidth: 1,
-      borderColor: CLOSE_BUTTON_BORDER,
-    },
-    heroCard: {
-      alignItems: 'center',
-      marginBottom: spacing['2xl'],
-    },
-    proBadge: {
-      width: 92,
-      height: 92,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: spacing.lg,
-      shadowColor: GOLD_SHADOW,
-      shadowOpacity: 0.32,
-      shadowRadius: 18,
-      shadowOffset: { width: 0, height: 10 },
-      elevation: 10,
-    },
-    proBadgeText: {
-      color: PRO_BADGE_TEXT,
-      fontFamily: fonts.display,
-      fontSize: 30,
-      fontWeight: fontWeights.bold,
-      letterSpacing: 0.8,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 30,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      lineHeight: 36,
-    },
-    subtitle: {
-      marginTop: spacing.md,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 24,
-      textAlign: 'center',
-      maxWidth: 340,
-    },
-    benefitsCard: {
-      backgroundColor: CARD_BACKGROUND,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      padding: spacing.xl,
-      gap: spacing.md,
-      marginBottom: spacing.xl,
-    },
-    benefitRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-    },
-    benefitIconShell: {
-      width: 36,
-      height: 36,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: BENEFIT_ICON_BG,
-      borderWidth: 1,
-      borderColor: BADGE_BORDER,
-    },
-    benefitText: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-    },
-    planRow: {
-      flexDirection: 'row',
-      gap: spacing.md,
-      marginBottom: spacing.xl,
-    },
-    planCard: {
-      flex: 1,
-      backgroundColor: CARD_BACKGROUND,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      padding: spacing.lg,
-      minHeight: 184,
-    },
-    planCardSelected: {
-      backgroundColor: CARD_SELECTED_BACKGROUND,
-      borderColor: CARD_SELECTED_BORDER,
-      shadowColor: GOLD_SHADOW,
-      shadowOpacity: 0.2,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 8 },
-      elevation: 6,
-    },
-    planTopRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: spacing.sm,
-    },
-    planTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.bold,
-    },
-    planTitleSelected: {
-      color: GOLD_TEXT,
-    },
-    saveBadge: {
-      alignSelf: 'flex-start',
-      backgroundColor: BADGE_BACKGROUND,
-      borderWidth: 1,
-      borderColor: BADGE_BORDER,
-      borderRadius: borderRadius.full,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 6,
-      marginBottom: spacing.md,
-    },
-    saveBadgeText: {
-      color: GOLD_TEXT,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
-    },
-    planPrice: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 28,
-      fontWeight: fontWeights.bold,
-      marginBottom: spacing.xs,
-    },
-    planDescription: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-    },
-    planEquivalent: {
-      marginTop: spacing.sm,
-      color: GOLD_TEXT,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.medium,
-      lineHeight: 18,
-    },
-    ctaSection: {
-      marginBottom: spacing.md,
-    },
-    ctaButtonShell: {
-      borderRadius: 16,
-      overflow: 'hidden',
-      shadowColor: GOLD_SHADOW,
-      shadowOpacity: 0.28,
-      shadowRadius: 16,
-      shadowOffset: { width: 0, height: 10 },
-      elevation: 8,
-    },
-    ctaButton: {
-      backgroundColor: TRANSPARENT,
-    },
-    restoreDescription: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      lineHeight: 20,
-      marginBottom: spacing.lg,
-    },
-    footerLinks: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    footerLink: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      opacity: LEGAL_OPACITY,
-      textDecorationLine: 'underline',
-    },
-    footerSeparator: {
-      color: colors.text.secondary,
-      opacity: LEGAL_OPACITY,
-    },
-    topGlow: {
-      position: 'absolute',
-      top: -40,
-      left: -20,
-      right: -20,
-      height: 220,
-    },
-    bottomGlow: {
-      position: 'absolute',
-      left: -20,
-      right: -20,
-      bottom: 0,
-      height: 220,
-    },
-    orbPrimary: {
-      position: 'absolute',
-      top: 92,
-      right: -40,
-      width: 180,
-      height: 180,
-      borderRadius: borderRadius.full,
-      backgroundColor: ORB_PRIMARY_BACKGROUND,
-    },
-    orbSecondary: {
-      position: 'absolute',
-      left: -50,
-      bottom: 140,
-      width: 160,
-      height: 160,
-      borderRadius: borderRadius.full,
-      backgroundColor: ORB_SECONDARY_BACKGROUND,
-    },
-  });
+  const orderedPlans = PLAN_ORDER.flatMap((id) => plans.filter((plan) => plan.id === id));
+  const heroColors = palette.paywallHero.colors;
+  const heroLast = heroColors[heroColors.length - 1] ?? colors.background.primary;
 
   return (
-    <View style={styles.root}>
-      <AuroraBackground intensity="full" />
-
-      <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-        <LinearGradient colors={HERO_GLOW_TOP} style={styles.topGlow} />
-        <LinearGradient colors={HERO_GLOW_BOTTOM} style={styles.bottomGlow} />
-        <View style={styles.orbPrimary} />
-        <View style={styles.orbSecondary} />
-      </View>
-
+    <View style={[styles.root, { backgroundColor: colors.background.primary }]} testID="upgrade-screen">
       <ScrollView
         bounces={false}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing['3xl'] },
-        ]}
+        contentContainerStyle={{ paddingBottom: insets.bottom + spacing['3xl'] }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <View style={styles.headerSpacer} />
-          <Pressable accessibilityRole="button" onPress={handleClose} style={styles.closeButton}>
-            <Ionicons color={colors.text.primary} name="close" size={20} />
-          </Pressable>
-        </View>
+        {/* Topo: o degradê fica atrás do bloco do título e rola com ele. */}
+        <View style={[styles.hero, { paddingTop: insets.top + spacing.lg }]} testID="upgrade-hero">
+          <LinearGradient
+            pointerEvents="none"
+            colors={heroColors}
+            start={pay.heroStart}
+            end={pay.heroEnd}
+            style={StyleSheet.absoluteFill}
+          />
+          <View pointerEvents="none" style={styles.glow}>
+            <RadialGlow glow={palette.paywallGlow} originX={pay.glowCenter} originY={pay.glowCenter} radius={pay.glowRadius} />
+          </View>
 
-        <View style={styles.heroCard}>
-          <LinearGradient colors={GOLD_GRADIENT} style={styles.proBadge}>
-            <Text style={styles.proBadgeText}>{t('me.upgradeScreen.badge')}</Text>
+          <Pressable
+            testID="upgrade-close"
+            accessibilityRole="button"
+            accessibilityLabel={t('common.actions.close')}
+            onPress={handleClose}
+            style={({ pressed }) => [styles.close, { backgroundColor: palette.heroStatBg }, pressed && { opacity: opacities.pressed }]}
+          >
+            <AppIcon name="close" size={sizes.iconMd} color={palette.heroText} />
+          </Pressable>
+
+          <LinearGradient colors={palette.proBadge.colors} start={GRADIENT_START} end={GRADIENT_END} style={styles.badge}>
+            <Text style={[styles.badgeText, { color: palette.proBadgeText }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+              {t('me.upgradeScreen.badge')}
+            </Text>
           </LinearGradient>
 
-          <Text style={styles.title}>{t('me.upgradeScreen.title')}</Text>
-          <Text style={styles.subtitle}>{t('me.upgradeScreen.subtitle')}</Text>
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" style={[styles.title, { color: palette.heroText }]}>
+              {t('me.upgradeScreen.title')}
+            </Text>
+            <Text style={[styles.subtitle, { color: palette.heroTextSecondary }]}>{t('me.upgradeScreen.subtitle')}</Text>
+          </View>
         </View>
+        <LinearGradient pointerEvents="none" colors={[heroLast, colors.background.primary]} style={styles.fade} />
 
-        <View style={styles.benefitsCard}>
-          {benefitItems.map((benefit) => (
-            <View key={benefit.key} style={styles.benefitRow}>
-              <View style={styles.benefitIconShell}>
-                <Ionicons color={colors.feedback.success} name={benefit.icon} size={18} />
+        <View style={styles.content}>
+        <SurfaceCard style={styles.perks} testID="upgrade-benefits">
+          <View accessibilityRole="list" accessibilityLabel={t('me.upgradeScreen.benefitsA11y')}>
+            {benefitItems.map((benefit, index) => (
+              <View
+                key={benefit.key}
+                testID={`upgrade-benefit-${index + 1}`}
+                style={[styles.perkRow, index > 0 && [styles.perkDivider, { borderTopColor: palette.divider }]]}
+              >
+                <View style={[styles.perkIcon, { backgroundColor: palette.tones.green.bg }]}>
+                  <AppIcon name="check" size={sizes.iconSm} color={palette.tones.green.fg} />
+                </View>
+                <Text style={[styles.perkText, { color: colors.text.primary }]}>{benefit.text}</Text>
               </View>
-              <Text style={styles.benefitText}>{benefit.text}</Text>
-            </View>
-          ))}
-        </View>
+            ))}
+          </View>
+        </SurfaceCard>
 
-        <View style={styles.planRow}>
-          {plans.map((plan) => {
+        <View style={styles.planRow} accessibilityRole="radiogroup" accessibilityLabel={t('me.upgradeScreen.plans.groupA11y')}>
+          {orderedPlans.map((plan) => {
             const isSelected = plan.id === selectedPlanId;
+            const detail = plan.monthlyEquivalent ?? t('me.upgradeScreen.plans.perMonth');
+            const spoken = [plan.title, plan.priceString, detail, plan.savingsText].filter(Boolean).join('. ');
 
             return (
               <Pressable
                 key={plan.id}
-                accessibilityRole="button"
+                testID={`upgrade-plan-${plan.id}`}
+                accessibilityRole="radio"
+                accessibilityLabel={spoken}
+                accessibilityState={{ checked: isSelected, selected: isSelected, disabled: isBusy }}
                 disabled={isBusy}
                 onPress={() => {
                   setSelectedPlanId(plan.id);
                 }}
-                style={[
+                style={({ pressed }) => [
                   styles.planCard,
-                  isSelected ? styles.planCardSelected : null,
+                  isSelected
+                    ? [styles.planSelected, { borderColor: palette.optionOnBorder, backgroundColor: palette.accentBg }]
+                    : { borderColor: palette.fieldBorder, backgroundColor: palette.inner },
+                  isBusy && !isSelected && { opacity: opacities.disabled },
+                  pressed && !isBusy && { opacity: opacities.pressed },
                 ]}
               >
-                <View style={styles.planTopRow}>
-                  <Text style={[styles.planTitle, isSelected ? styles.planTitleSelected : null]}>
-                    {plan.title}
-                  </Text>
-                  {isSelected ? (
-                    <Ionicons color={colors.feedback.success} name="checkmark-circle" size={18} />
-                  ) : null}
-                </View>
-
                 {plan.savingsText ? (
-                  <View style={styles.saveBadge}>
-                    <Text style={styles.saveBadgeText}>{plan.savingsText}</Text>
+                  <View style={[styles.save, { backgroundColor: palette.saveBadge }]} testID={`upgrade-plan-${plan.id}-save`}>
+                    <Text style={[styles.saveText, { color: palette.saveBadgeText }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+                      {plan.savingsText}
+                    </Text>
                   </View>
                 ) : null}
-
-                <Text style={styles.planPrice}>{plan.priceString}</Text>
-                <Text style={styles.planDescription}>{plan.description}</Text>
-
-                {plan.monthlyEquivalent ? (
-                  <Text style={styles.planEquivalent}>{plan.monthlyEquivalent}</Text>
-                ) : null}
+                <Text style={[styles.planTitle, { color: colors.text.primary }]}>{plan.title}</Text>
+                <Text style={[styles.planPrice, { color: colors.text.primary }]} testID={`upgrade-plan-${plan.id}-price`}>
+                  {plan.priceString}
+                </Text>
+                <Text style={[styles.planDetail, { color: colors.text.secondary }]}>{detail}</Text>
               </Pressable>
             );
           })}
         </View>
 
-        <View style={styles.ctaSection}>
-          <View style={styles.ctaButtonShell}>
-            <LinearGradient colors={BUTTON_GRADIENT} style={StyleSheet.absoluteFillObject} />
-            <AuthButton
-              disabled={isBusy}
-              loading={isPurchasingSelectedPlan}
-              onPress={handlePurchase}
-              style={styles.ctaButton}
-            >
-              {selectedPlanId === 'annual'
-                ? t('me.upgradeScreen.ctaAnnual')
-                : t('me.upgradeScreen.ctaMonthly')}
-            </AuthButton>
-          </View>
+        <PrimaryButton
+          size="tall"
+          label={t('me.upgradeScreen.cta')}
+          disabled={isBusy}
+          loading={isPurchasingSelectedPlan}
+          onPress={handlePurchase}
+          testID="upgrade-cta"
+        />
+
+        <View style={styles.footer}>
+          <LinkButton tone="muted" label={t('me.upgradeScreen.footerRestore')} disabled={isBusy} onPress={handleRestore} testID="upgrade-restore" />
+          <LinkButton
+            tone="muted"
+            accessibilityRole="link"
+            label={t('me.upgradeScreen.footerTerms')}
+            onPress={() => { void Linking.openURL(TERMS_URL); }}
+            testID="upgrade-terms"
+          />
+          <LinkButton
+            tone="muted"
+            accessibilityRole="link"
+            label={t('me.upgradeScreen.footerPrivacy')}
+            onPress={() => { void Linking.openURL(PRIVACY_URL); }}
+            testID="upgrade-privacy"
+          />
         </View>
-
-        <Text style={styles.restoreDescription}>{t('me.upgradeScreen.restoreDescription')}</Text>
-
-        <View style={styles.footerLinks}>
-          <Pressable accessibilityRole="button" disabled={isBusy} onPress={handleRestore}>
-            <Text style={styles.footerLink}>{t('common.actions.restore')}</Text>
-          </Pressable>
-          <Text style={styles.footerSeparator}>·</Text>
-          <Pressable accessibilityRole="button" onPress={() => { void Linking.openURL(TERMS_URL); }}>
-            <Text style={styles.footerLink}>{t('auth.termsOfService')}</Text>
-          </Pressable>
-          <Text style={styles.footerSeparator}>·</Text>
-          <Pressable accessibilityRole="button" onPress={() => { void Linking.openURL(PRIVACY_URL); }}>
-            <Text style={styles.footerLink}>{t('auth.privacyPolicy')}</Text>
-          </Pressable>
         </View>
       </ScrollView>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, overflow: 'hidden' },
+  hero: { gap: spacing.xl, paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing.xl, overflow: 'hidden' },
+  fade: { height: pay.fadeHeight, marginBottom: -pay.fadeHeight },
+  glow: {
+    position: 'absolute',
+    top: -pay.glowOffsetY,
+    right: -pay.glowOffsetX,
+    width: pay.glowSize,
+    height: pay.glowSize,
+  },
+  content: { gap: spacing.xl, paddingHorizontal: surface.screen.paddingX },
+  close: {
+    alignSelf: 'flex-end',
+    width: sizes.touchTarget,
+    height: sizes.touchTarget,
+    marginRight: -spacing.md,
+    borderRadius: borderRadius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: surface.pill.tagPaddingX,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+  },
+  badgeText: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.bold,
+    letterSpacing: surface.type.badgeLetterSpacing,
+  },
+  heading: { gap: spacing.lg },
+  title: {
+    fontFamily: fonts.display,
+    fontWeight: fontWeights.extrabold,
+    fontSize: surface.type.paywallTitle,
+    lineHeight: surface.type.paywallTitleLineHeight,
+    letterSpacing: surface.type.paywallTitleLetterSpacing,
+  },
+  subtitle: { fontFamily: fonts.body, fontSize: fontSizes.md, lineHeight: fontSizes.md * lineHeights.normal },
+  perks: { paddingVertical: spacing.sm },
+  perkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, minHeight: pay.perkMinHeight },
+  perkDivider: { borderTopWidth: sizes.hairline },
+  perkIcon: {
+    width: pay.perkIcon,
+    height: pay.perkIcon,
+    borderRadius: pay.perkIconRadius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  perkText: { flex: 1, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
+  planRow: { flexDirection: 'row', gap: spacing.lg, paddingTop: pay.saveOffset },
+  planCard: {
+    flex: 1,
+    gap: spacing.xs,
+    padding: pay.planPadding,
+    borderRadius: pay.planRadius,
+    borderWidth: sizes.hairline,
+  },
+  planSelected: { borderWidth: surface.stroke.selected },
+  save: {
+    position: 'absolute',
+    top: -pay.saveOffset,
+    right: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.full,
+  },
+  saveText: { fontFamily: fonts.body, fontSize: fontSizes.xs, fontWeight: fontWeights.bold },
+  planTitle: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+  planPrice: { marginTop: spacing.sm, fontFamily: fonts.display, fontSize: fontSizes.lg, fontWeight: fontWeights.extrabold },
+  planDetail: { fontFamily: fonts.body, fontSize: surface.type.caption, lineHeight: surface.type.captionLineHeight },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.xl },
+});

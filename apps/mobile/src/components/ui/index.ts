@@ -16,12 +16,6 @@ export type { AuthInputProps } from './AuthInput';
 export { AuthButton } from './AuthButton';
 export type { AuthButtonProps } from './AuthButton';
 
-export { AuthProgressDots } from './AuthProgressDots';
-export type { AuthProgressDotsProps } from './AuthProgressDots';
-
-export { AuthScreenLayout } from './AuthScreenLayout';
-export type { AuthScreenLayoutProps } from './AuthScreenLayout';
-
 export { AppleSignInButton } from './AppleSignInButton';
 export type { AppleSignInButtonProps } from './AppleSignInButton';
 
