@@ -303,6 +303,8 @@ const V3_STEP_IDS = [
 
 /** CP-R1 — etapas que entraram na versão 5 do roteiro. */
 const V5_STEP_IDS = ['home.goals'];
+/** CP-R2 — etapas que entraram na versão 6 do roteiro. */
+const V6_STEP_IDS = ['me.myGoals'];
 
 function parsedContent() {
   const parsed = parseTutorialContent(TUTORIAL_CONTENT);
@@ -311,8 +313,8 @@ function parsedContent() {
 }
 
 describe('CP-N3.5 — roteiro v4', () => {
-  it('contentVersion 5 (CP-R1) e schemaVersion atual', () => {
-    assert.equal(TUTORIAL_CONTENT.contentVersion, 5);
+  it('contentVersion 6 (CP-R2) e schemaVersion atual', () => {
+    assert.equal(TUTORIAL_CONTENT.contentVersion, 6);
     assert.equal(TUTORIAL_CONTENT.schemaVersion, TUTORIAL_SCHEMA_VERSION);
   });
 
@@ -351,7 +353,9 @@ describe('CP-N3.5 — roteiro v4', () => {
     for (const item of parsedContent().steps) {
       if (V3_STEP_IDS.includes(item.id)) continue;
       // CP-R1: home.goals (no lugar de home.rings) entrou na versão 5.
-      assert.equal(item.addedInVersion, V5_STEP_IDS.includes(item.id) ? 5 : 4, item.id);
+      // CP-R2: me.myGoals (no lugar de me.goals) entrou na versão 6.
+      const expected = V6_STEP_IDS.includes(item.id) ? 6 : V5_STEP_IDS.includes(item.id) ? 5 : 4;
+      assert.equal(item.addedInVersion, expected, item.id);
     }
   });
 
@@ -365,6 +369,26 @@ describe('CP-N3.5 — roteiro v4', () => {
     assert.match(goals?.text['pt-BR'].body ?? '', /barras de proteína, carboidratos e gordura/);
     assert.match(goals?.text.en.body ?? '', /bars for protein, carbs and fat/);
     assert.doesNotMatch(goals?.text['pt-BR'].body ?? '', /anéis/);
+  });
+
+  // CP-R2 — Minhas metas falava dos anéis do Início: id novo, mesma âncora.
+  it('me.goals aposentado e me.myGoals no lugar, sem anéis e com o card Seu dia', () => {
+    const steps = parsedContent().steps;
+    assert.ok((TUTORIAL_RETIRED_STEP_IDS as readonly string[]).includes('me.goals'));
+    assert.equal(steps.some(item => item.id === 'me.goals'), false);
+    const goals = steps.find(item => item.id === 'me.myGoals');
+    assert.equal(goals?.anchor, 'me.nutritionGoals');
+    assert.equal(goals?.screen, 'Me');
+    assert.equal(goals?.order, 650);
+    assert.match(goals?.text['pt-BR'].body ?? '', /card Seu dia no Início, com as barras/);
+    assert.match(goals?.text.en.body ?? '', /Your Day card on Home, with the bars/);
+    // Nenhuma etapa do roteiro fala mais dos anéis do Início.
+    for (const item of steps) {
+      if (item.screen === 'Me' || item.screen === 'Home') {
+        assert.doesNotMatch(item.text['pt-BR'].body, /anéis do Início|anéis/, item.id);
+        assert.doesNotMatch(item.text.en.body, /rings on Home|\brings\b/, item.id);
+      }
+    }
   });
 
   it('home.streak: a sequência conta qualquer registro do dia, não só blend', () => {

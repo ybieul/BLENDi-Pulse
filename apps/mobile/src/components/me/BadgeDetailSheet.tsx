@@ -1,41 +1,26 @@
+// Detalhe da conquista (Perfil): medalha, descrição, as três faixas e a
+// barra até a próxima.
+//
+// CP-R2: aparência do kit (folha, alça, medalha do BadgeMedal, cores de
+// colors.surface). A lógica e a animação são as de antes, com os valores em
+// surface.motion. O ícone sai do mapa único (badgeIconOf), não do nome
+// guardado no dado.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
-
-import {
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-  type Colors,
-} from '@blendi/shared';
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { borderRadius, colors, fontWeights, fonts, spacing, surface, type Colors } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import type { BadgeStage, UserBadge } from '../../utils/badges.utils';
 import type { TranslationKey } from '../../locales/i18n';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { badgeIconOf } from '../../features/me/badgeIcons';
+import { AppIcon, MedalArt, SheetHandle, sheetStyles } from '../surface';
 
-const SHEET_RADIUS = 24;
-const BACKDROP_COLOR = colors.overlay.black[30];
-const DESCRIPTION_OPACITY = 0.7;
-const STAGE_LABEL_OPACITY = 0.78;
-const STAGE_REQUIREMENT_OPACITY = 0.6;
 const BRONZE_COLOR = colors.badgeTier.bronzeIcon;
 const SILVER_COLOR = colors.badgeTier.silverIcon;
 const GOLD_COLOR = colors.badgeTier.goldIcon;
-
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
+const motion = surface.motion;
 
 export interface BadgeDetailSheetProps {
   badge: UserBadge | null;
@@ -84,10 +69,7 @@ function getEstimatedRemainingRequirement(nextLockedStage: BadgeStage, progress:
 export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
   const { t } = useAppTranslation();
   const colors = useColors();
-  const SHEET_BORDER_COLOR = colors.overlay.plum[10];
-  const HANDLE_COLOR = colors.overlay.plum[22];
-  const TRACK_COLOR = colors.overlay.plum[8];
-  const LOCKED_STAGE_ICON_COLOR = colors.overlay.plum[22];
+  const palette = colors.surface;
 
   const { height } = useWindowDimensions();
   const translateY = useRef(new Animated.Value(height)).current;
@@ -119,17 +101,11 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
       Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 220,
+          duration: motion.sheetInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.spring(translateY, {
-          toValue: 0,
-          stiffness: 220,
-          damping: 26,
-          mass: 0.9,
-          useNativeDriver: true,
-        }),
+        Animated.spring(translateY, { toValue: 0, ...motion.sheetSpring, useNativeDriver: true }),
       ]).start();
 
       return undefined;
@@ -138,13 +114,13 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
     const animation = Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: motion.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: motion.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -176,7 +152,7 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
 
     const animation = Animated.timing(progressAnimation, {
       toValue: renderBadge.progress,
-      duration: 320,
+      duration: motion.badgeSheetBarMs,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
@@ -187,114 +163,6 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
       animation.stop();
     };
   }, [nextLockedStage, progressAnimation, renderBadge, visible]);
-
-  const styles = StyleSheet.create({
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: BACKDROP_COLOR,
-    },
-    sheetContainer: {
-      alignItems: 'center',
-      borderTopLeftRadius: SHEET_RADIUS,
-      borderTopRightRadius: SHEET_RADIUS,
-      borderTopWidth: 1,
-      borderColor: SHEET_BORDER_COLOR,
-      backgroundColor: colors.background.secondary,
-      paddingHorizontal: spacing['3xl'],
-      paddingTop: spacing.lg,
-      paddingBottom: spacing['4xl'],
-    },
-    handle: {
-      width: 40,
-      height: 4,
-      borderRadius: 999,
-      backgroundColor: HANDLE_COLOR,
-    },
-    badgeIcon: {
-      marginTop: spacing.xl,
-    },
-    title: {
-      marginTop: spacing.lg,
-      textAlign: 'center',
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -0.4,
-    },
-    description: {
-      marginTop: spacing.sm,
-      textAlign: 'center',
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 21,
-      opacity: DESCRIPTION_OPACITY,
-    },
-    progressionSection: {
-      width: '100%',
-      marginTop: spacing['3xl'],
-    },
-    stagesRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-    },
-    stageItem: {
-      flex: 1,
-      alignItems: 'center',
-    },
-    stageIcon: {
-      marginBottom: spacing.sm,
-    },
-    stageTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-      lineHeight: 16,
-      textAlign: 'center',
-      opacity: STAGE_LABEL_OPACITY,
-    },
-    stageRequirement: {
-      marginTop: 4,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.regular,
-      lineHeight: 15,
-      textAlign: 'center',
-      opacity: STAGE_REQUIREMENT_OPACITY,
-    },
-    progressBarSection: {
-      marginTop: spacing.xl,
-    },
-    progressTrack: {
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: TRACK_COLOR,
-      overflow: 'hidden',
-    },
-    progressFill: {
-      ...StyleSheet.absoluteFillObject,
-      borderRadius: 2,
-    },
-    progressLabel: {
-      marginTop: spacing.sm,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-      textAlign: 'center',
-    },
-  });
 
   if (!isMounted || !renderBadge) {
     return null;
@@ -323,49 +191,63 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
     outputRange: [-progressTrackWidth / 2, 0],
   });
 
+  const description = isEarlyAdopterBadge
+    ? translateKey('me.badges.earlyAdopterDesc')
+    : translateKey(renderBadge.descriptionKey);
+
   return (
-    <Modal transparent visible={isMounted} animationType="none" statusBarTranslucent>
-      <View style={styles.modalRoot}>
-        <Pressable accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFillObject}>
-          <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]} />
+    <Modal transparent visible={isMounted} animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      <View style={sheetStyles.root}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.actions.close')}
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+          testID="badge-detail-backdrop"
+        >
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]} />
         </Pressable>
 
-        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY }] }]}>
-          <View style={styles.handle} />
+        <Animated.View
+          accessibilityViewIsModal
+          testID="badge-detail-sheet"
+          style={[
+            sheetStyles.sheet,
+            { backgroundColor: palette.sheet, borderColor: palette.sheetBorder, paddingBottom: spacing['4xl'] },
+            { transform: [{ translateY }] },
+          ]}
+        >
+          <SheetHandle />
 
-          <Ionicons
-            name={renderBadge.icon as IoniconName}
-            size={48}
-            color={renderBadge.currentStage === 'locked' ? LOCKED_STAGE_ICON_COLOR : renderBadge.iconColor}
-            style={styles.badgeIcon}
-          />
-
-          <Text style={styles.title}>{translateKey(renderBadge.titleKey)}</Text>
-          <Text style={styles.description}>
-            {isEarlyAdopterBadge
-              ? translateKey('me.badges.earlyAdopterDesc')
-              : translateKey(renderBadge.descriptionKey)}
-          </Text>
+          <View style={styles.header}>
+            <MedalArt tier={renderBadge.currentStage} icon={badgeIconOf(renderBadge)} size={surface.badgeSheet.medal} />
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.text.primary }]}>
+              {translateKey(renderBadge.titleKey)}
+            </Text>
+            <Text style={[styles.description, { color: colors.text.secondary }]}>{description}</Text>
+          </View>
 
           {shouldShowStageProgression ? (
-            <View style={styles.progressionSection}>
+            <View style={[styles.progression, { backgroundColor: palette.inner }]}>
               <View style={styles.stagesRow}>
                 {renderBadge.stages.map(stage => {
-                  const stageColor = getStageColor(stage.stage, colors);
-
+                  const stageLabel = translateKey(getStageLabelKey(stage.stage));
+                  const requirement = translateKey(stage.requirementKey, { count: stage.requirement });
                   return (
-                    <View key={stage.stage} style={styles.stageItem}>
-                      <Ionicons
-                        name={stage.unlocked ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={18}
-                        color={stage.unlocked ? stageColor : LOCKED_STAGE_ICON_COLOR}
-                        style={styles.stageIcon}
+                    <View
+                      key={stage.stage}
+                      style={styles.stageItem}
+                      accessible
+                      accessibilityLabel={`${stageLabel}, ${requirement}`}
+                      accessibilityState={{ checked: stage.unlocked }}
+                    >
+                      <AppIcon
+                        name={stage.unlocked ? 'checkCircle' : 'circleOutline'}
+                        size={surface.badgeSheet.stageIcon}
+                        color={stage.unlocked ? getStageColor(stage.stage, colors) : palette.textMuted}
                       />
-
-                      <Text style={styles.stageTitle}>{translateKey(getStageLabelKey(stage.stage))}</Text>
-                      <Text style={styles.stageRequirement}>
-                        {translateKey(stage.requirementKey, { count: stage.requirement })}
-                      </Text>
+                      <Text style={[styles.stageTitle, { color: colors.text.primary }]}>{stageLabel}</Text>
+                      <Text style={[styles.stageRequirement, { color: palette.textMuted }]}>{requirement}</Text>
                     </View>
                   );
                 })}
@@ -377,23 +259,20 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
                     onLayout={(event) => {
                       setProgressTrackWidth(event.nativeEvent.layout.width);
                     }}
-                    style={styles.progressTrack}
+                    style={[styles.progressTrack, { backgroundColor: palette.track }]}
                   >
                     <Animated.View
                       style={[
                         styles.progressFill,
                         {
                           backgroundColor: progressFillColor,
-                          transform: [
-                            { translateX: progressTranslateX },
-                            { scaleX: progressAnimation },
-                          ],
+                          transform: [{ translateX: progressTranslateX }, { scaleX: progressAnimation }],
                         },
                       ]}
                     />
                   </View>
 
-                  <Text style={styles.progressLabel}>
+                  <Text style={[styles.progressLabel, { color: colors.text.secondary }]}>
                     {translateKey('me.badges.progressLabel', {
                       count: remainingRequirementLabel,
                       stage: nextStageLabel,
@@ -408,3 +287,49 @@ export function BadgeDetailSheet({ badge, onClose }: BadgeDetailSheetProps) {
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  header: { alignItems: 'center', gap: spacing.md, paddingBottom: spacing.lg },
+  title: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sheetTitle,
+    lineHeight: surface.type.sheetTitleLineHeight,
+    letterSpacing: surface.type.sheetTitleLetterSpacing,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  description: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    lineHeight: surface.type.bodyLineHeight,
+    fontWeight: fontWeights.regular,
+    textAlign: 'center',
+  },
+  progression: { borderRadius: surface.inner.radius, padding: surface.inner.padding, gap: spacing.lg, marginBottom: spacing.lg },
+  stagesRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
+  stageItem: { flex: 1, alignItems: 'center', gap: spacing.xs },
+  stageTitle: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    lineHeight: surface.type.captionLineHeight,
+    fontWeight: fontWeights.medium,
+    textAlign: 'center',
+  },
+  stageRequirement: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    lineHeight: surface.type.captionLineHeight,
+    fontWeight: fontWeights.regular,
+    textAlign: 'center',
+  },
+  progressBarSection: { gap: spacing.sm },
+  progressTrack: { height: surface.badgeSheet.barHeight, borderRadius: borderRadius.full, overflow: 'hidden' },
+  progressFill: { ...StyleSheet.absoluteFillObject, borderRadius: borderRadius.full },
+  progressLabel: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    lineHeight: surface.type.captionLineHeight,
+    fontWeight: fontWeights.regular,
+    textAlign: 'center',
+  },
+});

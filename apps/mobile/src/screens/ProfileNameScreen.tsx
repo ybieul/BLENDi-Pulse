@@ -6,38 +6,23 @@
 // backend monta o nome completo e tira a marca de "nome a confirmar"),
 // duplo toque barrado (isSavingRef) e confirmação ao sair com alteração não
 // salva (beforeRemove). Nome é dado pessoal: nada aqui vai para log.
+// CP-R2: visual do kit (título grande com voltar, aviso em InlineNotice,
+// botão principal do kit, brilho da tela); a lógica é a de antes.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import axios from 'axios';
 
-import {
-  composeFullName,
-  fontSizes,
-  fonts,
-  fontWeights,
-  resolvePersonNameParts,
-  spacing,
-} from '@blendi/shared';
+import { composeFullName, fontSizes, fonts, resolvePersonNameParts, spacing, surface } from '@blendi/shared';
 
 import { api } from '../config/api';
 import { QUERY_KEYS } from '../config/cache.config';
 import { PersonNameFields } from '../components/profile/PersonNameFields';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton } from '../components/ui/AuthButton';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { InlineNotice, PrimaryButton, ScreenTitle } from '../components/surface';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import type { RootStackParamList } from '../navigation/types';
@@ -47,8 +32,6 @@ import { validatePersonName } from '../utils/personName.utils';
 import { showToast } from '../utils/toast.utils';
 
 type ProfileNameScreenProps = NativeStackScreenProps<RootStackParamList, 'ProfileName'>;
-
-const BACK_BUTTON_SIZE = 36;
 
 export function ProfileNameScreen({ navigation }: ProfileNameScreenProps) {
   const colors = useColors();
@@ -132,86 +115,23 @@ export function ProfileNameScreen({ navigation }: ProfileNameScreenProps) {
     }
   };
 
-  const styles = StyleSheet.create({
-    flex: { flex: 1 },
-    root: { flex: 1, backgroundColor: colors.background.primary },
-    scrollContent: {
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    backButton: {
-      width: BACK_BUTTON_SIZE,
-      height: BACK_BUTTON_SIZE,
-      borderRadius: 10,
-      backgroundColor: colors.overlay.plum[6],
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[12],
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: fontSizes.lg,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-    },
-    hint: {
-      color: colors.feedback.warning,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-    },
-    footer: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      gap: spacing.sm,
-    },
-    error: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-  });
-
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
-      <View style={styles.root} testID="profile-name-screen">
-        <AuroraBackground intensity="reduced" />
+      <View style={[styles.root, { backgroundColor: colors.background.primary }]} testID="profile-name-screen">
+        <ScreenGlow />
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + spacing.lg }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + surface.screen.topGap }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           style={styles.flex}
         >
-          <View style={styles.header}>
-            <Pressable
-              accessibilityLabel={t('common.actions.back')}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => { navigation.goBack(); }}
-              style={styles.backButton}
-            >
-              <Ionicons color={colors.text.primary} name="arrow-back" size={18} />
-            </Pressable>
-            <Text accessibilityRole="header" style={styles.title}>
-              {t('me.name.screenTitle')}
-            </Text>
-          </View>
-
-          <Text style={styles.subtitle}>{t('me.name.subtitle')}</Text>
+          <ScreenTitle
+            title={t('me.name.screenTitle')}
+            subtitle={t('me.name.subtitle')}
+            back={{ label: t('navigation.me'), accessibilityLabel: t('common.actions.back'), onPress: () => { navigation.goBack(); } }}
+          />
           {needsConfirmation ? (
-            <Text style={styles.hint} testID="profile-name-confirm-hint">
-              {t('me.name.confirmHint')}
-            </Text>
+            <InlineNotice tone="warning" icon="info" text={t('me.name.confirmHint')} testID="profile-name-confirm-hint" />
           ) : null}
 
           <PersonNameFields
@@ -236,17 +156,28 @@ export function ProfileNameScreen({ navigation }: ProfileNameScreenProps) {
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}>
-          {formError ? <Text style={styles.error} accessibilityRole="alert">{formError}</Text> : null}
-          <AuthButton
+          {formError ? (
+            <Text style={[styles.error, { color: colors.surface.tones.red.fg }]} accessibilityRole="alert">
+              {formError}
+            </Text>
+          ) : null}
+          <PrimaryButton
+            label={t('me.name.save')}
             onPress={() => { void handleSave(); }}
             disabled={!hasChanges || isSaving}
             loading={isSaving}
             testID="profile-name-save"
-          >
-            {t('me.name.save')}
-          </AuthButton>
+          />
         </View>
       </View>
     </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  root: { flex: 1 },
+  scrollContent: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing['4xl'], gap: spacing.lg },
+  footer: { paddingHorizontal: surface.screen.paddingX, paddingTop: spacing.md, gap: spacing.sm },
+  error: { fontFamily: fonts.body, fontSize: fontSizes.sm },
+});

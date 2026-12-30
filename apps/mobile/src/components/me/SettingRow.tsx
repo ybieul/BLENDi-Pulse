@@ -1,78 +1,36 @@
-import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, TouchableHighlight, View } from 'react-native';
+// Linha de ajuste do Perfil. CP-R2 (R4): desenha pela linha do kit
+// (ListRow, 56 pt): quadro de ícone com tom, rótulo, valor atual apagado à
+// direita e a seta. As props de antes (label, value, onPress) continuam.
+import type { SurfaceToneKey } from '@blendi/shared';
 
-import { fonts, fontWeights, spacing } from '@blendi/shared';
-
-import { useColors } from '../../hooks/useColors';
+import { IconSquare, ListRow, type AppIconName } from '../surface';
 
 export interface SettingRowProps {
   label: string;
   value: string;
   onPress: () => void;
+  /** Texto de apoio embaixo do rótulo (ex.: o e-mail na linha Nome). */
+  detail?: string;
+  icon?: AppIconName;
+  tone?: SurfaceToneKey;
+  /** Linha fina em cima (todas menos a primeira do grupo). */
+  divider?: boolean;
+  testID?: string;
 }
 
-export function SettingRow({ label, value, onPress }: SettingRowProps) {
-  const colors = useColors();
-  const UNDERLAY_COLOR = colors.overlay.plum[4];
-  const VALUE_COLOR = colors.overlay.plum[55];
-  const CHEVRON_COLOR = colors.overlay.plum[30];
-
-  const styles = StyleSheet.create({
-    touchable: {
-      borderRadius: 12,
-    },
-    row: {
-      minHeight: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      paddingHorizontal: spacing.sm,
-    },
-    label: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-      lineHeight: 20,
-    },
-    valueGroup: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      maxWidth: '52%',
-    },
-    value: {
-      color: VALUE_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      textAlign: 'right',
-    },
-  });
-
+export function SettingRow({ label, value, onPress, detail, icon, tone = 'plum', divider, testID }: SettingRowProps) {
   return (
-    <TouchableHighlight
-      accessibilityRole="button"
+    <ListRow
+      title={label}
+      detail={detail}
+      value={value || undefined}
+      leading={icon ? <IconSquare icon={icon} tone={tone} size="sm" /> : undefined}
+      chevron
+      tall
+      divider={divider}
       onPress={onPress}
-      style={styles.touchable}
-      underlayColor={UNDERLAY_COLOR}
-    >
-      <View style={styles.row}>
-        <Text numberOfLines={1} style={styles.label}>
-          {label}
-        </Text>
-
-        <View style={styles.valueGroup}>
-          <Text numberOfLines={1} style={styles.value}>
-            {value}
-          </Text>
-
-          <Ionicons color={CHEVRON_COLOR} name="chevron-forward" size={16} />
-        </View>
-      </View>
-    </TouchableHighlight>
+      accessibilityLabel={[value ? `${label}, ${value}` : label, detail].filter(Boolean).join('. ')}
+      testID={testID}
+    />
   );
 }

@@ -36,8 +36,7 @@
 // • Tela acesa só com o timer contando e o Blend em foco.
 
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -45,21 +44,16 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CreateBlendLogInput, PulseAiRecipe } from '@blendi/shared';
 
-import {
-  fonts,
-  fontSizes,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
+import { BLENDER_LIMITS, fonts, fontWeights, spacing, surface, type BlendiModel } from '@blendi/shared';
 import type { AppTabScreenProps } from '../navigation/types';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { IconButton, InlineNotice, Overline, PrimaryButton, SegmentedControl } from '../components/surface';
 import { ActiveRecipeHeader } from '../components/blend/ActiveRecipeHeader';
 import { TimerCircle, type TimerCircleStatus } from '../components/blend/TimerCircle';
 import { TimerControls } from '../components/blend/TimerControls';
 import { StepModeView } from '../components/blend/StepModeView';
 import { RatingBottomSheet } from '../components/blend/RatingBottomSheet';
 import { CleaningReminder } from '../components/blend/CleaningReminder';
-import { AuthButton } from '../components/ui/AuthButton';
 import { useBlendStore, useHasBlendStoreHydrated } from '../store/blend.store';
 import { useAuthStore } from '../store/auth.store';
 import { useNetworkStore } from '../store/network.store';
@@ -74,12 +68,22 @@ import { useTutorial } from '../features/tutorial/tutorialContext';
 import { TutorialAnchor } from '../features/tutorial/TutorialAnchor';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
+import { useUnits } from '../hooks/useUnits';
+import { getModelDisplay } from '../utils/blenderOwnership.utils';
 import { invalidateAfterDiaryChange } from '../utils/diaryInvalidation.utils';
 import { addPendingBlend, wasBlendHandedOff } from '../utils/pendingBlends.utils';
 import { showToast } from '../utils/toast.utils';
 import type { TranslationKey } from '../locales/i18n';
 
 type BlendViewMode = 'timer' | 'steps';
+
+/** CP-R2 — nome da aba de volta, ao lado da seta (mockup: "‹ Pulse AI"). */
+const RETURN_TAB_LABEL_KEYS = {
+  Home: 'navigation.home',
+  PulseAI: 'navigation.pulseAI',
+  Track: 'navigation.track',
+  Me: 'navigation.me',
+} as const satisfies Record<ReturnType<React.ContextType<typeof BlendReturnTabContext>>, TranslationKey>;
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -257,6 +261,10 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   // ── Auth store ───────────────────────────────────────────────────────────
 
   const blendiModel = useAuthStore((s) => s.user?.blendiModel);
+  // CP-R2: só para a overline (modelo · copo).
+  const blendiOwnership = useAuthStore((s) => s.user?.blendiOwnership);
+  const otherBlenderModel = useAuthStore((s) => s.user?.otherBlenderModel);
+  const { displayVolume } = useUnits();
   const isConnected = useNetworkStore((s) => s.isConnected);
 
   // ── Local state ──────────────────────────────────────────────────────────
@@ -631,69 +639,56 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
   }, []);
 
   // ── Render ────────────────────────────────────────────────────────────────
+  // CP-R2: cabeçalho do mockup — voltar com o nome da aba, overline com o
+  // modelo e o copo (só para quem tem BLENDi), o título da receita (ou
+  // "Blend") e o seletor Timer | Passos. A linha "Vai para o Diário" fica de
+  // fora: a refeição só é decidida quando o blend termina (mealSlot).
+
+  const ownership = blendiOwnership;
+  const model: BlendiModel = blendiModel ?? 'Lite';
+  const modelDisplay = getModelDisplay(model, ownership, otherBlenderModel);
+  const modelName = t(modelDisplay.key, modelDisplay.options);
+  const overline = ownership === 'none' || ownership === 'other'
+    ? modelName
+    : t('blend.overline', { model: modelName, volume: displayVolume(BLENDER_LIMITS[model]?.maxVolumeMl ?? BLENDER_LIMITS.Lite.maxVolumeMl) });
 
   return (
     <View style={styles.root}>
-      <AuroraBackground intensity="reduced" />
+      <ScreenGlow />
 
       <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
         <View style={styles.header}>
-          <Pressable
-            testID="blend-back"
-            accessibilityRole="button"
-            accessibilityLabel={t('register.blend.back')}
-            onPress={handleBack}
-            style={styles.headerSide}
-          >
-            <Ionicons name="arrow-back" size={22} color={colors.text.primary} />
-          </Pressable>
-          <Text style={[styles.headerTitle, { color: colors.text.primary }]} accessibilityRole="header">
-            {t('navigation.blend')}
+          <View style={styles.backRow}>
+            <IconButton
+              icon="back"
+              variant="ghost"
+              accessibilityLabel={t('register.blend.back')}
+              onPress={handleBack}
+              testID="blend-back"
+            />
+            <Text style={[styles.backLabel, { color: colors.text.secondary }]} numberOfLines={1} importantForAccessibility="no" accessibilityElementsHidden>
+              {t(RETURN_TAB_LABEL_KEYS[getReturnTab()])}
+            </Text>
+          </View>
+          <Overline color={colors.surface.textMuted}>{overline}</Overline>
+          <Text style={[styles.title, { color: colors.text.primary }]} accessibilityRole="header" numberOfLines={2}>
+            {activeRecipe?.title ?? t('navigation.blend')}
           </Text>
-          <View style={styles.headerSide} />
         </View>
 
         {hasSteps && (
           <TutorialAnchor id="blend.modeToggle" style={styles.viewModeToggleAnchor}>
-            <View style={[styles.viewModeToggle, { backgroundColor: colors.overlay.plum[8], borderColor: colors.overlay.plum[12] }]}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                activeOpacity={0.82}
-                onPress={() => setViewMode('timer')}
-                style={[
-                  styles.viewModeSegment,
-                  viewMode === 'timer' && { backgroundColor: colors.brand.pulse },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.viewModeLabel,
-                    { color: viewMode === 'timer' ? colors.text.inverse : colors.text.primary },
-                  ]}
-                >
-                  {t('blend.viewModeTimer')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                activeOpacity={0.82}
-                onPress={() => setViewMode('steps')}
-                style={[
-                  styles.viewModeSegment,
-                  viewMode === 'steps' && { backgroundColor: colors.brand.pulse },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.viewModeLabel,
-                    { color: viewMode === 'steps' ? colors.text.inverse : colors.text.primary },
-                  ]}
-                >
-                  {t('blend.viewModeSteps')}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <SegmentedControl
+              options={[
+                { value: 'timer', label: t('blend.viewModeTimer') },
+                { value: 'steps', label: t('blend.viewModeSteps') },
+              ]}
+              value={viewMode}
+              onChange={setViewMode}
+              accessibilityLabel={t('blend.viewModeA11y')}
+              testIDPrefix="blend-mode"
+              size="touch"
+            />
           </TutorialAnchor>
         )}
 
@@ -727,12 +722,17 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
             {/* CP-N2.2a: a gravação falhou com resposta do servidor. */}
             {timerStatus === 'completed' && logError !== null && (
               <View style={styles.retryArea} testID="blend-log-error">
-                <Text style={[styles.retryMessage, { color: colors.text.primary }]} accessibilityLiveRegion="polite">
-                  {t(logError)}
-                </Text>
-                <AuthButton testID="blend-retry" onPress={handleRetry} loading={isSending} disabled={isSending}>
-                  {t('blend.retry')}
-                </AuthButton>
+                <View accessibilityLiveRegion="polite">
+                  <InlineNotice tone="danger" icon="alert" text={t(logError)} accessibilityRole="alert" />
+                </View>
+                <PrimaryButton
+                  label={t('blend.retry')}
+                  icon="refresh"
+                  testID="blend-retry"
+                  onPress={handleRetry}
+                  loading={isSending}
+                  disabled={isSending}
+                />
               </View>
             )}
           </View>
@@ -759,31 +759,21 @@ export function BlendScreen({ navigation, route }: AppTabScreenProps<'Blend'>) {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
+  root: { flex: 1 },
   container: {
     flex: 1,
-    paddingHorizontal: 24,
+    paddingHorizontal: surface.screen.paddingX,
+    gap: surface.screen.gap,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    // O container tem 24 de recuo; o botão de 44 alinha o ícone a ele.
-    marginHorizontal: -11,
-    marginBottom: spacing.sm,
-  },
-  headerSide: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
+  header: { gap: spacing.sm },
+  // O botão de 44 pt alinha a seta à margem da tela (o ícone fica no meio dele).
+  backRow: { flexDirection: 'row', alignItems: 'center', marginLeft: -spacing.lg },
+  backLabel: { flexShrink: 1, fontFamily: fonts.body, fontSize: surface.type.body },
+  title: {
     fontFamily: fonts.display,
-    fontSize: fontSizes.lg,
+    fontSize: surface.type.editorTitle,
+    lineHeight: surface.type.editorTitleLineHeight,
+    letterSpacing: surface.type.screenTitleLetterSpacing,
     fontWeight: fontWeights.bold,
   },
   timerArea: {
@@ -791,38 +781,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // CP-C2: invólucro da âncora centralizado como o próprio seletor.
-  viewModeToggleAnchor: {
-    alignSelf: 'center',
-  },
-  viewModeToggle: {
-    flexDirection: 'row',
-    alignSelf: 'center',
-    borderRadius: 999,
-    borderWidth: 1,
-    padding: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  viewModeSegment: {
-    borderRadius: 999,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.sm,
-  },
-  viewModeLabel: {
-    fontFamily: fonts.body,
-    fontSize: fontSizes.sm,
-    fontWeight: fontWeights.medium,
-  },
-  controlsArea: {
-    flex: 0,
-    paddingBottom: 24,
-  },
-  retryArea: {
-    gap: spacing.md,
-  },
-  retryMessage: {
-    fontFamily: fonts.body,
-    fontSize: fontSizes.sm,
-    textAlign: 'center',
-  },
+  // CP-C2: invólucro da âncora com a largura do seletor.
+  viewModeToggleAnchor: { alignSelf: 'stretch' },
+  controlsArea: { paddingBottom: surface.screen.bottomGap },
+  retryArea: { gap: spacing.md, marginTop: spacing.md },
 });

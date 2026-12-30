@@ -4,10 +4,13 @@
 // normalização do shared) e o texto de honestidade, sempre visível. Fonte
 // única: usado pela tela de dieta do onboarding e pela tela "Alergias" do
 // perfil — quem usa decide o que fazer com a lista.
+//
+// CP-R2: `appearance="surface"` desenha com as cores do kit (tela "Alergias"
+// do Perfil, redesenhada). O padrão continua igual para o onboarding
+// (rodada 3). Os ícones vêm do mapa do kit com os mesmos glifos de antes.
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 
 import {
   ALLERGY_CODE_VALUES,
@@ -19,7 +22,10 @@ import {
   fontWeights,
   isSameAllergyItem,
   sanitizeSingleLineText,
+  opacities,
+  sizes,
   spacing,
+  surface,
   type AllergyCode,
   type UserAllergies,
 } from '@blendi/shared';
@@ -27,16 +33,21 @@ import {
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { ALLERGY_TITLE_KEYS } from '../../utils/allergies.utils';
+import { AppIcon } from '../surface/icons';
+import { InlineNotice } from '../surface/Notice';
 
 export interface AllergiesPickerProps {
   value: UserAllergies;
   onChange: (next: UserAllergies) => void;
   disabled?: boolean;
+  /** 'surface' = visual do redesign (Perfil). Padrão: o de antes (onboarding). */
+  appearance?: 'default' | 'surface';
 }
 
 type CustomError = 'limit' | 'duplicate' | null;
 
-export function AllergiesPicker({ value, onChange, disabled = false }: AllergiesPickerProps) {
+export function AllergiesPicker({ value, onChange, disabled = false, appearance = 'default' }: AllergiesPickerProps) {
+  const isSurface = appearance === 'surface';
   const colors = useColors();
   const { t } = useAppTranslation();
   const [draft, setDraft] = useState('');
@@ -92,12 +103,12 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       gap: spacing.sm,
     },
     chip: {
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      borderRadius: 999,
-      borderWidth: 1,
+      gap: surface.allergyPicker.chipGap,
+      borderRadius: borderRadius.full,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[15],
       backgroundColor: colors.overlay.plum[6],
       paddingHorizontal: spacing.md,
@@ -118,9 +129,9 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
     },
     input: {
       flex: 1,
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[16],
       backgroundColor: colors.overlay.plum[6],
       color: colors.text.primary,
@@ -129,13 +140,13 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       paddingHorizontal: spacing.md,
     },
     addButton: {
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       justifyContent: 'center',
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.plum[15],
       paddingHorizontal: spacing.md,
-      opacity: canAdd ? 1 : 0.5,
+      opacity: canAdd ? 1 : surface.allergyPicker.addDisabledOpacity,
     },
     addButtonLabel: {
       color: colors.text.primary,
@@ -149,12 +160,12 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       fontSize: fontSizes.xs,
     },
     customItem: {
-      minHeight: 44,
+      minHeight: sizes.touchTarget,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.error[40],
       backgroundColor: colors.overlay.error[6],
       paddingLeft: spacing.md,
@@ -166,8 +177,8 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       fontSize: fontSizes.sm,
     },
     removeButton: {
-      width: 44,
-      height: 44,
+      width: sizes.touchTarget,
+      height: sizes.touchTarget,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -176,7 +187,7 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       alignItems: 'flex-start',
       gap: spacing.sm,
       borderRadius: borderRadius.md,
-      borderWidth: 1,
+      borderWidth: sizes.hairline,
       borderColor: colors.overlay.warning[42],
       backgroundColor: colors.overlay.warning[8],
       padding: spacing.md,
@@ -186,13 +197,47 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       color: colors.text.primary,
       fontFamily: fonts.body,
       fontSize: fontSizes.xs,
-      lineHeight: 18,
+      lineHeight: surface.allergyPicker.lineHeight,
     },
   });
 
+  // Redesign: as mesmas peças com as cores e medidas do kit.
+  const palette = colors.surface;
+  const red = palette.tones.red;
+  const kitStyles = StyleSheet.create({
+    label: { color: palette.textMuted, fontSize: surface.type.overline, letterSpacing: surface.type.overlineLetterSpacing, textTransform: 'uppercase' },
+    chip: {
+      minHeight: sizes.touchTarget,
+      borderRadius: borderRadius.full,
+      borderColor: palette.pillOffBorder,
+      backgroundColor: palette.inner,
+      paddingHorizontal: surface.pill.paddingX,
+    },
+    chipSelected: { borderColor: red.fg, backgroundColor: red.bg },
+    chipLabel: { fontSize: surface.type.body },
+    input: {
+      minHeight: sizes.touchTarget,
+      borderRadius: surface.inner.radius,
+      borderColor: palette.fieldBorder,
+      backgroundColor: palette.field,
+      fontSize: surface.type.body,
+    },
+    addButton: {
+      minHeight: sizes.touchTarget,
+      borderRadius: surface.inner.radius,
+      borderColor: palette.pillOffBorder,
+      backgroundColor: palette.inner,
+      opacity: canAdd ? 1 : opacities.disabled,
+    },
+    addButtonLabel: { fontFamily: fonts.body, fontWeight: fontWeights.bold },
+    error: { color: red.fg },
+    customItem: { minHeight: sizes.touchTarget, borderRadius: surface.inner.radius, borderColor: red.bg, backgroundColor: red.bg },
+  });
+  const checkColor = isSurface ? red.fg : colors.feedback.error;
+
   return (
     <View style={styles.root} testID="allergies-picker">
-      <Text style={styles.label} accessibilityRole="header">{t('allergies.picker.commonLabel')}</Text>
+      <Text style={[styles.label, isSurface && kitStyles.label]} accessibilityRole="header">{t('allergies.picker.commonLabel')}</Text>
       <View style={styles.chips}>
         {ALLERGY_CODE_VALUES.map(code => {
           const selected = value.common.includes(code);
@@ -205,19 +250,19 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
               accessibilityState={{ checked: selected, disabled }}
               disabled={disabled}
               onPress={() => { toggleCode(code); }}
-              style={[styles.chip, selected ? styles.chipSelected : null]}
+              style={[styles.chip, isSurface && kitStyles.chip, selected ? [styles.chipSelected, isSurface && kitStyles.chipSelected] : null]}
               testID={`allergy-option-${code}`}
             >
-              {selected ? <Ionicons name="checkmark" size={14} color={colors.feedback.error} /> : null}
-              <Text style={styles.chipLabel}>{label}</Text>
+              {selected ? <AppIcon name="check" size={sizes.iconXs} color={checkColor} /> : null}
+              <Text style={[styles.chipLabel, isSurface && kitStyles.chipLabel]}>{label}</Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={styles.label} accessibilityRole="header">{t('allergies.picker.customLabel')}</Text>
+      <Text style={[styles.label, isSurface && kitStyles.label]} accessibilityRole="header">{t('allergies.picker.customLabel')}</Text>
       {value.custom.map(item => (
-        <View key={item} style={styles.customItem} testID="allergy-custom-item">
+        <View key={item} style={[styles.customItem, isSurface && kitStyles.customItem]} testID="allergy-custom-item">
           <Text style={styles.customItemLabel} numberOfLines={1}>{item}</Text>
           <Pressable
             accessibilityRole="button"
@@ -227,7 +272,7 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
             style={styles.removeButton}
             testID={`allergy-custom-remove-${item}`}
           >
-            <Ionicons name="close" size={18} color={colors.text.secondary} />
+            <AppIcon name="close" size={surface.allergyPicker.icon} color={colors.text.secondary} />
           </Pressable>
         </View>
       ))}
@@ -235,7 +280,7 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
       {!atLimit ? (
         <View style={styles.addRow}>
           <TextInput
-            style={styles.input}
+            style={[styles.input, isSurface && kitStyles.input]}
             accessibilityLabel={t('allergies.picker.customAddA11y')}
             placeholder={t('allergies.picker.customPlaceholder')}
             placeholderTextColor={colors.text.tertiary}
@@ -256,25 +301,29 @@ export function AllergiesPicker({ value, onChange, disabled = false }: Allergies
             accessibilityState={{ disabled: !canAdd }}
             disabled={!canAdd}
             onPress={addCustom}
-            style={styles.addButton}
+            style={[styles.addButton, isSurface && kitStyles.addButton]}
             testID="allergy-custom-add"
           >
-            <Text style={styles.addButtonLabel}>{t('allergies.picker.customAdd')}</Text>
+            <Text style={[styles.addButtonLabel, isSurface && kitStyles.addButtonLabel]}>{t('allergies.picker.customAdd')}</Text>
           </Pressable>
         </View>
       ) : null}
 
       {customError === 'duplicate' ? (
-        <Text style={styles.error} accessibilityRole="alert">{t('allergies.picker.customDuplicate')}</Text>
+        <Text style={[styles.error, isSurface && kitStyles.error]} accessibilityRole="alert">{t('allergies.picker.customDuplicate')}</Text>
       ) : null}
       {customError === 'limit' || atLimit ? (
-        <Text style={styles.error}>{t('allergies.picker.customLimit', { max: ALLERGY_CUSTOM_MAX_ITEMS })}</Text>
+        <Text style={[styles.error, isSurface && kitStyles.error]}>{t('allergies.picker.customLimit', { max: ALLERGY_CUSTOM_MAX_ITEMS })}</Text>
       ) : null}
 
-      <View style={styles.honesty} accessible accessibilityLabel={t('allergies.picker.honesty')} testID="allergies-honesty">
-        <Ionicons name="alert-circle-outline" size={18} color={colors.feedback.warning} />
-        <Text style={styles.honestyText}>{t('allergies.picker.honesty')}</Text>
-      </View>
+      {isSurface ? (
+        <InlineNotice tone="warning" icon="alert" text={t('allergies.picker.honesty')} testID="allergies-honesty" />
+      ) : (
+        <View style={styles.honesty} accessible accessibilityLabel={t('allergies.picker.honesty')} testID="allergies-honesty">
+          <AppIcon name="alert" size={surface.allergyPicker.icon} color={colors.feedback.warning} />
+          <Text style={styles.honestyText}>{t('allergies.picker.honesty')}</Text>
+        </View>
+      )}
     </View>
   );
 }

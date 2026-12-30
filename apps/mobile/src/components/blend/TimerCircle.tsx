@@ -1,28 +1,16 @@
+// CP-R2 — Timer do Blend sobre o TimerRing do kit. A contagem é a mesma de
+// antes (este componente conta; o anel só desenha a fração): degradê
+// enquanto bate, verde com ✓ no fim, arco apagado pronto ou parado. Dígitos
+// em DM Mono como no mockup.
 import { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle, G } from 'react-native-svg';
+import { Animated, Easing, StyleSheet, Text } from 'react-native';
+import { fontWeights, fonts, spacing, surface } from '@blendi/shared';
 
-import {
-  fonts,
-  fontWeights,
-} from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { AppIcon, TimerRing, type TimerRingTone } from '../surface';
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
-const DEFAULT_SIZE = 220;
-const STROKE_WIDTH = 12;
-const COMPLETION_ICON_SCALE_OVERSHOOT = 1.2;
-const DASH_ANIMATION_DURATION_MS = 220;
-const NUMBER_PULSE_DURATION_MS = 100;
+const MS_PER_SECOND = 1000;
 
 export type TimerCircleStatus = 'ready' | 'running' | 'completed' | 'stopped';
 
@@ -44,21 +32,14 @@ export function TimerCircle({
   duration,
   status,
   onComplete,
-  size = DEFAULT_SIZE,
+  size = surface.timer.size,
 }: TimerCircleProps) {
   const colors = useColors();
-  const READY_RING_COLOR = colors.overlay.plum[20];
-  const RUNNING_TRACK_COLOR = colors.overlay.plum[12];
-  const SUBLABEL_READY_COLOR = colors.overlay.plum[50];
-  const SUBLABEL_STOPPED_COLOR = colors.overlay.plum[50];
+  const palette = colors.surface;
 
   const { t } = useAppTranslation();
 
   const [remainingSeconds, setRemainingSeconds] = useState(duration);
-
-  const center = size / 2;
-  const radius = Math.max((size - STROKE_WIDTH) / 2, 0);
-  const circumference = 2 * Math.PI * radius;
 
   const totalDurationRef = useRef(duration);
   const remainingSecondsRef = useRef(duration);
@@ -66,7 +47,6 @@ export function TimerCircle({
   const completionTriggeredRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
 
-  const dashOffset = useRef(new Animated.Value(0)).current;
   const pulseScale = useRef(new Animated.Value(1)).current;
   const completionScale = useRef(new Animated.Value(0)).current;
 
@@ -107,14 +87,14 @@ export function TimerCircle({
     const intervalId = setInterval(() => {
       Animated.sequence([
         Animated.timing(pulseScale, {
-          toValue: 1.05,
-          duration: NUMBER_PULSE_DURATION_MS,
+          toValue: surface.motion.timerPulseScale,
+          duration: surface.motion.timerPulseMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(pulseScale, {
           toValue: 1,
-          duration: NUMBER_PULSE_DURATION_MS,
+          duration: surface.motion.timerPulseMs,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
@@ -129,7 +109,7 @@ export function TimerCircle({
         clearInterval(intervalId);
         onCompleteRef.current();
       }
-    }, 1000);
+    }, MS_PER_SECOND);
 
     return () => {
       clearInterval(intervalId);
@@ -152,23 +132,6 @@ export function TimerCircle({
     return 1;
   })();
 
-  const targetDashOffset = circumference * (1 - progress);
-
-  useEffect(() => {
-    const animation = Animated.timing(dashOffset, {
-      toValue: targetDashOffset,
-      duration: DASH_ANIMATION_DURATION_MS,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-
-    animation.start();
-
-    return () => {
-      animation.stop();
-    };
-  }, [dashOffset, targetDashOffset]);
-
   useEffect(() => {
     if (status !== 'completed') {
       return undefined;
@@ -178,17 +141,13 @@ export function TimerCircle({
 
     const animation = Animated.sequence([
       Animated.spring(completionScale, {
-        toValue: COMPLETION_ICON_SCALE_OVERSHOOT,
-        stiffness: 260,
-        damping: 14,
-        mass: 0.65,
+        toValue: surface.motion.timerDoneScale,
+        ...surface.motion.timerDoneSpringUp,
         useNativeDriver: true,
       }),
       Animated.spring(completionScale, {
         toValue: 1,
-        stiffness: 320,
-        damping: 18,
-        mass: 0.6,
+        ...surface.motion.timerDoneSpringDown,
         useNativeDriver: true,
       }),
     ]);
@@ -200,13 +159,9 @@ export function TimerCircle({
     };
   }, [completionScale, status]);
 
-  const ringColor = status === 'running'
-    ? colors.brand.pulse
-    : status === 'completed'
-      ? colors.feedback.success
-      : READY_RING_COLOR;
-
-  const trackColor = status === 'running' ? RUNNING_TRACK_COLOR : 'transparent';
+  // Concluído: anel cheio em verde (antes o arco sumia e só o ✓ ficava).
+  const tone: TimerRingTone = status === 'running' ? 'running' : status === 'completed' ? 'done' : 'idle';
+  const fraction = status === 'completed' ? 1 : progress;
 
   const statusLabel = status === 'completed'
     ? t('blend.done')
@@ -215,81 +170,46 @@ export function TimerCircle({
       : t('blend.ready');
 
   const statusLabelColor = status === 'completed'
-    ? colors.feedback.success
+    ? palette.tones.green.fg
     : status === 'running'
-      ? colors.brand.pulse
-      : status === 'stopped'
-        ? SUBLABEL_STOPPED_COLOR
-        : SUBLABEL_READY_COLOR;
+      ? palette.accentText
+      : colors.text.secondary;
 
-  const iconSize = Math.round(size * 0.28);
-
-  const styles = StyleSheet.create({
-    container: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    content: {
-      position: 'absolute',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    timerValue: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 52,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -2,
-      lineHeight: 58,
-    },
-    statusLabel: {
-      marginTop: 8,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-      letterSpacing: 0.2,
-    },
-  });
+  const iconSize = Math.round(size * surface.timer.doneIconRatio);
 
   return (
-    <View style={[styles.container, { width: size, height: size }]}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <G rotation={-90} originX={center} originY={center}>
-          <Circle
-            cx={center}
-            cy={center}
-            r={radius}
-            stroke={trackColor}
-            strokeWidth={STROKE_WIDTH}
-            fill="none"
-          />
-          <AnimatedCircle
-            cx={center}
-            cy={center}
-            r={radius}
-            stroke={ringColor}
-            strokeWidth={STROKE_WIDTH}
-            fill="none"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-          />
-        </G>
-      </Svg>
+    <TimerRing fraction={fraction} tone={tone} size={size} testID="blend-timer-ring">
+      {status === 'completed' ? (
+        <Animated.View style={{ transform: [{ scale: completionScale }] }}>
+          <AppIcon name="check" size={iconSize} color={palette.tones.green.fg} />
+        </Animated.View>
+      ) : (
+        <Animated.View style={{ transform: [{ scale: pulseScale }] }}>
+          <Text style={[styles.timerValue, { color: colors.text.primary }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+            {formatDuration(remainingSeconds)}
+          </Text>
+        </Animated.View>
+      )}
 
-      <View pointerEvents="none" style={styles.content}>
-        {status === 'completed' ? (
-          <Animated.View style={{ transform: [{ scale: completionScale }] }}>
-            <Ionicons name="checkmark" size={iconSize} color={colors.feedback.success} />
-          </Animated.View>
-        ) : (
-          <Animated.View style={{ transform: [{ scale: pulseScale }] }}>
-            <Text style={styles.timerValue}>{formatDuration(remainingSeconds)}</Text>
-          </Animated.View>
-        )}
-
-        <Text style={[styles.statusLabel, { color: statusLabelColor }]}>{statusLabel}</Text>
-      </View>
-    </View>
+      <Text style={[styles.statusLabel, { color: statusLabelColor }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+        {statusLabel}
+      </Text>
+    </TimerRing>
   );
 }
+
+const styles = StyleSheet.create({
+  timerValue: {
+    fontFamily: fonts.mono,
+    fontSize: surface.timer.digits,
+    lineHeight: surface.timer.digitsLineHeight,
+    fontWeight: fontWeights.medium,
+    fontVariant: ['tabular-nums'],
+  },
+  statusLabel: {
+    marginTop: spacing.md,
+    fontFamily: fonts.body,
+    fontSize: surface.timer.label,
+    fontWeight: fontWeights.medium,
+  },
+});

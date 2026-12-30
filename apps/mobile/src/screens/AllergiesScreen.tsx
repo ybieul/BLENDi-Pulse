@@ -6,38 +6,24 @@
 // inteiro), duplo toque barrado (isSavingRef) e confirmação ao sair com
 // alteração não salva (beforeRemove). Alergia é dado de saúde: nada aqui vai
 // para log nem analytics.
+// CP-R2: visual do kit (título grande com voltar, seletor com
+// appearance="surface", botão principal do kit, brilho da tela); a lógica é
+// a de antes.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import axios from 'axios';
 
-import {
-  fontSizes,
-  fonts,
-  fontWeights,
-  isSameAllergyItem,
-  spacing,
-  type UserAllergies,
-} from '@blendi/shared';
+import { fontSizes, fonts, isSameAllergyItem, spacing, surface, type UserAllergies } from '@blendi/shared';
 
 import { api } from '../config/api';
 import { QUERY_KEYS } from '../config/cache.config';
 import { AllergiesPicker } from '../components/allergies/AllergiesPicker';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton } from '../components/ui/AuthButton';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { PrimaryButton, ScreenTitle } from '../components/surface';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
 import type { RootStackParamList } from '../navigation/types';
@@ -47,8 +33,6 @@ import { getAxiosErrorTranslationKey } from '../utils/error.utils';
 import { showToast } from '../utils/toast.utils';
 
 type AllergiesScreenProps = NativeStackScreenProps<RootStackParamList, 'Allergies'>;
-
-const BACK_BUTTON_SIZE = 36;
 
 function sameAllergies(a: UserAllergies, b: UserAllergies): boolean {
   return (
@@ -119,92 +103,48 @@ export function AllergiesScreen({ navigation }: AllergiesScreenProps) {
     }
   };
 
-  const styles = StyleSheet.create({
-    flex: { flex: 1 },
-    root: { flex: 1, backgroundColor: colors.background.primary },
-    scrollContent: {
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    backButton: {
-      width: BACK_BUTTON_SIZE,
-      height: BACK_BUTTON_SIZE,
-      borderRadius: 10,
-      backgroundColor: colors.overlay.plum[6],
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[12],
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    title: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontWeight: fontWeights.bold,
-      fontSize: fontSizes.lg,
-    },
-    subtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-    },
-    footer: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      gap: spacing.sm,
-    },
-    error: {
-      color: colors.feedback.error,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-  });
-
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
-      <View style={styles.root} testID="allergies-screen">
-        <AuroraBackground intensity="reduced" />
+      <View style={[styles.root, { backgroundColor: colors.background.primary }]} testID="allergies-screen">
+        <ScreenGlow />
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + spacing.lg }]}
+          contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + surface.screen.topGap }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           style={styles.flex}
         >
-          <View style={styles.header}>
-            <Pressable
-              accessibilityLabel={t('common.actions.back')}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => { navigation.goBack(); }}
-              style={styles.backButton}
-            >
-              <Ionicons color={colors.text.primary} name="arrow-back" size={18} />
-            </Pressable>
-            <Text accessibilityRole="header" style={styles.title}>
-              {t('allergies.profile.screenTitle')}
-            </Text>
-          </View>
+          <ScreenTitle
+            title={t('allergies.profile.screenTitle')}
+            subtitle={t('allergies.picker.subtitle')}
+            back={{ label: t('navigation.me'), accessibilityLabel: t('common.actions.back'), onPress: () => { navigation.goBack(); } }}
+          />
 
-          <Text style={styles.subtitle}>{t('allergies.picker.subtitle')}</Text>
-
-          <AllergiesPicker value={draft} onChange={setDraft} disabled={isSaving} />
+          <AllergiesPicker value={draft} onChange={setDraft} disabled={isSaving} appearance="surface" />
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}>
-          {formError ? <Text style={styles.error} accessibilityRole="alert">{formError}</Text> : null}
-          <AuthButton
+          {formError ? (
+            <Text style={[styles.error, { color: colors.surface.tones.red.fg }]} accessibilityRole="alert">
+              {formError}
+            </Text>
+          ) : null}
+          <PrimaryButton
+            label={t('allergies.profile.save')}
             onPress={() => { void handleSave(); }}
             disabled={!hasChanges || isSaving}
             loading={isSaving}
             testID="allergies-save"
-          >
-            {t('allergies.profile.save')}
-          </AuthButton>
+          />
         </View>
       </View>
     </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  root: { flex: 1 },
+  scrollContent: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing['4xl'], gap: spacing.lg },
+  footer: { paddingHorizontal: surface.screen.paddingX, paddingTop: spacing.md, gap: spacing.sm },
+  error: { fontFamily: fonts.body, fontSize: fontSizes.sm },
+});

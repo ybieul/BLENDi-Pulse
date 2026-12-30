@@ -31,7 +31,10 @@ export interface ToneToken {
   fg: string;
 }
 
-export type SurfaceToneKey = 'blue' | 'water' | 'amber' | 'green' | 'pink' | 'plum';
+export type SurfaceToneKey = 'blue' | 'water' | 'amber' | 'green' | 'pink' | 'plum' | 'red';
+
+/** Faixas das conquistas (CP-R2): a medalha ganha a cor da faixa mais alta conquistada. */
+export type SurfaceMedalTier = 'bronze' | 'silver' | 'gold';
 
 export interface SurfacePalette {
   // ── Superfícies ──
@@ -89,6 +92,8 @@ export interface SurfacePalette {
   /** Botão principal (degradê) e o texto dele. */
   primary: GradientToken;
   primaryText: string;
+  /** CP-R2 — botão de ação destrutiva (Excluir conta), com o mesmo texto do principal. */
+  danger: GradientToken;
   /** Quadrado de ícone sobre o botão principal / hero. */
   onPrimarySquare: string;
   onPrimaryTextSecondary: string;
@@ -152,9 +157,33 @@ export interface SurfacePalette {
   tabInactive: string;
   /** Anel em volta do "+" (a cor do fundo, para "recortar" a barra). */
   tabCenterRing: string;
+  // ── CP-R2 · Perfil ──
+  /** Quadro dos números do hero (dias seguidos, blends, XP). */
+  heroStatBg: string;
+  /** Anel do nível em volta da foto (sobre o hero). */
+  levelRing: GradientToken;
+  /** Medalha conquistada: degradê por faixa, ícone e brilho. */
+  medal: Record<SurfaceMedalTier, GradientToken>;
+  medalIcon: string;
+  medalGlow: Record<SurfaceMedalTier, string>;
+  /** Interruptor (Notificações): trilho ligado/desligado e o botão. */
+  switchOn: string;
+  switchOff: string;
+  switchThumb: string;
+  // ── CP-R2 · Pantry ──
+  /** Etiqueta escura sobre a foto ("Foto da geladeira"); texto em photoChipText. */
+  photoLabel: string;
+  /** Etiqueta clara sobre a foto ("Tirar outra"). */
+  photoAction: string;
+  photoActionText: string;
+  // ── CP-R2 · Blend ──
+  /** Anel do timer (degradê) e o brilho atrás dele. */
+  timerRing: GradientToken;
+  timerGlow: RadialGlowToken;
 }
 
 const PRIMARY: GradientToken = { colors: ['#ab55a3', '#8e4088'] };
+const DANGER: GradientToken = { colors: ['#d92d20', '#b42318'] };
 const HERO_RING: GradientToken = { colors: ['#f0a8e8', '#9a4893'] };
 const LEVEL_BAR: GradientToken = { colors: ['#9a4893', '#f0a8e8'] };
 const AVATAR: GradientToken = { colors: ['#c86bbf', '#6e2f69'] };
@@ -179,6 +208,7 @@ const shared = {
   heroGoalReached: '#bbf7d0',
   heroOver: '#fde68a',
   primary: PRIMARY,
+  danger: DANGER,
   primaryText: '#ffffff',
   onPrimarySquare: 'rgba(255,255,255,0.18)',
   onPrimaryTextSecondary: '#fbeef9',
@@ -213,6 +243,24 @@ const shared = {
   recipeDrink: 'rgba(255,236,200,0.85)',
   carouselDotOn: '#c86bbf',
   warningIcon: '#f59e0b',
+  // CP-R2
+  heroStatBg: 'rgba(18,6,16,0.22)',
+  levelRing: { colors: ['#fff0d6', '#ffe3b0'] },
+  medal: {
+    bronze: { colors: ['#f6c2ef', '#c86bbf'] },
+    silver: { colors: ['#d3e9ff', '#7fb8f5'] },
+    gold: { colors: ['#ffd08a', '#f59e0b'] },
+  },
+  medalIcon: '#2b1429',
+  medalGlow: {
+    bronze: 'rgba(240,168,232,0.35)',
+    silver: 'rgba(127,184,245,0.35)',
+    gold: 'rgba(245,158,11,0.4)',
+  },
+  switchThumb: '#ffffff',
+  photoLabel: 'rgba(18,6,16,0.72)',
+  photoAction: 'rgba(255,255,255,0.88)',
+  photoActionText: '#2b1429',
 } as const;
 
 export const darkSurface: SurfacePalette = {
@@ -259,6 +307,7 @@ export const darkSurface: SurfacePalette = {
     green: { bg: 'rgba(127,224,166,0.18)', fg: '#4cc483' },
     pink: { bg: 'rgba(240,168,232,0.18)', fg: '#f0a8e8' },
     plum: { bg: 'rgba(240,168,232,0.14)', fg: '#f6c2ef' },
+    red: { bg: 'rgba(239,68,68,0.16)', fg: '#ff9b9b' },
   },
   tabBar: 'rgba(36,16,34,0.96)',
   tabBorder: 'rgba(255,255,255,0.07)',
@@ -266,6 +315,10 @@ export const darkSurface: SurfacePalette = {
   tabActiveFill: 'rgba(200,107,191,0.25)',
   tabInactive: '#bfa3bc',
   tabCenterRing: '#2b1429',
+  switchOn: '#ab55a3',
+  switchOff: 'rgba(255,255,255,0.22)',
+  timerRing: { colors: ['#f0a8e8', '#c86bbf'] },
+  timerGlow: { color: '#f0a8e8', opacity: 0.3 },
 };
 
 export const lightSurface: SurfacePalette = {
@@ -312,6 +365,7 @@ export const lightSurface: SurfacePalette = {
     green: { bg: 'rgba(127,224,166,0.22)', fg: '#16723c' },
     pink: { bg: 'rgba(240,168,232,0.22)', fg: '#9a4893' },
     plum: { bg: 'rgba(154,72,147,0.1)', fg: '#7d3577' },
+    red: { bg: 'rgba(239,68,68,0.12)', fg: '#b42318' },
   },
   tabBar: 'rgba(255,255,255,0.97)',
   tabBorder: 'rgba(43,20,41,0.06)',
@@ -319,6 +373,10 @@ export const lightSurface: SurfacePalette = {
   tabActiveFill: 'rgba(200,107,191,0.25)',
   tabInactive: '#7a5c76',
   tabCenterRing: '#ffffff',
+  switchOn: '#9a4893',
+  switchOff: 'rgba(43,20,41,0.22)',
+  timerRing: { colors: ['#c86bbf', '#8e4088'] },
+  timerGlow: { color: '#f0a8e8', opacity: 0.22 },
 };
 
 /**
@@ -381,6 +439,9 @@ export const surface = {
     dashedRadius: 14,
     addHeight: 50,
     addRadius: 16,
+    /** CP-R2 — botões grandes do Blend (Pulsar / Parar). */
+    tallHeight: 58,
+    tallRadius: 20,
   },
   /** Quadrado de ícone: lado, raio e tamanho do ícone. */
   square: {
@@ -404,7 +465,8 @@ export const surface = {
   /** Streak: abaixo de 7 dias a chama fica mais apagada; 30+ gira (estágio lendário). */
   streak: { earlyOpacity: 0.5, steadyDays: 7, legendaryDays: 30 },
   protocol: { width: 148, height: 150, radius: 22, square: 36, squareRadius: 12, deco: 96, decoOffset: 26 },
-  recipe: { photoHeight: 150, radius: 26, dot: 6, dotActive: 18, glassWidth: 86, glassHeight: 118, glassTop: 22, drinkTop: 60, glassRadius: 14, glassBottomRadius: 30, drinkRadius: 4 },
+  /** Card da receita do dia (Home). A faixa e o copo ficam em recipeArt.lg. */
+  recipe: { radius: 26, dot: 6, dotActive: 18 },
   capsule: { height: 34 },
   /** Copos da água no Diário (cada um = 1/drops da meta) e o gráfico de 7 dias. */
   water: { drops: 10, dropHeight: 36, dropRadius: 12, chartHeight: 44, chartBarWidth: 12, chartBarRadius: 4 },
@@ -412,8 +474,119 @@ export const surface = {
   editor: { timeWidth: 118, optionHeight: 52, optionAltWidth: 70 },
   tabBar: { center: 62, centerIcon: 26, centerLift: 30, centerRing: 5, icon: 24, labelGap: 4 },
   bottomBar: { paddingTop: 16, paddingBottom: 34 },
+  // ── CP-R2 ──
+  /** Hero do Perfil: anel do nível em volta da foto e o nome. */
+  profile: { ring: 86, ringStroke: 5, photo: 70, nameSize: 24, nameLineHeight: 29, nameLetterSpacing: -0.4, initialsScale: 0.35, initialsMinSize: 14, initialsLineHeight: 1.1, cameraBadge: 26 },
+  /** Linha de ajuste (Perfil): altura e quadro do ícone. */
+  setting: { minHeight: 56 },
+  /** Medalha de conquista. */
+  medal: { size: 52, radius: 18, width: 64 },
+  /** Linha com check (lista do Pantry). */
+  check: { size: 24, radius: 8, rowMinHeight: 50, confidenceDot: 6 },
+  /** Chat do Pulse AI: balões, avatar da IA, card da receita e campo. */
+  chat: {
+    bubbleRadius: 20,
+    bubbleTail: 6,
+    bubbleMaxWidth: '82%',
+    cardRadius: 22,
+    gap: 10,
+    inputHeight: 48,
+    inputRadius: 16,
+    inputMaxHeight: 120,
+    /** Campo travado (carregando / limite) e sem internet (mesmos valores de antes). */
+    inputDisabledOpacity: 0.72,
+    inputOfflineOpacity: 0.5,
+    /** Logo das boas-vindas e selo de contagem dos favoritos (mesmas medidas de antes). */
+    welcomeLogo: 64,
+    countBadge: 16,
+    countBadgeInset: 4,
+    countBadgeFont: 10,
+    countBadgeFontOverflow: 8,
+    /** Acima disto o selo mostra "9+". */
+    countBadgeMax: 9,
+  },
+  /** Ilustração do copo (sem foto): faixa, copo e bebida, em três tamanhos. */
+  recipeArt: {
+    lg: { band: 150, glassWidth: 86, glassHeight: 118, glassTop: 22, drinkTop: 60, glassRadius: 14, bottomRadius: 30, drinkRadius: 4 },
+    md: { band: 110, glassWidth: 64, glassHeight: 92, glassTop: 14, drinkTop: 44, glassRadius: 12, bottomRadius: 24, drinkRadius: 4 },
+    sm: { band: 72, glassWidth: 40, glassHeight: 58, glassTop: 8, drinkTop: 28, glassRadius: 8, bottomRadius: 16, drinkRadius: 3 },
+  },
+  /** Moldura da foto (Pantry): altura, raio e recuo das etiquetas. */
+  photoFrame: { height: 170, radius: 24, inset: 12, chipMaxWidth: '46%' },
+  /** CP-R2 — Pantry Scanner: overlay da câmera (sempre escuro; mesmas medidas de
+   *  antes), campo do pedido e logo da espera. */
+  pantry: {
+    captureButton: 72,
+    captureBorder: 2,
+    captureIcon: 32,
+    galleryIcon: 28,
+    scansPillPaddingY: 6,
+    renewsShadowY: 1,
+    renewsShadowRadius: 3,
+    requestMinHeight: 72,
+    waitLogo: 64,
+    /** PantryCamera: anel do foco e aviso de câmera indisponível. */
+    focusRing: 72,
+    focusRingBorder: 1.5,
+    noticeMaxWidth: '86%',
+    noticeLineHeight: 20,
+  },
+  /** Anel do timer do Blend e os pontos de passo. */
+  timer: { size: 260, stroke: 18, glowScale: 0.86, digits: 52, digitsLineHeight: 58, label: 15, dotWidth: 28, dotHeight: 6, doneIconRatio: 0.28 },
+  /** CP-R2 — Blend: ingrediente da receita ativa (quadrinho) e os botões grandes. */
+  blend: { ingredientCard: 80, ingredientRadius: 12, durationMinWidth: 88, pulseMinWidth: 160, star: 36, stars: 5, starGap: 12 },
+  /** CP-R2 — seletor de alergias: valores do desenho de antes (onboarding),
+   *  agora por token para o arquivo entrar na guarda sem mudar o visual. */
+  allergyPicker: { chipGap: 6, icon: 18, lineHeight: 18, addDisabledOpacity: 0.5 },
+  /** CP-R2 — card da receita (Pulse AI e Pantry): linhas falsas da prévia
+   *  bloqueada, desfoque e o círculo do cadeado (mesmos valores de antes). */
+  recipeCard: { placeholderLine: 10, blurIntensity: 18, lockCircle: 36, heartScale: 1.3 },
+  /** CP-R2 — contador de mensagens grátis do Pulse AI e o skeleton da resposta. */
+  usage: { dot: 8 },
+  chatSkeleton: { cardMinHeight: 220, titleLine: 18, line: 13, pill: 28, pillWidth: 60, pillWidthWide: 72 },
+  /** CP-R2 — esqueleto das linhas do Histórico do Pulse AI (mesmas medidas de antes). */
+  historySkeleton: { titleWidth: '60%', metaWidth: '30%', countWidth: 18, titleLine: 15, metaLine: 11, rows: 3 },
+  /** CP-R2 — folhas com campo (editar ajuste, excluir conta): altura máxima
+   *  como fração da janela, para o teclado (mesmo valor de antes). */
+  formSheet: { maxHeightRatio: 0.86 },
+  /** CP-R2 — folha do nível (Home e Perfil): número grande e a barra. */
+  levelSheet: { number: 52, numberLineHeight: 58, numberLetterSpacing: -3, barHeight: 8 },
+  /** CP-R2 — folha da conquista: medalha grande e a barra até a próxima faixa. */
+  badgeSheet: { medal: 72, barHeight: 4, stageIcon: 18 },
+  /** CP-R2 — comemoração de nível: cartão, número, partículas (mesmos valores de antes). */
+  levelUp: {
+    cardWidth: 280,
+    padding: 32,
+    radius: 24,
+    border: 1.5,
+    closeSize: 28,
+    closeInset: 12,
+    closeIcon: 20,
+    closeHitSlop: 10,
+    number: 64,
+    numberLetterSpacing: -4,
+    name: 20,
+    title: 16,
+    titleOpacity: 0.92,
+    titleGap: 4,
+    nameGap: 8,
+    shareGap: 18,
+    shareFont: 14,
+    sharePaddingY: 6,
+    sharePaddingX: 4,
+    particle: 8,
+    particleCount: 15,
+    particleDistanceY: -120,
+    particleDistanceX: 80,
+    particleEndScale: 0.3,
+    popScale: 1.05,
+    layer: 1000,
+  },
   motion: {
     fadeMs: 300,
+    /** CP-R2 — vazio dos Favoritos: aparece crescendo (mesmos valores de antes). */
+    emptyEntryMs: 400,
+    emptyEntryScale: 0.95,
     levelBarMs: 400,
     pressScale: 0.97,
     /** "+ água": o "+250 ml" sobe e some; a gota pulsa. */
@@ -433,11 +606,81 @@ export const surface = {
     /** Linha apagada deslizando para fora (Diário). */
     swipeOutMs: 160,
     swipeOutDistance: 600,
+    /** CP-R2 — anel do timer anda até o segundo novo; o número pulsa a cada segundo. */
+    timerRingMs: 220,
+    timerPulseMs: 100,
+    timerPulseScale: 1.05,
+    /** Fim do timer: o ✓ cresce, passa um pouco e assenta (mesmos valores de antes). */
+    timerDoneScale: 1.2,
+    timerDoneSpringUp: { stiffness: 260, damping: 14, mass: 0.65 },
+    timerDoneSpringDown: { stiffness: 320, damping: 18, mass: 0.6 },
+    /** Cabeçalho da receita no Blend: entra subindo (mesmos valores de antes). */
+    recipeHeaderEntryMs: 300,
+    recipeHeaderEntryDistance: 16,
+    /** Lembrete de limpeza: entra subindo, sai descendo e some sozinho (mesmos valores de antes). */
+    reminderEntryMs: 400,
+    reminderExitMs: 220,
+    reminderFadeMs: 300,
+    reminderDistance: 16,
+    /** CP-R2 — mensagem do chat entra subindo. */
+    chatEntryMs: 300,
+    chatEntryDistance: 12,
+    /** "Está demorando mais" no Pulse AI: espera e entrada (mesmos valores de antes). */
+    takingLongerAfterSeconds: 8,
+    takingLongerFadeMs: 300,
+    countBadgeBounciness: 12,
+    /** PantryCamera: o anel do foco aparece, encolhe e some (mesmos valores de antes). */
+    cameraFocusScale: 1.2,
+    cameraFocusShrinkMs: 200,
+    cameraFocusInMs: 80,
+    cameraFocusHoldMs: 700,
+    cameraFocusOutMs: 250,
+    /** Campo do chat: a seta de enviar cresce ao digitar; o exemplo do campo troca. */
+    /** Card da receita: o coração pula ao favoritar; o cartão de compartilhar espera montar. */
+    heartSpringUp: { stiffness: 360, damping: 18, mass: 0.35 },
+    heartSpringDown: { stiffness: 320, damping: 20, mass: 0.4 },
+    recipeShareDelayMs: 240,
+    /** Contador do Pulse AI: o ponto gasto aparece e assenta. */
+    usageDotMs: 220,
+    usageDotFadeStart: 0.45,
+    usageDotScaleStart: 0.84,
+    usageDotSpring: { stiffness: 320, damping: 22, mass: 0.5 },
+    sendIconMs: 150,
+    sendIconScaleStart: 0.8,
+    placeholderCycleMs: 4000,
+    /** CP-R2 — folhas de baixo para cima com animação própria (Perfil e nível):
+     *  véu entra/sai, folha sobe com mola e desce. Os mesmos valores de antes. */
+    sheetInMs: 220,
+    sheetOutMs: 180,
+    sheetSlideOutMs: 220,
+    sheetSpring: { stiffness: 220, damping: 26, mass: 0.9 },
+    /** Avaliação do blend: a estrela tocada pula (mesmos valores de antes). */
+    starScale: 1.3,
+    starSpringUp: { stiffness: 300, damping: 12, mass: 0.45 },
+    starSpringDown: { stiffness: 320, damping: 18, mass: 0.5 },
+    /** Barra do nível (folha do nível) e da próxima faixa (folha da conquista). */
+    levelSheetBarMs: 600,
+    badgeSheetBarMs: 320,
+    /** Comemoração de nível: o cartão salta e assenta; as partículas se espalham. */
+    levelUpPopSpring: { tension: 100, friction: 8 },
+    levelUpSettleSpring: { tension: 120, friction: 12 },
+    levelUpSettleDelayMs: 100,
+    levelUpParticleDelayMs: 150,
+    levelUpParticleMs: 1200,
+    levelUpParticleStaggerMs: 30,
+    levelUpShareDelayMs: 300,
   },
 } as const;
 
 /** Sombras com cor (iOS: shadow*; Android: elevation). */
 export const surfaceShadows = {
+  /** CP-R2 — cartão da comemoração de nível (mesma sombra de antes). */
+  levelUp: {
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    elevation: 14,
+  },
   /** Botão com degradê (câmera da geladeira). */
   glowButton: {
     shadowColor: '#9a4893',
@@ -460,6 +703,13 @@ export const surfaceShadows = {
     shadowOpacity: 1,
     shadowRadius: 12,
     elevation: 1,
+  },
+  /** CP-R2 — brilho da medalha conquistada (a cor vem do tema: medalGlow). */
+  medal: {
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 1,
+    shadowRadius: 14,
+    elevation: 4,
   },
   /** Folha de baixo para cima. */
   sheet: {

@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { describe, it } from 'node:test';
+import * as ts from 'typescript';
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const MOBILE = 'apps/mobile/src';
@@ -70,6 +71,67 @@ export const REDESIGN_SCREEN_FILES: string[] = [
   // ── Rodada 1 · ajustes (componentes compartilhados que passaram a usar o kit) ──
   `${MOBILE}/components/ui/InfoButton.tsx`,
   `${MOBILE}/components/home/homeDayInfo.tsx`,
+  // ── Rodada 2 · Fase 1 (Perfil, folhas e telas ligadas) ──
+  `${MOBILE}/screens/MeScreen.tsx`,
+  `${MOBILE}/features/me/meProfile.ts`,
+  `${MOBILE}/features/me/badgeIcons.ts`,
+  `${MOBILE}/features/me/useProfilePhotoActions.ts`,
+  `${MOBILE}/features/me/useSettingEdit.ts`,
+  `${MOBILE}/features/me/useWeeklyShare.ts`,
+  `${MOBILE}/features/me/sections/ProfileHeroSection.tsx`,
+  `${MOBILE}/features/me/sections/ProgressSections.tsx`,
+  `${MOBILE}/features/me/sections/PlanSections.tsx`,
+  `${MOBILE}/features/me/sections/SettingsSections.tsx`,
+  `${MOBILE}/components/me/SettingRow.tsx`,
+  `${MOBILE}/components/me/EditSettingSheet.tsx`,
+  `${MOBILE}/components/me/BadgeDetailSheet.tsx`,
+  `${MOBILE}/components/me/DeleteAccountSheet.tsx`,
+  `${MOBILE}/components/gamification/LevelDetailSheet.tsx`,
+  `${MOBILE}/components/gamification/LevelUpCelebration.tsx`,
+  `${MOBILE}/components/profile/ProfilePhoto.tsx`,
+  `${MOBILE}/components/allergies/AllergiesPicker.tsx`,
+  `${MOBILE}/screens/ProfileNameScreen.tsx`,
+  `${MOBILE}/screens/AllergiesScreen.tsx`,
+  `${MOBILE}/screens/ManageStackScreen.tsx`,
+  // ── Rodada 2 · Fase 2 (Pulse AI e Pantry) ──
+  `${MOBILE}/components/pulseAi/PulseAITabBar.tsx`,
+  `${MOBILE}/components/pulseAi/ChatMessage.tsx`,
+  `${MOBILE}/components/pulseAi/ChatInput.tsx`,
+  `${MOBILE}/components/pulseAi/RecipeCard.tsx`,
+  `${MOBILE}/components/pulseAi/UsageIndicator.tsx`,
+  `${MOBILE}/components/pulseAi/ChatMessageSkeleton.tsx`,
+  `${MOBILE}/components/pulseAi/HowToUseSheet.tsx`,
+  `${MOBILE}/components/pulseAi/AgeConfirmationSheet.tsx`,
+  `${MOBILE}/components/allergies/AllergyConfirmationSheet.tsx`,
+  `${MOBILE}/components/favorites/FavoriteCard.tsx`,
+  `${MOBILE}/components/pantryScanner/PantryHowToUseSheet.tsx`,
+  `${MOBILE}/components/pantryScanner/IngredientCheckItem.tsx`,
+  `${MOBILE}/components/pantryScanner/PantryCamera.tsx`,
+  `${MOBILE}/screens/PulseAIScreen.tsx`,
+  `${MOBILE}/screens/ConversationHistoryScreen.tsx`,
+  `${MOBILE}/screens/FavoritesListScreen.tsx`,
+  `${MOBILE}/screens/PantryScannerScreen.tsx`,
+  // ── Rodada 2 · Fase 3 (Blend) ──
+  `${MOBILE}/screens/BlendScreen.tsx`,
+  `${MOBILE}/components/blend/TimerCircle.tsx`,
+  `${MOBILE}/components/blend/TimerControls.tsx`,
+  `${MOBILE}/components/blend/StepModeView.tsx`,
+  `${MOBILE}/components/blend/ActiveRecipeHeader.tsx`,
+  `${MOBILE}/components/blend/RatingBottomSheet.tsx`,
+  `${MOBILE}/components/blend/CleaningReminder.tsx`,
+  // ── Rodada 2 · Fase 4 (telas vizinhas da dieta) ──
+  `${MOBILE}/features/diet/screens/DietTargetsScreen.tsx`,
+  `${MOBILE}/features/diet/screens/DietDayTypesScreen.tsx`,
+  `${MOBILE}/features/diet/screens/SavedMealEditorScreen.tsx`,
+  `${MOBILE}/features/diet/screens/DietMealPreviewScreen.tsx`,
+  `${MOBILE}/features/diet/screens/DietDeviationScreen.tsx`,
+  `${MOBILE}/features/diet/screens/SavedMealsScreen.tsx`,
+  `${MOBILE}/features/diet/screens/UserFoodsScreen.tsx`,
+  `${MOBILE}/features/diet/screens/FoodPickerScreen.tsx`,
+  `${MOBILE}/features/diet/screens/UserFoodFormScreen.tsx`,
+  `${MOBILE}/features/diet/components/UserFoodListParts.tsx`,
+  `${MOBILE}/features/diet/components/ProLockBadge.tsx`,
+  `${MOBILE}/features/diet/components/DietQuotaLine.tsx`,
 ];
 
 /** O mapa de ícones é o único lugar que importa a biblioteca de ícones. */
@@ -143,6 +205,73 @@ function importsKit(path: string, source: string): boolean {
   });
 }
 const allFiles = () => [...kitFiles(), ...REDESIGN_SCREEN_FILES];
+
+// ── CP-R2 (ajustes) — botão só com ícone precisa de rótulo ──────────────────
+// Pela árvore do TypeScript (não por texto): um Pressable/Touchable* cujo
+// conteúdo é só um AppIcon — direto, dentro de um único invólucro (View,
+// Animated.View…) ou num condicional em que os dois lados são AppIcon — tem de
+// trazer accessibilityLabel não vazio. Espalhar props ({...rest}) não conta
+// como rótulo: o leitor de tela precisa dele escrito no botão.
+const TOUCHABLE = /^(?:Pressable|TouchableOpacity|TouchableHighlight|TouchableWithoutFeedback)$/;
+const ICON_TAG = 'AppIcon';
+
+type JsxNode = ts.JsxElement | ts.JsxSelfClosingElement;
+
+function tagOf(node: JsxNode): string {
+  const tag = ts.isJsxElement(node) ? node.openingElement.tagName : node.tagName;
+  return tag.getText();
+}
+
+function meaningfulChildren(node: ts.JsxElement): ts.JsxChild[] {
+  return node.children.filter(child => {
+    if (ts.isJsxText(child)) return child.getText().trim() !== '';
+    if (ts.isJsxExpression(child)) return child.expression !== undefined;
+    return true;
+  });
+}
+
+function isOnlyIcon(node: ts.Node): boolean {
+  if (ts.isParenthesizedExpression(node)) return isOnlyIcon(node.expression);
+  if (ts.isJsxExpression(node)) return node.expression !== undefined && isOnlyIcon(node.expression);
+  if (ts.isConditionalExpression(node)) return isOnlyIcon(node.whenTrue) && isOnlyIcon(node.whenFalse);
+  if (ts.isJsxSelfClosingElement(node)) return tagOf(node) === ICON_TAG;
+  if (ts.isJsxElement(node)) {
+    if (tagOf(node) === ICON_TAG) return true;
+    const children = meaningfulChildren(node);
+    return children.length === 1 && isOnlyIcon(children[0] as ts.Node);
+  }
+  return false;
+}
+
+function hasLabel(node: JsxNode): boolean {
+  const attributes = (ts.isJsxElement(node) ? node.openingElement : node).attributes.properties;
+  return attributes.some(attribute => {
+    if (!ts.isJsxAttribute(attribute) || attribute.name.getText() !== 'accessibilityLabel') return false;
+    const value = attribute.initializer;
+    if (value === undefined) return false;
+    if (ts.isStringLiteral(value)) return value.text.trim() !== '';
+    return ts.isJsxExpression(value) && value.expression !== undefined;
+  });
+}
+
+/** Botões só com ícone e sem rótulo, como `arquivo:linha <Tag>`. */
+function iconOnlyWithoutLabel(path: string, source: string): string[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxElement(node) && TOUCHABLE.test(tagOf(node))) {
+      const children = meaningfulChildren(node);
+      if (children.length === 1 && isOnlyIcon(children[0] as ts.Node) && !hasLabel(node)) {
+        const { line } = file.getLineAndCharacterOfPosition(node.getStart());
+        found.push(`${path}:${line + 1} <${tagOf(node)}>`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
 
 describe('CP-R1 — guarda do redesign', () => {
   it('a lista aponta para arquivos que existem, sem repetição', () => {
@@ -225,6 +354,28 @@ describe('CP-R1 — guarda do redesign', () => {
       const keyNames = FONT_KEY_NAME.test(code) ? [`${path}: nome de chave`] : [];
       return [...keyNames, ...weightWithoutFamily(code).map(block => `${path}: ${block}`)];
     });
+    assert.deepEqual(found, []);
+  });
+});
+
+describe('CP-R2 — guarda do redesign: acessibilidade', () => {
+  it('a regra pega botão só com ícone sem rótulo (e só ele)', () => {
+    const sample = [
+      '<Pressable onPress={a}><AppIcon name="close" /></Pressable>',
+      '<TouchableOpacity onPress={a}>\n  <View style={s.c}>\n    <AppIcon name="close" />\n  </View>\n</TouchableOpacity>',
+      '<Pressable onPress={a}>{on ? <AppIcon name="heart" /> : <AppIcon name="heartOutline" />}</Pressable>',
+      '<Pressable onPress={a} accessibilityLabel="">< AppIcon name="close" /></Pressable>',
+      '<Pressable onPress={a} {...rest}><AppIcon name="close" /></Pressable>',
+      '<Pressable onPress={a} accessibilityLabel={t(\'common.close\')}><AppIcon name="close" /></Pressable>',
+      '<Pressable onPress={a}><AppIcon name="close" /><Text>{t(\'x\')}</Text></Pressable>',
+      '<Pressable onPress={a}><Text>{t(\'x\')}</Text></Pressable>',
+    ].map(code => `const x = (${code});`);
+    const flagged = sample.map((code, index) => iconOnlyWithoutLabel(`amostra${index}.tsx`, code).length);
+    assert.deepEqual(flagged, [1, 1, 1, 1, 1, 0, 0, 0]);
+  });
+
+  it('nos arquivos listados, Pressable/Touchable só com AppIcon tem accessibilityLabel', () => {
+    const found = allFiles().flatMap(path => iconOnlyWithoutLabel(path, read(path)));
     assert.deepEqual(found, []);
   });
 });

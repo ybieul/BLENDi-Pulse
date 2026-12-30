@@ -1,28 +1,29 @@
 // apps/mobile/src/screens/FavoritesListScreen.tsx
 // CP1.7 — Lista de receitas favoritas do usuário.
+// CP-R2 — no kit: título com voltar, FavoriteCard com o copo, vazio e erro
+// com as peças do redesign. Mesma lista, mesma remoção otimista.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   LayoutAnimation,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   UIManager,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { FlashList } from '@shopify/flash-list';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FavoriteItem, PulseAiRecipe } from '@blendi/shared';
-import { colors, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { fontWeights, fonts, spacing, surface } from '@blendi/shared';
 
 import { FavoriteCard } from '../components/favorites/FavoriteCard';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
-import { AuthButton, RecipeCardSkeleton } from '../components/ui';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
+import { IconSquare, PrimaryButton, ScreenTitle, SecondaryButton } from '../components/surface';
+import { RecipeCardSkeleton } from '../components/ui';
 import { StaleDataIndicator } from '../components/ui/StaleDataIndicator';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
@@ -36,10 +37,6 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 }
 
 type Props = NativeStackScreenProps<PulseAIStackParamList, 'Favorites'>;
-
-const EMPTY_ICON_COLOR = colors.overlay.pulse[35];
-const EMPTY_ICON_SIZE = 64;
-const ERROR_ICON_SIZE = 40;
 
 function favoriteItemToRecipe(item: FavoriteItem): PulseAiRecipe {
   return {
@@ -60,7 +57,6 @@ function favoriteItemToRecipe(item: FavoriteItem): PulseAiRecipe {
 
 export function FavoritesListScreen({ navigation }: Props) {
   const colors = useColors();
-  const ERROR_ICON_COLOR = colors.overlay.plum[50];
 
   const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();
@@ -77,22 +73,22 @@ export function FavoritesListScreen({ navigation }: Props) {
   );
 
   const emptyOpacity = useRef(new Animated.Value(0)).current;
-  const emptyScale = useRef(new Animated.Value(0.95)).current;
+  const emptyScale = useRef(new Animated.Value(surface.motion.emptyEntryScale)).current;
 
   useEffect(() => {
     if (!isLoading && !isError && displayedFavorites.length === 0) {
       emptyOpacity.setValue(0);
-      emptyScale.setValue(0.95);
+      emptyScale.setValue(surface.motion.emptyEntryScale);
 
       Animated.parallel([
         Animated.timing(emptyOpacity, {
           toValue: 1,
-          duration: 400,
+          duration: surface.motion.emptyEntryMs,
           useNativeDriver: true,
         }),
         Animated.timing(emptyScale, {
           toValue: 1,
-          duration: 400,
+          duration: surface.motion.emptyEntryMs,
           useNativeDriver: true,
         }),
       ]).start();
@@ -150,101 +146,6 @@ export function FavoritesListScreen({ navigation }: Props) {
     }
   }, [refetch]);
 
-  const styles = StyleSheet.create({
-    screen: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.lg,
-    },
-    headerButton: {
-      width: 44,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerSpacer: {
-      width: 44,
-      height: 44,
-    },
-    headerTitleBlock: {
-      position: 'relative',
-      minWidth: 120,
-      minHeight: 34,
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-    },
-    headerTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 18,
-      fontWeight: fontWeights.bold,
-    },
-    staleIndicatorAnchor: {
-      position: 'relative',
-      width: '100%',
-      minHeight: 12,
-      marginTop: spacing.xs,
-    },
-    skeletonList: {
-      paddingHorizontal: 16,
-      paddingTop: 12,
-      gap: 12,
-    },
-    centeredContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.lg,
-      paddingHorizontal: spacing['2xl'],
-    },
-    errorText: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      textAlign: 'center',
-    },
-    retryButton: {
-      width: 160,
-      height: 44,
-    },
-    emptyTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    emptySubtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      opacity: 0.6,
-      textAlign: 'center',
-      lineHeight: 20,
-    },
-    discoverButton: {
-      width: 200,
-      height: 44,
-    },
-    list: {
-      flex: 1,
-    },
-    listContent: {
-      paddingHorizontal: 16,
-      paddingTop: 12,
-      paddingBottom: 24,
-    },
-    separator: {
-      height: 12,
-    },
-  });
-
   const renderContent = () => {
     if (isLoading) {
       return (
@@ -259,15 +160,11 @@ export function FavoritesListScreen({ navigation }: Props) {
     if (isError) {
       return (
         <View style={styles.centeredContainer}>
-          <Ionicons name="wifi-outline" size={ERROR_ICON_SIZE} color={ERROR_ICON_COLOR} />
-          <Text style={styles.errorText}>{t('common.states.error')}</Text>
-          <AuthButton
-            fullWidth={false}
-            onPress={() => void refetch()}
-            style={styles.retryButton}
-          >
-            {t('common.actions.retry')}
-          </AuthButton>
+          <IconSquare icon="offline" tone="red" size="xl" />
+          <Text style={[styles.bodyText, { color: colors.text.secondary }]} accessibilityRole="alert">
+            {t('common.states.error')}
+          </Text>
+          <SecondaryButton label={t('common.actions.retry')} icon="refresh" onPress={() => void refetch()} />
         </View>
       );
     }
@@ -280,16 +177,12 @@ export function FavoritesListScreen({ navigation }: Props) {
             { opacity: emptyOpacity, transform: [{ scale: emptyScale }] },
           ]}
         >
-          <Ionicons name="heart-outline" size={EMPTY_ICON_SIZE} color={EMPTY_ICON_COLOR} />
-          <Text style={styles.emptyTitle}>{t('favorites.emptyTitle')}</Text>
-          <Text style={styles.emptySubtitle}>{t('favorites.emptySubtitle')}</Text>
-          <AuthButton
-            fullWidth={false}
-            onPress={() => navigation.goBack()}
-            style={styles.discoverButton}
-          >
-            {t('favorites.discoverRecipes')}
-          </AuthButton>
+          <IconSquare icon="heartOutline" tone="pink" size="xl" />
+          <Text style={[styles.emptyTitle, { color: colors.text.primary }]} accessibilityRole="header">
+            {t('favorites.emptyTitle')}
+          </Text>
+          <Text style={[styles.bodyText, { color: colors.text.secondary }]}>{t('favorites.emptySubtitle')}</Text>
+          <PrimaryButton label={t('favorites.discoverRecipes')} icon="pulseAi" onPress={() => navigation.goBack()} style={styles.discoverButton} />
         </Animated.View>
       );
     }
@@ -316,30 +209,60 @@ export function FavoritesListScreen({ navigation }: Props) {
   };
 
   return (
-    <View style={styles.screen}>
-      <AuroraBackground intensity="reduced" />
+    <View style={[styles.screen, { backgroundColor: colors.background.primary }]}>
+      <ScreenGlow />
 
-      <View style={[styles.header, { paddingTop: insets.top + spacing.lg }]}>
-        <Pressable
-          accessibilityLabel={t('common.actions.back')}
-          accessibilityRole="button"
-          onPress={() => navigation.goBack()}
-          style={styles.headerButton}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.text.primary} />
-        </Pressable>
-
-        <View style={styles.headerTitleBlock}>
-          <Text style={styles.headerTitle}>{t('favorites.title')}</Text>
-          <View style={styles.staleIndicatorAnchor}>
-            <StaleDataIndicator dataUpdatedAt={dataUpdatedAt} />
-          </View>
+      <View style={[styles.header, { paddingTop: insets.top + surface.screen.topGap }]}>
+        <ScreenTitle
+          title={t('favorites.title')}
+          back={{ label: t('navigation.pulseAI'), accessibilityLabel: t('common.actions.back'), onPress: () => navigation.goBack() }}
+        />
+        {/* O aviso "atualizado há N h" é absoluto (canto de baixo à direita). */}
+        <View style={styles.staleIndicatorAnchor}>
+          <StaleDataIndicator dataUpdatedAt={dataUpdatedAt} />
         </View>
-
-        <View style={styles.headerSpacer} />
       </View>
 
       {renderContent()}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing.md },
+  staleIndicatorAnchor: {
+    position: 'relative',
+    width: '100%',
+    minHeight: surface.type.captionLineHeight,
+  },
+  skeletonList: {
+    paddingHorizontal: surface.screen.paddingX,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
+  },
+  centeredContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: surface.screen.paddingX,
+    paddingBottom: surface.screen.bottomGap,
+  },
+  bodyText: { fontFamily: fonts.body, fontSize: surface.type.body, lineHeight: surface.type.bodyLineHeight, textAlign: 'center' },
+  emptyTitle: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  discoverButton: { alignSelf: 'stretch' },
+  list: { flex: 1 },
+  listContent: {
+    paddingHorizontal: surface.screen.paddingX,
+    paddingTop: spacing.lg,
+    paddingBottom: surface.screen.bottomGap,
+  },
+  separator: { height: spacing.lg },
+});

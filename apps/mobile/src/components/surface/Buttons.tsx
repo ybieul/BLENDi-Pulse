@@ -27,6 +27,7 @@ interface BaseButtonProps {
 }
 
 export function PrimaryButton({
+  tone = 'primary',
   label,
   onPress,
   icon,
@@ -36,7 +37,7 @@ export function PrimaryButton({
   loading,
   style,
   testID,
-}: BaseButtonProps) {
+}: BaseButtonProps & { /** 'danger': ação destrutiva (degradê vermelho). */ tone?: 'primary' | 'danger' }) {
   const { surface: palette } = useColors();
   const inactive = disabled || loading;
   return (
@@ -50,7 +51,7 @@ export function PrimaryButton({
       onPress={onPress}
       style={({ pressed }) => [styles.primaryShell, (pressed || inactive) && { opacity: inactive ? opacities.disabled : opacities.pressed }, style]}
     >
-      <LinearGradient colors={palette.primary.colors} start={GRADIENT_START} end={GRADIENT_END} style={styles.primary}>
+      <LinearGradient colors={palette[tone].colors} start={GRADIENT_START} end={GRADIENT_END} style={styles.primary}>
         {loading ? (
           <ActivityIndicator color={palette.primaryText} />
         ) : (

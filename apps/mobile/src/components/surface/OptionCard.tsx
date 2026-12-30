@@ -20,6 +20,8 @@ export interface OptionCardProps {
   children?: ReactNode;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** Padrão 'radio'. 'button' (com selecionado) para listas que já eram botões. */
+  role?: 'radio' | 'button';
   testID?: string;
 }
 
@@ -32,6 +34,7 @@ export function OptionCard({
   children,
   accessibilityLabel,
   accessibilityHint,
+  role = 'radio',
   testID,
 }: OptionCardProps) {
   const colors = useColors();
@@ -51,10 +54,10 @@ export function OptionCard({
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="radio"
+      accessibilityRole={role}
       accessibilityLabel={accessibilityLabel ?? (description ? `${title}. ${description}` : title)}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ checked: selected, selected, disabled }}
+      accessibilityState={role === 'radio' ? { checked: selected, selected, disabled } : { selected, disabled }}
       disabled={disabled}
       onPress={onPress}
       // Travada (sem internet, carregando): só as outras esmaecem; a marcada

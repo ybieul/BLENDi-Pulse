@@ -1,32 +1,17 @@
+// CP-R2 — Avaliação do blend com a aparência do kit (alça, título, cores do
+// tema). Mesma animação e o mesmo fluxo: tocar numa estrela avalia e fecha;
+// "Pular" fecha sem nota. As estrelas ganharam rótulo falado ("4 estrelas").
 import { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { colors as tokenColors, fontWeights, fonts, opacities, sizes, spacing, surface } from '@blendi/shared';
 
-import {
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { AppIcon, SheetHandle, sheetStyles } from '../surface';
 
-const SHEET_RADIUS = 24;
-const BACKDROP_COLOR = colors.overlay.black[30];
-const SUBTITLE_OPACITY = 0.6;
-const SKIP_OPACITY = 0.5;
-const STAR_GAP = 12;
-const STAR_SELECTED_COLOR = colors.rating.starFilled;
+const MOTION = surface.motion;
+const STAR_SELECTED_COLOR = tokenColors.rating.starFilled;
 
 export interface RatingBottomSheetProps {
   visible: boolean;
@@ -42,16 +27,14 @@ export function RatingBottomSheet({
   onSkip,
 }: RatingBottomSheetProps) {
   const colors = useColors();
-  const SHEET_BORDER_COLOR = colors.overlay.plum[10];
-  const HANDLE_COLOR = colors.overlay.plum[22];
-  const STAR_IDLE_COLOR = colors.overlay.plum[24];
+  const palette = colors.surface;
 
   const { t } = useAppTranslation();
   const { height } = useWindowDimensions();
 
   const translateY = useRef(new Animated.Value(height)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const starScales = useRef(Array.from({ length: 5 }, () => new Animated.Value(1))).current;
+  const starScales = useRef(Array.from({ length: surface.blend.stars }, () => new Animated.Value(1))).current;
 
   const [isMounted, setIsMounted] = useState(visible);
   // CP-C2: com esta folha aberta, o tutorial guiado espera.
@@ -69,15 +52,13 @@ export function RatingBottomSheet({
       Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 220,
+          duration: MOTION.sheetInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.spring(translateY, {
           toValue: 0,
-          stiffness: 220,
-          damping: 26,
-          mass: 0.9,
+          ...MOTION.sheetSpring,
           useNativeDriver: true,
         }),
       ]).start();
@@ -88,13 +69,13 @@ export function RatingBottomSheet({
     const animation = Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: MOTION.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: MOTION.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -116,13 +97,13 @@ export function RatingBottomSheet({
     Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: MOTION.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: MOTION.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -144,17 +125,13 @@ export function RatingBottomSheet({
 
     Animated.sequence([
       Animated.spring(scale, {
-        toValue: 1.3,
-        stiffness: 300,
-        damping: 12,
-        mass: 0.45,
+        toValue: MOTION.starScale,
+        ...MOTION.starSpringUp,
         useNativeDriver: true,
       }),
       Animated.spring(scale, {
         toValue: 1,
-        stiffness: 320,
-        damping: 18,
-        mass: 0.5,
+        ...MOTION.starSpringDown,
         useNativeDriver: true,
       }),
     ]).start();
@@ -168,71 +145,6 @@ export function RatingBottomSheet({
     closeSheet(onSkip);
   };
 
-  const styles = StyleSheet.create({
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: BACKDROP_COLOR,
-    },
-    sheetContainer: {
-      alignItems: 'center',
-      borderTopLeftRadius: SHEET_RADIUS,
-      borderTopRightRadius: SHEET_RADIUS,
-      borderTopWidth: 1,
-      borderColor: SHEET_BORDER_COLOR,
-      backgroundColor: colors.background.secondary,
-      paddingHorizontal: spacing['3xl'],
-      paddingTop: spacing.lg,
-      paddingBottom: spacing['4xl'],
-    },
-    handle: {
-      width: 40,
-      height: 4,
-      borderRadius: 999,
-      backgroundColor: HANDLE_COLOR,
-    },
-    title: {
-      marginTop: 16,
-      textAlign: 'center',
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -0.4,
-    },
-    subtitle: {
-      marginTop: spacing.sm,
-      textAlign: 'center',
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      opacity: SUBTITLE_OPACITY,
-    },
-    starsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: STAR_GAP,
-      marginTop: spacing['4xl'],
-    },
-    skipButton: {
-      marginTop: spacing['3xl'],
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.sm,
-    },
-    skipLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      opacity: SKIP_OPACITY,
-    },
-  });
-
   if (!isMounted) {
     return null;
   }
@@ -243,14 +155,23 @@ export function RatingBottomSheet({
 
   return (
     <Modal transparent visible={isMounted} animationType="none" statusBarTranslucent>
-      <View style={styles.modalRoot}>
-        <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]} />
-
-        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY }] }]}>
-          <View style={styles.handle} />
-
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.subtitle}>{t('blend.howWasIt')}</Text>
+      <View style={sheetStyles.root}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]} />
+        <Animated.View
+          accessibilityViewIsModal
+          testID="blend-rating-sheet"
+          style={[
+            sheetStyles.sheet,
+            styles.sheet,
+            { backgroundColor: palette.sheet, borderColor: palette.sheetBorder, transform: [{ translateY }] },
+          ]}
+        >
+          <SheetHandle />
+          {/* Mesmo estilo do título das folhas, centralizado como o resto. */}
+          <Text style={[sheetStyles.title, styles.title, { color: colors.text.primary }]} accessibilityRole="header">
+            {title}
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.text.secondary }]}>{t('blend.howWasIt')}</Text>
 
           <View style={styles.starsRow}>
             {starScales.map((scale, index) => {
@@ -261,27 +182,52 @@ export function RatingBottomSheet({
                 <Pressable
                   key={ratingValue}
                   accessibilityRole="button"
+                  accessibilityLabel={t('blend.rateStar', { count: ratingValue })}
                   onPress={() => {
                     handleRate(ratingValue);
                   }}
+                  style={styles.star}
+                  testID={`blend-rate-${ratingValue}`}
                 >
                   <Animated.View style={{ transform: [{ scale }] }}>
-                    <Ionicons
-                      color={isSelected ? STAR_SELECTED_COLOR : STAR_IDLE_COLOR}
-                      name="star"
-                      size={36}
-                    />
+                    <AppIcon name="star" size={surface.blend.star} color={isSelected ? STAR_SELECTED_COLOR : palette.radioOff} />
                   </Animated.View>
                 </Pressable>
               );
             })}
           </View>
 
-          <Pressable accessibilityRole="button" onPress={handleSkip} style={styles.skipButton}>
-            <Text style={styles.skipLabel}>{t('blend.skip')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleSkip}
+            style={({ pressed }) => [styles.skipButton, pressed && { opacity: opacities.pressed }]}
+            testID="blend-rate-skip"
+          >
+            <Text style={[styles.skipLabel, { color: colors.text.secondary }]}>{t('blend.skip')}</Text>
           </Pressable>
         </Animated.View>
       </View>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  sheet: { alignItems: 'center', paddingBottom: spacing['4xl'] },
+  title: { flex: 0, alignSelf: 'stretch', textAlign: 'center' },
+  subtitle: { marginTop: spacing.sm, textAlign: 'center', fontFamily: fonts.body, fontSize: surface.type.body },
+  starsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: surface.blend.starGap,
+    marginTop: spacing['3xl'],
+  },
+  star: { minWidth: sizes.touchTarget, minHeight: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  skipButton: {
+    minHeight: sizes.touchTarget,
+    justifyContent: 'center',
+    marginTop: spacing['2xl'],
+    paddingHorizontal: spacing.lg,
+  },
+  skipLabel: { fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.medium },
+});

@@ -5,8 +5,8 @@
 //   2. toda etapa do roteiro dessas telas aponta para uma âncora do mapa;
 //   3. o controle segmentado do kit (renderSlot) monta de verdade as três
 //      âncoras do Diário — é o caso em que a âncora sai do arquivo da tela.
-import { readFileSync } from 'fs';
 import { join } from 'path';
+import { tutorialAnchorIdsInFile } from '../../testUtils/tutorialAnchorIds';
 import { render } from '@testing-library/react-native';
 
 import { TUTORIAL_CONTENT, parseTutorialContent } from '@blendi/shared';
@@ -52,8 +52,8 @@ const REDESIGNED_ANCHORS: Record<string, readonly string[]> = {
 /** Telas do roteiro cujo desenho mudou nesta rodada. */
 const REDESIGNED_SCREENS = new Set(['Home', 'TrackMain', 'DietPlan']);
 
-const anchorsIn = (file: string) =>
-  new Set([...readFileSync(join(SRC, file), 'utf8').matchAll(/<TutorialAnchor\s+id="([^"]+)"/g)].map(match => match[1]));
+// CP-R2 (ajustes): pela árvore do TypeScript, sem depender da ordem das props.
+const anchorsIn = (file: string) => tutorialAnchorIdsInFile(SRC, file);
 
 describe('CP-R1 — âncoras do tutorial nas telas redesenhadas', () => {
   it.each(Object.entries(REDESIGNED_ANCHORS))('%s continua marcando as mesmas âncoras', (file, expected) => {

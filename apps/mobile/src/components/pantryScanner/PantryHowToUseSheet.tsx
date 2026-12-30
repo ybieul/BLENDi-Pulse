@@ -1,17 +1,18 @@
 // apps/mobile/src/components/pantryScanner/PantryHowToUseSheet.tsx
-// CP-B6 — "Como usar" do Pantry Scanner, na mesma moldura do Pulse AI
-// (HowToUseSheetFrame): foto, marcar/desmarcar, "Outros itens na foto",
+// CP-B6 — "Como usar" do Pantry Scanner (CP-R2: folha do kit, como a do
+// Pulse AI): foto, marcar/desmarcar, "Outros itens na foto",
 // adicionados à mão (obrigatórios), "Algum pedido?" com exemplos que
 // PREENCHEM o campo (não geram), líquido, bebida alcoólica, alergias e que
 // gerar conta 1 scan. Os exemplos não citam alérgeno nem álcool.
 
-import { Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Text } from 'react-native';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import type { TranslationKey } from '../../locales/i18n';
-import { HowToUseSheetFrame, useHowToUseContentStyles } from '../ui/HowToUseSheetFrame';
+import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { InlineNotice, ListRow, SheetFrame, SurfaceCard, type AppIconName } from '../surface';
+import { howToUseStyles } from '../pulseAi/HowToUseSheet';
 
 export const PANTRY_HOW_TO_USE_EXAMPLE_KEYS = [
   'pantryScanner.howToUse.exampleProtein',
@@ -26,11 +27,11 @@ const BEFORE_EXAMPLES: readonly TranslationKey[] = [
   'pantryScanner.howToUse.added',
 ];
 
-const AFTER_EXAMPLES: ReadonlyArray<{ key: TranslationKey; icon: 'water-outline' | 'wine-outline' | 'warning-outline' | 'scan-outline' }> = [
-  { key: 'pantryScanner.howToUse.liquid', icon: 'water-outline' },
-  { key: 'pantryScanner.howToUse.alcohol', icon: 'wine-outline' },
-  { key: 'pantryScanner.howToUse.allergies', icon: 'warning-outline' },
-  { key: 'pantryScanner.howToUse.scan', icon: 'scan-outline' },
+const AFTER_EXAMPLES: ReadonlyArray<{ key: TranslationKey; icon: AppIconName }> = [
+  { key: 'pantryScanner.howToUse.liquid', icon: 'water' },
+  { key: 'pantryScanner.howToUse.alcohol', icon: 'alcohol' },
+  { key: 'pantryScanner.howToUse.allergies', icon: 'warning' },
+  { key: 'pantryScanner.howToUse.scan', icon: 'scan' },
 ];
 
 export interface PantryHowToUseSheetProps {
@@ -41,12 +42,13 @@ export interface PantryHowToUseSheetProps {
 }
 
 export function PantryHowToUseSheet({ visible, onClose, onExamplePress }: PantryHowToUseSheetProps) {
+  // CP-C2: com esta folha aberta, o tutorial guiado espera.
+  useTutorialBlockingSurface(visible);
   const colors = useColors();
   const { t } = useAppTranslation();
-  const styles = useHowToUseContentStyles();
 
   return (
-    <HowToUseSheetFrame
+    <SheetFrame
       visible={visible}
       onClose={onClose}
       title={t('pantryScanner.howToUse.title')}
@@ -54,36 +56,33 @@ export function PantryHowToUseSheet({ visible, onClose, onExamplePress }: Pantry
       testIDPrefix="pantry-how-to-use"
     >
       {BEFORE_EXAMPLES.map((key) => (
-        <Text key={key} style={styles.paragraph}>{t(key)}</Text>
+        <Text key={key} style={[howToUseStyles.paragraph, { color: colors.text.secondary }]}>{t(key)}</Text>
       ))}
 
-      <Text style={styles.examplesTitle}>{t('pantryScanner.howToUse.request')}</Text>
-      <View style={styles.exampleList}>
-        {PANTRY_HOW_TO_USE_EXAMPLE_KEYS.map((key) => {
+      <Text style={[howToUseStyles.sectionTitle, { color: colors.text.primary }]} accessibilityRole="header">
+        {t('pantryScanner.howToUse.request')}
+      </Text>
+      <SurfaceCard size="sm" style={howToUseStyles.list}>
+        {PANTRY_HOW_TO_USE_EXAMPLE_KEYS.map((key, index) => {
           const text = t(key);
           return (
-            <Pressable
+            <ListRow
               key={key}
-              accessibilityRole="button"
+              title={text}
+              chevron
+              divider={index > 0}
               accessibilityLabel={text}
               accessibilityHint={t('pantryScanner.howToUse.exampleA11yHint')}
               onPress={() => onExamplePress(text)}
-              style={styles.exampleChip}
               testID={`pantry-how-to-use-example-${key.split('.').pop() ?? key}`}
-            >
-              <Text style={styles.exampleText}>{text}</Text>
-              <Ionicons name="arrow-forward" size={16} color={colors.brand.pulse} />
-            </Pressable>
+            />
           );
         })}
-      </View>
+      </SurfaceCard>
 
       {AFTER_EXAMPLES.map(({ key, icon }) => (
-        <View key={key} style={styles.infoRow}>
-          <Ionicons name={icon} size={18} color={colors.text.secondary} />
-          <Text style={styles.infoText}>{t(key)}</Text>
-        </View>
+        <InlineNotice key={key} tone="info" icon={icon} text={t(key)} />
       ))}
-    </HowToUseSheetFrame>
+    </SheetFrame>
   );
 }

@@ -5,16 +5,16 @@
 // Usada pelo Pulse AI (428 do backend) e pelo Pantry (marcar/adicionar item
 // alergênico e pedido de texto). A resposta NUNCA é gravada: vale só para
 // aquele pedido. Fechar sem responder não faz nada.
-
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+// CP-R2 — aparência do kit. Os dois botões são iguais (nenhuma resposta é
+// empurrada) e o véu continua sem fechar, como antes.
+import { Modal, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { fonts, fontSizes, fontWeights, spacing, type AllergenSelection } from '@blendi/shared';
+import { fontSizes, fonts, spacing, surface, type AllergenSelection } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { formatAllergenList } from '../../utils/allergies.utils';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { IconSquare, SecondaryButton, SheetHandle, SheetTitle, sheetStyles } from '../surface';
 
 export interface AllergyConfirmationSheetProps {
   /** Alérgenos citados; null = folha fechada. */
@@ -31,114 +31,48 @@ export function AllergyConfirmationSheet({ allergens, onConfirm, onDecline, onDi
   // CP-C2: com esta folha aberta, o tutorial guiado espera.
   useTutorialBlockingSurface(allergens !== null);
   const colors = useColors();
+  const palette = colors.surface;
   const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
   const items = formatAllergenList(allergens, t);
   const body = t('allergies.confirm.body', { items });
 
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.overlay.black[32],
-    },
-    sheet: {
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      borderWidth: 1,
-      borderColor: colors.overlay.error[40],
-      backgroundColor: colors.background.primary,
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.xl,
-      gap: spacing.md,
-    },
-    titleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    title: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-    },
-    body: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      lineHeight: 22,
-      marginBottom: spacing.sm,
-    },
-    button: {
-      minHeight: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[15],
-      paddingHorizontal: spacing.md,
-    },
-    buttonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-    },
-  });
-
   return (
-    <Modal
-      animationType="slide"
-      statusBarTranslucent
-      transparent
-      visible={allergens !== null}
-      onRequestClose={onDismiss}
-    >
-      <View style={styles.root}>
-        <View style={styles.backdrop} />
-
+    <Modal animationType="slide" statusBarTranslucent transparent visible={allergens !== null} onRequestClose={onDismiss}>
+      <View style={sheetStyles.root}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim }]} />
         <View
-          style={[styles.sheet, { paddingBottom: insets.bottom + spacing['2xl'] }]}
+          style={[
+            sheetStyles.sheet,
+            styles.sheet,
+            { backgroundColor: palette.sheet, borderColor: palette.tones.red.bg, paddingBottom: insets.bottom + spacing['2xl'] },
+          ]}
           accessibilityViewIsModal
           testID="allergy-confirmation-sheet"
         >
+          <SheetHandle />
           <View style={styles.titleRow}>
-            <Ionicons name="warning" size={22} color={colors.feedback.error} />
-            <Text style={styles.title} accessibilityRole="header">
-              {t('allergies.confirm.title')}
-            </Text>
+            <IconSquare icon="warning" tone="red" size="sm" />
+            <SheetTitle>{t('allergies.confirm.title')}</SheetTitle>
           </View>
-          <Text style={styles.body} accessibilityRole="alert" testID="allergy-confirmation-body">
+          <Text style={[styles.body, { color: colors.text.primary }]} accessibilityRole="alert" testID="allergy-confirmation-body">
             {body}
           </Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('allergies.confirm.confirm')}
-            onPress={onConfirm}
-            style={styles.button}
-            testID="allergy-confirmation-confirm"
-          >
-            <Text style={styles.buttonLabel}>{t('allergies.confirm.confirm')}</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('allergies.confirm.decline')}
-            onPress={onDecline}
-            style={styles.button}
-            testID="allergy-confirmation-decline"
-          >
-            <Text style={styles.buttonLabel}>{t('allergies.confirm.decline')}</Text>
-          </Pressable>
+          <SecondaryButton label={t('allergies.confirm.confirm')} onPress={onConfirm} testID="allergy-confirmation-confirm" />
+          <SecondaryButton label={t('allergies.confirm.decline')} onPress={onDecline} testID="allergy-confirmation-decline" />
         </View>
       </View>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  sheet: { gap: spacing.md },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  body: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.md,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    marginBottom: spacing.sm,
+  },
+});

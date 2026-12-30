@@ -7,16 +7,20 @@
 // CP-B6: seção "Alergias" (como cadastrar, como a proteção funciona, como
 // pedir para outra pessoa — nomear + confirmar — e o texto de honestidade),
 // sem exemplo tocável com alérgeno. Exemplo que cita uma alergia cadastrada
-// da pessoa (ex.: pasta de amendoim) não aparece. A moldura é a mesma do
-// "Como usar" do Pantry (HowToUseSheetFrame).
+// da pessoa (ex.: pasta de amendoim) não aparece.
+//
+// CP-R2: folha do kit (SheetFrame), exemplos em linhas tocáveis do kit e os
+// avisos em blocos internos. A moldura antiga (HowToUseSheetFrame) ficou só
+// para a folha da receita do dia na Home (rodada 1, sem mudança).
 
-import { Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-
+import { StyleSheet, Text, View } from 'react-native';
+import { fontWeights, fonts, spacing, surface } from '@blendi/shared';
 import { namesMentionAllergyItem, type AllergyCode, type UserAllergies } from '@blendi/shared';
+
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { HowToUseSheetFrame, useHowToUseContentStyles } from '../ui/HowToUseSheetFrame';
+import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { InlineNotice, ListRow, SheetFrame, SurfaceCard } from '../surface';
 
 export const HOW_TO_USE_EXAMPLE_KEYS = [
   'pulseAi.howToUse.exampleIngredient',
@@ -46,9 +50,10 @@ export interface HowToUseSheetProps {
 }
 
 export function HowToUseSheet({ visible, onClose, onExamplePress, allergies }: HowToUseSheetProps) {
+  // CP-C2: com esta folha aberta, o tutorial guiado espera.
+  useTutorialBlockingSurface(visible);
   const colors = useColors();
   const { t } = useAppTranslation();
-  const styles = useHowToUseContentStyles();
 
   const examples = HOW_TO_USE_EXAMPLE_KEYS.filter((key) => {
     const codes = EXAMPLE_ALLERGENS[key] ?? [];
@@ -58,51 +63,59 @@ export function HowToUseSheet({ visible, onClose, onExamplePress, allergies }: H
   });
 
   return (
-    <HowToUseSheetFrame
+    <SheetFrame
       visible={visible}
       onClose={onClose}
       title={t('pulseAi.howToUse.title')}
       closeLabel={t('pulseAi.howToUse.close')}
       testIDPrefix="how-to-use"
     >
-      <Text style={styles.rule}>{t('pulseAi.howToUse.rule')}</Text>
-      <Text style={styles.examplesTitle}>{t('pulseAi.howToUse.examplesTitle')}</Text>
+      <Text style={[howToUseStyles.paragraph, { color: colors.text.primary }]}>{t('pulseAi.howToUse.rule')}</Text>
+      <Text style={[howToUseStyles.sectionTitle, { color: colors.text.primary }]} accessibilityRole="header">
+        {t('pulseAi.howToUse.examplesTitle')}
+      </Text>
 
-      <View style={styles.exampleList}>
-        {examples.map((key) => {
+      <SurfaceCard size="sm" style={howToUseStyles.list}>
+        {examples.map((key, index) => {
           const text = t(key);
-
           return (
-            <Pressable
+            <ListRow
               key={key}
-              accessibilityRole="button"
+              title={text}
+              chevron
+              divider={index > 0}
               accessibilityLabel={text}
               accessibilityHint={t('pulseAi.howToUse.exampleA11yHint')}
               onPress={() => onExamplePress(text)}
-              style={styles.exampleChip}
-            >
-              <Text style={styles.exampleText}>{text}</Text>
-              <Ionicons name="arrow-forward" size={16} color={colors.brand.pulse} />
-            </Pressable>
+            />
           );
         })}
-      </View>
+      </SurfaceCard>
 
-      <View style={styles.infoRow}>
-        <Ionicons name="information-circle-outline" size={18} color={colors.text.secondary} />
-        <Text style={styles.infoText}>{t('pulseAi.howToUse.limit')}</Text>
-      </View>
+      <InlineNotice tone="info" icon="info" text={t('pulseAi.howToUse.limit')} />
 
-      <View testID="how-to-use-allergies">
-        <Text style={styles.sectionTitle} accessibilityRole="header">{t('pulseAi.howToUse.allergiesTitle')}</Text>
-        <Text style={styles.paragraph}>{t('pulseAi.howToUse.allergiesRegister')}</Text>
-        <Text style={styles.paragraph}>{t('pulseAi.howToUse.allergiesOtherPerson')}</Text>
-        <Text style={styles.paragraph}>{t('pulseAi.howToUse.allergiesDish')}</Text>
-        <View style={styles.infoRow}>
-          <Ionicons name="alert-circle-outline" size={18} color={colors.feedback.warning} />
-          <Text style={styles.infoText}>{t('allergies.picker.honesty')}</Text>
-        </View>
+      <View testID="how-to-use-allergies" style={howToUseStyles.section}>
+        <Text style={[howToUseStyles.sectionTitle, { color: colors.text.primary }]} accessibilityRole="header">
+          {t('pulseAi.howToUse.allergiesTitle')}
+        </Text>
+        <Text style={[howToUseStyles.paragraph, { color: colors.text.secondary }]}>{t('pulseAi.howToUse.allergiesRegister')}</Text>
+        <Text style={[howToUseStyles.paragraph, { color: colors.text.secondary }]}>{t('pulseAi.howToUse.allergiesOtherPerson')}</Text>
+        <Text style={[howToUseStyles.paragraph, { color: colors.text.secondary }]}>{t('pulseAi.howToUse.allergiesDish')}</Text>
+        <InlineNotice tone="warning" icon="alert" text={t('allergies.picker.honesty')} />
       </View>
-    </HowToUseSheetFrame>
+    </SheetFrame>
   );
 }
+
+/** Textos das folhas "Como usar" (Pulse AI e Pantry). */
+export const howToUseStyles = StyleSheet.create({
+  section: { gap: spacing.md },
+  sectionTitle: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+  },
+  paragraph: { fontFamily: fonts.body, fontSize: surface.type.body, lineHeight: surface.type.bodyLineHeight },
+  list: { paddingVertical: 0 },
+});

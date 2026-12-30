@@ -228,21 +228,24 @@ describe('MeScreen — card de configurações', () => {
   // CP-B6: + "Alergias", logo depois de "Minhas metas" (antes eram 6 linhas).
   // Teste no build EAS (25-26/11): + "Nome" no topo (antes eram 7 linhas).
   // CP-C2: + "Ver tutorial de novo" no fim (antes eram 8 linhas).
-  it('o card tem exatamente 10 linhas: nome, modelo, goal, minhas metas, alergias, privacidade (CP-N3.4), unidade, idioma, tema e ver tutorial de novo', () => {
+  // CP-R2 (visual): as mesmas 10 linhas, agora nas seções do mockup:
+  // NUTRIÇÃO (metas, alergias, modelo, objetivo), APP (tema, idioma, unidade)
+  // e CONTA (nome, tutoriais, privacidade). O Plano do Pro usa a linha do kit.
+  it('são exatamente 10 linhas de ajuste, na ordem das seções NUTRIÇÃO, APP e CONTA', () => {
     const { UNSAFE_getAllByType, getByText } = renderMe();
     const labels = UNSAFE_getAllByType(SettingRow).map((row) => (row.props as { label: string }).label);
 
     expect(labels).toEqual([
-      en.me.name.rowLabel,
-      en.profile.fields.model,
-      en.profile.fields.goal,
       en.nutritionGoals.rowLabel,
       en.allergies.profile.rowLabel,
-      en.consent.privacy.rowLabel,
-      en.profile.unitSystem,
-      en.profile.language.label,
+      en.profile.fields.model,
+      en.profile.fields.goal,
       en.me.theme.label,
+      en.profile.language.label,
+      en.profile.unitSystem,
+      en.me.name.rowLabel,
       en.tutorial.replayRow,
+      en.consent.privacy.rowLabel,
     ]);
     // O valor de hidratação (3000 ml) não aparece em lugar nenhum do Me.
     expect(() => getByText(/3[.,]?000/)).toThrow();
@@ -319,10 +322,12 @@ describe('MeScreen — card de configurações', () => {
     expect(mockNavigate).toHaveBeenCalledWith('NutritionGoals');
   });
 
-  it('a linha fica entre o goal e a unidade, no lugar das linhas antigas', () => {
+  // CP-R2 (visual): "Minhas metas" abre a NUTRIÇÃO, antes do Objetivo, e a
+  // seção vem antes das Unidades (APP).
+  it('a linha abre a NUTRIÇÃO: antes do goal, e a seção antes da unidade', () => {
     const { toJSON } = renderMe();
     const tree = JSON.stringify(toJSON());
-    const positions = [en.profile.fields.goal, 'My goals', en.profile.unitSystem].map((text) => tree.indexOf(text));
+    const positions = ['My goals', en.profile.fields.goal, en.profile.unitSystem].map((text) => tree.indexOf(text));
 
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions[0]).toBeLessThan(positions[1] ?? -1);

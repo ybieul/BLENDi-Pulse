@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -10,7 +10,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors, fonts, fontWeights } from '@blendi/shared';
+import { LinearGradient } from 'expo-linear-gradient';
+
+import { colors, fonts, fontWeights, layoutFractions, surface } from '@blendi/shared';
 import { api } from '../../config/api';
 import { createAppStorage } from '../../config/storage';
 import { useColors } from '../../hooks/useColors';
@@ -20,8 +22,10 @@ import { getInitials } from '../../utils/initials.utils';
 
 const PROFILE_PHOTO_STORAGE = createAppStorage('blendi-pulse');
 const INITIALS_BACKGROUND = colors.overlay.pulse[30];
-const MIN_INITIALS_FONT_SIZE = 14;
-const INITIALS_FONT_SCALE = 0.35;
+const MIN_INITIALS_FONT_SIZE = surface.profile.initialsMinSize;
+const INITIALS_FONT_SCALE = surface.profile.initialsScale;
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
 
 export type CachedProfilePhoto = {
   imageBase64: string;
@@ -46,6 +50,11 @@ export interface ProfilePhotoProps {
   previewImageUri?: string | null;
   style?: StyleProp<ViewStyle>;
   imageStyle?: StyleProp<ImageStyle>;
+  /**
+   * CP-R2 — 'hero': iniciais no degradê do avatar do redesign, em texto claro
+   * (hero do Perfil). Padrão: o círculo de antes (cartões de compartilhar).
+   */
+  appearance?: 'default' | 'hero';
 }
 
 // CP-N0.3a: chave e limpeza moram em utils/profilePhotoCache.utils.ts (o
@@ -118,6 +127,7 @@ export function ProfilePhoto({
   previewImageUri,
   style,
   imageStyle,
+  appearance = 'default',
 }: ProfilePhotoProps) {
   const colors = useColors();
   const LOADER_COLOR = colors.overlay.plum[72];
@@ -202,12 +212,12 @@ export function ProfilePhoto({
       justifyContent: 'center',
     },
     image: {
-      width: '100%',
-      height: '100%',
+      width: layoutFractions.full,
+      height: layoutFractions.full,
     },
     initialsCircle: {
-      width: '100%',
-      height: '100%',
+      width: layoutFractions.full,
+      height: layoutFractions.full,
       backgroundColor: INITIALS_BACKGROUND,
       alignItems: 'center',
       justifyContent: 'center',
@@ -243,31 +253,50 @@ export function ProfilePhoto({
           ]}
         />
       ) : (
-        <View
-          style={[
-            styles.initialsCircle,
-            {
-              borderRadius: size / 2,
-            },
-          ]}
+        <InitialsCircle
+          hero={appearance === 'hero'}
+          style={[styles.initialsCircle, { borderRadius: size / 2 }]}
+          gradient={colors.surface.avatar.colors}
         >
           {isLoading ? (
-            <ActivityIndicator color={LOADER_COLOR} size="small" />
+            <ActivityIndicator color={appearance === 'hero' ? colors.surface.primaryText : LOADER_COLOR} size="small" />
           ) : (
             <Text
               style={[
                 styles.initialsText,
+                appearance === 'hero' && { color: colors.surface.primaryText },
                 {
                   fontSize: initialsFontSize,
-                  lineHeight: Math.round(initialsFontSize * 1.1),
+                  lineHeight: Math.round(initialsFontSize * surface.profile.initialsLineHeight),
                 },
               ]}
             >
               {initials}
             </Text>
           )}
-        </View>
+        </InitialsCircle>
       )}
     </View>
+  );
+}
+
+/** Círculo das iniciais: liso (padrão) ou no degradê do avatar (hero). */
+function InitialsCircle({
+  hero,
+  style,
+  gradient,
+  children,
+}: {
+  hero: boolean;
+  style: StyleProp<ViewStyle>;
+  gradient: readonly [string, string, ...string[]];
+  children: ReactNode;
+}) {
+  return hero ? (
+    <LinearGradient colors={gradient} start={GRADIENT_START} end={GRADIENT_END} style={style}>
+      {children}
+    </LinearGradient>
+  ) : (
+    <View style={style}>{children}</View>
   );
 }

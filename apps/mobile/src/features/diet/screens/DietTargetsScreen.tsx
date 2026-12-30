@@ -113,7 +113,7 @@ export function DietTargetsScreen({ navigation }: TrackStackScreenProps<'DietTar
       paddingTop: spacing.md,
       paddingBottom: insets.bottom + spacing.xl,
       borderTopWidth: sizes.hairline,
-      borderTopColor: colors.overlay.plum[10],
+      borderTopColor: colors.surface.divider,
     },
   });
 

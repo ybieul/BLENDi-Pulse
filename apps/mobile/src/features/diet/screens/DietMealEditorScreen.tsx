@@ -451,6 +451,8 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
               onPress={() => toggleDayType(null)}
               style={[styles.chip, meal.dayTypeIds.length === 0 && styles.chipSelected]}
             >
+              {/* CP-R2: ✓ no chip marcado (mockup do Editor). */}
+              {meal.dayTypeIds.length === 0 ? <AppIcon name="check" size={sizes.iconXs} color={palette.pillOnText} /> : null}
               <Text style={[styles.chipText, meal.dayTypeIds.length === 0 && styles.chipTextSelected]}>
                 {t('diet.mealEditor.dayTypesAll')}
               </Text>
@@ -473,6 +475,8 @@ export function DietMealEditorScreen({ navigation, route }: TrackStackScreenProp
                 >
                   {locked ? (
                     <AppIcon name="lock" size={sizes.iconXs} color={checked ? palette.pillOnText : palette.accentText} />
+                  ) : checked ? (
+                    <AppIcon name="check" size={sizes.iconXs} color={palette.pillOnText} />
                   ) : null}
                   <Text style={[styles.chipText, checked && styles.chipTextSelected]}>{dayTypeLabel(type)}</Text>
                 </Pressable>

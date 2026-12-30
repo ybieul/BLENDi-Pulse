@@ -22,7 +22,7 @@ import type { TutorialContentInput } from '../schemas/tutorial';
  * antigo que ainda mostra a etapa não perde o "visto" (senão o modo novidades
  * reabriria a cada sessão). Ao tirar uma etapa do roteiro, o id vem para cá.
  */
-export const TUTORIAL_RETIRED_STEP_IDS = ['home.dailyRecipe', 'pulseAi.pantry', 'pulseAi.pantryPro', 'home.rings'] as const;
+export const TUTORIAL_RETIRED_STEP_IDS = ['home.dailyRecipe', 'pulseAi.pantry', 'pulseAi.pantryPro', 'home.rings', 'me.goals'] as const;
 
 export const TUTORIAL_CONTENT: TutorialContentInput = {
   schemaVersion: 2,
@@ -45,7 +45,14 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
   // não conhece a âncora e pula a etapa em vez de mostrar o texto novo sobre
   // a tela antiga. Texto de home.streak corrigido (a sequência conta qualquer
   // registro do dia, não só blend).
-  contentVersion: 5,
+  // 6 (CP-R2): o texto de Minhas metas no Perfil ainda falava dos anéis do
+  // Início, que o R1 trocou pelo card Seu dia com barras. Texto que muda de
+  // sentido ganha id novo (como no R1): me.goals saiu
+  // (TUTORIAL_RETIRED_STEP_IDS, a API continua aceitando no PATCH) e entrou
+  // me.myGoals, na mesma posição. A âncora (me.nutritionGoals) continua: a
+  // linha do Perfil não mudou de forma, e uma âncora nova faria todo build
+  // anterior pular a etapa de Minhas metas.
+  contentVersion: 6,
   whatsNewIntro: {
     en: {
       title: 'What Is New',
@@ -975,20 +982,20 @@ export const TUTORIAL_CONTENT: TutorialContentInput = {
       },
     },
     {
-      id: 'me.goals',
+      id: 'me.myGoals',
       order: 650,
       screen: 'Me',
       topic: 'profile',
       anchor: 'me.nutritionGoals',
-      addedInVersion: 1,
+      addedInVersion: 6,
       text: {
         en: {
           title: 'My Goals',
-          body: 'Choose how your daily targets are set: BLENDi calculates them from your body and goal, they follow the diet in My Diet, or you type them yourself. The rings on Home follow these targets.',
+          body: 'Choose how your daily targets are set: BLENDi calculates them from your body and goal, they follow the diet in My Diet, or you type them yourself. The Your Day card on Home, with the bars for protein, carbs and fat, follows these targets, and My Goals shows each one for today.',
         },
         'pt-BR': {
           title: 'Minhas metas',
-          body: 'Escolha como as metas do dia são definidas: o BLENDi calcula pelo seu corpo e objetivo, elas seguem a dieta de Minha dieta, ou você digita. Os anéis do Início seguem essas metas.',
+          body: 'Escolha como as metas do dia são definidas: o BLENDi calcula pelo seu corpo e objetivo, elas seguem a dieta de Minha dieta, ou você digita. O card Seu dia no Início, com as barras de proteína, carboidratos e gordura, segue essas metas, e Minhas metas mostra cada uma de hoje.',
         },
       },
     },

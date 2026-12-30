@@ -1,3 +1,9 @@
+// Campo de mensagem do Pulse AI (fica no fim da tela, acima da barra de abas).
+// CP-R2: visual do kit — campo nas cores de formulário do kit e o botão de
+// enviar num quadrado em degradê (44 pt) quando há texto; vazio, o mesmo
+// botão apagado com o ícone de voz (rótulo de antes). Lógica, posição com o
+// teclado, exemplos que trocam e o aviso de limite são os de antes, com os
+// valores em tokens.
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,22 +19,17 @@ import {
   type NativeSyntheticEvent,
   type TextInputSubmitEditingEventData,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native';
 
-import {
-  fonts,
-  fontSizes,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
+import { PULSE_AI_MESSAGE_MAX, fontSizes, fontWeights, fonts, opacities, sizes, spacing, surface } from '@blendi/shared';
 import type { UserGoal } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useAuthStore } from '../../store/auth.store';
 import { useNetworkStore } from '../../store/network.store';
 import { getRootNavigation } from '../../navigation/navigationAncestors';
+import { AppIcon } from '../surface';
 
 // ── Posição do campo (teste no build EAS 25-26/11) ─────────────────────────
 // Antes: o campo era absoluto e somava BASE_TAB_BAR_HEIGHT (88) +
@@ -41,17 +42,17 @@ import { getRootNavigation } from '../../navigation/navigationAncestors';
 // teclado (tabBarHideOnKeyboard), o iOS (teclado por cima) e o Android que
 // já encolhe a janela (sobreposição zero) — sem constantes de altura.
 const RESTING_BOTTOM_PADDING = spacing.md;
-const CHAT_FIELD_HEIGHT = 56;
-const CHAT_FIELD_RADIUS = 24;
-const CONTAINER_FADE_HEIGHT = 16;
-const SEND_ICON_ANIMATION_DURATION = 150;
-const SEND_ICON_SCALE_START = 0.8;
+const CONTAINER_FADE_HEIGHT = spacing.xl;
+const SEND_ICON_ANIMATION_DURATION = surface.motion.sendIconMs;
+const SEND_ICON_SCALE_START = surface.motion.sendIconScaleStart;
 const SEND_ICON_SCALE_END = 1;
-const PLACEHOLDER_INTERVAL_MS = 4000;
-const INPUT_DISABLED_OPACITY = 0.72;
+const PLACEHOLDER_INTERVAL_MS = surface.motion.placeholderCycleMs;
+const INPUT_DISABLED_OPACITY = surface.chat.inputDisabledOpacity;
 const KEYBOARD_CLEARANCE = spacing.md;
-const OFFLINE_INPUT_OPACITY = 0.5;
-const RECONNECT_OPACITY_DURATION = 300;
+const OFFLINE_INPUT_OPACITY = surface.chat.inputOfflineOpacity;
+const RECONNECT_OPACITY_DURATION = surface.motion.fadeMs;
+const GRADIENT_START = { x: 0, y: 0 };
+const GRADIENT_END = { x: 1, y: 1 };
 
 type PulseAiGoalKey = 'muscle' | 'wellness' | 'energy' | 'recovery' | 'weightLoss';
 
@@ -112,11 +113,7 @@ const INPUT_PLACEHOLDER_FIELDS = [
 export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   function ChatInput({ onSend, isLoading, usageRemaining }: ChatInputProps, ref) {
   const colors = useColors();
-  const INPUT_BACKGROUND = colors.overlay.plum[6];
-  const INPUT_HIGHLIGHT = colors.overlay.plum[3];
-  const INPUT_BORDER = colors.overlay.plum[16];
-  const MICROPHONE_COLOR = colors.overlay.plum[30];
-  const OFFLINE_ICON_COLOR = colors.overlay.plum[30];
+  const palette = colors.surface;
 
   // CP-D2: o campo vive dentro das abas do Pulse AI; o Upgrade é da pilha
   // raiz, achada subindo até o topo (sem contar níveis).
@@ -272,90 +269,17 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     getRootNavigation(navigation)?.navigate('Upgrade', { trigger: 'quota_exhausted' });
   };
 
-  const styles = StyleSheet.create({
-    container: {
-      paddingTop: CONTAINER_FADE_HEIGHT,
-      paddingHorizontal: spacing.xl,
-      backgroundColor: colors.background.primary,
-    },
-    fadeGradient: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: CONTAINER_FADE_HEIGHT,
-    },
-    fieldOuter: {
-      position: 'relative',
-      height: CHAT_FIELD_HEIGHT,
-      justifyContent: 'center',
-      borderRadius: CHAT_FIELD_RADIUS,
-      borderWidth: 1,
-      borderColor: INPUT_BORDER,
-      overflow: 'hidden',
-    },
-    fieldBackground: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: INPUT_BACKGROUND,
-    },
-    fieldHighlight: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: CHAT_FIELD_HEIGHT / 2,
-      backgroundColor: INPUT_HIGHLIGHT,
-    },
-    input: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.regular,
-      paddingLeft: 20,
-      paddingRight: 56,
-    },
-    inputDisabled: {
-      opacity: INPUT_DISABLED_OPACITY,
-    },
-    sendButton: {
-      position: 'absolute',
-      right: 16,
-      top: 0,
-      bottom: 0,
-      width: 28,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    limitRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      marginTop: spacing.sm,
-      paddingHorizontal: spacing.sm,
-    },
-    limitText: {
-      flex: 1,
-      color: colors.feedback.warning,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-      lineHeight: 18,
-    },
-    upgradeText: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const sendLabel = isOffline
+    ? t('pulseAi.offlineMessage')
+    : canSend
+      ? t('pulseAi.sendMessage')
+      : t('pulseAi.voicePlaceholder');
 
   return (
     <View
       ref={containerRef}
       onLayout={measureScreenBottom}
-      style={[styles.container, { paddingBottom: bottomPadding }]}
+      style={[styles.container, { backgroundColor: colors.background.primary, paddingBottom: bottomPadding }]}
       testID="chat-input-container"
     >
       <LinearGradient
@@ -364,60 +288,57 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
         pointerEvents="none"
       />
 
-      <Animated.View style={{ opacity: fieldOpacity }}>
-        <View style={styles.fieldOuter}>
-          <View style={styles.fieldBackground} />
-          <View style={styles.fieldHighlight} />
-
+      <Animated.View style={[styles.row, { opacity: fieldOpacity }]}>
+        <View style={[styles.field, { backgroundColor: palette.field, borderColor: palette.fieldBorder }]}>
           <TextInput
             editable={!isFieldDisabled}
             value={message}
             onChangeText={setMessage}
             onSubmitEditing={handleSubmitEditing}
             placeholder={isOffline ? t('pulseAi.offlineMessage') : placeholders[placeholderIndex]}
-            placeholderTextColor={colors.text.tertiary}
-            selectionColor={colors.brand.pulse}
+            placeholderTextColor={palette.textMuted}
+            selectionColor={palette.accentText}
             returnKeyType="send"
             autoCapitalize="sentences"
             autoCorrect={true}
-            maxLength={500}
-            style={[styles.input, isFieldDisabled && !isOffline && styles.inputDisabled]}
+            maxLength={PULSE_AI_MESSAGE_MAX}
+            style={[styles.input, { color: colors.text.primary }, isFieldDisabled && !isOffline && styles.inputDisabled]}
           />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              isOffline
-                ? t('pulseAi.offlineMessage')
-                : canSend
-                  ? t('pulseAi.sendMessage')
-                  : t('pulseAi.voicePlaceholder')
-            }
-            disabled={!canSend || isLoading}
-            onPress={() => { void handleSend(); }}
-            style={styles.sendButton}
-          >
-            {isLoading ? (
-              <ActivityIndicator size="small" color={colors.brand.pulse} />
-            ) : isOffline ? (
-              <Ionicons name="cloud-offline-outline" size={20} color={OFFLINE_ICON_COLOR} />
-            ) : trimmedMessage ? (
-              <Animated.View style={{ transform: [{ scale: sendScale }] }}>
-                <Ionicons name="arrow-up-circle" size={22} color={colors.brand.pulse} />
-              </Animated.View>
-            ) : (
-              <Ionicons name="mic-outline" size={20} color={MICROPHONE_COLOR} />
-            )}
-          </Pressable>
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={sendLabel}
+          accessibilityState={{ disabled: !canSend || isLoading, busy: isLoading }}
+          disabled={!canSend || isLoading}
+          onPress={() => { void handleSend(); }}
+          style={({ pressed }) => [styles.sendShell, pressed && styles.pressed]}
+          testID="chat-input-send"
+        >
+          {canSend || isLoading ? (
+            <LinearGradient colors={palette.primary.colors} start={GRADIENT_START} end={GRADIENT_END} style={styles.send}>
+              {isLoading ? (
+                <ActivityIndicator size="small" color={palette.primaryText} />
+              ) : (
+                <Animated.View style={{ transform: [{ scale: sendScale }] }}>
+                  <AppIcon name="send" size={sizes.iconMd} color={palette.primaryText} />
+                </Animated.View>
+              )}
+            </LinearGradient>
+          ) : (
+            <View style={[styles.send, { backgroundColor: palette.inner }]}>
+              <AppIcon name={isOffline ? 'offline' : 'mic'} size={sizes.iconMd} color={palette.textMuted} />
+            </View>
+          )}
+        </Pressable>
       </Animated.View>
 
       {isLimitReached ? (
         <View style={styles.limitRow}>
-          <Text style={styles.limitText}>{t('pulseAi.limitReached')}</Text>
+          <Text style={[styles.limitText, { color: palette.tones.amber.fg }]}>{t('pulseAi.limitReached')}</Text>
 
-          <Pressable accessibilityRole="button" onPress={handleUpgradePress}>
-            <Text style={styles.upgradeText}>{t('pulseAi.upgradeButton')}</Text>
+          <Pressable accessibilityRole="button" onPress={handleUpgradePress} hitSlop={LINK_HIT_SLOP} testID="chat-input-upgrade">
+            <Text style={[styles.upgradeText, { color: palette.accentText }]}>{t('pulseAi.upgradeButton')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -425,3 +346,46 @@ export const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
   );
 }
 );
+
+const LINK_HIT_SLOP = { top: spacing.lg, bottom: spacing.lg, left: spacing.md, right: spacing.md };
+
+const styles = StyleSheet.create({
+  container: { paddingTop: CONTAINER_FADE_HEIGHT, paddingHorizontal: surface.screen.paddingX },
+  fadeGradient: { position: 'absolute', top: 0, left: 0, right: 0, height: CONTAINER_FADE_HEIGHT },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
+  field: {
+    flex: 1,
+    minHeight: surface.chat.inputHeight,
+    maxHeight: surface.chat.inputMaxHeight,
+    justifyContent: 'center',
+    borderRadius: surface.chat.inputRadius,
+    borderWidth: sizes.hairline,
+  },
+  input: {
+    minHeight: surface.chat.inputHeight,
+    fontFamily: fonts.body,
+    fontSize: fontSizes.md,
+    fontWeight: fontWeights.regular,
+    paddingHorizontal: spacing.xl,
+  },
+  inputDisabled: { opacity: INPUT_DISABLED_OPACITY },
+  sendShell: { borderRadius: surface.chat.inputRadius, overflow: 'hidden' },
+  pressed: { opacity: opacities.pressed },
+  send: {
+    width: surface.chat.inputHeight,
+    height: surface.chat.inputHeight,
+    borderRadius: surface.chat.inputRadius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  limitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.sm,
+  },
+  limitText: { flex: 1, fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.medium, lineHeight: surface.type.captionLineHeight },
+  upgradeText: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
+});

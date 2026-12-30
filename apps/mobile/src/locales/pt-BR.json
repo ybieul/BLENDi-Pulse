@@ -1455,7 +1455,15 @@
       "discardTitle": "Descartar este blend sem registrar?",
       "discardMessage": "Ele terminou, mas ainda não foi registrado.",
       "confirm": "Trocar"
-    }
+    },
+    "adjustMinus": "Tirar 5 segundos",
+    "adjustPlus": "Somar 5 segundos",
+    "durationA11y": "Tempo do blend: {{value}}",
+    "removeRecipe": "Tirar a receita {{name}}",
+    "rateStar_one": "{{count}} estrela",
+    "rateStar_other": "{{count}} estrelas",
+    "overline": "{{model}} · {{volume}}",
+    "viewModeA11y": "Modo do Blend"
   },
   "recipes": {
     "favorites": {
@@ -1467,7 +1475,8 @@
     "emptyTitle": "Nenhum favorito ainda",
     "emptySubtitle": "As receitas que você curtir no Pulse AI aparecerão aqui",
     "discoverRecipes": "Descobrir Receitas",
-    "moreIngredients": "+{{count}} itens"
+    "moreIngredients": "+{{count}} itens",
+    "removeA11y": "Remover {{name}} dos favoritos"
   },
   "shoppingList": {
     "title": "Lista de Compras",
@@ -1694,7 +1703,11 @@
         "inputPlaceholder2": "Blend anti-inflamatório fácil de digerir",
         "inputPlaceholder3": "Shake calmante de recuperação sem laticínios"
       }
-    }
+    },
+    "todayConversation": "Conversa de hoje",
+    "favoritesBadgeOverflow": "{{value}}+",
+    "historyMessages_one": "{{count}} mensagem",
+    "historyMessages_other": "{{count}} mensagens"
   },
   "pantryScanner": {
     "galleryA11yLabel": "Escolher uma foto da galeria",
@@ -1792,7 +1805,14 @@
       "allergies": "Item da sua alergia aparece com \"⚠️ Alergia\", desmarcado. Para usar, marque e confirme na hora.",
       "scan": "Gerar as receitas conta 1 scan.",
       "close": "Fechar"
-    }
+    },
+    "photoLabel": "Foto da geladeira",
+    "retake": "Tirar outra",
+    "retakeA11y": "Tirar outra foto",
+    "foundCount_one": "Encontramos {{count}} item",
+    "foundCount_other": "Encontramos {{count}} itens",
+    "checkedCount_one": "{{count}} marcado",
+    "checkedCount_other": "{{count}} marcados"
   },
   "auth": {
     "brandWordmark": "BLENDi",
@@ -2092,7 +2112,9 @@
         "blendiLite": "Dono do BLENDi Lite",
         "blendiProPlus": "Dono do BLENDi Pro+",
         "blendiSteel": "Dono do BLENDi Steel"
-      }
+      },
+      "count": "{{earned}} de {{total}}",
+      "medalA11y": "{{title}}, {{stage}}"
     },
     "edit": {
       "modelTitle": "Seu Modelo BLENDi",
@@ -2186,7 +2208,29 @@
         "title": "Horário do Pulse Diário",
         "done": "Confirmar"
       }
-    }
+    },
+    "hero": {
+      "streak": "dias seguidos",
+      "blends": "blends",
+      "xp": "XP total",
+      "best": "recorde {{value}}",
+      "levelLine": "{{level}} · {{toNext}}",
+      "levelHint": "Abre os detalhes do nível",
+      "photoBadgeA11y": "Trocar a foto"
+    },
+    "sections": {
+      "nutrition": "Nutrição",
+      "app": "App",
+      "account": "Conta"
+    },
+    "weeklyReportRow": {
+      "subtitle": "O resumo da sua semana"
+    },
+    "plan": {
+      "rowLabel": "Plano",
+      "pro": "Pulse Pro"
+    },
+    "version": "BLENDi Pulse {{version}}"
   },
   "completeProfile": {
     "title": "Complete seu perfil",
@@ -3402,7 +3446,7 @@
     "topics": {
       "home": {
         "title": "Início",
-        "description": "Nível, água, anéis, sequência, missões e receitas."
+        "description": "Nível, água, seu dia, sequência, missões e receitas."
       },
       "register": {
         "title": "Registrar",

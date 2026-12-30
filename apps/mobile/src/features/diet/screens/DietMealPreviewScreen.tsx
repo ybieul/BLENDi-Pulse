@@ -17,7 +17,6 @@
 import { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { DIET_DEFAULT_DAY_TYPE_ID, DIET_ITEMS_PER_OPTION_MAX, borderRadius, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
@@ -28,6 +27,7 @@ import { TutorialAnchor } from '../../tutorial/TutorialAnchor';
 import { useTutorial } from '../../tutorial/tutorialContext';
 import { useTutorialScrollRef } from '../../tutorial/useTutorialScrollRef';
 import { DietItemsEditor } from '../components/DietItemsEditor';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietScreenHeader } from '../components/DietScreenHeader';
 import { NutrientTotalsRow } from '../components/NutrientTotalsRow';
 import { ProLockBadge } from '../components/ProLockBadge';
@@ -68,11 +68,11 @@ export function DietMealPreviewScreen({ navigation }: TrackStackScreenProps<'Die
       paddingVertical: spacing.lg,
       borderRadius: borderRadius.lg,
       borderWidth: sizes.hairline,
-      borderColor: colors.overlay.pulse[35],
-      backgroundColor: colors.overlay.plum[7],
+      borderColor: colors.surface.accentBg,
+      backgroundColor: colors.surface.accentBg,
     },
     bannerTexts: { flex: 1, gap: spacing.xs },
-    bannerTitle: { color: colors.brand.pulse, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+    bannerTitle: { color: colors.surface.accentText, fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
     bannerBody: { color: colors.text.secondary, fontFamily: fonts.body, fontSize: fontSizes.sm },
     tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, alignItems: 'center' },
     timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -89,7 +89,7 @@ export function DietMealPreviewScreen({ navigation }: TrackStackScreenProps<'Die
         {/* Faixa "Exemplo": sempre à vista. */}
         <TutorialAnchor id="dietPreview.banner">
           <View style={localStyles.banner} accessible accessibilityRole="summary" testID="diet-meal-preview-banner">
-            <Ionicons name="eye-outline" size={sizes.iconMd} color={colors.brand.pulse} />
+            <AppIcon name="readOnly" size={sizes.iconMd} color={colors.surface.accentText} />
             <View style={localStyles.bannerTexts}>
               <Text style={localStyles.bannerTitle}>{t('diet.preview.banner')}</Text>
               <Text style={localStyles.bannerBody}>{t('diet.preview.bannerBody')}</Text>
@@ -110,7 +110,7 @@ export function DietMealPreviewScreen({ navigation }: TrackStackScreenProps<'Die
               accessible
               accessibilityLabel={t('diet.a11y.labelValue', { label: t('diet.mealEditor.timeLabel'), value: formatMealTime(meal.time) ?? '' })}
             >
-              <Ionicons name="time-outline" size={sizes.iconMd} color={colors.text.secondary} />
+              <AppIcon name="time" size={sizes.iconMd} color={colors.text.secondary} />
               <Text style={styles.buttonText}>{formatMealTime(meal.time)}</Text>
             </View>
           </View>
@@ -136,7 +136,10 @@ export function DietMealPreviewScreen({ navigation }: TrackStackScreenProps<'Die
                     style={[styles.chip, checked && styles.chipSelected]}
                   >
                     {locked ? (
-                      <Ionicons name="lock-closed" size={sizes.iconXs} color={checked ? colors.text.inverse : colors.brand.pulse} />
+                      <AppIcon name="lock" size={sizes.iconXs} color={checked ? colors.surface.pillOnText : colors.surface.accentText} />
+                    ) : checked ? (
+                      // CP-R2: o mesmo ✓ dos chips "Vale para" do Editor.
+                      <AppIcon name="check" size={sizes.iconXs} color={colors.surface.pillOnText} />
                     ) : null}
                     <Text style={[styles.chipText, checked && styles.chipTextSelected]}>{label}</Text>
                   </View>
@@ -170,18 +173,18 @@ export function DietMealPreviewScreen({ navigation }: TrackStackScreenProps<'Die
                     style={[styles.chip, selected && styles.chipSelected]}
                   >
                     {reference ? (
-                      <Ionicons name="star" size={sizes.iconXs} color={selected ? colors.text.inverse : colors.brand.pulse} />
+                      <AppIcon name="star" size={sizes.iconXs} color={selected ? colors.surface.pillOnText : colors.surface.accentText} />
                     ) : null}
                     <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{t(`diet.options.${item.label}`)}</Text>
                     {locked ? (
-                      <Ionicons name="lock-closed" size={sizes.iconXs} color={selected ? colors.text.inverse : colors.brand.pulse} />
+                      <AppIcon name="lock" size={sizes.iconXs} color={selected ? colors.surface.pillOnText : colors.surface.accentText} />
                     ) : null}
                   </View>
                 );
               })}
             </View>
             <View style={[styles.chip, styles.chipSelected]} accessible accessibilityRole="checkbox" accessibilityState={{ checked: true, disabled: true }}>
-              <Ionicons name="star" size={sizes.iconSm} color={colors.text.inverse} />
+              <AppIcon name="star" size={sizes.iconSm} color={colors.surface.pillOnText} />
               <Text style={[styles.chipText, styles.chipTextSelected]}>{t('diet.mealEditor.reference')}</Text>
             </View>
             <Text style={styles.note}>{t('diet.mealEditor.referenceHint')}</Text>

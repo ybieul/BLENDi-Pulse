@@ -1,14 +1,11 @@
+// CP-R2 (decisão 5) — card do favorito no kit: copo do RecipeArt no topo,
+// macros, prévia dos ingredientes e os mesmos botões (Fazer agora, lista de
+// compras, compartilhar e desfavoritar), agora com rótulo falado em todos.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, Text, View } from 'react-native';
 import type { FavoriteItem, PulseAiRecipe } from '@blendi/shared';
 
-import {
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
+import { fonts, fontWeights, sizes, surface } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { MacroChips } from '../ui/MacroChips';
@@ -21,14 +18,10 @@ import {
 } from '../shareCards/RecipeShareCard';
 import { ShareFormatSheet } from '../shareCards/ShareFormatSheet';
 import { AddToListSheet } from '../shoppingList/AddToListSheet';
-import { AuthButton } from '../ui/AuthButton';
+import { IconButton, PrimaryButton, RecipeArt } from '../surface';
 
-const INGREDIENTS_OPACITY = 0.65;
-const REMOVE_BUTTON_BACKGROUND = colors.overlay.error[12];
-const REMOVE_BUTTON_BORDER = colors.overlay.error[25];
-const REMOVE_ICON_COLOR = colors.feedback.error;
-const CART_BUTTON_BACKGROUND = colors.overlay.pulse[10];
-const CART_BUTTON_BORDER = colors.overlay.pulse[20];
+const PREVIEW_INGREDIENTS = 3;
+const INGREDIENT_LINES = 2;
 
 export interface FavoriteCardProps {
   item: FavoriteItem;
@@ -55,10 +48,7 @@ function favoriteItemToRecipe(item: FavoriteItem): PulseAiRecipe {
 
 export function FavoriteCard({ item, onStartBlend, onRemove }: FavoriteCardProps) {
   const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[7];
-  const CARD_BORDER = colors.overlay.plum[10];
-  const SHARE_BUTTON_BACKGROUND = colors.overlay.plum[5];
-  const SHARE_BUTTON_BORDER = colors.overlay.plum[15];
+  const palette = colors.surface;
 
   const { t } = useAppTranslation();
   const authUser = useAuthStore((state) => state.user);
@@ -66,7 +56,7 @@ export function FavoriteCard({ item, onStartBlend, onRemove }: FavoriteCardProps
   const [isAddToListVisible, setIsAddToListVisible] = useState(false);
   const [isShareFormatVisible, setIsShareFormatVisible] = useState(false);
   const [pendingShareFormat, setPendingShareFormat] = useState<ShareCardFormat | null>(null);
-  const visibleIngredients = item.ingredients.slice(0, 3).map((ingredient) => ingredient.name);
+  const visibleIngredients = item.ingredients.slice(0, PREVIEW_INGREDIENTS).map((ingredient) => ingredient.name);
   const remainingIngredientsCount = Math.max(item.ingredients.length - visibleIngredients.length, 0);
   const ingredientsPreview = visibleIngredients.join(' · ');
   const moreIngredientsSuffix = remainingIngredientsCount > 0
@@ -91,148 +81,52 @@ export function FavoriteCard({ item, onStartBlend, onRemove }: FavoriteCardProps
         await generateAndShare(shareCardRef);
         setPendingShareFormat(null);
       })();
-    }, 240);
+    }, surface.motion.recipeShareDelayMs);
 
     return () => {
       clearTimeout(timeoutId);
     };
   }, [pendingShareFormat]);
 
-  const styles = StyleSheet.create({
-    cardContainer: {
-      position: 'relative',
-    },
-    card: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      backgroundColor: CARD_BACKGROUND,
-      padding: 16,
-      gap: spacing.md,
-    },
-    sectionStack: {
-      gap: spacing.sm,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 17,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -0.3,
-      lineHeight: 22,
-    },
-    macroRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
-    ingredientsPreview: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-      opacity: INGREDIENTS_OPACITY,
-    },
-    footerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    startBlendButton: {
-      flex: 1,
-      height: 40,
-      minWidth: 0,
-      borderRadius: 12,
-      paddingHorizontal: spacing.md,
-    },
-    startBlendLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-    removeButton: {
-      width: 40,
-      height: 40,
-      minWidth: 0,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: REMOVE_BUTTON_BORDER,
-      backgroundColor: REMOVE_BUTTON_BACKGROUND,
-    },
-    cartButton: {
-      width: 40,
-      height: 40,
-      minWidth: 0,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: CART_BUTTON_BORDER,
-      backgroundColor: CART_BUTTON_BACKGROUND,
-    },
-    shareButton: {
-      width: 40,
-      height: 40,
-      minWidth: 0,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: SHARE_BUTTON_BORDER,
-      backgroundColor: SHARE_BUTTON_BACKGROUND,
-    },
-  });
-
   return (
-    <View style={styles.cardContainer}>
-      <View style={styles.card}>
-        <View style={styles.sectionStack}>
-          <Text style={styles.title}>{item.recipeName}</Text>
+    <View>
+      <View style={[styles.card, { backgroundColor: colors.dataviz.card, borderColor: colors.dataviz.cardBorder }]} testID={`favorite-card-${item.id}`}>
+        <RecipeArt size="sm" />
+        <View style={styles.body}>
+          <Text style={[styles.title, { color: colors.text.primary }]} accessibilityRole="header">
+            {item.recipeName}
+          </Text>
 
-          <View style={styles.macroRow}>
-            <MacroChips protein={item.protein} carbs={item.carbs} fat={item.fat} calories={item.calories} />
-          </View>
-        </View>
+          <MacroChips protein={item.protein} carbs={item.carbs} fat={item.fat} calories={item.calories} />
 
-        <View style={styles.sectionStack}>
-          <Text numberOfLines={2} style={styles.ingredientsPreview}>
+          <Text numberOfLines={INGREDIENT_LINES} style={[styles.ingredientsPreview, { color: colors.text.secondary }]}>
             {`${ingredientsPreview}${moreIngredientsSuffix}`}
           </Text>
+
+          <View style={styles.footerRow}>
+            <PrimaryButton label={t('home.startBlend')} onPress={onStartBlend} style={styles.flex} testID={`favorite-start-blend-${item.id}`} />
+            <IconButton
+              icon="cart"
+              accessibilityLabel={t('shoppingList.addToShoppingList')}
+              onPress={() => setIsAddToListVisible(true)}
+              testID={`favorite-add-to-list-${item.id}`}
+            />
+            <IconButton
+              icon="share"
+              accessibilityLabel={t('share.shareRecipe')}
+              onPress={() => setIsShareFormatVisible(true)}
+              testID={`favorite-share-${item.id}`}
+            />
+            <IconButton
+              icon="heart"
+              selected
+              iconColor={palette.tones.red.fg}
+              accessibilityLabel={t('favorites.removeA11y', { name: item.recipeName })}
+              onPress={onRemove}
+              testID={`favorite-remove-${item.id}`}
+            />
+          </View>
         </View>
-
-        <View style={styles.footerRow}>
-          <AuthButton fullWidth={false} onPress={onStartBlend} style={styles.startBlendButton}>
-            <Text style={styles.startBlendLabel}>{t('home.startBlend')}</Text>
-          </AuthButton>
-
-          <Pressable
-            accessibilityLabel={t('shoppingList.addToShoppingList')}
-            accessibilityRole="button"
-            onPress={() => setIsAddToListVisible(true)}
-            style={styles.cartButton}
-          >
-            <Ionicons name="cart-outline" size={18} color={colors.brand.pulse} />
-          </Pressable>
-
-          <TouchableOpacity
-            accessibilityLabel={t('share.shareRecipe')}
-            accessibilityRole="button"
-            activeOpacity={0.82}
-            onPress={() => setIsShareFormatVisible(true)}
-            style={styles.shareButton}
-          >
-            <Ionicons color={colors.text.primary} name="share-outline" size={20} />
-          </TouchableOpacity>
-
-          <Pressable accessibilityRole="button" onPress={onRemove} style={styles.removeButton}>
-            <Ionicons name="heart" size={20} color={REMOVE_ICON_COLOR} />
-          </Pressable>
-        </View>
-
       </View>
 
       <AddToListSheet
@@ -263,3 +157,21 @@ export function FavoriteCard({ item, onStartBlend, onRemove }: FavoriteCardProps
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  card: { borderWidth: sizes.hairline, borderRadius: surface.card.radius, overflow: 'hidden' },
+  body: { padding: surface.card.padding, gap: surface.card.gap },
+  title: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+  },
+  ingredientsPreview: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    lineHeight: surface.type.captionLineHeight,
+  },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: surface.chat.gap },
+  flex: { flex: 1, minWidth: 0 },
+});

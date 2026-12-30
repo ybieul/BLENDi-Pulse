@@ -20,7 +20,6 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   AllergenSelection,
@@ -36,7 +35,10 @@ import {
   fontSizes,
   fonts,
   fontWeights,
+  opacities,
+  sizes,
   spacing,
+  surface,
   FREE_PULSE_AI_MESSAGES_PER_DAY,
 } from '@blendi/shared';
 import { useFavorites } from '../hooks/useFavorites';
@@ -53,6 +55,7 @@ import { UsageIndicator } from '../components/pulseAi/UsageIndicator';
 import { HowToUseSheet } from '../components/pulseAi/HowToUseSheet';
 import { AgeConfirmationSheet } from '../components/pulseAi/AgeConfirmationSheet';
 import { images } from '../assets';
+import { Chip, CompactButton, IconButton, NoticeCard } from '../components/surface';
 import * as pulseAiService from '../services/pulseAi.service';
 import * as conversationService from '../services/conversation.service';
 import { getRecipeFavoriteKey } from '../services/favorites.service';
@@ -74,20 +77,14 @@ import { getAppTabsNavigation, getRootNavigation } from '../navigation/navigatio
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
 const MAX_MESSAGES = 20;
-const LOGO_PLACEHOLDER_SIZE = 64;
 
 // Teste no build EAS (25-26/11): a lista reservava ESTIMATED_CHAT_INPUT_HEIGHT
 // (172, que incluía a barra de abas de novo) porque o ChatInput era absoluto.
 // Agora o ChatInput fica no fluxo do layout, abaixo da lista: a lista termina
 // onde o campo começa e a última mensagem nunca fica escondida atrás dele.
 
-const BADGE_SIZE = 16;
-const BADGE_FONT_SIZE_NORMAL = 10;
-const BADGE_FONT_SIZE_OVERFLOW = 8;
-const HEADER_BUTTON_SIZE = 44;
-
-const TAKING_LONGER_THRESHOLD_SECONDS = 8;
-const TAKING_LONGER_FADE_DURATION_MS = 300;
+const TAKING_LONGER_THRESHOLD_SECONDS = surface.motion.takingLongerAfterSeconds;
+const TAKING_LONGER_FADE_DURATION_MS = surface.motion.takingLongerFadeMs;
 
 // CP-1.1.4a: código do backend para prévia expirada/inexistente no desbloqueio.
 const PREVIEW_NOT_FOUND_CODE = 'pulseai/preview-not-found';
@@ -181,87 +178,64 @@ interface WelcomeStateProps {
 
 function WelcomeState({ title, subtitle, suggestions, onSuggestionPress }: WelcomeStateProps) {
   const colors = useColors();
-
-  const welcomeStyles = StyleSheet.create({
-    welcomeContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing['2xl'],
-      paddingBottom: spacing['4xl'],
-      gap: spacing.lg,
-    },
-    logoPlaceholder: {
-      width: LOGO_PLACEHOLDER_SIZE,
-      height: LOGO_PLACEHOLDER_SIZE,
-      marginBottom: spacing.md,
-    },
-    welcomeTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 24,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    welcomeSubtitle: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      lineHeight: 20,
-    },
-    suggestionRow: {
-      flexDirection: 'column',
-      width: '100%',
-      gap: spacing.md,
-      marginTop: spacing.md,
-    },
-    suggestionChip: {
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.overlay.plum[6],
-      paddingVertical: spacing.lg,
-      paddingHorizontal: spacing.xl,
-    },
-    suggestionText: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-    },
-  });
-
+  // CP-R2 (decisão 4): as 3 sugestões viram chips do kit; sem botões de continuação.
   return (
     <View style={welcomeStyles.welcomeContainer}>
-      <Image source={images.blendiLogo} resizeMode="contain" style={welcomeStyles.logoPlaceholder} />
-      <Text style={welcomeStyles.welcomeTitle}>{title}</Text>
-      <Text style={welcomeStyles.welcomeSubtitle}>{subtitle}</Text>
+      <Image source={images.blendiLogo} resizeMode="contain" style={welcomeStyles.logo} />
+      <Text style={[welcomeStyles.welcomeTitle, { color: colors.text.primary }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={[welcomeStyles.welcomeSubtitle, { color: colors.text.secondary }]}>{subtitle}</Text>
       <View style={welcomeStyles.suggestionRow}>
         {suggestions.map((text, index) => (
-          <Pressable
-            key={index}
-            style={welcomeStyles.suggestionChip}
-            onPress={() => onSuggestionPress(text)}
-            accessibilityRole="button"
-            accessibilityLabel={text}
-          >
-            <Text style={welcomeStyles.suggestionText} numberOfLines={3}>
-              {text}
-            </Text>
-          </Pressable>
+          <Chip key={index} label={text} onPress={() => onSuggestionPress(text)} testID={`pulse-ai-welcome-suggestion-${index}`} />
         ))}
       </View>
     </View>
   );
 }
 
+const welcomeStyles = StyleSheet.create({
+  welcomeContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing['2xl'],
+    paddingBottom: spacing['4xl'],
+    gap: spacing.lg,
+  },
+  logo: {
+    width: surface.chat.welcomeLogo,
+    height: surface.chat.welcomeLogo,
+    marginBottom: spacing.md,
+  },
+  welcomeTitle: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sheetTitle,
+    lineHeight: surface.type.sheetTitleLineHeight,
+    letterSpacing: surface.type.sheetTitleLetterSpacing,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  welcomeSubtitle: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    lineHeight: surface.type.bodyLineHeight,
+    textAlign: 'center',
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+});
+
 // ─── PulseAIScreen ────────────────────────────────────────────────────────────
 
 export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'PulseAIChat'>) {
   const colors = useColors();
-  const SUGGESTION_BORDER_COLOR = colors.overlay.plum[10];
-  const SUGGESTION_BACKGROUND_COLOR = colors.overlay.plum[6];
 
   const { t } = useAppTranslation();
   const queryClient = useQueryClient();
@@ -318,7 +292,7 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
       Animated.spring(badgeScale, {
         toValue: 1,
         useNativeDriver: true,
-        bounciness: 12,
+        bounciness: surface.motion.countBadgeBounciness,
       }).start();
     } else if (favoritesCount === 0) {
       badgeScale.setValue(0);
@@ -836,81 +810,68 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
       flex: 1,
     },
 
-    // Header. CP-D2a: sem título (a aba do seletor já diz "Pulse AI"); só a
-    // linha de ícones, colada no seletor. Botões de 44 pt; o ícone de 24 pt
-    // dentro do botão já dá o respiro visual, então o padding é pequeno.
+    // CP-R2: linha "Conversa de hoje · Como usar" do mockup. Os botões de
+    // nova conversa, histórico e favoritos continuam (ghost, 44 pt).
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.sm,
+      gap: spacing.xs,
+      paddingLeft: surface.screen.paddingX,
+      paddingRight: spacing.sm,
       paddingBottom: spacing.xs,
     },
-    headerGroup: {
-      flexDirection: 'row',
-      alignItems: 'center',
+    headerLabel: {
+      flex: 1,
+      minWidth: 0,
+      color: colors.text.secondary,
+      fontFamily: fonts.body,
+      fontSize: surface.type.caption,
+      lineHeight: surface.type.captionLineHeight,
+    },
+    howToUse: {
+      minHeight: sizes.touchTarget,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.sm,
+    },
+    howToUseLabel: {
+      color: colors.surface.accentText,
+      fontFamily: fonts.body,
+      fontSize: surface.type.caption,
+      lineHeight: surface.type.captionLineHeight,
+      fontWeight: fontWeights.bold,
     },
     headerActionWithBadge: {
       alignItems: 'center',
     },
-    headerButton: {
-      width: HEADER_BUTTON_SIZE,
-      height: HEADER_BUTTON_SIZE,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
 
-    // Banner de conversa carregada do histórico
     historyBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      marginHorizontal: spacing.xl,
+      marginHorizontal: surface.screen.paddingX,
       marginBottom: spacing.md,
-      paddingVertical: spacing.sm,
-      paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: SUGGESTION_BORDER_COLOR,
-      backgroundColor: SUGGESTION_BACKGROUND_COLOR,
-    },
-    historyBannerText: {
-      flex: 1,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-    },
-    historyBannerAction: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      fontWeight: fontWeights.bold,
     },
 
-    // Badge de favoritos
+    // Selo de favoritos (mesmas medidas de antes, agora por tokens).
     badge: {
       position: 'absolute',
-      top: 4,
-      right: 4,
-      width: BADGE_SIZE,
-      height: BADGE_SIZE,
-      borderRadius: BADGE_SIZE / 2,
-      backgroundColor: colors.brand.pulse,
+      top: surface.chat.countBadgeInset,
+      right: surface.chat.countBadgeInset,
+      width: surface.chat.countBadge,
+      height: surface.chat.countBadge,
+      borderRadius: borderRadius.full,
+      backgroundColor: colors.surface.primary.colors[colors.surface.primary.colors.length - 1],
       alignItems: 'center',
       justifyContent: 'center',
     },
     badgeText: {
-      color: colors.text.inverse,
+      color: colors.surface.primaryText,
       fontFamily: fonts.body,
-      fontSize: BADGE_FONT_SIZE_NORMAL,
+      fontSize: surface.chat.countBadgeFont,
+      lineHeight: surface.chat.countBadgeFont + spacing.xs,
       fontWeight: fontWeights.bold,
-      lineHeight: BADGE_FONT_SIZE_NORMAL + 2,
       includeFontPadding: false,
     },
     badgeTextOverflow: {
-      fontSize: BADGE_FONT_SIZE_OVERFLOW,
-      lineHeight: BADGE_FONT_SIZE_OVERFLOW + 2,
+      fontSize: surface.chat.countBadgeFontOverflow,
+      lineHeight: surface.chat.countBadgeFontOverflow + spacing.xs,
     },
 
     // FlatList
@@ -1008,83 +969,93 @@ export function PulseAIScreen({ navigation, route }: PulseAITabScreenProps<'Puls
     <View style={styles.screen}>
       {/* ── Header ── */}
       {/* CP-D2: o inset do topo fica no seletor de abas, acima desta tela.
-          CP-D2a: sem título; à esquerda nova conversa e histórico, à direita
-          "Como usar" e favoritos. */}
+          CP-R2: "Conversa de hoje" à esquerda; nova conversa, histórico,
+          favoritos e "Como usar" à direita. */}
       <View style={styles.header} accessibilityRole="toolbar" testID="pulse-ai-header">
-        <View style={styles.headerGroup}>
+        <Text style={styles.headerLabel} numberOfLines={1} testID="pulse-ai-header-label">
+          {t('pulseAi.todayConversation')}
+        </Text>
+
+        <IconButton
+          icon="newChat"
+          variant="ghost"
+          iconColor={colors.text.secondary}
+          onPress={handleNewConversationPress}
+          accessibilityLabel={t('pulseAi.newConversation')}
+          testID="pulse-ai-new-conversation"
+        />
+
+        <TutorialAnchor id="pulseAi.history">
+          <IconButton
+            icon="history"
+            variant="ghost"
+            iconColor={colors.text.secondary}
+            onPress={handleHistoryPress}
+            accessibilityLabel={t('pulseAi.historyButton')}
+            testID="pulse-ai-history-button"
+          />
+        </TutorialAnchor>
+
+        <TutorialAnchor id="pulseAi.favorites" style={styles.headerActionWithBadge}>
+          <IconButton
+            icon="heartOutline"
+            variant="ghost"
+            iconColor={colors.text.secondary}
+            onPress={handleFavoritesPress}
+            accessibilityLabel={t('favorites.title')}
+            testID="pulse-ai-favorites-button"
+          />
+          {favoritesCount > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.badge, { transform: [{ scale: badgeScale }] }]}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <Text
+                style={[styles.badgeText, favoritesCount > surface.chat.countBadgeMax && styles.badgeTextOverflow]}
+                maxFontSizeMultiplier={surface.type.maxFontScale}
+              >
+                {favoritesCount > surface.chat.countBadgeMax
+                  ? t('pulseAi.favoritesBadgeOverflow', { value: surface.chat.countBadgeMax })
+                  : String(favoritesCount)}
+              </Text>
+            </Animated.View>
+          )}
+        </TutorialAnchor>
+
+        {/* CP-B5: "Como usar". CP-R2: link em texto (mockup), 44 pt. */}
+        <TutorialAnchor id="pulseAi.howToUse">
           <Pressable
-            style={styles.headerButton}
-            onPress={handleNewConversationPress}
+            style={({ pressed }) => [styles.howToUse, pressed && { opacity: opacities.pressed }]}
+            onPress={handleHowToUsePress}
             accessibilityRole="button"
-            accessibilityLabel={t('pulseAi.newConversation')}
+            accessibilityLabel={t('pulseAi.howToUse.a11yLabel')}
+            testID="pulse-ai-how-to-use-button"
           >
-            <Ionicons name="add-circle-outline" size={24} color={colors.text.secondary} />
+            <Text style={styles.howToUseLabel} numberOfLines={1}>
+              {t('pulseAi.howToUse.button')}
+            </Text>
           </Pressable>
-
-          <TutorialAnchor id="pulseAi.history">
-            <Pressable
-              style={styles.headerButton}
-              onPress={handleHistoryPress}
-              accessibilityRole="button"
-              accessibilityLabel={t('pulseAi.historyButton')}
-            >
-              <Ionicons name="time-outline" size={24} color={colors.text.secondary} />
-            </Pressable>
-          </TutorialAnchor>
-        </View>
-
-        <View style={styles.headerGroup}>
-          {/* CP-B5: "Como usar". CP-D2a: botão de 44 pt como os outros. */}
-          <TutorialAnchor id="pulseAi.howToUse">
-            <Pressable
-              style={styles.headerButton}
-              onPress={handleHowToUsePress}
-              accessibilityRole="button"
-              accessibilityLabel={t('pulseAi.howToUse.a11yLabel')}
-              testID="pulse-ai-how-to-use-button"
-            >
-              <Ionicons name="help-circle-outline" size={24} color={colors.text.secondary} />
-            </Pressable>
-          </TutorialAnchor>
-
-          <TutorialAnchor id="pulseAi.favorites" style={styles.headerActionWithBadge}>
-            <Pressable
-              style={styles.headerButton}
-              onPress={handleFavoritesPress}
-              accessibilityRole="button"
-              accessibilityLabel={t('favorites.title')}
-            >
-              <Ionicons name="heart-outline" size={24} color={colors.text.secondary} />
-              {favoritesCount > 0 && (
-                <Animated.View
-                  style={[styles.badge, { transform: [{ scale: badgeScale }] }]}
-                >
-                  <Text style={[
-                    styles.badgeText,
-                    favoritesCount > 9 && styles.badgeTextOverflow,
-                  ]}>
-                    {favoritesCount > 9 ? '9+' : String(favoritesCount)}
-                  </Text>
-                </Animated.View>
-              )}
-            </Pressable>
-          </TutorialAnchor>
-        </View>
+        </TutorialAnchor>
       </View>
 
       {/* ── Banner de conversa carregada do histórico ── */}
       {isViewingHistory ? (
         <View style={styles.historyBanner}>
-          <Text style={styles.historyBannerText} numberOfLines={1}>
-            {t('pulseAi.historyBanner')}
-          </Text>
-          <Pressable
-            onPress={handleNewConversationPress}
-            accessibilityRole="button"
-            accessibilityLabel={t('pulseAi.historyNewFromHere')}
-          >
-            <Text style={styles.historyBannerAction}>{t('pulseAi.historyNewFromHere')}</Text>
-          </Pressable>
+          <NoticeCard
+            tone="accent"
+            icon="history"
+            title={t('pulseAi.historyBanner')}
+            testID="pulse-ai-history-banner"
+            action={
+              <CompactButton
+                label={t('pulseAi.historyNewFromHere')}
+                onPress={handleNewConversationPress}
+                testID="pulse-ai-history-new-from-here"
+              />
+            }
+          />
         </View>
       ) : null}
 

@@ -8,13 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-
-import {
-  colors,
-  fonts,
-  fontWeights,
-} from '@blendi/shared';
+import { colors, fonts, fontWeights, surface, surfaceShadows } from '@blendi/shared';
 
 import { useAuthStore } from '../../store/auth.store';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
@@ -26,15 +20,20 @@ import {
   type AchievementShareCardHandle,
 } from '../shareCards/AchievementShareCard';
 import type { TranslationKey } from '../../locales/i18n';
+import { AppIcon } from '../surface';
 
-const PARTICLE_COUNT = 15;
-const PARTICLE_DISTANCE_Y = -120;
-const PARTICLE_DISTANCE_X = 80;
-const PARTICLE_DURATION = 1200;
-const PARTICLE_STAGGER = 30;
-const SETTLE_DELAY = 100;
-const PARTICLE_START_DELAY = 150;
-const SHARE_START_DELAY = 300;
+// CP-R2: só tokens (surface.levelUp e surface.motion.levelUp*), os mesmos
+// valores de antes; a animação não muda.
+const LEVEL_UP = surface.levelUp;
+const MOTION = surface.motion;
+const PARTICLE_COUNT = LEVEL_UP.particleCount;
+const PARTICLE_DISTANCE_Y = LEVEL_UP.particleDistanceY;
+const PARTICLE_DISTANCE_X = LEVEL_UP.particleDistanceX;
+const PARTICLE_DURATION = MOTION.levelUpParticleMs;
+const PARTICLE_STAGGER = MOTION.levelUpParticleStaggerMs;
+const SETTLE_DELAY = MOTION.levelUpSettleDelayMs;
+const PARTICLE_START_DELAY = MOTION.levelUpParticleDelayMs;
+const SHARE_START_DELAY = MOTION.levelUpShareDelayMs;
 // Transparência embutida na própria cor, não na opacidade animada (ver nota
 // no JSX do backdrop) — 0.82 deixa a tela de trás perceptível como pano de
 // fundo escurecido, sem apagá-la por completo.
@@ -217,9 +216,8 @@ export function LevelUpCelebration() {
 
     startTrackedAnimation(
       Animated.spring(cardScale.current, {
-        toValue: 1.05,
-        tension: 100,
-        friction: 8,
+        toValue: LEVEL_UP.popScale,
+        ...MOTION.levelUpPopSpring,
         useNativeDriver: true,
       })
     );
@@ -232,8 +230,7 @@ export function LevelUpCelebration() {
       startTrackedAnimation(
         Animated.spring(cardScale.current, {
           toValue: 1,
-          tension: 120,
-          friction: 12,
+          ...MOTION.levelUpSettleSpring,
           useNativeDriver: true,
         })
       );
@@ -276,7 +273,7 @@ export function LevelUpCelebration() {
               useNativeDriver: true,
             }),
             Animated.timing(particle.scale, {
-              toValue: 0.3,
+              toValue: LEVEL_UP.particleEndScale,
               duration: PARTICLE_DURATION,
               delay: index * PARTICLE_STAGGER,
               easing: Easing.out(Easing.cubic),
@@ -322,20 +319,12 @@ export function LevelUpCelebration() {
 
   const styles = StyleSheet.create({
     overlay: {
-      position: 'absolute',
-      top: 0,
-      bottom: 0,
-      left: 0,
-      right: 0,
-      zIndex: 1000,
-      elevation: 1000,
+      ...StyleSheet.absoluteFillObject,
+      zIndex: LEVEL_UP.layer,
+      elevation: LEVEL_UP.layer,
     },
     backdrop: {
-      position: 'absolute',
-      top: 0,
-      bottom: 0,
-      left: 0,
-      right: 0,
+      ...StyleSheet.absoluteFillObject,
       backgroundColor: OVERLAY_COLOR,
     },
     centerContent: {
@@ -345,65 +334,59 @@ export function LevelUpCelebration() {
       position: 'relative',
     },
     card: {
-      width: 280,
-      padding: 32,
-      borderRadius: 24,
+      width: LEVEL_UP.cardWidth,
+      padding: LEVEL_UP.padding,
+      borderRadius: LEVEL_UP.radius,
       backgroundColor: colors.background.tertiary,
-      borderWidth: 1.5,
+      borderWidth: LEVEL_UP.border,
       borderColor: CARD_BORDER_COLOR,
       alignItems: 'center',
       shadowColor: CARD_SHADOW_COLOR,
-      shadowOffset: {
-        width: 0,
-        height: 16,
-      },
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
-      elevation: 14,
+      ...surfaceShadows.levelUp,
     },
     closeButton: {
       position: 'absolute',
-      top: 12,
-      right: 12,
-      width: 28,
-      height: 28,
+      top: LEVEL_UP.closeInset,
+      right: LEVEL_UP.closeInset,
+      width: LEVEL_UP.closeSize,
+      height: LEVEL_UP.closeSize,
       alignItems: 'center',
       justifyContent: 'center',
     },
     levelNumber: {
       color: colors.brand.pulse,
       fontFamily: fonts.display,
-      fontSize: 64,
+      fontSize: LEVEL_UP.number,
       fontWeight: fontWeights.bold,
-      letterSpacing: -4,
+      letterSpacing: LEVEL_UP.numberLetterSpacing,
       textAlign: 'center',
     },
     levelName: {
-      marginTop: 8,
+      marginTop: LEVEL_UP.nameGap,
       color: colors.text.primary,
       fontFamily: fonts.display,
-      fontSize: 20,
+      fontSize: LEVEL_UP.name,
       fontWeight: fontWeights.bold,
       textAlign: 'center',
     },
     levelUpTitle: {
-      marginTop: 4,
+      marginTop: LEVEL_UP.titleGap,
       color: colors.text.primary,
       fontFamily: fonts.body,
-      fontSize: 16,
+      fontSize: LEVEL_UP.title,
       fontWeight: fontWeights.medium,
       textAlign: 'center',
-      opacity: 0.92,
+      opacity: LEVEL_UP.titleOpacity,
     },
     shareButton: {
-      marginTop: 18,
-      paddingVertical: 6,
-      paddingHorizontal: 4,
+      marginTop: LEVEL_UP.shareGap,
+      paddingVertical: LEVEL_UP.sharePaddingY,
+      paddingHorizontal: LEVEL_UP.sharePaddingX,
     },
     shareButtonText: {
       color: colors.brand.pulse,
       fontFamily: fonts.body,
-      fontSize: 14,
+      fontSize: LEVEL_UP.shareFont,
       fontWeight: fontWeights.medium,
       textAlign: 'center',
     },
@@ -411,11 +394,11 @@ export function LevelUpCelebration() {
       position: 'absolute',
       top: '50%',
       left: '50%',
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      marginTop: -4,
-      marginLeft: -4,
+      width: LEVEL_UP.particle,
+      height: LEVEL_UP.particle,
+      borderRadius: LEVEL_UP.particle / 2,
+      marginTop: -LEVEL_UP.particle / 2,
+      marginLeft: -LEVEL_UP.particle / 2,
     },
   });
 
@@ -467,9 +450,9 @@ export function LevelUpCelebration() {
                   accessibilityLabel={t('common.actions.close')}
                   onPress={() => handleClose()}
                   style={styles.closeButton}
-                  hitSlop={10}
+                  hitSlop={LEVEL_UP.closeHitSlop}
                 >
-                  <Ionicons name="close" size={20} color={colors.text.primary} />
+                  <AppIcon name="close" size={LEVEL_UP.closeIcon} color={colors.text.primary} />
                 </Pressable>
 
                 <Text style={styles.levelNumber}>{levelUpData.newLevel}</Text>
@@ -480,6 +463,8 @@ export function LevelUpCelebration() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={handleShareMoment}
+                  // 44 pt de toque sem mudar o desenho (CP-R2, acessibilidade).
+                  hitSlop={LEVEL_UP.closeHitSlop}
                   style={styles.shareButton}
                 >
                   <Text style={styles.shareButtonText}>{t('share.shareMoment')}</Text>

@@ -17,7 +17,6 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import type {
   DietaryPreference,
   HomeRecipeAllergyFilter,
@@ -41,6 +40,7 @@ import {
 import { MacroChips } from '../ui/MacroChips';
 import { CompactButton } from '../surface/Buttons';
 import { AppIcon } from '../surface/icons';
+import { RecipeArt } from '../surface/RecipeArt';
 import { SectionHeader } from '../surface/ScreenTitle';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -74,8 +74,6 @@ const CARD_GAP = spacing.lg;
 const NEXT_CARD_PEEK = spacing['2xl'];
 const HORIZONTAL_PADDING = surface.screen.paddingX;
 const { recipe: recipeSize } = surface;
-const GRADIENT_START = { x: 0, y: 0 };
-const GRADIENT_END = { x: 1, y: 1 };
 
 const MS_PER_DAY = 86400000;
 
@@ -237,33 +235,6 @@ export function DailyRecipeCard({
       marginHorizontal: HORIZONTAL_PADDING,
       padding: surface.card.paddingSm,
     },
-    band: { height: recipeSize.photoHeight, overflow: 'hidden' },
-    glass: {
-      position: 'absolute',
-      alignSelf: 'center',
-      top: recipeSize.glassTop,
-      width: recipeSize.glassWidth,
-      height: recipeSize.glassHeight,
-      borderTopLeftRadius: recipeSize.glassRadius,
-      borderTopRightRadius: recipeSize.glassRadius,
-      borderBottomLeftRadius: recipeSize.glassBottomRadius,
-      borderBottomRightRadius: recipeSize.glassBottomRadius,
-      borderWidth: surface.stroke.radio,
-      borderColor: palette.recipeGlassBorder,
-      backgroundColor: palette.recipeGlass,
-    },
-    drink: {
-      position: 'absolute',
-      alignSelf: 'center',
-      top: recipeSize.drinkTop,
-      width: recipeSize.glassWidth,
-      height: recipeSize.glassHeight - (recipeSize.drinkTop - recipeSize.glassTop),
-      borderTopLeftRadius: recipeSize.drinkRadius,
-      borderTopRightRadius: recipeSize.drinkRadius,
-      borderBottomLeftRadius: recipeSize.glassBottomRadius,
-      borderBottomRightRadius: recipeSize.glassBottomRadius,
-      backgroundColor: palette.recipeDrink,
-    },
     photoChip: {
       position: 'absolute',
       left: spacing.lg,
@@ -390,21 +361,14 @@ export function DailyRecipeCard({
                 onPress={() => setOpenIndex(index)}
                 testID="daily-recipe-open"
               >
-                <LinearGradient
-                  colors={palette.recipeBand.colors}
-                  locations={palette.recipeBand.locations}
-                  start={GRADIENT_START}
-                  end={GRADIENT_END}
-                  style={styles.band}
-                >
-                  <View style={styles.glass} />
-                  <View style={styles.drink} />
+                {/* CP-R2 (decisão 5): o copo saiu daqui para o kit (RecipeArt lg, mesmas medidas). */}
+                <RecipeArt size="lg">
                   <View style={styles.photoChip}>
                     <Text style={styles.photoChipText} numberOfLines={textLines.single}>
                       {t('home.todaysBlend')}
                     </Text>
                   </View>
-                </LinearGradient>
+                </RecipeArt>
 
                 <View style={styles.body}>
                   {hasSeveral ? (

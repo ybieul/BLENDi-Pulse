@@ -124,10 +124,12 @@ jest.mock('../../components/blend/TimerCircle', () => {
   };
 });
 jest.mock('../../components/blend/StepModeView', () => ({ StepModeView: () => null }));
+// CP-R2: o título da receita saiu do cabeçalho da receita e foi para o
+// título da tela do Blend (que é real aqui); o cabeçalho simulado não o repete.
 jest.mock('../../components/blend/ActiveRecipeHeader', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock
-  const { Text } = require('react-native') as typeof import('react-native');
-  return { ActiveRecipeHeader: ({ recipe }: { recipe: { title: string } }) => <Text>{recipe.title}</Text> };
+  const { View } = require('react-native') as typeof import('react-native');
+  return { ActiveRecipeHeader: () => <View testID="receita-ativa-cabecalho" /> };
 });
 jest.mock('../../components/blend/RatingBottomSheet', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- factory do jest.mock

@@ -1,28 +1,21 @@
+// Card da receita do Pulse AI e do Pantry Scanner, os avisos marcados pelo
+// backend e a prévia bloqueada (grátis depois do limite).
+//
+// CP-R2: visual do mockup — o copo do kit no topo (RecipeArt), título, macros
+// em pílulas (MacroChips), ingredientes, "Como bater", os avisos em blocos
+// internos do kit e "Fazer agora" + favoritar. Continuam TODOS os avisos de
+// hoje (alergia em vermelho e lido como alerta, sugestão "Quero com X",
+// aveia sem glúten, pedido ajustado ao copo, fora da dieta, item ou valor não
+// atendido, sem álcool, água fora da foto), a lista de compras e o
+// compartilhar (botões de ícone ao lado do favoritar). O botão "Salvar" em
+// texto saiu: fazia o mesmo que o coração, que agora tem o rótulo "Salvar" e
+// anuncia o estado. Lógica, favoritos otimistas e compartilhar iguais.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { Ionicons } from '@expo/vector-icons';
-import type {
-  PulseAiRecipe,
-  PulseAiRecipePreview,
-  RecipeTargetSuggestion,
-  RecipeUnmetTarget,
-} from '@blendi/shared';
+import type { PulseAiRecipe, PulseAiRecipePreview, RecipeTargetSuggestion, RecipeUnmetTarget } from '@blendi/shared';
+import { borderRadius, fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
 
-import {
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
 import { useAddFavorite, useRemoveFavorite } from '../../hooks/useFavorites';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -32,36 +25,16 @@ import { useNetworkStore } from '../../store/network.store';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { generateAndShare } from '../../utils/shareCard.utils';
 import { showToast } from '../../utils/toast.utils';
-import {
-  RecipeShareCard,
-  type RecipeShareCardHandle,
-  type ShareCardFormat,
-} from '../shareCards/RecipeShareCard';
+import { RecipeShareCard, type RecipeShareCardHandle, type ShareCardFormat } from '../shareCards/RecipeShareCard';
 import { ShareFormatSheet } from '../shareCards/ShareFormatSheet';
 import { AddToListSheet } from '../shoppingList/AddToListSheet';
-import { AuthButton } from '../ui/AuthButton';
 import { MacroChips } from '../ui/MacroChips';
+import { AI_CARD_RADIUS, AppIcon, CompactButton, IconButton, InlineNotice, Overline, PrimaryButton, RecipeArt, Tag } from '../surface';
 import type { TranslationKey } from '../../locales/i18n';
 import { countAllergens, formatAllergenList } from '../../utils/allergies.utils';
 
-const BADGE_BACKGROUND = colors.overlay.pulse[20];
-const BADGE_BORDER = colors.overlay.pulse[35];
-const SUBSTITUTES_BACKGROUND = colors.overlay.warning[8];
-const SUBSTITUTES_BORDER = colors.overlay.warning[15];
-// CP-B2: alerta de pedido ajustado ao copo (capacityNotice) — mesmo âmbar de
-// aviso das substituições, um pouco mais forte para se destacar no topo.
-const CAPACITY_NOTICE_BACKGROUND = colors.overlay.warning[12];
-const CAPACITY_NOTICE_BORDER = colors.overlay.warning[42];
-// CP-B5: avisos de pedido (fora da dieta, versão sem álcool) — azul
-// informativo, mais discreto que o âmbar do capacityNotice.
-const REQUEST_NOTICE_BACKGROUND = colors.overlay.info[8];
-const REQUEST_NOTICE_BORDER = colors.overlay.info[15];
-const TIP_BACKGROUND = colors.overlay.info[8];
-const TIP_BORDER = colors.overlay.info[15];
-const CART_BUTTON_BACKGROUND = colors.overlay.pulse[10];
-const CART_BUTTON_BORDER = colors.overlay.pulse[20];
 const HEART_SCALE_DEFAULT = 1;
-const HEART_SCALE_ACTIVE = 1.3;
+const HEART_SCALE_ACTIVE = surface.recipeCard.heartScale;
 
 // CP-B7: sugestão do Pantry (código do backend) → chave de tradução.
 const UNMET_TARGET_SUGGESTION_KEYS: Record<RecipeTargetSuggestion, TranslationKey> = {
@@ -119,55 +92,18 @@ export interface RecipeCardProps {
  * tela (título + texto).
  */
 export function RecipeCapacityNotice({ notice }: { notice: string }) {
-  const colors = useColors();
   const { t } = useAppTranslation();
   const title = t('pulseAi.capacityNoticeTitle');
-
-  const noticeStyles = StyleSheet.create({
-    box: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: CAPACITY_NOTICE_BORDER,
-      backgroundColor: CAPACITY_NOTICE_BACKGROUND,
-      padding: spacing.md,
-    },
-    textColumn: {
-      flex: 1,
-      gap: 2,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-    body: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 19,
-    },
-  });
-
   return (
-    <View
-      accessible
+    <InlineNotice
+      tone="warning"
+      icon="warning"
+      title={title}
+      text={notice}
       accessibilityRole="alert"
       accessibilityLabel={`${title}. ${notice}`}
-      style={noticeStyles.box}
       testID="recipe-capacity-notice"
-    >
-      <Ionicons name="warning-outline" size={18} color={colors.feedback.warning} />
-      <View style={noticeStyles.textColumn}>
-        <Text style={noticeStyles.title}>{title}</Text>
-        <Text style={noticeStyles.body}>{notice}</Text>
-      </View>
-    </View>
+    />
   );
 }
 
@@ -176,36 +112,7 @@ export function RecipeCapacityNotice({ notice }: { notice: string }) {
  * pessoa pediu, ou versão sem álcool. Lido de uma vez pelo leitor de tela.
  */
 export function RecipeRequestNotice({ text, testID }: { text: string; testID: string }) {
-  const colors = useColors();
-
-  const noticeStyles = StyleSheet.create({
-    box: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: REQUEST_NOTICE_BORDER,
-      backgroundColor: REQUEST_NOTICE_BACKGROUND,
-      padding: spacing.md,
-    },
-    body: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 19,
-    },
-  });
-
-  return (
-    <View accessible accessibilityLabel={text} style={noticeStyles.box} testID={testID}>
-      <Ionicons name="information-circle-outline" size={18} color={colors.feedback.info} />
-      <Text style={noticeStyles.body}>{text}</Text>
-    </View>
-  );
+  return <InlineNotice tone="info" icon="info" text={text} accessibilityLabel={text} testID={testID} />;
 }
 
 /**
@@ -221,107 +128,47 @@ export function RecipeAllergyNotices({
   recipe: PulseAiRecipe;
   onSuggestionPress?: (recipe: PulseAiRecipe) => void;
 }) {
-  const colors = useColors();
   const { t } = useAppTranslation();
   const overrideCount = countAllergens(recipe.allergyOverride);
   const suggestion = recipe.allergySuggestion;
   const suggestionItems = suggestion ? formatAllergenList({ common: suggestion.allergens, custom: [] }, t) : '';
-
-  const noticeStyles = StyleSheet.create({
-    strong: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-      borderRadius: 10,
-      borderWidth: 2,
-      borderColor: colors.feedback.error,
-      backgroundColor: colors.overlay.error[12],
-      padding: spacing.md,
-    },
-    strongText: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.bold,
-      lineHeight: 20,
-    },
-    box: {
-      marginBottom: spacing.md,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.overlay.warning[42],
-      backgroundColor: colors.overlay.warning[8],
-      padding: spacing.md,
-      gap: spacing.sm,
-    },
-    row: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-    },
-    text: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      lineHeight: 19,
-    },
-    button: {
-      alignSelf: 'flex-start',
-      minHeight: 44,
-      justifyContent: 'center',
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.overlay.warning[42],
-      paddingHorizontal: spacing.md,
-    },
-    buttonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const overrideText = overrideCount > 0
+    ? t('allergies.card.override', { count: overrideCount, items: formatAllergenList(recipe.allergyOverride, t) })
+    : '';
 
   return (
     <>
       {overrideCount > 0 ? (
-        <View
-          accessible
+        <InlineNotice
+          tone="danger"
+          icon="warning"
+          strong
+          text={overrideText}
           accessibilityRole="alert"
-          accessibilityLabel={t('allergies.card.override', { count: overrideCount, items: formatAllergenList(recipe.allergyOverride, t) })}
-          style={noticeStyles.strong}
+          accessibilityLabel={overrideText}
           testID="recipe-allergy-override-notice"
-        >
-          <Ionicons name="warning" size={20} color={colors.feedback.error} />
-          <Text style={noticeStyles.strongText}>
-            {t('allergies.card.override', { count: overrideCount, items: formatAllergenList(recipe.allergyOverride, t) })}
-          </Text>
-        </View>
+        />
       ) : null}
 
       {suggestion ? (
-        <View style={noticeStyles.box} testID="recipe-allergy-suggestion">
-          <View style={noticeStyles.row} accessible accessibilityRole="alert">
-            <Ionicons name="shield-checkmark-outline" size={18} color={colors.feedback.warning} />
-            <Text style={noticeStyles.text}>
-              {t('allergies.card.suggestion', { dish: suggestion.dish, items: suggestionItems })}
-            </Text>
-          </View>
+        <InlineNotice
+          tone="warning"
+          icon="shield"
+          text={t('allergies.card.suggestion', { dish: suggestion.dish, items: suggestionItems })}
+          accessibilityRole="alert"
+          testID="recipe-allergy-suggestion"
+        >
           {onSuggestionPress ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint={t('allergies.card.suggestionButtonA11yHint', { items: suggestionItems })}
-              onPress={() => { onSuggestionPress(recipe); }}
-              style={noticeStyles.button}
-              testID="recipe-allergy-suggestion-button"
-            >
-              <Text style={noticeStyles.buttonLabel}>{t('allergies.card.suggestionButton', { items: suggestionItems })}</Text>
-            </Pressable>
+            <View style={noticeStyles.action}>
+              <CompactButton
+                label={t('allergies.card.suggestionButton', { items: suggestionItems })}
+                accessibilityHint={t('allergies.card.suggestionButtonA11yHint', { items: suggestionItems })}
+                onPress={() => { onSuggestionPress(recipe); }}
+                testID="recipe-allergy-suggestion-button"
+              />
+            </View>
           ) : null}
-        </View>
+        </InlineNotice>
       ) : null}
 
       {recipe.glutenFreeOatsNotice ? (
@@ -330,6 +177,10 @@ export function RecipeAllergyNotices({
     </>
   );
 }
+
+const noticeStyles = StyleSheet.create({
+  action: { alignItems: 'flex-start', marginTop: spacing.md },
+});
 
 /** "Proteína whey isolada" → "proteína whey isolada" no meio da frase; siglas ficam. */
 function toMidSentence(name: string): string {
@@ -347,14 +198,7 @@ export function RecipeCard({
   onAllergySuggestionPress,
 }: RecipeCardProps) {
   const colors = useColors();
-  const CARD_BACKGROUND = colors.overlay.plum[7];
-  const CARD_BORDER = colors.overlay.plum[10];
-  const SEPARATOR_COLOR = colors.overlay.plum[8];
-  const SECTION_LABEL_COLOR = colors.overlay.plum[70];
-  const BLEND_TEXT_COLOR = colors.overlay.plum[80];
-  const GHOST_BUTTON_BORDER = colors.overlay.plum[15];
-  const GHOST_BUTTON_BACKGROUND = colors.overlay.plum[5];
-
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const authUser = useAuthStore((state) => state.user);
   const isConnected = useNetworkStore((state) => state.isConnected);
@@ -386,7 +230,7 @@ export function RecipeCard({
         await generateAndShare(shareCardRef);
         setPendingShareFormat(null);
       })();
-    }, 240);
+    }, surface.motion.recipeShareDelayMs);
 
     return () => {
       clearTimeout(timeoutId);
@@ -426,20 +270,8 @@ export function RecipeCard({
     }
 
     Animated.sequence([
-      Animated.spring(favoriteScale, {
-        toValue: HEART_SCALE_ACTIVE,
-        stiffness: 360,
-        damping: 18,
-        mass: 0.35,
-        useNativeDriver: true,
-      }),
-      Animated.spring(favoriteScale, {
-        toValue: HEART_SCALE_DEFAULT,
-        stiffness: 320,
-        damping: 20,
-        mass: 0.4,
-        useNativeDriver: true,
-      }),
+      Animated.spring(favoriteScale, { toValue: HEART_SCALE_ACTIVE, ...surface.motion.heartSpringUp, useNativeDriver: true }),
+      Animated.spring(favoriteScale, { toValue: HEART_SCALE_DEFAULT, ...surface.motion.heartSpringDown, useNativeDriver: true }),
     ]).start();
 
     if (!optimisticIsFavorited) {
@@ -481,361 +313,123 @@ export function RecipeCard({
     });
   };
 
-  const styles = StyleSheet.create({
-    cardContainer: {
-      position: 'relative',
-    },
-    card: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: CARD_BORDER,
-      backgroundColor: CARD_BACKGROUND,
-      padding: 16,
-      overflow: 'hidden',
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.lg,
-    },
-    badgeRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    badgePill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: BADGE_BORDER,
-      backgroundColor: BADGE_BACKGROUND,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    badgeLabel: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 10,
-      fontWeight: fontWeights.medium,
-    },
-    cacheBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    cacheLabel: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 10,
-      fontWeight: fontWeights.regular,
-    },
-    favoriteButton: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      minWidth: 32,
-      minHeight: 32,
-    },
-    title: {
-      marginBottom: spacing.lg,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -0.5,
-      lineHeight: 26,
-    },
-    separator: {
-      height: 0.5,
-      marginVertical: spacing.lg,
-      backgroundColor: SEPARATOR_COLOR,
-    },
-    sectionTitle: {
-      marginBottom: spacing.md,
-      color: SECTION_LABEL_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-    },
-    ingredientsList: {
-      gap: spacing.sm,
-    },
-    ingredientRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    ingredientDot: {
-      width: 4,
-      height: 4,
-      borderRadius: 999,
-      marginTop: 7,
-      backgroundColor: colors.brand.pulse,
-    },
-    ingredientText: {
-      flex: 1,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 19,
-    },
-    blendInstruction: {
-      color: BLEND_TEXT_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      fontStyle: 'italic',
-      lineHeight: 20,
-    },
-    waterNoteRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      marginTop: spacing.sm,
-    },
-    waterNoteText: {
-      flex: 1,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.regular,
-      lineHeight: 17,
-    },
-    substitutesBox: {
-      marginTop: spacing.lg,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: SUBSTITUTES_BORDER,
-      backgroundColor: SUBSTITUTES_BACKGROUND,
-      padding: spacing.lg,
-    },
-    tipBox: {
-      marginTop: spacing.lg,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: TIP_BORDER,
-      backgroundColor: TIP_BACKGROUND,
-      padding: spacing.lg,
-    },
-    calloutTitle: {
-      marginBottom: spacing.sm,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 12,
-      fontWeight: fontWeights.medium,
-    },
-    calloutBody: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 19,
-    },
-    footerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      marginTop: spacing.lg,
-    },
-    startBlendButton: {
-      flex: 1,
-      height: 42,
-      borderRadius: 14,
-      minWidth: 0,
-    },
-    startBlendLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-    cartButton: {
-      width: 42,
-      height: 42,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: CART_BUTTON_BORDER,
-      backgroundColor: CART_BUTTON_BACKGROUND,
-    },
-    shareButton: {
-      width: 42,
-      height: 42,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: GHOST_BUTTON_BORDER,
-      backgroundColor: GHOST_BUTTON_BACKGROUND,
-    },
-    saveButton: {
-      width: 92,
-      height: 42,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: GHOST_BUTTON_BORDER,
-    },
-    saveButtonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
   return (
-    <View style={styles.cardContainer}>
-      <View style={styles.card}>
-      <RecipeAllergyNotices recipe={recipe} onSuggestionPress={onAllergySuggestionPress} />
+    <View>
+      <View style={[styles.card, AI_CARD_RADIUS, { backgroundColor: colors.dataviz.card, borderColor: colors.dataviz.cardBorder }]} testID="pulse-ai-recipe-card">
+        <RecipeArt size="md" />
 
-      {capacityNotice ? <RecipeCapacityNotice notice={capacityNotice} /> : null}
+        <View style={styles.body}>
+          <RecipeAllergyNotices recipe={recipe} onSuggestionPress={onAllergySuggestionPress} />
 
-      {dietOverrideItems.length > 0 ? (
-        <RecipeRequestNotice
-          testID="recipe-diet-override-notice"
-          text={t('pulseAi.dietOverrideNotice', { items: dietOverrideItems.join(', ') })}
-        />
-      ) : null}
+          {capacityNotice ? <RecipeCapacityNotice notice={capacityNotice} /> : null}
 
-      {missingRequestedItems.length > 0 ? (
-        <RecipeRequestNotice
-          testID="recipe-missing-request-notice"
-          text={t('pulseAi.missingRequestedNotice', { items: missingRequestedItems.join(', ') })}
-        />
-      ) : null}
+          {dietOverrideItems.length > 0 ? (
+            <RecipeRequestNotice
+              testID="recipe-diet-override-notice"
+              text={t('pulseAi.dietOverrideNotice', { items: dietOverrideItems.join(', ') })}
+            />
+          ) : null}
 
-      {unmetTargets.map((target) => (
-        <RecipeRequestNotice
-          key={`unmet-${target.nutrient}`}
-          testID={`recipe-unmet-target-notice-${target.nutrient}`}
-          text={unmetTargetText(target)}
-        />
-      ))}
+          {missingRequestedItems.length > 0 ? (
+            <RecipeRequestNotice
+              testID="recipe-missing-request-notice"
+              text={t('pulseAi.missingRequestedNotice', { items: missingRequestedItems.join(', ') })}
+            />
+          ) : null}
 
-      {recipe.alcoholFreeVersion ? (
-        <RecipeRequestNotice testID="recipe-alcohol-free-notice" text={t('pulseAi.alcoholFreeNotice')} />
-      ) : null}
+          {unmetTargets.map((target) => (
+            <RecipeRequestNotice
+              key={`unmet-${target.nutrient}`}
+              testID={`recipe-unmet-target-notice-${target.nutrient}`}
+              text={unmetTargetText(target)}
+            />
+          ))}
 
-      <View style={styles.headerRow}>
-        <View style={styles.badgeRow}>
-          <View style={styles.badgePill}>
-            <Text style={styles.badgeLabel}>{t('navigation.pulseAI')}</Text>
+          {recipe.alcoholFreeVersion ? (
+            <RecipeRequestNotice testID="recipe-alcohol-free-notice" text={t('pulseAi.alcoholFreeNotice')} />
+          ) : null}
+
+          <View style={styles.badgeRow}>
+            <Tag tone="accent">{t('navigation.pulseAI')}</Tag>
             {isFromCache ? (
               <View style={styles.cacheBadge}>
-                <Ionicons name="flash" size={11} color={colors.brand.pulse} />
-                <Text style={styles.cacheLabel}>{t('pulseAi.fromCache')}</Text>
+                <AppIcon name="flash" size={sizes.iconXs} color={palette.accentText} />
+                <Text style={[styles.cacheLabel, { color: colors.text.secondary }]}>{t('pulseAi.fromCache')}</Text>
               </View>
             ) : null}
           </View>
-        </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.actions.save')}
-          onPress={handleFavoritePress}
-          hitSlop={8}
-          style={styles.favoriteButton}
-        >
-          <Animated.View style={{ transform: [{ scale: favoriteScale }] }}>
-            <Ionicons
-              name={optimisticIsFavorited ? 'heart' : 'heart-outline'}
-              size={20}
-              color={optimisticIsFavorited ? colors.feedback.error : colors.text.secondary}
-            />
-          </Animated.View>
-        </Pressable>
-      </View>
+          <Text style={[styles.title, { color: colors.text.primary }]}>{recipe.title}</Text>
 
-      <Text style={styles.title}>{recipe.title}</Text>
+          {/* Número + nome visível (Proteína, Carbo, Gordura, kcal; álcool > 0). */}
+          <MacroChips
+            protein={recipe.macros.protein}
+            carbs={recipe.macros.carbs}
+            fat={recipe.macros.fat}
+            calories={recipe.macros.calories}
+            alcoholGrams={recipe.alcoholGrams}
+          />
 
-      {/* Número + nome visível (Proteína, Carbo, Gordura, kcal; álcool > 0). */}
-      <MacroChips
-        protein={recipe.macros.protein}
-        carbs={recipe.macros.carbs}
-        fat={recipe.macros.fat}
-        calories={recipe.macros.calories}
-        alcoholGrams={recipe.alcoholGrams}
-      />
+          <View style={styles.section}>
+            <Overline color={palette.textMuted}>{t('pulseAi.ingredients')}</Overline>
+            {recipe.ingredients.map((ingredient) => (
+              <View key={`${ingredient.name}-${ingredient.amount}`} style={styles.ingredientRow}>
+                <View style={[styles.ingredientDot, { backgroundColor: palette.accentText }]} />
+                <Text style={[styles.body14, styles.flex, { color: colors.text.primary }]}>{`${ingredient.amount} ${ingredient.name}`}</Text>
+              </View>
+            ))}
 
-      <View style={styles.separator} />
-
-      <Text style={styles.sectionTitle}>{t('pulseAi.ingredients')}</Text>
-
-      <View style={styles.ingredientsList}>
-        {recipe.ingredients.map((ingredient) => (
-          <View key={`${ingredient.name}-${ingredient.amount}`} style={styles.ingredientRow}>
-            <View style={styles.ingredientDot} />
-            <Text style={styles.ingredientText}>{`${ingredient.amount} ${ingredient.name}`}</Text>
+            {/* CP-B2 (Pantry): a receita usa água que não estava na foto. */}
+            {recipe.usesWaterNotInPhoto ? (
+              <View style={styles.waterNoteRow} testID="recipe-water-not-in-photo">
+                <AppIcon name="water" size={sizes.iconXs} color={colors.text.secondary} />
+                <Text style={[styles.caption, styles.flex, { color: colors.text.secondary }]}>{t('pulseAi.waterNotInPhoto')}</Text>
+              </View>
+            ) : null}
           </View>
-        ))}
-      </View>
 
-      {/* CP-B2 (Pantry): a receita usa água que não estava na foto. */}
-      {recipe.usesWaterNotInPhoto ? (
-        <View style={styles.waterNoteRow} testID="recipe-water-not-in-photo">
-          <Ionicons name="water-outline" size={14} color={colors.text.secondary} />
-          <Text style={styles.waterNoteText}>{t('pulseAi.waterNotInPhoto')}</Text>
+          <View style={styles.section}>
+            <Overline color={palette.textMuted}>{t('pulseAi.howToBlend')}</Overline>
+            <Text style={[styles.body14, styles.italic, { color: colors.text.secondary }]}>{recipe.blendInstruction}</Text>
+          </View>
+
+          {recipe.hasSubstitutes && substitutesText ? (
+            <InlineNotice tone="warning" icon="refresh" title={t('pulseAi.smartSubstitutes')} text={substitutesText} />
+          ) : null}
+
+          {!recipe.hasSubstitutes && substitutesText ? <InlineNotice tone="info" icon="info" text={substitutesText} /> : null}
+
+          <View style={styles.footerRow}>
+            <PrimaryButton label={t('home.startBlend')} onPress={onStartBlend} style={styles.flex} testID="recipe-start-blend" />
+            <Animated.View style={{ transform: [{ scale: favoriteScale }] }}>
+              <IconButton
+                icon={optimisticIsFavorited ? 'heart' : 'heartOutline'}
+                variant="outline"
+                selected={optimisticIsFavorited}
+                iconColor={optimisticIsFavorited ? palette.tones.red.fg : undefined}
+                accessibilityLabel={t('common.actions.save')}
+                onPress={handleFavoritePress}
+                testID="recipe-favorite"
+              />
+            </Animated.View>
+          </View>
+          <View style={styles.secondaryRow}>
+            <IconButton
+              icon="cart"
+              variant="ghost"
+              accessibilityLabel={t('shoppingList.addToShoppingList')}
+              onPress={() => setIsAddToListVisible(true)}
+              testID="recipe-add-to-list"
+            />
+            <IconButton
+              icon="share"
+              variant="ghost"
+              accessibilityLabel={t('share.shareRecipe')}
+              onPress={() => setIsShareFormatVisible(true)}
+              testID="recipe-share"
+            />
+          </View>
         </View>
-      ) : null}
-
-      <View style={styles.separator} />
-
-      <Text style={styles.sectionTitle}>{t('pulseAi.howToBlend')}</Text>
-      <Text style={styles.blendInstruction}>{recipe.blendInstruction}</Text>
-
-      {recipe.hasSubstitutes && substitutesText ? (
-        <View style={styles.substitutesBox}>
-          <Text style={styles.calloutTitle}>{t('pulseAi.smartSubstitutes')}</Text>
-          <Text style={styles.calloutBody}>{substitutesText}</Text>
-        </View>
-      ) : null}
-
-      {!recipe.hasSubstitutes && substitutesText ? (
-        <View style={styles.tipBox}>
-          <Text style={styles.calloutBody}>{substitutesText}</Text>
-        </View>
-      ) : null}
-
-      <View style={styles.footerRow}>
-        <AuthButton fullWidth={false} onPress={onStartBlend} style={styles.startBlendButton}>
-          <Text style={styles.startBlendLabel}>{t('home.startBlend')}</Text>
-        </AuthButton>
-
-        <Pressable
-          accessibilityLabel={t('shoppingList.addToShoppingList')}
-          accessibilityRole="button"
-          onPress={() => setIsAddToListVisible(true)}
-          style={styles.cartButton}
-        >
-          <Ionicons color={colors.brand.pulse} name="cart-outline" size={18} />
-        </Pressable>
-
-        <TouchableOpacity
-          accessibilityLabel={t('share.shareRecipe')}
-          accessibilityRole="button"
-          activeOpacity={0.82}
-          onPress={() => setIsShareFormatVisible(true)}
-          style={styles.shareButton}
-        >
-          <Ionicons color={colors.text.primary} name="share-outline" size={20} />
-        </TouchableOpacity>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={handleFavoritePress}
-          disabled={isFavoriteMutationPending}
-          style={styles.saveButton}
-        >
-          <Text style={styles.saveButtonLabel}>{t('common.actions.save')}</Text>
-        </Pressable>
-      </View>
-
       </View>
 
       <AddToListSheet
@@ -867,6 +461,34 @@ export function RecipeCard({
   );
 }
 
+// Ponto do ingrediente centrado na primeira linha do texto.
+const DOT_TOP = (surface.type.bodyLineHeight - spacing.sm) / 2;
+
+const styles = StyleSheet.create({
+  card: { borderWidth: sizes.hairline, overflow: 'hidden' },
+  body: { padding: surface.card.padding, gap: surface.card.gap },
+  flex: { flex: 1 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  cacheBadge: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  cacheLabel: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.regular },
+  title: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sheetTitle,
+    lineHeight: surface.type.sheetTitleLineHeight,
+    letterSpacing: surface.type.sheetTitleLetterSpacing,
+    fontWeight: fontWeights.bold,
+  },
+  section: { gap: spacing.md },
+  ingredientRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  ingredientDot: { width: spacing.sm, height: spacing.sm, borderRadius: borderRadius.full, marginTop: DOT_TOP },
+  body14: { fontFamily: fonts.body, fontSize: surface.type.body, lineHeight: surface.type.bodyLineHeight, fontWeight: fontWeights.regular },
+  italic: { fontFamily: fonts.body, fontStyle: 'italic' },
+  caption: { fontFamily: fonts.body, fontSize: surface.type.caption, lineHeight: surface.type.captionLineHeight },
+  waterNoteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  secondaryRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: -spacing.md },
+});
+
 // ─── Variante bloqueada (CP-1.1.4a — "Wow Moment Paywall") ───────────────────
 // Prévia do usuário grátis depois do limite: 3 mensagens do dia no Pulse AI,
 // 3 scans do ciclo no Pantry Scanner (CP-1.1.4b). O app só recebe os
@@ -880,8 +502,8 @@ const LOCKED_PLACEHOLDER_SECTIONS = [
   ['92%', '78%', '85%', '64%'],
   ['96%', '88%', '52%'],
 ] as const;
-const LOCKED_PLACEHOLDER_LINE_HEIGHT = 10;
-const LOCKED_BLUR_INTENSITY = 18;
+const LOCKED_PLACEHOLDER_LINE_HEIGHT = surface.recipeCard.placeholderLine;
+const LOCKED_BLUR_INTENSITY = surface.recipeCard.blurIntensity;
 
 /** Recurso de origem da prévia; decide só os textos do card. */
 export type LockedRecipeSource = 'pulse_ai' | 'pantry_scanner';
@@ -930,98 +552,10 @@ export function LockedRecipeCard({
   source = 'pulse_ai',
 }: LockedRecipeCardProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const resolvedTheme = useResolvedTheme();
   const { t } = useAppTranslation();
   const textKeys = LOCKED_RECIPE_TEXT_KEYS[source];
-
-  const styles = StyleSheet.create({
-    card: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.overlay.plum[7],
-      padding: 16,
-      overflow: 'hidden',
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.lg,
-    },
-    badgePill: {
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: BADGE_BORDER,
-      backgroundColor: BADGE_BACKGROUND,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    badgeLabel: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: 10,
-      fontWeight: fontWeights.medium,
-    },
-    title: {
-      marginBottom: spacing.lg,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -0.5,
-      lineHeight: 26,
-    },
-    separator: {
-      height: 0.5,
-      marginVertical: spacing.lg,
-      backgroundColor: colors.overlay.plum[8],
-    },
-    lockedArea: {
-      position: 'relative',
-      borderRadius: 12,
-      overflow: 'hidden',
-    },
-    placeholderSection: {
-      gap: spacing.sm,
-      paddingVertical: spacing.sm,
-    },
-    placeholderSectionGap: {
-      marginTop: spacing.lg,
-    },
-    placeholderLine: {
-      height: LOCKED_PLACEHOLDER_LINE_HEIGHT,
-      borderRadius: LOCKED_PLACEHOLDER_LINE_HEIGHT / 2,
-      backgroundColor: colors.overlay.plum[12],
-    },
-    // Android: véu semitransparente no lugar do BlurView (ver comentário no JSX).
-    androidVeil: {
-      backgroundColor: colors.overlay.white[80],
-    },
-    lockOverlay: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.lg,
-    },
-    lockIconCircle: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: BADGE_BACKGROUND,
-      borderWidth: 1,
-      borderColor: BADGE_BORDER,
-    },
-    ctaText: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-    },
-  });
 
   const accessibilityLabel = expired
     ? t(textKeys.expiredA11yLabel)
@@ -1035,16 +569,14 @@ export function LockedRecipeCard({
       accessibilityLabel={accessibilityLabel}
       disabled={expired}
       onPress={onPress}
-      style={styles.card}
+      style={[lockedStyles.card, AI_CARD_RADIUS, { backgroundColor: colors.dataviz.card, borderColor: colors.dataviz.cardBorder }]}
     >
-      <View style={styles.headerRow}>
-        <View style={styles.badgePill}>
-          <Text style={styles.badgeLabel}>{t(textKeys.badge)}</Text>
-        </View>
-        <Ionicons name="lock-closed" size={16} color={colors.brand.pulse} />
+      <View style={lockedStyles.headerRow}>
+        <Tag tone="accent">{t(textKeys.badge)}</Tag>
+        <AppIcon name="lock" size={sizes.iconSm} color={palette.accentText} />
       </View>
 
-      <Text style={styles.title}>{t(textKeys.genericTitle)}</Text>
+      <Text style={[styles.title, { color: colors.text.primary }]}>{t(textKeys.genericTitle)}</Text>
 
       <MacroChips
         protein={preview.macros.protein}
@@ -1053,9 +585,7 @@ export function LockedRecipeCard({
         calories={preview.macros.calories}
       />
 
-      <View style={styles.separator} />
-
-      <View style={styles.lockedArea}>
+      <View style={lockedStyles.lockedArea}>
         {/* Linhas falsas: só Views, sem texto, escondidas do leitor de tela. */}
         <View
           testID="locked-recipe-placeholder"
@@ -1065,13 +595,10 @@ export function LockedRecipeCard({
           {LOCKED_PLACEHOLDER_SECTIONS.map((lines, sectionIndex) => (
             <View
               key={sectionIndex}
-              style={[
-                styles.placeholderSection,
-                sectionIndex > 0 ? styles.placeholderSectionGap : null,
-              ]}
+              style={[lockedStyles.placeholderSection, sectionIndex > 0 ? lockedStyles.placeholderSectionGap : null]}
             >
               {lines.map((width, lineIndex) => (
-                <View key={lineIndex} style={[styles.placeholderLine, { width }]} />
+                <View key={lineIndex} style={[lockedStyles.placeholderLine, { width, backgroundColor: palette.track }]} />
               ))}
             </View>
           ))}
@@ -1082,24 +609,16 @@ export function LockedRecipeCard({
             experimental pesa dentro de FlatList — então um véu com token do
             tema cumpre o mesmo papel. */}
         {Platform.OS === 'ios' ? (
-          <BlurView
-            intensity={LOCKED_BLUR_INTENSITY}
-            tint={resolvedTheme}
-            style={StyleSheet.absoluteFill}
-          />
+          <BlurView intensity={LOCKED_BLUR_INTENSITY} tint={resolvedTheme} style={StyleSheet.absoluteFill} />
         ) : (
-          <View style={[StyleSheet.absoluteFill, styles.androidVeil]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.sheet, opacity: surface.chat.inputDisabledOpacity }]} />
         )}
 
-        <View style={[StyleSheet.absoluteFill, styles.lockOverlay]}>
-          <View style={styles.lockIconCircle}>
-            <Ionicons
-              name={expired ? 'time-outline' : 'lock-closed'}
-              size={18}
-              color={colors.brand.pulse}
-            />
+        <View style={[StyleSheet.absoluteFill, lockedStyles.lockOverlay]}>
+          <View style={[lockedStyles.lockIconCircle, { backgroundColor: palette.accentBg }]}>
+            <AppIcon name={expired ? 'time' : 'lock'} size={sizes.iconSm} color={palette.accentText} />
           </View>
-          <Text style={styles.ctaText}>
+          <Text style={[lockedStyles.ctaText, { color: colors.text.primary }]}>
             {expired ? t(textKeys.expired) : t(textKeys.unlockCta)}
           </Text>
         </View>
@@ -1107,3 +626,21 @@ export function LockedRecipeCard({
     </Pressable>
   );
 }
+
+const lockedStyles = StyleSheet.create({
+  card: { borderWidth: sizes.hairline, overflow: 'hidden', padding: surface.card.padding, gap: surface.card.gap },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  lockedArea: { position: 'relative', borderRadius: surface.inner.radius, overflow: 'hidden' },
+  placeholderSection: { gap: spacing.sm, paddingVertical: spacing.sm },
+  placeholderSectionGap: { marginTop: spacing.lg },
+  placeholderLine: { height: LOCKED_PLACEHOLDER_LINE_HEIGHT, borderRadius: LOCKED_PLACEHOLDER_LINE_HEIGHT / 2 },
+  lockOverlay: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg },
+  lockIconCircle: {
+    width: surface.recipeCard.lockCircle,
+    height: surface.recipeCard.lockCircle,
+    borderRadius: surface.recipeCard.lockCircle / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaText: { fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold, textAlign: 'center' },
+});

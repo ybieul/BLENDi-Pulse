@@ -3,7 +3,7 @@
 // fina em cima (primeiro item da lista sem ela).
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { fontSizes, fontWeights, fonts, opacities, sizes, spacing, surface, textLines } from '@blendi/shared';
+import { fontSizes, fontWeights, fonts, layoutFractions, opacities, sizes, spacing, surface, textLines } from '@blendi/shared';
 
 import { useColors } from '../../hooks/useColors';
 import { AppIcon } from './icons';
@@ -15,10 +15,14 @@ export interface ListRowProps {
   leading?: ReactNode;
   /** À direita: texto (kcal) ou um elemento (botão, estado). */
   trailing?: ReactNode;
+  /** CP-R2 — valor atual à direita, apagado (linha de ajuste do Perfil: "Automático"). */
+  value?: string;
   chevron?: boolean;
   divider?: boolean;
   /** Título riscado e apagado (missão feita). */
   done?: boolean;
+  /** CP-R2 — linha de ajuste do Perfil (56 pt). */
+  tall?: boolean;
   onPress?: () => void;
   onLongPress?: () => void;
   accessibilityLabel?: string;
@@ -31,9 +35,11 @@ export function ListRow({
   detail,
   leading,
   trailing,
+  value,
   chevron,
   divider,
   done,
+  tall,
   onPress,
   onLongPress,
   accessibilityLabel,
@@ -62,6 +68,11 @@ export function ListRow({
           </Text>
         ) : null}
       </View>
+      {value ? (
+        <Text style={[styles.settingValue, { color: colors.text.secondary }]} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
       {typeof trailing === 'string' ? (
         <Text style={[styles.value, { color: colors.text.primary }]} numberOfLines={1}>
           {trailing}
@@ -72,7 +83,7 @@ export function ListRow({
       {chevron ? <AppIcon name="forward" size={sizes.iconMd} color={colors.text.secondary} /> : null}
     </>
   );
-  const rowStyle = [styles.row, divider && { borderTopWidth: sizes.hairline, borderTopColor: palette.divider }];
+  const rowStyle = [styles.row, tall && styles.tall, divider && { borderTopWidth: sizes.hairline, borderTopColor: palette.divider }];
   if (!onPress && !onLongPress) {
     return (
       <View testID={testID} style={rowStyle} accessible={Boolean(accessibilityLabel)} accessibilityLabel={accessibilityLabel}>
@@ -117,11 +128,13 @@ const styles = StyleSheet.create({
     minHeight: sizes.touchTarget,
     paddingVertical: surface.list.rowPaddingY,
   },
+  tall: { minHeight: surface.setting.minHeight },
   pressed: { opacity: opacities.pressed },
   texts: { flex: 1, minWidth: 0, gap: spacing.xs },
   title: { fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.bold },
   done: { textDecorationLine: 'line-through' },
   detail: { fontFamily: fonts.body, fontSize: surface.type.caption, lineHeight: surface.type.captionLineHeight },
   value: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.bold },
+  settingValue: { flexShrink: 1, maxWidth: layoutFractions.halfColumn, fontFamily: fonts.body, fontSize: fontSizes.sm, textAlign: 'right' },
   time: { fontFamily: fonts.mono, fontSize: fontSizes.sm, fontWeight: fontWeights.medium },
 });

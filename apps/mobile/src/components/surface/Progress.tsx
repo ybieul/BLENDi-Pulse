@@ -1,8 +1,8 @@
 // CP-R1 — Barra e anel de progresso do redesign (macros no hero, nível,
 // missões, calorias restantes). Só desenham: a fração vem pronta (0..1) e o
 // texto falado é de quem usa.
-import { useId, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
 import { borderRadius, layoutFractions, surface, type GradientToken } from '@blendi/shared';
@@ -22,10 +22,20 @@ export interface ProgressBarProps {
   track: string;
   height?: number;
   width?: number;
+  /**
+   * CP-R2: com uma duração (token de surface.motion), a parte cheia cresce de
+   * 0 até a fração ao montar e acompanha quando a fração muda. Sem ela, a
+   * barra é estática, como no R1.
+   */
+  animationMs?: number;
   testID?: string;
 }
 
-export function ProgressBar({ fraction, color, gradient, track, height = surface.bar.macro, width, testID }: ProgressBarProps) {
+export function ProgressBar(props: ProgressBarProps) {
+  return props.animationMs === undefined ? <StaticProgressBar {...props} /> : <AnimatedProgressBar {...props} animationMs={props.animationMs} />;
+}
+
+function StaticProgressBar({ fraction, color, gradient, track, height = surface.bar.macro, width, testID }: ProgressBarProps) {
   const value = clamp(fraction);
   // Largura por flex (sem porcentagem escrita): a parte cheia e a vazia dividem o trilho.
   const fill = { flex: value, height, borderRadius: borderRadius.full };
@@ -42,6 +52,50 @@ export function ProgressBar({ fraction, color, gradient, track, height = surface
         )
       ) : null}
       <View style={{ flex: 1 - value }} />
+    </View>
+  );
+}
+
+// A parte cheia e a vazia dividem o trilho por flex, como na estática; o valor
+// animado é a própria fração (0..1), sem escala por cima.
+function AnimatedProgressBar({
+  fraction,
+  color,
+  gradient,
+  track,
+  height = surface.bar.macro,
+  width,
+  animationMs,
+  testID,
+}: ProgressBarProps & { animationMs: number }) {
+  const value = clamp(fraction);
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.timing(progress, {
+      toValue: value,
+      duration: animationMs,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [animationMs, progress, value]);
+
+  const rest = Animated.subtract(1, progress);
+  return (
+    <View
+      testID={testID}
+      style={[styles.track, { height, backgroundColor: track }, width === undefined ? styles.fullWidth : { width }]}
+    >
+      <Animated.View
+        style={[styles.animatedFill, { flex: progress, height, backgroundColor: gradient ? undefined : color }]}
+      >
+        {gradient ? (
+          <LinearGradient colors={gradient.colors} start={GRADIENT_START} end={GRADIENT_END_X} style={StyleSheet.absoluteFill} />
+        ) : null}
+      </Animated.View>
+      <Animated.View style={{ flex: rest }} />
     </View>
   );
 }
@@ -99,5 +153,6 @@ export function ProgressRing({ fraction, size, stroke, track, color, gradient, c
 const styles = StyleSheet.create({
   track: { flexDirection: 'row', borderRadius: borderRadius.full, overflow: 'hidden' },
   fullWidth: { width: layoutFractions.full },
+  animatedFill: { borderRadius: borderRadius.full, overflow: 'hidden' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
 });

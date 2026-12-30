@@ -2,13 +2,14 @@
 // CP-N3.2 — Cadeado "Recurso Pro" (opção B/C, tipos de dia no grátis).
 // Com onPress vira botão (abre o paywall 'pro_feature' — useDietPaywall);
 // sem, é só o selo. Leitor de tela: "Recurso Pro" (+ dica "Abre o Pulse Pro").
+// CP-R2: cores e ícone do kit (as mesmas do cadeado dos chips do Editor).
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { borderRadius, fontSizes, fonts, fontWeights, sizes, spacing } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
+import { AppIcon } from '../../../components/surface/icons';
 
 export interface ProLockBadgeProps {
   /** Texto do selo; padrão "Recurso Pro". */
@@ -33,19 +34,19 @@ export function ProLockBadge({ label, iconOnly = false, onPress, testID = 'pro-l
       paddingHorizontal: iconOnly ? spacing.sm : spacing.md,
       paddingVertical: spacing.xs,
       borderRadius: borderRadius.full,
-      backgroundColor: colors.overlay.pulse[12],
+      backgroundColor: colors.surface.accentBg,
     },
     pressable: {
       minHeight: sizes.touchTarget,
       minWidth: sizes.touchTarget,
       justifyContent: 'center',
     },
-    text: { color: colors.brand.pulse, fontFamily: fonts.body, fontSize: fontSizes.xs, fontWeight: fontWeights.bold },
+    text: { color: colors.surface.accentText, fontFamily: fonts.body, fontSize: fontSizes.xs, fontWeight: fontWeights.bold },
   });
 
   const badge = (
     <View style={styles.badge}>
-      <Ionicons name="lock-closed" size={sizes.iconXs} color={colors.brand.pulse} />
+      <AppIcon name="lock" size={sizes.iconXs} color={colors.surface.accentText} />
       {iconOnly ? null : <Text style={styles.text}>{text}</Text>}
     </View>
   );

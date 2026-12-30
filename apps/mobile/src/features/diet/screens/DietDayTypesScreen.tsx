@@ -14,7 +14,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import {
   DIET_DAY_TYPES_MAX,
   DIET_DAY_TYPE_NAME_MAX_LENGTH,
@@ -29,6 +28,7 @@ import { useColors } from '../../../hooks/useColors';
 import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
 import { useIsPro } from '../../../hooks/useIsPro';
 import type { TrackStackScreenProps } from '../../../navigation/types';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietScreenHeader } from '../components/DietScreenHeader';
 import { DietSheet } from '../components/DietSheet';
 import { ProLockBadge } from '../components/ProLockBadge';
@@ -79,7 +79,7 @@ export function DietDayTypesScreen({ navigation }: TrackStackScreenProps<'DietDa
       paddingTop: spacing.md,
       paddingBottom: insets.bottom + spacing.xl,
       borderTopWidth: sizes.hairline,
-      borderTopColor: colors.overlay.plum[10],
+      borderTopColor: colors.surface.divider,
     },
     weekday: { minWidth: sizes.touchTarget },
   });
@@ -199,7 +199,7 @@ export function DietDayTypesScreen({ navigation }: TrackStackScreenProps<'DietDa
                     onPress={() => askRemove(type)}
                     style={styles.iconButton}
                   >
-                    <Ionicons name="trash-outline" size={sizes.iconMd} color={colors.text.secondary} />
+                    <AppIcon name="trash" size={sizes.iconMd} color={colors.text.secondary} />
                   </Pressable>
                 ) : null}
               </View>
@@ -247,7 +247,7 @@ export function DietDayTypesScreen({ navigation }: TrackStackScreenProps<'DietDa
             onPress={addDayType}
             style={[styles.button, styles.rowHeader]}
           >
-            {editable ? null : <Ionicons name="lock-closed" size={sizes.iconXs} color={colors.brand.pulse} />}
+            {editable ? null : <AppIcon name="lock" size={sizes.iconXs} color={colors.surface.accentText} />}
             <Text style={styles.linkText}>{t('diet.dayTypeEditor.add')}</Text>
           </Pressable>
         ) : (

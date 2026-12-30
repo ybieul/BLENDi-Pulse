@@ -3,14 +3,16 @@
 // pulseai/age-confirmation-required (o pedido tem bebida alcoólica e a conta
 // não tem data de nascimento real nem resposta gravada). Texto neutro: diz
 // por que pergunta, sem incentivo. Fechar sem responder não grava nada.
-
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+// CP-R2 — aparência do kit (sheetStyles/SheetHandle/SheetTitle). Os dois
+// botões são iguais (SecondaryButton) para não puxar nenhuma resposta, e o
+// véu continua sem fechar: só o voltar do Android fecha (como antes).
+import { Modal, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { fonts, fontSizes, fontWeights, spacing } from '@blendi/shared';
+import { fontSizes, fonts, spacing, surface } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
+import { SecondaryButton, SheetHandle, SheetTitle, sheetStyles } from '../surface';
 
 export interface AgeConfirmationSheetProps {
   visible: boolean;
@@ -24,97 +26,40 @@ export function AgeConfirmationSheet({ visible, onAnswer, onDismiss }: AgeConfir
   // CP-C2: com esta folha aberta, o tutorial guiado espera.
   useTutorialBlockingSurface(visible);
   const colors = useColors();
+  const palette = colors.surface;
   const insets = useSafeAreaInsets();
   const { t } = useAppTranslation();
 
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.overlay.black[32],
-    },
-    sheet: {
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.background.primary,
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.xl,
-      gap: spacing.md,
-    },
-    title: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 20,
-      fontWeight: fontWeights.bold,
-    },
-    body: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-      marginBottom: spacing.sm,
-    },
-    button: {
-      height: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[15],
-    },
-    buttonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
   return (
-    <Modal
-      animationType="slide"
-      statusBarTranslucent
-      transparent
-      visible={visible}
-      onRequestClose={onDismiss}
-    >
-      <View style={styles.root}>
-        <View style={styles.backdrop} />
-
+    <Modal animationType="slide" statusBarTranslucent transparent visible={visible} onRequestClose={onDismiss}>
+      <View style={sheetStyles.root}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim }]} />
         <View
-          style={[styles.sheet, { paddingBottom: insets.bottom + spacing['2xl'] }]}
+          style={[
+            sheetStyles.sheet,
+            styles.sheet,
+            { backgroundColor: palette.sheet, borderColor: palette.sheetBorder, paddingBottom: insets.bottom + spacing['2xl'] },
+          ]}
           accessibilityViewIsModal
           testID="age-confirmation-sheet"
         >
-          <Text style={styles.title} accessibilityRole="header">
-            {t('pulseAi.ageConfirmation.title')}
-          </Text>
-          <Text style={styles.body}>{t('pulseAi.ageConfirmation.body')}</Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('pulseAi.ageConfirmation.confirm')}
-            onPress={() => onAnswer(true)}
-            style={styles.button}
-          >
-            <Text style={styles.buttonLabel}>{t('pulseAi.ageConfirmation.confirm')}</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('pulseAi.ageConfirmation.decline')}
-            onPress={() => onAnswer(false)}
-            style={styles.button}
-          >
-            <Text style={styles.buttonLabel}>{t('pulseAi.ageConfirmation.decline')}</Text>
-          </Pressable>
+          <SheetHandle />
+          <SheetTitle>{t('pulseAi.ageConfirmation.title')}</SheetTitle>
+          <Text style={[styles.body, { color: colors.text.secondary }]}>{t('pulseAi.ageConfirmation.body')}</Text>
+          <SecondaryButton label={t('pulseAi.ageConfirmation.confirm')} onPress={() => onAnswer(true)} />
+          <SecondaryButton label={t('pulseAi.ageConfirmation.decline')} onPress={() => onAnswer(false)} />
         </View>
       </View>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  sheet: { gap: spacing.md },
+  body: {
+    fontFamily: fonts.body,
+    fontSize: fontSizes.sm,
+    lineHeight: surface.type.bodyLineHeight,
+    marginBottom: spacing.sm,
+  },
+});

@@ -1,18 +1,15 @@
+// CP-R2 — Modo Passos no kit: pontos de passo (StepDots), "Passo N de M",
+// o texto do passo, o botão Pulsar (com o contador) e Voltar / Avançar.
+// Mesma navegação e o mesmo toque leve de antes.
 import { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { PulseAiRecipe } from '@blendi/shared';
+import { borderRadius, fontSizes, fontWeights, fonts, lineHeights, opacities, sizes, spacing, surface } from '@blendi/shared';
 
-import {
-  fonts,
-  fontSizes,
-  fontWeights,
-  lineHeights,
-  spacing,
-} from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { AuthButton } from '../ui/AuthButton';
+import { PrimaryButton, SecondaryButton, StepDots } from '../surface';
 
 export type StepModeViewStep = NonNullable<PulseAiRecipe['steps']>[number];
 
@@ -20,8 +17,6 @@ export interface StepModeViewProps {
   steps: StepModeViewStep[];
   onComplete: () => void;
 }
-
-const NAV_BUTTON_DISABLED_OPACITY = 0.4;
 
 export function StepModeView({ steps, onComplete }: StepModeViewProps) {
   const colors = useColors();
@@ -54,129 +49,93 @@ export function StepModeView({ steps, onComplete }: StepModeViewProps) {
     setPulseTaps((prev) => prev + 1);
   };
 
-  const NAV_BUTTON_BACKGROUND = colors.overlay.plum[8];
-  const NAV_BUTTON_BORDER = colors.overlay.plum[12];
-  const PULSE_BUTTON_BACKGROUND = colors.overlay.pulse[20];
-  const PULSE_BUTTON_BORDER = colors.overlay.pulse[40];
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      width: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xl,
-    },
-    counter: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-      opacity: 0.6,
-      letterSpacing: 0.5,
-      textTransform: 'uppercase',
-    },
-    stepText: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['2xl'],
-      fontWeight: fontWeights.bold,
-      lineHeight: fontSizes['2xl'] * lineHeights.relaxed,
-      textAlign: 'center',
-      paddingHorizontal: spacing.lg,
-    },
-    pulseButton: {
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: PULSE_BUTTON_BORDER,
-      backgroundColor: PULSE_BUTTON_BACKGROUND,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.lg,
-      minWidth: 160,
-    },
-    pulseButtonLabel: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.bold,
-    },
-    pulseCounter: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.regular,
-      opacity: 0.7,
-    },
-    navRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xl,
-      width: '100%',
-      paddingHorizontal: spacing.lg,
-    },
-    navButton: {
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: NAV_BUTTON_BORDER,
-      backgroundColor: NAV_BUTTON_BACKGROUND,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.lg,
-    },
-    navButtonDisabled: {
-      opacity: NAV_BUTTON_DISABLED_OPACITY,
-    },
-    navButtonLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-    nextButton: {
-      flex: 1,
-    },
-  });
+  const palette = colors.surface;
+  const pulseCounter =
+    currentStep.pulseCount !== undefined
+      ? t('blend.pulseCounter', { current: pulseTaps, target: currentStep.pulseCount })
+      : null;
 
   return (
     <View style={styles.container}>
-      <Text style={styles.counter}>
+      <StepDots total={steps.length} current={stepIndex} testID="blend-step-dots" />
+      <Text style={[styles.counter, { color: colors.text.secondary }]}>
         {t('blend.stepCounter', { current: stepIndex + 1, total: steps.length })}
       </Text>
 
-      <Text style={styles.stepText}>{currentStep.text}</Text>
+      <Text style={[styles.stepText, { color: colors.text.primary }]} accessibilityRole="header">
+        {currentStep.text}
+      </Text>
 
-      {currentStep.pulseCount !== undefined && (
-        <TouchableOpacity
+      {pulseCounter !== null && (
+        <Pressable
           accessibilityRole="button"
-          activeOpacity={0.82}
+          accessibilityLabel={t('blend.pulseButton')}
+          accessibilityValue={{ text: pulseCounter }}
           onPress={() => {
             void handlePulseTap();
           }}
-          style={styles.pulseButton}
+          style={({ pressed }) => [
+            styles.pulseButton,
+            { backgroundColor: colors.dataviz.card, borderColor: colors.dataviz.cardBorder },
+            pressed && styles.pressed,
+          ]}
+          testID="blend-pulse"
         >
-          <Text style={styles.pulseButtonLabel}>{t('blend.pulseButton')}</Text>
-          <Text style={styles.pulseCounter}>
-            {t('blend.pulseCounter', { current: pulseTaps, target: currentStep.pulseCount })}
-          </Text>
-        </TouchableOpacity>
+          <Text style={[styles.pulseButtonLabel, { color: palette.accentText }]}>{t('blend.pulseButton')}</Text>
+          <Text style={[styles.pulseCounter, { color: colors.text.secondary }]}>{pulseCounter}</Text>
+        </Pressable>
       )}
 
       <View style={styles.navRow}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          disabled={isFirstStep}
-          onPress={handleBack}
-          style={[styles.navButton, isFirstStep && styles.navButtonDisabled]}
-        >
-          <Text style={styles.navButtonLabel}>{t('blend.stepBack')}</Text>
-        </TouchableOpacity>
-
-        <AuthButton onPress={handleNext} style={styles.nextButton}>
-          {t('blend.stepNext')}
-        </AuthButton>
+        <SecondaryButton label={t('blend.stepBack')} onPress={handleBack} disabled={isFirstStep} style={styles.navButton} />
+        <PrimaryButton label={t('blend.stepNext')} onPress={handleNext} style={styles.nextButton} />
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xl,
+  },
+  counter: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    lineHeight: surface.type.bodyLineHeight,
+    fontWeight: fontWeights.medium,
+  },
+  stepText: {
+    fontFamily: fonts.display,
+    fontSize: fontSizes['2xl'],
+    fontWeight: fontWeights.bold,
+    lineHeight: fontSizes['2xl'] * lineHeights.relaxed,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  pulseButton: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    minWidth: surface.blend.pulseMinWidth,
+    minHeight: sizes.touchTarget,
+    borderRadius: borderRadius.full,
+    borderWidth: sizes.hairline,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg,
+  },
+  pressed: { opacity: opacities.pressed },
+  pulseButtonLabel: { fontFamily: fonts.body, fontSize: fontSizes.lg, fontWeight: fontWeights.bold },
+  pulseCounter: { fontFamily: fonts.body, fontSize: surface.type.caption },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    width: '100%',
+  },
+  navButton: { flex: 1 },
+  nextButton: { flex: 1 },
+});

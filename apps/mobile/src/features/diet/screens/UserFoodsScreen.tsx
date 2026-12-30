@@ -12,13 +12,13 @@
 // • Ler funciona offline (cache); só as escritas pedem internet.
 
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { sizes, spacing, type UserFoodResponse } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import type { TrackStackScreenProps } from '../../../navigation/types';
 import { DietQuotaLine } from '../components/DietQuotaLine';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietScreenHeader } from '../components/DietScreenHeader';
 import { useDietFormStyles } from '../components/useDietFormStyles';
 import { DietSearchField, ListStatus, UserFoodRow, useUserFoodSearch } from '../components/UserFoodListParts';
@@ -84,7 +84,7 @@ export function UserFoodsScreen({ navigation }: TrackStackScreenProps<'UserFoods
             onPress={create}
             style={form.iconButton}
           >
-            <Ionicons name="add" size={sizes.iconLg} color={colors.text.primary} />
+            <AppIcon name="add" size={sizes.iconLg} color={colors.text.primary} />
           </Pressable>
         }
       />
@@ -117,7 +117,7 @@ export function UserFoodsScreen({ navigation }: TrackStackScreenProps<'UserFoods
                 onPress={() => archive(item)}
                 style={form.iconButton}
               >
-                <Ionicons name="archive-outline" size={sizes.iconMd} color={colors.text.secondary} />
+                <AppIcon name="archive" size={sizes.iconMd} color={colors.text.secondary} />
               </Pressable>
             }
           />

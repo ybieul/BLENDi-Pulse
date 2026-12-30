@@ -1,30 +1,18 @@
+// CP-R2 — Lembrete de limpeza no kit (NoticeCard âmbar com "Limpo ✓").
+// Mesma regra (7 dias), a mesma animação e o mesmo sumiço automático.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, Easing } from 'react-native';
 import type { BlendiOwnership } from '@blendi/shared';
+import { surface } from '@blendi/shared';
 
-import {
-  borderRadius,
-  colors,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
+import { CompactButton, NoticeCard } from '../surface';
 import { markCleaned } from '../../services/user.service';
 import { useAuthStore } from '../../store/auth.store';
 import { resolveBlenderTextKey } from '../../utils/blenderText.utils';
 
-const REMINDER_BACKGROUND = colors.overlay.warning[12];
-const REMINDER_BORDER = colors.overlay.warning[25];
+const MOTION = surface.motion;
 const REMINDER_AUTO_DISMISS_MS = 5000;
 const REMINDER_STALE_DAYS = 7;
 
@@ -57,14 +45,14 @@ function shouldShowReminder(lastCleanedAt?: string | null): boolean {
 }
 
 export function CleaningReminder({ visible }: CleaningReminderProps) {
-  const themeColors = useColors();
+  const palette = useColors().surface;
   const { t } = useAppTranslation();
   const authState = useAuthStore.getState() as CleaningReminderStoreSnapshot;
   const lastCleanedAt = normalizeLastCleanedAt(authState.user?.lastCleanedAt);
   const updateUserProfile = useAuthStore.getState().updateUserProfile;
 
   const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(16)).current;
+  const translateY = useRef(new Animated.Value(MOTION.reminderDistance)).current;
 
   const [isRendered, setIsRendered] = useState(false);
 
@@ -78,13 +66,13 @@ export function CleaningReminder({ visible }: CleaningReminderProps) {
       const exitAnimation = Animated.parallel([
         Animated.timing(opacity, {
           toValue: 0,
-          duration: 220,
+          duration: MOTION.reminderExitMs,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(translateY, {
-          toValue: 16,
-          duration: 220,
+          toValue: MOTION.reminderDistance,
+          duration: MOTION.reminderExitMs,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
@@ -103,18 +91,18 @@ export function CleaningReminder({ visible }: CleaningReminderProps) {
 
     setIsRendered(true);
     opacity.setValue(0);
-    translateY.setValue(16);
+    translateY.setValue(MOTION.reminderDistance);
 
     const entryAnimation = Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 400,
+        duration: MOTION.reminderEntryMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: 0,
-        duration: 400,
+        duration: MOTION.reminderEntryMs,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -125,7 +113,7 @@ export function CleaningReminder({ visible }: CleaningReminderProps) {
     const timeoutId = setTimeout(() => {
       Animated.timing(opacity, {
         toValue: 0,
-        duration: 300,
+        duration: MOTION.reminderFadeMs,
         easing: Easing.inOut(Easing.quad),
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -150,7 +138,7 @@ export function CleaningReminder({ visible }: CleaningReminderProps) {
 
       Animated.timing(opacity, {
         toValue: 0,
-        duration: 300,
+        duration: MOTION.reminderFadeMs,
         easing: Easing.inOut(Easing.quad),
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -167,55 +155,24 @@ export function CleaningReminder({ visible }: CleaningReminderProps) {
     return null;
   }
 
-  const styles = StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: REMINDER_BORDER,
-      backgroundColor: REMINDER_BACKGROUND,
-      padding: 14,
-    },
-    textContainer: {
-      flex: 1,
-      gap: spacing.sm,
-    },
-    message: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      lineHeight: 18,
-    },
-    action: {
-      color: colors.feedback.warning,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-  });
-
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        {
-          opacity,
-          transform: [{ translateY }],
-        },
-      ]}
-    >
-      <Ionicons color={colors.feedback.warning} name="sparkles-outline" size={20} />
-
-      <View style={styles.textContainer}>
-        <Text style={styles.message}>{t(resolveBlenderTextKey('blend.cleanReminder', authState.user?.blendiOwnership))}</Text>
-
-        <Pressable accessibilityRole="button" onPress={() => { void handleMarkCleaned(); }}>
-          <Text style={styles.action}>{t('blend.markCleaned')}</Text>
-        </Pressable>
-      </View>
+    <Animated.View style={{ opacity, transform: [{ translateY }] }} testID="blend-cleaning-reminder">
+      <NoticeCard
+        tone="warning"
+        icon="pulseAi"
+        title={t(resolveBlenderTextKey('blend.cleanReminder', authState.user?.blendiOwnership))}
+        action={
+          <CompactButton
+            label={t('blend.markCleaned')}
+            variant="tone"
+            tone={palette.tones.amber}
+            onPress={() => {
+              void handleMarkCleaned();
+            }}
+            testID="blend-mark-cleaned"
+          />
+        }
+      />
     </Animated.View>
   );
 }

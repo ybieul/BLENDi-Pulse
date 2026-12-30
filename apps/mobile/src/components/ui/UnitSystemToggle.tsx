@@ -1,3 +1,7 @@
+// Alternância Métrico/Imperial do onboarding (corpo) e do CompleteProfile.
+// CP-R2: não entrou no segmentado do kit porque hoje só aparece nessas duas
+// telas da rodada 3 (no Perfil as unidades se editam pela EditSettingSheet,
+// já no segmentado). Aqui só a pendência de fonte do R0 foi resolvida.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { borderRadius, colors, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
@@ -63,6 +67,9 @@ export function UnitSystemToggle({
     },
     labelSelected: {
       color: colors.text.primary,
+      // CP-R2 (pendência do R0): o peso vai sempre com a família, senão o
+      // Android cai na fonte do sistema no rótulo marcado.
+      fontFamily: fonts.body,
       fontWeight: fontWeights.bold,
     },
   });

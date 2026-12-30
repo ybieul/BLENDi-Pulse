@@ -1455,7 +1455,15 @@
       "discardTitle": "Discard this blend without logging it?",
       "discardMessage": "It's done, but it hasn't been logged yet.",
       "confirm": "Switch"
-    }
+    },
+    "adjustMinus": "Remove 5 seconds",
+    "adjustPlus": "Add 5 seconds",
+    "durationA11y": "Blend time: {{value}}",
+    "removeRecipe": "Remove the recipe {{name}}",
+    "rateStar_one": "{{count}} star",
+    "rateStar_other": "{{count}} stars",
+    "overline": "{{model}} · {{volume}}",
+    "viewModeA11y": "Blend mode"
   },
   "recipes": {
     "favorites": {
@@ -1467,7 +1475,8 @@
     "emptyTitle": "No favorites yet",
     "emptySubtitle": "Recipes you love from Pulse AI will appear here",
     "discoverRecipes": "Discover Recipes",
-    "moreIngredients": "+{{count}} more"
+    "moreIngredients": "+{{count}} more",
+    "removeA11y": "Remove {{name}} from favorites"
   },
   "shoppingList": {
     "title": "Shopping List",
@@ -1694,7 +1703,11 @@
         "inputPlaceholder2": "Easy-to-digest anti-inflammatory blend",
         "inputPlaceholder3": "Calming recovery shake without dairy"
       }
-    }
+    },
+    "todayConversation": "Today's chat",
+    "favoritesBadgeOverflow": "{{value}}+",
+    "historyMessages_one": "{{count}} message",
+    "historyMessages_other": "{{count}} messages"
   },
   "pantryScanner": {
     "galleryA11yLabel": "Choose a photo from the gallery",
@@ -1792,7 +1805,14 @@
       "allergies": "An item you are allergic to shows \"⚠️ Allergy\", unticked. To use it, tick it and confirm right then.",
       "scan": "Generating the recipes uses 1 scan.",
       "close": "Close"
-    }
+    },
+    "photoLabel": "Fridge photo",
+    "retake": "Take another",
+    "retakeA11y": "Take another photo",
+    "foundCount_one": "We found {{count}} item",
+    "foundCount_other": "We found {{count}} items",
+    "checkedCount_one": "{{count}} checked",
+    "checkedCount_other": "{{count}} checked"
   },
   "auth": {
     "brandWordmark": "BLENDi",
@@ -2092,7 +2112,9 @@
         "blendiLite": "BLENDi Lite owner",
         "blendiProPlus": "BLENDi Pro+ owner",
         "blendiSteel": "BLENDi Steel owner"
-      }
+      },
+      "count": "{{earned}} of {{total}}",
+      "medalA11y": "{{title}}, {{stage}}"
     },
     "edit": {
       "modelTitle": "Your BLENDi Model",
@@ -2186,7 +2208,29 @@
         "title": "Daily Pulse Time",
         "done": "Done"
       }
-    }
+    },
+    "hero": {
+      "streak": "day streak",
+      "blends": "blends",
+      "xp": "total XP",
+      "best": "best {{value}}",
+      "levelLine": "{{level}} · {{toNext}}",
+      "levelHint": "Opens your level details",
+      "photoBadgeA11y": "Change photo"
+    },
+    "sections": {
+      "nutrition": "Nutrition",
+      "app": "App",
+      "account": "Account"
+    },
+    "weeklyReportRow": {
+      "subtitle": "Your week at a glance"
+    },
+    "plan": {
+      "rowLabel": "Plan",
+      "pro": "Pulse Pro"
+    },
+    "version": "BLENDi Pulse {{version}}"
   },
   "completeProfile": {
     "title": "Complete your profile",
@@ -3402,7 +3446,7 @@
     "topics": {
       "home": {
         "title": "Home",
-        "description": "Level, water, rings, streak, missions and recipes."
+        "description": "Level, water, your day, streak, missions and recipes."
       },
       "register": {
         "title": "Register",

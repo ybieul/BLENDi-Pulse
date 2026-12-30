@@ -1,35 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import {
-  Animated,
-  Easing,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-
-import {
-  borderRadius,
-  fontSizes,
-  fonts,
-  fontWeights,
-  OTHER_BLENDER_MODEL_MAX_LENGTH,
-  spacing,
-  type BlendiOwnership,
-  type Colors,
-} from '@blendi/shared';
+// Folha de edição dos ajustes do Perfil: modelo, objetivo, gordura (escondida
+// no Perfil hoje), unidades, idioma e tema.
+//
+// CP-R2: aparência do kit. Modelo e objetivo em OptionCard (o selo de
+// potência vira Tag); unidades, idioma e tema no segmentado do kit; botão
+// principal do kit. A lógica, a animação (valores em surface.motion) e os
+// papéis de acessibilidade são os de antes: cada opção continua um botão com
+// "selecionado". Resolve a pendência de fonte do R0 (peso sem família no
+// rótulo selecionado). Os ícones do objetivo saíram: a OptionCard já marca a
+// escolha pelo círculo, como no mockup.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { OTHER_BLENDER_MODEL_MAX_LENGTH, fontWeights, fonts, spacing, surface, type BlendiOwnership } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
-import { AuthButton } from '../ui/AuthButton';
 import { AuthInput } from '../ui/AuthInput';
-import { SelectionCard } from '../ui/SelectionCard';
+import { OptionCard, PrimaryButton, SegmentedControl, SheetHandle, Tag, sheetStyles } from '../surface';
 import type { TranslationKey } from '../../locales/i18n';
 import { BLENDER_OPTIONS } from '../../utils/blenderOwnership.utils';
 import { resolveBlenderTextKey } from '../../utils/blenderText.utils';
@@ -37,9 +23,7 @@ import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialB
 import { THEME_MODE_LABEL_KEYS } from '../../theme/themeModeLabels';
 import { THEME_MODES } from '../../theme/themeMode';
 
-const SHEET_RADIUS = 24;
-const SUBTITLE_OPACITY = 0.7;
-const GOAL_ICON_SIZE = 22;
+const motion = surface.motion;
 
 export type EditSettingType =
   | 'model'
@@ -73,8 +57,6 @@ interface EditSettingSheetProps {
   onClose: () => void;
 }
 
-type IoniconName = ComponentProps<typeof Ionicons>['name'];
-
 const TITLE_KEYS: Record<EditSettingType, TranslationKey> = {
   model: 'me.edit.modelTitle',
   goal: 'me.edit.goalTitle',
@@ -84,38 +66,31 @@ const TITLE_KEYS: Record<EditSettingType, TranslationKey> = {
   theme: 'me.edit.themeTitle',
 };
 
-// Nomes de ícone apenas — o elemento <Ionicons> é construído em
-// renderSelectionContent(), onde `colors` (reativo ao tema) está em escopo.
 const GOAL_OPTIONS = [
   {
     value: 'Muscle',
     titleKey: 'onboarding.goalMuscle',
     descriptionKey: 'onboarding.goalMuscleDesc',
-    iconName: 'barbell-outline' as IoniconName,
   },
   {
     value: 'Wellness',
     titleKey: 'onboarding.goalWellness',
     descriptionKey: 'onboarding.goalWellnessDesc',
-    iconName: 'heart-outline' as IoniconName,
   },
   {
     value: 'Energy',
     titleKey: 'onboarding.goalEnergy',
     descriptionKey: 'onboarding.goalEnergyDesc',
-    iconName: 'flash-outline' as IoniconName,
   },
   {
     value: 'Recovery',
     titleKey: 'onboarding.goalRecovery',
     descriptionKey: 'onboarding.goalRecoveryDesc',
-    iconName: 'moon-outline' as IoniconName,
   },
   {
     value: 'WeightLoss',
     titleKey: 'onboarding.goalWeightLoss',
     descriptionKey: 'onboarding.goalWeightLossDesc',
-    iconName: 'trending-down-outline' as IoniconName,
   },
 ] as const;
 
@@ -124,66 +99,6 @@ const GOAL_OPTIONS = [
 // está comentada no Me até o consumo de gordura ser rastreado.
 function isNumericType(type: EditSettingType): boolean {
   return type === 'fat';
-}
-
-function ToggleButton({
-  label,
-  selected,
-  onPress,
-  colors,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  colors: Colors;
-}) {
-  const toggleStyles = StyleSheet.create({
-    toggleButton: {
-      flex: 1,
-      minHeight: 56,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.overlay.plum[7],
-      overflow: 'hidden',
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    toggleButtonSelected: {
-      borderColor: colors.overlay.pulse[55],
-      backgroundColor: colors.overlay.pulse[22],
-    },
-    toggleHighlight: {
-      ...StyleSheet.absoluteFillObject,
-      height: '50%',
-      backgroundColor: colors.overlay.plum[4],
-    },
-    toggleLabel: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-    },
-    toggleLabelSelected: {
-      color: colors.text.primary,
-      fontWeight: fontWeights.bold,
-    },
-  });
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[toggleStyles.toggleButton, selected && toggleStyles.toggleButtonSelected]}
-    >
-      <View style={toggleStyles.toggleHighlight} />
-      <Text style={[toggleStyles.toggleLabel, selected && toggleStyles.toggleLabelSelected]}>{label}</Text>
-    </Pressable>
-  );
 }
 
 export function EditSettingSheet({
@@ -199,6 +114,7 @@ export function EditSettingSheet({
   const { t } = useAppTranslation();
   const titleKey = resolveBlenderTextKey(TITLE_KEYS[type], blendiOwnership);
   const colors = useColors();
+  const palette = colors.surface;
   const { height } = useWindowDimensions();
 
   const translateY = useRef(new Animated.Value(height)).current;
@@ -223,17 +139,11 @@ export function EditSettingSheet({
     Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 1,
-        duration: 220,
+        duration: motion.sheetInMs,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
-      Animated.spring(translateY, {
-        toValue: 0,
-        stiffness: 220,
-        damping: 26,
-        mass: 0.9,
-        useNativeDriver: true,
-      }),
+      Animated.spring(translateY, { toValue: 0, ...motion.sheetSpring, useNativeDriver: true }),
     ]).start();
   }, [backdropOpacity, height, translateY]);
 
@@ -247,13 +157,13 @@ export function EditSettingSheet({
     Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: motion.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: motion.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -320,14 +230,16 @@ export function EditSettingSheet({
       return (
         <View style={styles.cardList}>
           {BLENDER_OPTIONS.map(option => (
-            <SelectionCard
+            <OptionCard
               key={option.key}
-              badge={option.badge}
+              role="button"
               onPress={() => { setSelectedValue(option.key); }}
               selected={selectedValue === option.key}
-              subtitle={t(option.descKey)}
+              description={t(option.descKey)}
               title={t(option.titleKey)}
-            />
+            >
+              {option.badge ? <Tag>{option.badge}</Tag> : null}
+            </OptionCard>
           ))}
           {selectedValue === 'other' ? (
             <AuthInput
@@ -348,12 +260,12 @@ export function EditSettingSheet({
       return (
         <View style={styles.cardList}>
           {GOAL_OPTIONS.map(option => (
-            <SelectionCard
+            <OptionCard
               key={option.value}
-              icon={<Ionicons name={option.iconName} size={GOAL_ICON_SIZE} color={colors.text.primary} />}
+              role="button"
               onPress={() => { setSelectedValue(option.value); }}
               selected={selectedValue === option.value}
-              subtitle={t(option.descriptionKey)}
+              description={t(option.descriptionKey)}
               title={t(option.titleKey)}
             />
           ))}
@@ -365,17 +277,14 @@ export function EditSettingSheet({
   };
 
   const renderToggleContent = (options: ToggleOption[]) => (
-    <View style={styles.toggleRow}>
-      {options.map(option => (
-        <ToggleButton
-          key={option.value}
-          colors={colors}
-          label={option.label}
-          onPress={() => { setSelectedValue(option.value); }}
-          selected={selectedValue === option.value}
-        />
-      ))}
-    </View>
+    <SegmentedControl
+      role="buttons"
+      options={options}
+      value={selectedValue}
+      onChange={setSelectedValue}
+      accessibilityLabel={t(titleKey)}
+      testIDPrefix={`edit-setting-${type}`}
+    />
   );
 
   const renderBody = () => {
@@ -405,110 +314,65 @@ export function EditSettingSheet({
     );
   };
 
-  const styles = StyleSheet.create({
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: colors.overlay.black[30],
-    },
-    kvContainer: {
-      justifyContent: 'flex-end',
-    },
-    sheetContainer: {
-      borderTopLeftRadius: SHEET_RADIUS,
-      borderTopRightRadius: SHEET_RADIUS,
-      borderTopWidth: 1,
-      borderColor: colors.overlay.plum[10],
-      backgroundColor: colors.background.secondary,
-      paddingHorizontal: spacing['3xl'],
-      paddingTop: spacing.lg,
-      paddingBottom: spacing['4xl'],
-    },
-    handle: {
-      alignSelf: 'center',
-      width: 40,
-      height: 4,
-      borderRadius: 999,
-      backgroundColor: colors.overlay.plum[22],
-    },
-    title: {
-      marginTop: spacing.lg,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.xl,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-      letterSpacing: -0.3,
-    },
-    subtitle: {
-      marginTop: spacing.sm,
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.regular,
-      lineHeight: 20,
-      opacity: SUBTITLE_OPACITY,
-      textAlign: 'center',
-    },
-    scrollView: {
-      marginTop: spacing['3xl'],
-      marginBottom: spacing['3xl'],
-    },
-    scrollContent: {
-      paddingBottom: spacing.sm,
-    },
-    cardList: {
-      gap: spacing.md,
-    },
-    toggleRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-  });
-
   return (
-    <Modal transparent visible animationType="none" statusBarTranslucent>
-      <View style={styles.modalRoot}>
-        <Pressable accessibilityRole="button" onPress={closeSheet} style={StyleSheet.absoluteFillObject}>
-          <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]} />
+    <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={closeSheet}>
+      <View style={sheetStyles.root}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.actions.close')}
+          onPress={closeSheet}
+          style={StyleSheet.absoluteFill}
+          testID="edit-setting-backdrop"
+        >
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]} />
         </Pressable>
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.kvContainer}
-        >
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.kvContainer}>
           <Animated.View
+            accessibilityViewIsModal
+            testID="edit-setting-sheet"
             style={[
-              styles.sheetContainer,
+              sheetStyles.sheet,
               {
-                maxHeight: height * 0.86,
+                backgroundColor: palette.sheet,
+                borderColor: palette.sheetBorder,
+                paddingBottom: spacing['4xl'],
+                maxHeight: height * surface.formSheet.maxHeightRatio,
                 transform: [{ translateY }],
               },
             ]}
           >
-            <View style={styles.handle} />
+            <SheetHandle />
 
-            <Text style={styles.title}>{t(titleKey)}</Text>
-            <Text style={styles.subtitle}>{t('me.edit.confirm')}</Text>
+            <Text accessibilityRole="header" style={[sheetStyles.title, styles.title, { color: colors.text.primary }]}>
+              {t(titleKey)}
+            </Text>
+            <Text style={[styles.subtitle, { color: palette.textMuted }]}>{t('me.edit.confirm')}</Text>
 
-            <ScrollView
-              bounces={false}
-              contentContainerStyle={styles.scrollContent}
-              showsVerticalScrollIndicator={false}
-              style={styles.scrollView}
-            >
+            <ScrollView bounces={false} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} style={styles.scrollView}>
               {renderBody()}
             </ScrollView>
 
-            <AuthButton disabled={confirmValue === null} onPress={handleConfirm}>
-              {t('me.edit.confirm')}
-            </AuthButton>
+            <PrimaryButton label={t('me.edit.confirm')} disabled={confirmValue === null} onPress={handleConfirm} testID="edit-setting-confirm" />
           </Animated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  kvContainer: { justifyContent: 'flex-end' },
+  title: { flex: 0, textAlign: 'center' },
+  subtitle: {
+    marginTop: spacing.xs,
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    lineHeight: surface.type.bodyLineHeight,
+    fontWeight: fontWeights.regular,
+    textAlign: 'center',
+  },
+  scrollView: { marginVertical: spacing.xl },
+  scrollContent: { gap: spacing.md, paddingBottom: spacing.sm },
+  cardList: { gap: spacing.md },
+});

@@ -1,25 +1,17 @@
+// Contador das mensagens grátis do dia no Pulse AI (pontos + "N restantes").
+// CP-R2: cores e medidas do kit; a animação do ponto gasto é a de antes, com
+// os valores em surface.motion. Some com o limite batido (o campo avisa).
 import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
-import {
-  colors,
-  fonts,
-  fontSizes,
-  fontWeights,
-  spacing,
-  FREE_PULSE_AI_MESSAGES_PER_DAY,
-} from '@blendi/shared';
+import { FREE_PULSE_AI_MESSAGES_PER_DAY, fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
 
-const DOT_SIZE = 8;
-const FILLED_DOT_COLOR = colors.overlay.pulse[92];
-const FILLED_DOT_BORDER = colors.brand.pulse;
-const OUTLINED_DOT_BACKGROUND = 'transparent';
-const TEXT_OPACITY = 0.68;
-const ANIMATION_FADE_START = 0.45;
-const ANIMATION_SCALE_START = 0.84;
-const ANIMATION_DURATION_MS = 220;
+const DOT_SIZE = surface.usage.dot;
+const ANIMATION_FADE_START = surface.motion.usageDotFadeStart;
+const ANIMATION_SCALE_START = surface.motion.usageDotScaleStart;
+const ANIMATION_DURATION_MS = surface.motion.usageDotMs;
 
 interface DotAnimation {
   opacity: Animated.Value;
@@ -42,8 +34,7 @@ function buildDotAnimations(): DotAnimation[] {
 }
 
 export function UsageIndicator({ usageRemaining }: UsageIndicatorProps) {
-  const colors = useColors();
-  const OUTLINED_DOT_BORDER = colors.overlay.plum[26];
+  const palette = useColors().surface;
 
   const { t } = useAppTranslation();
   const dotAnimations = useRef(buildDotAnimations()).current;
@@ -84,61 +75,19 @@ export function UsageIndicator({ usageRemaining }: UsageIndicatorProps) {
           duration: ANIMATION_DURATION_MS,
           useNativeDriver: true,
         }),
-        Animated.spring(animation.scale, {
-          toValue: 1,
-          stiffness: 320,
-          damping: 22,
-          mass: 0.5,
-          useNativeDriver: true,
-        }),
+        Animated.spring(animation.scale, { toValue: 1, ...surface.motion.usageDotSpring, useNativeDriver: true }),
       ]).start();
     }
 
     previousUsedCount.current = usedCount;
   }, [dotAnimations, usageRemaining, usedCount]);
 
-  const styles = StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.sm,
-    },
-    dotsRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    dot: {
-      width: DOT_SIZE,
-      height: DOT_SIZE,
-      borderRadius: DOT_SIZE / 2,
-      borderWidth: 1,
-    },
-    dotUsed: {
-      backgroundColor: FILLED_DOT_COLOR,
-      borderColor: FILLED_DOT_BORDER,
-    },
-    dotRemaining: {
-      backgroundColor: OUTLINED_DOT_BACKGROUND,
-      borderColor: OUTLINED_DOT_BORDER,
-    },
-    label: {
-      color: colors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-      opacity: TEXT_OPACITY,
-    },
-  });
-
   if (!shouldRender) {
     return null;
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} testID="pulse-ai-usage">
       <View style={styles.dotsRow}>
         {dotAnimations.map((animation, index) => {
           const isUsed = index < usedCount;
@@ -154,7 +103,9 @@ export function UsageIndicator({ usageRemaining }: UsageIndicatorProps) {
               <View
                 style={[
                   styles.dot,
-                  isUsed ? styles.dotUsed : styles.dotRemaining,
+                  isUsed
+                    ? { backgroundColor: palette.accentText, borderColor: palette.accentText }
+                    : { borderColor: palette.radioOff },
                 ]}
               />
             </Animated.View>
@@ -162,7 +113,20 @@ export function UsageIndicator({ usageRemaining }: UsageIndicatorProps) {
         })}
       </View>
 
-      <Text style={styles.label}>{t('pulseAi.queriesRemaining', { count: clampedRemaining })}</Text>
+      <Text style={[styles.label, { color: palette.textMuted }]}>{t('pulseAi.queriesRemaining', { count: clampedRemaining })}</Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: surface.screen.paddingX,
+    paddingBottom: spacing.sm,
+  },
+  dotsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: DOT_SIZE / 2, borderWidth: sizes.hairline },
+  label: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.medium },
+});

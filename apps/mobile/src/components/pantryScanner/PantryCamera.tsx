@@ -37,9 +37,9 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
 import type { Camera, CameraDevice, CameraRuntimeError } from 'react-native-vision-camera';
-import { borderRadius, colors, fontSizes, fonts, fontWeights, spacing } from '@blendi/shared';
+import { borderRadius, colors, fontSizes, fonts, fontWeights, sizes, spacing, surface } from '@blendi/shared';
+import { AppIcon } from '../surface/icons';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useFormatNumbers } from '../../hooks/useFormatNumbers';
@@ -62,10 +62,18 @@ const LENS_ACTIVE_BG = colors.overlay.black[82];
 const LENS_ACTIVE_BORDER = colors.overlay.white[80];
 const NOTICE_BG = colors.overlay.black[55];
 
-const LENS_BUTTON_SIZE = 44;
+// CP-R2 (decisão 7): medidas pelos tokens. As durações abaixo são da lógica
+// da câmera (zoom e gesto de toque) e ficam como estão.
+const LENS_BUTTON_SIZE = sizes.touchTarget;
 const LENS_ANIMATION_MS = 220;
-const FOCUS_RING_SIZE = 72;
+const FOCUS_RING_SIZE = surface.pantry.focusRing;
 const TAP_MAX_DURATION_MS = 250;
+// Anel do foco (só aparência). Constantes soltas porque são lidas no worklet.
+const FOCUS_SCALE_START = surface.motion.cameraFocusScale;
+const FOCUS_SHRINK_MS = surface.motion.cameraFocusShrinkMs;
+const FOCUS_IN_MS = surface.motion.cameraFocusInMs;
+const FOCUS_HOLD_MS = surface.motion.cameraFocusHoldMs;
+const FOCUS_OUT_MS = surface.motion.cameraFocusOutMs;
 
 // Erros que impedem a câmera de abrir: mostra o aviso e a galeria. Os de
 // captura voltam pela promise do takePhoto (a tela mostra o toast).
@@ -185,7 +193,7 @@ export const PantryCamera = forwardRef<PantryCameraHandle, PantryCameraProps>(fu
             testID="pantry-camera-unavailable"
             accessibilityLiveRegion="polite"
           >
-            <Ionicons name="camera-outline" size={20} color={CAMERA_TEXT_COLOR} />
+            <AppIcon name="camera" size={sizes.iconMd} color={CAMERA_TEXT_COLOR} />
             <Text style={styles.noticeText}>{message}</Text>
           </View>
         )}
@@ -299,12 +307,12 @@ function ActiveCamera({
         focusX.value = event.x;
         focusY.value = event.y;
         focusScale.value = withSequence(
-          withTiming(1.2, { duration: 0 }),
-          withTiming(1, { duration: 200 })
+          withTiming(FOCUS_SCALE_START, { duration: 0 }),
+          withTiming(1, { duration: FOCUS_SHRINK_MS })
         );
         focusOpacity.value = withSequence(
-          withTiming(1, { duration: 80 }),
-          withDelay(700, withTiming(0, { duration: 250 }))
+          withTiming(1, { duration: FOCUS_IN_MS }),
+          withDelay(FOCUS_HOLD_MS, withTiming(0, { duration: FOCUS_OUT_MS }))
         );
         runOnJS(focusAt)(event.x, event.y);
       });
@@ -412,7 +420,7 @@ const styles = StyleSheet.create({
     width: FOCUS_RING_SIZE,
     height: FOCUS_RING_SIZE,
     borderRadius: borderRadius.md,
-    borderWidth: 1.5,
+    borderWidth: surface.pantry.focusRingBorder,
     borderColor: CAMERA_TEXT_COLOR,
   },
   lensBar: {
@@ -428,14 +436,14 @@ const styles = StyleSheet.create({
   lensButton: {
     width: LENS_BUTTON_SIZE,
     height: LENS_BUTTON_SIZE,
-    borderRadius: LENS_BUTTON_SIZE / 2,
+    borderRadius: borderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   lensButtonActive: {
     backgroundColor: LENS_ACTIVE_BG,
     // Tamanho fixo (44): a borda só no ativo não desloca o rótulo.
-    borderWidth: 1,
+    borderWidth: sizes.hairline,
     borderColor: LENS_ACTIVE_BORDER,
   },
   lensText: {
@@ -444,7 +452,9 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     fontWeight: fontWeights.medium,
   },
+  // Pendência de fonte do R0: o peso vem com a família.
   lensTextActive: {
+    fontFamily: fonts.body,
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.bold,
   },
@@ -453,7 +463,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'center',
     gap: spacing.sm,
-    maxWidth: '86%',
+    maxWidth: surface.pantry.noticeMaxWidth,
     marginBottom: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -465,6 +475,6 @@ const styles = StyleSheet.create({
     color: CAMERA_TEXT_COLOR,
     fontFamily: fonts.body,
     fontSize: fontSizes.sm,
-    lineHeight: 20,
+    lineHeight: surface.pantry.noticeLineHeight,
   },
 });

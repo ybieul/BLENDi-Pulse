@@ -11,7 +11,7 @@
 
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../../../components/surface/icons';
 import { USER_FOOD_SEARCH_MAX_LENGTH, fontSizes, fonts, fontWeights, sizes, spacing, textLines, type UserFoodResponse } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
@@ -68,7 +68,7 @@ export function DietSearchField({
         style={[form.input, styles.input]}
       />
       <View style={styles.icon} pointerEvents="none">
-        <Ionicons name="search" size={sizes.iconMd} color={colors.text.tertiary} />
+        <AppIcon name="search" size={sizes.iconMd} color={colors.text.tertiary} />
       </View>
       {value.length > 0 ? (
         <Pressable
@@ -78,7 +78,7 @@ export function DietSearchField({
           onPress={() => onChangeText('')}
           style={form.iconButton}
         >
-          <Ionicons name="close-circle" size={sizes.iconMd} color={colors.text.secondary} />
+          <AppIcon name="clear" size={sizes.iconMd} color={colors.text.secondary} />
         </Pressable>
       ) : null}
     </View>
@@ -109,7 +109,7 @@ export function UserFoodRow({
       minHeight: sizes.control,
       paddingVertical: spacing.md,
       borderBottomWidth: sizes.hairline,
-      borderBottomColor: colors.overlay.plum[10],
+      borderBottomColor: colors.surface.divider,
     },
     body: { flex: 1, gap: spacing.xs },
     name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
@@ -161,7 +161,7 @@ export function ListStatus({
   if (loading) {
     return (
       <View style={styles.box} testID={`${testID}-loading`} accessibilityLabel={t('diet.common.loading')}>
-        <ActivityIndicator color={colors.brand.pulse} />
+        <ActivityIndicator color={colors.surface.accentText} />
       </View>
     );
   }

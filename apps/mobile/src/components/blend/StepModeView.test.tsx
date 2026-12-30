@@ -6,13 +6,14 @@
 // renderizada sem depender do i18next real.
 import { fireEvent, fireEventAsync, render } from '@testing-library/react-native';
 
-jest.mock('../../hooks/useColors', () => ({
-  useColors: () => ({
-    overlay: { plum: { 8: '#000', 12: '#000' }, pulse: { 20: '#000', 40: '#000' } },
-    brand: { pulse: '#000' },
-    text: { primary: '#000', inverse: '#fff' },
-  }),
-}));
+// CP-R2: o modo Passos usa o kit (paleta colors.surface): o mock devolve o
+// tema claro real em vez de um punhado de cores.
+jest.mock('../../hooks/useColors', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment -- hoisting do jest
+  const { lightColors } = require('@blendi/shared');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- hoisting do jest
+  return { useColors: () => lightColors };
+});
 
 jest.mock('../../hooks/useAppTranslation', () => ({
   useAppTranslation: () => ({

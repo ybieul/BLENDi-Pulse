@@ -1,21 +1,17 @@
+// Folha do nível — abre pelo hero da Home e, no CP-R2, também pela linha do
+// nível no hero do Perfil (a mesma folha).
+//
+// CP-R2: aparência do kit (folha, alça e cores de colors.surface; números
+// pelos tokens). A animação de entrada e saída é a de antes, com os valores
+// em surface.motion.
+//
+// Correção (CP-R2): a barra feita à mão animava de 0 a `progress` e a largura
+// era interpolada até `${progress * 100}%`, então mostrava progress² (50% virava
+// 25%). Agora a barra é o ProgressBar do kit, que recebe a fração pronta e anima
+// de 0 até ela (levelDetailSheet.cpR2.test.tsx confere a largura final).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-
-import {
-  calculateLevel,
-  colors,
-  fonts,
-  fontWeights,
-} from '@blendi/shared';
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { calculateLevel, fontWeights, fonts, spacing, surface } from '@blendi/shared';
 
 import { useAppTranslation } from '../../hooks/useAppTranslation';
 import { useColors } from '../../hooks/useColors';
@@ -23,23 +19,18 @@ import { useFormatNumbers } from '../../hooks/useFormatNumbers';
 import { useGamificationStore } from '../../store/gamification.store';
 import type { TranslationKey } from '../../locales/i18n';
 import { useTutorialBlockingSurface } from '../../features/tutorial/useTutorialBlockingSurface';
-
-const SHEET_RADIUS = 24;
-const BACKDROP_COLOR = colors.overlay.black[30];
-const TOTAL_XP_OPACITY = 0.65;
-const XP_RANGE_OPACITY = 0.45;
-const NEXT_LEVEL_COPY_OPACITY = 0.6;
+import { ProgressBar, SheetHandle, sheetStyles } from '../surface';
 
 export interface LevelDetailSheetProps {
   visible: boolean;
   onClose: () => void;
 }
 
+const motion = surface.motion;
+
 export function LevelDetailSheet({ visible, onClose }: LevelDetailSheetProps) {
   const colors = useColors();
-  const HANDLE_COLOR = colors.overlay.plum[22];
-  const TRACK_COLOR = colors.overlay.plum[8];
-
+  const palette = colors.surface;
   const { t } = useAppTranslation();
   const { formatCount } = useFormatNumbers();
   const { height } = useWindowDimensions();
@@ -47,7 +38,6 @@ export function LevelDetailSheet({ visible, onClose }: LevelDetailSheetProps) {
 
   const translateY = useRef(new Animated.Value(height)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const progressAnimation = useRef(new Animated.Value(0)).current;
 
   const [isMounted, setIsMounted] = useState(visible);
   // CP-C2: com esta folha aberta, o tutorial guiado espera.
@@ -67,17 +57,11 @@ export function LevelDetailSheet({ visible, onClose }: LevelDetailSheetProps) {
       Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 220,
+          duration: motion.sheetInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.spring(translateY, {
-          toValue: 0,
-          stiffness: 220,
-          damping: 26,
-          mass: 0.9,
-          useNativeDriver: true,
-        }),
+        Animated.spring(translateY, { toValue: 0, ...motion.sheetSpring, useNativeDriver: true }),
       ]).start();
 
       return undefined;
@@ -86,13 +70,13 @@ export function LevelDetailSheet({ visible, onClose }: LevelDetailSheetProps) {
     const animation = Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: motion.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: motion.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -109,171 +93,101 @@ export function LevelDetailSheet({ visible, onClose }: LevelDetailSheetProps) {
     };
   }, [backdropOpacity, height, translateY, visible]);
 
-  useEffect(() => {
-    if (!visible) {
-      progressAnimation.setValue(0);
-      return;
-    }
-
-    const animation = Animated.timing(progressAnimation, {
-      toValue: levelInfo.progress,
-      duration: 600,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-
-    animation.start();
-
-    return () => {
-      animation.stop();
-    };
-  }, [levelInfo.progress, progressAnimation, visible]);
-
-  const styles = StyleSheet.create({
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: BACKDROP_COLOR,
-    },
-    sheetContainer: {
-      borderTopLeftRadius: SHEET_RADIUS,
-      borderTopRightRadius: SHEET_RADIUS,
-      backgroundColor: colors.background.secondary,
-    },
-    handle: {
-      alignSelf: 'center',
-      width: 40,
-      height: 4,
-      borderRadius: 999,
-      backgroundColor: HANDLE_COLOR,
-      marginTop: 16,
-    },
-    content: {
-      padding: 24,
-      alignItems: 'center',
-    },
-    levelNumber: {
-      marginTop: 16,
-      color: colors.brand.pulse,
-      fontFamily: fonts.display,
-      fontSize: 52,
-      fontWeight: fontWeights.bold,
-      letterSpacing: -3,
-      textAlign: 'center',
-    },
-    levelName: {
-      marginTop: 6,
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 18,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    totalXP: {
-      marginTop: 12,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 14,
-      fontWeight: fontWeights.medium,
-      textAlign: 'center',
-      opacity: TOTAL_XP_OPACITY,
-    },
-    progressSection: {
-      marginTop: 16,
-      width: '100%',
-    },
-    progressTrack: {
-      width: '100%',
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: TRACK_COLOR,
-      overflow: 'hidden',
-    },
-    progressFill: {
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: colors.brand.pulse,
-    },
-    xpRangeRow: {
-      marginTop: 8,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    xpRangeLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 11,
-      fontWeight: fontWeights.regular,
-      opacity: XP_RANGE_OPACITY,
-    },
-    nextLevelCopy: {
-      marginTop: 12,
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.regular,
-      textAlign: 'center',
-      opacity: NEXT_LEVEL_COPY_OPACITY,
-    },
-  });
-
   if (!isMounted) {
     return null;
   }
 
-  const progressWidth = progressAnimation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', `${levelInfo.progress * 100}%`],
-  });
-
   const levelDetailLabel = t('gamification.levelDetail', { level: levelInfo.level });
   const currentLevelName = t(levelInfo.levelNameKey as TranslationKey, { level: levelInfo.level });
   const nextLevelName = t(nextLevelInfo.levelNameKey as TranslationKey, { level: nextLevelInfo.level });
-  const formattedTotalXP = formatCount(totalXP);
-  const formattedCurrentLevelXP = formatCount(levelInfo.xpForCurrentLevel);
-  const formattedNextLevelXP = formatCount(levelInfo.xpForNextLevel);
-  const formattedXpToNextLevel = formatCount(levelInfo.xpToNextLevel);
+  const toNext = t('gamification.xpToNextLevel', { xp: formatCount(levelInfo.xpToNextLevel), levelName: nextLevelName });
 
   return (
-    <Modal transparent visible={isMounted} animationType="none" statusBarTranslucent>
-      <View style={styles.modalRoot}>
-        <Pressable accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFillObject}>
-          <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]} />
+    <Modal transparent visible={isMounted} animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      <View style={sheetStyles.root}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.actions.close')}
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+          testID="level-detail-backdrop"
+        >
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]} />
         </Pressable>
 
-        <Animated.View style={[styles.sheetContainer, { transform: [{ translateY }] }]}>
-          <View style={styles.handle} />
+        <Animated.View
+          accessibilityViewIsModal
+          testID="level-detail-sheet"
+          style={[
+            sheetStyles.sheet,
+            { backgroundColor: palette.sheet, borderColor: palette.sheetBorder, paddingBottom: spacing['4xl'] },
+            { transform: [{ translateY }] },
+          ]}
+        >
+          <SheetHandle />
 
-          <View style={styles.content}>
-            <Text style={styles.levelNumber}>{levelInfo.level}</Text>
-            <Text style={styles.levelName}>{levelDetailLabel}</Text>
-            <Text style={styles.totalXP}>{t('gamification.currentXp', { xp: formattedTotalXP })}</Text>
-            <Text style={styles.nextLevelCopy}>{currentLevelName}</Text>
+          <View style={styles.content} accessible accessibilityLabel={`${levelDetailLabel}. ${currentLevelName}. ${toNext}`}>
+            <Text style={[styles.levelNumber, { color: palette.accentText }]} maxFontSizeMultiplier={surface.type.maxFontScale}>
+              {levelInfo.level}
+            </Text>
+            <Text style={[styles.levelName, { color: colors.text.primary }]}>{levelDetailLabel}</Text>
+            <Text style={[styles.body, { color: colors.text.secondary }]}>{t('gamification.currentXp', { xp: formatCount(totalXP) })}</Text>
+            <Text style={[styles.caption, { color: palette.textMuted }]}>{currentLevelName}</Text>
 
             <View style={styles.progressSection}>
-              <View style={styles.progressTrack}>
-                <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
-              </View>
-
+              <ProgressBar
+                fraction={levelInfo.progress}
+                color={palette.accentText}
+                track={palette.track}
+                height={surface.levelSheet.barHeight}
+                animationMs={motion.levelSheetBarMs}
+                testID="level-detail-progress"
+              />
               <View style={styles.xpRangeRow}>
-                <Text style={styles.xpRangeLabel}>{formattedCurrentLevelXP}</Text>
-                <Text style={styles.xpRangeLabel}>{formattedNextLevelXP}</Text>
+                <Text style={[styles.caption, { color: palette.textMuted }]}>{formatCount(levelInfo.xpForCurrentLevel)}</Text>
+                <Text style={[styles.caption, { color: palette.textMuted }]}>{formatCount(levelInfo.xpForNextLevel)}</Text>
               </View>
             </View>
 
-            <Text style={styles.nextLevelCopy}>
-              {t('gamification.xpToNextLevel', {
-                xp: formattedXpToNextLevel,
-                levelName: nextLevelName,
-              })}
-            </Text>
+            <Text style={[styles.body, { color: colors.text.secondary }]}>{toNext}</Text>
           </View>
         </Animated.View>
       </View>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  content: { alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.lg },
+  levelNumber: {
+    fontFamily: fonts.display,
+    fontSize: surface.levelSheet.number,
+    lineHeight: surface.levelSheet.numberLineHeight,
+    letterSpacing: surface.levelSheet.numberLetterSpacing,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  levelName: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  body: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    lineHeight: surface.type.bodyLineHeight,
+    fontWeight: fontWeights.medium,
+    textAlign: 'center',
+  },
+  caption: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    lineHeight: surface.type.captionLineHeight,
+    fontWeight: fontWeights.regular,
+    textAlign: 'center',
+  },
+  progressSection: { alignSelf: 'stretch', gap: spacing.sm, marginVertical: spacing.sm },
+  xpRangeRow: { flexDirection: 'row', justifyContent: 'space-between' },
+});

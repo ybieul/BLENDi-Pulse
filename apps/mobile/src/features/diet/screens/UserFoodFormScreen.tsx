@@ -32,7 +32,6 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StackActions } from '@react-navigation/native';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
 import {
   USER_FOOD_BASES,
   USER_FOOD_BRAND_MAX_LENGTH,
@@ -57,6 +56,7 @@ import { useFormatNumbers } from '../../../hooks/useFormatNumbers';
 import { useNumericFieldChain } from '../../../hooks/useNumericFieldChain';
 import type { TrackStackScreenProps } from '../../../navigation/types';
 import { toDietServiceError } from '../api/dietServiceError';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietScreenHeader } from '../components/DietScreenHeader';
 import { useDietFormStyles } from '../components/useDietFormStyles';
 import { ListStatus } from '../components/UserFoodListParts';
@@ -395,10 +395,10 @@ function UserFoodFormBody({
                     onPress={() => patchForm({ base })}
                     style={[form.card, styles.baseOption, selected && form.chipSelected]}
                   >
-                    <Ionicons
-                      name={selected ? 'radio-button-on' : 'radio-button-off'}
+                    <AppIcon
+                      name={selected ? 'radioOn' : 'radioOff'}
                       size={sizes.iconMd}
-                      color={selected ? colors.text.inverse : colors.text.secondary}
+                      color={selected ? colors.surface.pillOnText : colors.text.secondary}
                     />
                     <View style={form.grow}>
                       <Text style={[form.buttonText, selected && form.primaryText]}>{t(`diet.bases.${base}`)}</Text>
@@ -487,7 +487,7 @@ function UserFoodFormBody({
             style={[form.rowHeader, form.iconButton]}
           >
             <Text style={[form.sectionTitle, form.grow]}>{t('userFoods.form.advanced')}</Text>
-            <Ionicons name={advancedOpen ? 'chevron-up' : 'chevron-down'} size={sizes.iconMd} color={colors.text.secondary} />
+            <AppIcon name={advancedOpen ? 'collapse' : 'expand'} size={sizes.iconMd} color={colors.text.secondary} />
           </Pressable>
           {advancedOpen ? (
             <View style={form.section} testID="user-food-form-advanced-body">
@@ -600,7 +600,7 @@ function ServingRow({
           onPress={onRemove}
           style={form.iconButton}
         >
-          <Ionicons name="trash-outline" size={sizes.iconMd} color={colors.text.secondary} />
+          <AppIcon name="trash" size={sizes.iconMd} color={colors.text.secondary} />
         </Pressable>
       </View>
       <TextInput

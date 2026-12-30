@@ -24,7 +24,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { deleteAsync } from 'expo-file-system/legacy';
@@ -34,7 +33,10 @@ import {
   fontSizes,
   fonts,
   fontWeights,
+  opacities,
+  sizes,
   spacing,
+  surface,
   PANTRY_ADDED_ITEMS_MAX,
   PANTRY_ADDED_ITEM_MAX_LENGTH,
   PANTRY_REQUEST_MAX_LENGTH,
@@ -55,7 +57,18 @@ import { resolveBlenderTextKey } from '../utils/blenderText.utils';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
-import { AuthButton } from '../components/ui/AuthButton';
+import {
+  AppIcon,
+  CompactButton,
+  IconButton,
+  IconSquare,
+  InlineNotice,
+  PhotoFrame,
+  Pill,
+  PrimaryButton,
+  SecondaryButton,
+  SurfaceCard,
+} from '../components/surface';
 import { IngredientCheckItem } from '../components/pantryScanner/IngredientCheckItem';
 import { LockedRecipeCard, RecipeCard } from '../components/pulseAi/RecipeCard';
 import { AgeConfirmationSheet } from '../components/pulseAi/AgeConfirmationSheet';
@@ -102,10 +115,6 @@ import { reportAppError } from '../services/errorReporting';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
-const CAMERA_PERMISSION_ICON_SIZE = 64;
-const CAPTURE_BUTTON_SIZE = 72;
-const LOGO_SIZE = 64;
-const NO_RECIPES_ICON_SIZE = 40;
 // CP-1.1.4b: origem da prévia bloqueada nos eventos e no card.
 const PAYWALL_PREVIEW_SOURCE = 'pantry_scanner';
 
@@ -233,10 +242,6 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   // da aba, o pai começa abaixo do seletor. Sem este offset o teclado cobre
   // o fim da lista de ingredientes e o botão de gerar.
   const keyboardOffset = usePulseAITabsSceneTop();
-  const INPUT_BG = themeColors.overlay.plum[6];
-  const INPUT_BORDER = themeColors.overlay.plum[16];
-  const GHOST_BORDER = themeColors.overlay.plum[15];
-  const SUBTITLE_COLOR = themeColors.overlay.plum[60];
 
   const { t } = useAppTranslation();
   const queryClient = useQueryClient();
@@ -975,448 +980,8 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   );
 
 
-  const styles = StyleSheet.create({
-    // CP-D2a: transparente — a Aurora fica atrás do navegador das abas (um
-    // fundo só para seletor + telas: sem emenda e sem piscar na troca).
-    screen: {
-      flex: 1,
-    },
-    safeArea: {
-      flex: 1,
-    },
-    flex: {
-      flex: 1,
-    },
-
-    // ── Permission ────────────────────────────────────────────────────────────
-    permissionContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing['2xl'],
-      gap: spacing.lg,
-    },
-    permissionTitle: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes['2xl'],
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    permissionDescription: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      lineHeight: 22,
-    },
-    permissionDeniedText: {
-      color: colors.feedback.warning,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      textAlign: 'center',
-      lineHeight: 20,
-      marginTop: spacing.md,
-    },
-    permissionButton: {
-      marginTop: spacing.md,
-    },
-    permissionDeniedActions: {
-      alignSelf: 'stretch',
-      gap: spacing.md,
-    },
-    permissionGalleryButton: {
-      minHeight: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-      flexDirection: 'row',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.lg,
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: colors.brand.pulse,
-    },
-    permissionGalleryText: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.bold,
-    },
-
-    // ── Capture (overlay sempre escuro, não reage ao tema) ────────────────────
-    cameraOverlay: {
-      justifyContent: 'space-between',
-    },
-    cameraTopBar: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.md,
-      backgroundColor: TOP_BAR_BG,
-    },
-    scansPillContainer: {
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    scansPill: {
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: SCANS_PILL_BORDER,
-      backgroundColor: SCANS_PILL_BG,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: 6,
-    },
-    scansPillText: {
-      color: CAMERA_PILL_TEXT_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-    renewsText: {
-      color: RENEWS_COLOR,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      textAlign: 'right',
-      paddingHorizontal: spacing.sm,
-      textShadowColor: colors.overlay.black[82],
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 3,
-    },
-    cameraCenter: {
-      flex: 1,
-    },
-    lastPreviewRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'center',
-      marginTop: spacing.md,
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: SCANS_PILL_BORDER,
-      backgroundColor: SCANS_PILL_BG,
-    },
-    lastPreviewButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingLeft: spacing.lg,
-      paddingRight: spacing.xs,
-      paddingVertical: spacing.sm,
-    },
-    lastPreviewText: {
-      color: CAMERA_PILL_TEXT_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      fontWeight: fontWeights.medium,
-    },
-    lastPreviewDismiss: {
-      width: 36,
-      height: 36,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    cameraBottomBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing['3xl'],
-      paddingVertical: spacing.xl,
-      backgroundColor: BOTTOM_BAR_BG,
-    },
-    galleryButton: {
-      width: 44,
-      height: 44,
-      borderRadius: borderRadius.full,
-      backgroundColor: GALLERY_BUTTON_BG,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    captureButton: {
-      width: CAPTURE_BUTTON_SIZE,
-      height: CAPTURE_BUTTON_SIZE,
-      borderRadius: CAPTURE_BUTTON_SIZE / 2,
-      backgroundColor: CAPTURE_BUTTON_BG,
-      borderWidth: 2,
-      borderColor: CAPTURE_BUTTON_BORDER,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-
-    // ── Analyzing ─────────────────────────────────────────────────────────────
-    analyzingContainer: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xl,
-      paddingHorizontal: spacing['2xl'],
-    },
-    logoPlaceholder: {
-      width: LOGO_SIZE,
-      height: LOGO_SIZE,
-    },
-    analyzingText: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: 16,
-      fontWeight: fontWeights.regular,
-      textAlign: 'center',
-    },
-
-    // ── Shared header (ingredients + recipes) ─────────────────────────────────
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.lg,
-    },
-    headerBackButton: {
-      width: 44,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerTitle: {
-      flex: 1,
-      color: themeColors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    headerPlaceholder: {
-      width: 44,
-    },
-
-    // ── Ingredients ───────────────────────────────────────────────────────────
-    ingredientsScrollContent: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      paddingBottom: spacing['4xl'],
-      gap: spacing.sm,
-    },
-    sectionSubtitle: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-      marginBottom: spacing.sm,
-    },
-    addIngredientInput: {
-      marginTop: spacing.md,
-      backgroundColor: INPUT_BG,
-      borderWidth: 1,
-      borderColor: INPUT_BORDER,
-      borderRadius: borderRadius.md,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.lg,
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-    footerContainer: {
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.lg,
-      paddingTop: spacing.md,
-      gap: spacing.sm,
-    },
-    scanNotice: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      textAlign: 'center',
-    },
-    regenerateNotice: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-      borderRadius: borderRadius.md,
-      backgroundColor: INPUT_BG,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    otherItemsGroup: {
-      marginTop: spacing.md,
-      gap: spacing.sm,
-    },
-    otherItemsHeader: {
-      minHeight: 48,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: INPUT_BG,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.md,
-    },
-    otherItemsTitle: {
-      flex: 1,
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    otherItemsHint: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      lineHeight: 18,
-    },
-    addedRow: {
-      minHeight: 56,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.lg,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: colors.brand.pulse,
-      backgroundColor: INPUT_BG,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.md,
-    },
-    addedTextColumn: {
-      flex: 1,
-      minWidth: 0,
-    },
-    addedName: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    addedLabel: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-    },
-    addedRemove: {
-      width: 36,
-      height: 36,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    addRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      gap: spacing.sm,
-    },
-    addButton: {
-      minHeight: 48,
-      justifyContent: 'center',
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: GHOST_BORDER,
-      paddingHorizontal: spacing.lg,
-    },
-    addButtonLabel: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-    liquidSection: {
-      marginTop: spacing.lg,
-      gap: spacing.xs,
-    },
-    fieldLabel: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.bold,
-    },
-    fieldHint: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.xs,
-      marginBottom: spacing.sm,
-    },
-    liquidOptions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    liquidOption: {
-      minHeight: 44,
-      justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: INPUT_BORDER,
-      paddingHorizontal: spacing.lg,
-    },
-    liquidOptionSelected: {
-      borderColor: colors.brand.pulse,
-      backgroundColor: colors.brand.pulse,
-    },
-    liquidOptionLabel: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-    },
-    liquidOptionLabelSelected: {
-      color: colors.text.primary,
-      fontWeight: fontWeights.medium,
-    },
-    requestLabel: {
-      marginTop: spacing.lg,
-    },
-    requestInput: {
-      marginTop: spacing.xs,
-      minHeight: 72,
-      textAlignVertical: 'top',
-    },
-
-    // ── Recipes ───────────────────────────────────────────────────────────────
-    recipesScrollContent: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.md,
-      paddingBottom: spacing['5xl'],
-      gap: spacing.xl,
-    },
-    recipeSubtitle: {
-      color: SUBTITLE_COLOR,
-      fontFamily: fonts.body,
-      fontSize: 13,
-      lineHeight: 18,
-      marginBottom: spacing.sm,
-    },
-    noRecipes: {
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingVertical: spacing['3xl'],
-      paddingHorizontal: spacing.lg,
-    },
-    noRecipesTitle: {
-      color: themeColors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.bold,
-      textAlign: 'center',
-    },
-    noRecipesMessage: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      lineHeight: 20,
-      textAlign: 'center',
-    },
-    ghostButton: {
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: GHOST_BORDER,
-      paddingVertical: spacing.xl,
-      alignItems: 'center',
-      marginTop: spacing.md,
-    },
-    ghostButtonLabel: {
-      color: themeColors.text.secondary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-  });
+  const palette = themeColors.surface;
+  const fieldColors = { backgroundColor: palette.field, borderColor: palette.fieldBorder, color: themeColors.text.primary };
 
   // ─── Step: permission ──────────────────────────────────────────────────────
   // CP-C3a: também no lugar da captura enquanto a câmera não estiver liberada
@@ -1427,56 +992,52 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
     return (
       <View style={styles.screen}>
         <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <View style={styles.permissionContainer}>
-            <Ionicons name="camera" size={CAMERA_PERMISSION_ICON_SIZE} color={colors.brand.pulse} />
-            <Text style={styles.permissionTitle}>{t('pantryScanner.permissionTitle')}</Text>
-            <Text style={styles.permissionDescription}>
+          <View style={styles.centered}>
+            <IconSquare icon="camera" tone="plum" size="hero" />
+            <Text style={[styles.stateTitle, { color: themeColors.text.primary }]} accessibilityRole="header">
+              {t('pantryScanner.permissionTitle')}
+            </Text>
+            <Text style={[styles.stateText, { color: themeColors.text.secondary }]}>
               {t('pantryScanner.permissionDescription')}
             </Text>
             {permissionDenied ? (
               <>
-                <Text style={styles.permissionDeniedText}>
-                  {isAndroid
-                    ? t('pantryScanner.permissionDenied.android')
-                    : t('pantryScanner.permissionDenied.ios')}
-                </Text>
-                <View style={styles.permissionDeniedActions}>
-                  <AuthButton
+                <InlineNotice
+                  tone="warning"
+                  icon="warning"
+                  text={isAndroid ? t('pantryScanner.permissionDenied.android') : t('pantryScanner.permissionDenied.ios')}
+                />
+                <View style={styles.stretchActions}>
+                  <PrimaryButton
+                    label={isAndroid ? t('pantryScanner.openSettings.android') : t('pantryScanner.openSettings.ios')}
                     accessibilityLabel={
                       isAndroid
                         ? t('pantryScanner.openSettingsA11yLabel.android')
                         : t('pantryScanner.openSettingsA11yLabel.ios')
                     }
+                    icon="settings"
                     onPress={handleOpenSettings}
-                  >
-                    {isAndroid
-                      ? t('pantryScanner.openSettings.android')
-                      : t('pantryScanner.openSettings.ios')}
-                  </AuthButton>
-                  <Pressable
-                    accessibilityRole="button"
+                  />
+                  <SecondaryButton
+                    label={t('pantryScanner.chooseFromGallery')}
                     accessibilityLabel={t('pantryScanner.galleryA11yLabel')}
+                    icon="images"
                     onPress={() => {
                       void handleGallery();
                     }}
-                    style={styles.permissionGalleryButton}
-                  >
-                    <Ionicons name="images-outline" size={20} color={themeColors.text.primary} />
-                    <Text style={styles.permissionGalleryText}>
-                      {t('pantryScanner.chooseFromGallery')}
-                    </Text>
-                  </Pressable>
+                  />
                 </View>
               </>
             ) : (
-              <AuthButton
-                onPress={() => {
-                  void handleRequestPermission();
-                }}
-                style={styles.permissionButton}
-              >
-                {t('pantryScanner.grantPermission')}
-              </AuthButton>
+              <View style={styles.stretchActions}>
+                <PrimaryButton
+                  label={t('pantryScanner.grantPermission')}
+                  icon="camera"
+                  onPress={() => {
+                    void handleRequestPermission();
+                  }}
+                />
+              </View>
             )}
           </View>
         </SafeAreaView>
@@ -1485,6 +1046,8 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   }
 
   // ─── Step: capture ────────────────────────────────────────────────────────
+  // CP-R2 (decisão 7): só a aparência por tokens; a câmera (zoom, foco,
+  // lentes, permissões) é a mesma. O overlay segue sempre escuro.
   if (step === 'capture') {
     return (
       <View style={styles.screen}>
@@ -1506,14 +1069,14 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
                 <View style={styles.cameraTopBar}>
                   <View style={styles.scansPillContainer}>
                     <View style={styles.scansPill}>
-                      <Text style={styles.scansPillText}>
+                      <Text style={styles.scansPillText} maxFontSizeMultiplier={surface.type.maxFontScale}>
                         {t('pantryScanner.scansRemaining', {
                           count: remainingScansCount,
                         })}
                       </Text>
                     </View>
                     {daysUntilReset > 0 ? (
-                      <Text style={styles.renewsText}>
+                      <Text style={styles.renewsText} maxFontSizeMultiplier={surface.type.maxFontScale}>
                         {t('pantryScanner.renewsIn', { days: daysUntilReset })}
                       </Text>
                     ) : null}
@@ -1537,8 +1100,8 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
                       style={styles.lastPreviewButton}
                       testID="pantry-last-preview-open"
                     >
-                      <Ionicons name="restaurant-outline" size={16} color={CAMERA_ICON_COLOR} />
-                      <Text style={styles.lastPreviewText}>
+                      <AppIcon name="dietMeal" size={sizes.iconSm} color={CAMERA_ICON_COLOR} />
+                      <Text style={styles.lastPreviewText} maxFontSizeMultiplier={surface.type.maxFontScale}>
                         {t('pantryScanner.lockedPreview.lastScanTitle')}
                       </Text>
                       {isOpeningLastPreview ? (
@@ -1552,15 +1115,15 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
                       style={styles.lastPreviewDismiss}
                       testID="pantry-last-preview-dismiss"
                     >
-                      <Ionicons name="close" size={16} color={CAMERA_ICON_COLOR} />
+                      <AppIcon name="close" size={sizes.iconSm} color={CAMERA_ICON_COLOR} />
                     </Pressable>
                   </View>
                 ) : null}
               </View>
-    
+
               {/* CP-C3: botões de lente ou aviso de câmera indisponível. */}
               {cameraControls}
-    
+
               {/* Bottom bar */}
               <View style={styles.cameraBottomBar}>
                 {/* Gallery */}
@@ -1572,9 +1135,9 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
                   }}
                   style={styles.galleryButton}
                 >
-                  <Ionicons name="images-outline" size={28} color={CAMERA_ICON_COLOR} />
+                  <AppIcon name="images" size={surface.pantry.galleryIcon} color={CAMERA_ICON_COLOR} />
                 </Pressable>
-    
+
                 {/* Capture */}
                 <Pressable
                   accessibilityRole="button"
@@ -1584,9 +1147,9 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
                   }}
                   style={styles.captureButton}
                 >
-                  <Ionicons name="camera" size={32} color={CAMERA_ICON_COLOR} />
+                  <AppIcon name="cameraFilled" size={surface.pantry.captureIcon} color={CAMERA_ICON_COLOR} />
                 </Pressable>
-    
+
                 {/* Mirror of gallery button to keep capture centered */}
                 <View
                   accessibilityElementsHidden
@@ -1605,12 +1168,12 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
   if (step === 'reading' || step === 'generating') {
     return (
       <View style={styles.screen}>
-        <View style={styles.analyzingContainer} accessible accessibilityLiveRegion="polite">
-          <Image source={images.blendiLogo} resizeMode="contain" style={styles.logoPlaceholder} />
-          <Text style={styles.analyzingText}>
+        <View style={styles.centered} accessible accessibilityLiveRegion="polite">
+          <Image source={images.blendiLogo} resizeMode="contain" style={styles.waitLogo} />
+          <Text style={[styles.stateText, { color: themeColors.text.primary }]}>
             {t(step === 'reading' ? 'pantryScanner.readingPhoto' : 'pantryScanner.generatingRecipes')}
           </Text>
-          <ActivityIndicator color={colors.brand.pulse} size="large" />
+          <ActivityIndicator color={palette.tabActive} size="large" />
         </View>
       </View>
     );
@@ -1623,31 +1186,36 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
         ? t('pantryScanner.usesPreview')
         : t('pantryScanner.usesScan', { count: remainingScansCount })
       : null;
+    const suitableItems = ingredients
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.blendSuitable);
+    const foundCount = ingredients.length + addedItems.length;
+    const canAddMore = addedItems.length < PANTRY_ADDED_ITEMS_MAX;
 
     return (
       <View style={styles.screen}>
         <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          {/* Header */}
+          {/* Header: voltar, título e "Como usar" (mesmo link do Pulse AI). */}
           <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
+            <IconButton
+              icon="back"
+              variant="ghost"
               accessibilityLabel={t('common.actions.back')}
               onPress={() => setStep(hasGenerated ? 'recipes' : 'capture')}
-              style={styles.headerBackButton}
-            >
-              <Ionicons name="arrow-back" size={24} color={themeColors.text.primary} />
-            </Pressable>
-            <Text style={styles.headerTitle} accessibilityRole="header">
+            />
+            <Text style={[styles.headerTitle, { color: themeColors.text.primary }]} accessibilityRole="header" numberOfLines={1}>
               {t('pantryScanner.ingredientsFound')}
             </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('pantryScanner.howToUse.a11yLabel')}
               onPress={() => setIsHowToUseVisible(true)}
-              style={styles.headerBackButton}
+              style={({ pressed }) => [styles.howToUse, pressed && styles.pressed]}
               testID="pantry-how-to-use-button"
             >
-              <Ionicons name="help-circle-outline" size={24} color={themeColors.text.primary} />
+              <Text style={[styles.howToUseLabel, { color: palette.accentText }]} numberOfLines={1}>
+                {t('pulseAi.howToUse.button')}
+              </Text>
             </Pressable>
           </View>
 
@@ -1661,35 +1229,87 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
               contentContainerStyle={styles.ingredientsScrollContent}
               keyboardShouldPersistTaps="handled"
             >
+              {/* A foto é apagada logo depois de comprimida (CP-C3a), então a
+                  moldura mostra o degradê da geladeira, não a foto. */}
+              <PhotoFrame
+                label={t('pantryScanner.photoLabel')}
+                action={{
+                  label: t('pantryScanner.retake'),
+                  accessibilityLabel: t('pantryScanner.retakeA11y'),
+                  onPress: handleScanAgain,
+                  testID: 'pantry-retake',
+                }}
+                testID="pantry-photo-frame"
+              />
+
               {hasGenerated ? (
-                <Text style={styles.regenerateNotice} testID="pantry-regenerate-notice">
-                  {t(isFreeTier ? 'pantryScanner.regenerateNotice' : 'pantryScanner.regenerateNoticePro')}
-                </Text>
+                <InlineNotice
+                  tone="info"
+                  icon="refresh"
+                  text={t(isFreeTier ? 'pantryScanner.regenerateNotice' : 'pantryScanner.regenerateNoticePro')}
+                  textTestID="pantry-regenerate-notice"
+                />
               ) : null}
 
-              <Text style={styles.sectionSubtitle}>{t('pantryScanner.confirmIngredients')}</Text>
+              <View style={styles.countRow}>
+                <Text style={[styles.countTitle, { color: themeColors.text.primary }]} accessibilityRole="header" testID="pantry-found-count">
+                  {t('pantryScanner.foundCount', { count: foundCount })}
+                </Text>
+                <Text style={[styles.countDetail, { color: themeColors.text.secondary }]} testID="pantry-checked-count">
+                  {t('pantryScanner.checkedCount', { count: recipeIngredientNames.length })}
+                </Text>
+              </View>
+              <Text style={[styles.hint, { color: themeColors.text.secondary }]}>{t('pantryScanner.confirmIngredients')}</Text>
 
-              {ingredients.map((item, index) => {
-                if (!item.blendSuitable) return null;
-                const alcoholDisabled = item.isAlcoholic && alcoholAge === 'under-age';
-                return (
-                  <IngredientCheckItem
-                    key={`${item.name}-${index}`}
-                    ingredient={item}
-                    checked={item.checked}
-                    disabled={alcoholDisabled}
-                    label={
-                      item.isAlcoholic
-                        ? t(alcoholDisabled ? 'pantryScanner.alcoholicUnavailable' : 'pantryScanner.alcoholicLabel')
-                        : undefined
-                    }
-                    allergyLabel={item.isAllergen ? t('allergies.pantryLabel') : undefined}
-                    allergyA11yLabel={item.isAllergen ? t('allergies.pantryA11y', { name: item.name }) : undefined}
-                    onToggle={() => handleToggleIngredient(index)}
-                    testID={`pantry-ingredient-${index}`}
-                  />
-                );
-              })}
+              {suitableItems.length > 0 || addedItems.length > 0 ? (
+                <SurfaceCard size="sm" style={styles.listCard}>
+                  {suitableItems.map(({ item, index }, position) => {
+                    const alcoholDisabled = item.isAlcoholic && alcoholAge === 'under-age';
+                    return (
+                      <IngredientCheckItem
+                        key={`${item.name}-${index}`}
+                        ingredient={item}
+                        checked={item.checked}
+                        disabled={alcoholDisabled}
+                        divider={position > 0}
+                        label={
+                          item.isAlcoholic
+                            ? t(alcoholDisabled ? 'pantryScanner.alcoholicUnavailable' : 'pantryScanner.alcoholicLabel')
+                            : undefined
+                        }
+                        allergyLabel={item.isAllergen ? t('allergies.pantryLabel') : undefined}
+                        allergyA11yLabel={item.isAllergen ? t('allergies.pantryA11y', { name: item.name }) : undefined}
+                        onToggle={() => handleToggleIngredient(index)}
+                        testID={`pantry-ingredient-${index}`}
+                      />
+                    );
+                  })}
+
+                  {/* Item adicionado à mão: entra em todas as receitas (✓ fixo). */}
+                  {addedItems.map((name, position) => (
+                    <View
+                      key={`added-${name}`}
+                      style={[styles.addedRow, (suitableItems.length > 0 || position > 0) && [styles.divider, { borderTopColor: palette.divider }]]}
+                      testID="pantry-added-item"
+                    >
+                      <View style={[styles.addedBox, { backgroundColor: palette.markedBg }]}>
+                        <AppIcon name="add" size={sizes.iconXs} color={palette.markedText} />
+                      </View>
+                      <View style={styles.addedTextColumn}>
+                        <Text numberOfLines={1} style={[styles.addedName, { color: themeColors.text.primary }]}>{name}</Text>
+                        <Text style={[styles.addedLabel, { color: palette.accentText }]}>{t('pantryScanner.addedLabel')}</Text>
+                      </View>
+                      <IconButton
+                        icon="close"
+                        variant="ghost"
+                        iconColor={themeColors.text.secondary}
+                        accessibilityLabel={t('pantryScanner.removeAdded', { name })}
+                        onPress={() => handleRemoveAdded(name)}
+                      />
+                    </View>
+                  ))}
+                </SurfaceCard>
+              ) : null}
 
               {otherItemsCount > 0 ? (
                 <View style={styles.otherItemsGroup} testID="pantry-other-items">
@@ -1699,142 +1319,117 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
                     accessibilityHint={t('pantryScanner.otherItemsA11yHint')}
                     accessibilityState={{ expanded: otherItemsExpanded }}
                     onPress={() => setOtherItemsExpanded((expanded) => !expanded)}
-                    style={styles.otherItemsHeader}
+                    style={({ pressed }) => [styles.otherItemsHeader, { backgroundColor: palette.inner }, pressed && styles.pressed]}
                     testID="pantry-other-items-toggle"
                   >
-                    <Text style={styles.otherItemsTitle}>
+                    <Text style={[styles.otherItemsTitle, { color: themeColors.text.primary }]}>
                       {t('pantryScanner.otherItemsTitle', { count: otherItemsCount })}
                     </Text>
-                    <Ionicons
-                      name={otherItemsExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={18}
+                    <AppIcon
+                      name={otherItemsExpanded ? 'collapse' : 'expand'}
+                      size={sizes.iconMd}
                       color={themeColors.text.secondary}
                     />
                   </Pressable>
 
                   {otherItemsExpanded ? (
                     <>
-                      <Text style={styles.otherItemsHint}>{t('pantryScanner.otherItemsHint')}</Text>
-                      {ingredients.map((item, index) => (
-                        item.blendSuitable ? null : (
-                          <IngredientCheckItem
-                            key={`${item.name}-${index}`}
-                            ingredient={item}
-                            checked={item.checked}
-                            allergyLabel={item.isAllergen ? t('allergies.pantryLabel') : undefined}
-                            allergyA11yLabel={item.isAllergen ? t('allergies.pantryA11y', { name: item.name }) : undefined}
-                            onToggle={() => handleToggleIngredient(index)}
-                            testID={`pantry-ingredient-${index}`}
-                          />
-                        )
-                      ))}
+                      <Text style={[styles.hint, { color: themeColors.text.secondary }]}>{t('pantryScanner.otherItemsHint')}</Text>
+                      <SurfaceCard size="sm" style={styles.listCard}>
+                        {ingredients
+                          .map((item, index) => ({ item, index }))
+                          .filter(({ item }) => !item.blendSuitable)
+                          .map(({ item, index }, position) => (
+                            <IngredientCheckItem
+                              key={`${item.name}-${index}`}
+                              ingredient={item}
+                              checked={item.checked}
+                              divider={position > 0}
+                              allergyLabel={item.isAllergen ? t('allergies.pantryLabel') : undefined}
+                              allergyA11yLabel={item.isAllergen ? t('allergies.pantryA11y', { name: item.name }) : undefined}
+                              onToggle={() => handleToggleIngredient(index)}
+                              testID={`pantry-ingredient-${index}`}
+                            />
+                          ))}
+                      </SurfaceCard>
                     </>
                   ) : null}
                 </View>
               ) : null}
 
-              {addedItems.map((name) => (
-                <View key={`added-${name}`} style={styles.addedRow} testID="pantry-added-item">
-                  <Ionicons name="add-circle" size={22} color={colors.brand.pulse} />
-                  <View style={styles.addedTextColumn}>
-                    <Text numberOfLines={1} style={styles.addedName}>{name}</Text>
-                    <Text style={styles.addedLabel}>{t('pantryScanner.addedLabel')}</Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('pantryScanner.removeAdded', { name })}
-                    hitSlop={8}
-                    onPress={() => handleRemoveAdded(name)}
-                    style={styles.addedRemove}
-                  >
-                    <Ionicons name="close" size={18} color={themeColors.text.secondary} />
-                  </Pressable>
-                </View>
-              ))}
-
-              {addedItems.length < PANTRY_ADDED_ITEMS_MAX ? (
+              {canAddMore ? (
                 <View style={styles.addRow}>
                   <TextInput
-                    style={[styles.addIngredientInput, styles.flex]}
+                    style={[styles.field, styles.flex, fieldColors]}
                     accessibilityLabel={t('pantryScanner.addIngredient')}
                     placeholder={t('pantryScanner.addIngredient')}
-                    placeholderTextColor={themeColors.text.tertiary}
+                    placeholderTextColor={palette.textMuted}
                     value={newIngredientText}
                     onChangeText={setNewIngredientText}
                     onSubmitEditing={handleAddIngredient}
                     maxLength={PANTRY_ADDED_ITEM_MAX_LENGTH}
+                    maxFontSizeMultiplier={surface.type.fieldMaxFontScale}
                     returnKeyType="done"
                     testID="pantry-add-input"
                   />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('pantryScanner.addButton')}
-                    accessibilityState={{ disabled: !newIngredientText.trim() }}
-                    disabled={!newIngredientText.trim()}
+                  <CompactButton
+                    label={t('pantryScanner.addButton')}
                     onPress={handleAddIngredient}
-                    style={styles.addButton}
+                    disabled={!newIngredientText.trim()}
                     testID="pantry-add-button"
-                  >
-                    <Text style={styles.addButtonLabel}>{t('pantryScanner.addButton')}</Text>
-                  </Pressable>
+                  />
                 </View>
               ) : null}
 
               {!hasLiquid ? (
-                <View style={styles.liquidSection} testID="pantry-liquid-question">
-                  <Text style={styles.fieldLabel} accessibilityRole="header">
+                <View style={styles.fieldGroup} testID="pantry-liquid-question">
+                  <Text style={[styles.fieldLabel, { color: themeColors.text.secondary }]} accessibilityRole="header">
                     {t('pantryScanner.liquidQuestion')}
                   </Text>
-                  <Text style={styles.fieldHint}>{t('pantryScanner.liquidHint')}</Text>
+                  <Text style={[styles.hint, { color: themeColors.text.secondary }]}>{t('pantryScanner.liquidHint')}</Text>
                   <View style={styles.liquidOptions} accessibilityRole="radiogroup">
-                    {LIQUID_OPTIONS.map((option) => {
-                      const selected = liquid === option.value;
-                      return (
-                        <Pressable
-                          key={option.value}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected }}
-                          accessibilityLabel={t(option.labelKey)}
-                          onPress={() => setLiquid(option.value)}
-                          style={[styles.liquidOption, selected ? styles.liquidOptionSelected : null]}
-                          testID={`pantry-liquid-${option.value}`}
-                        >
-                          <Text style={[styles.liquidOptionLabel, selected ? styles.liquidOptionLabelSelected : null]}>
-                            {t(option.labelKey)}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                    {LIQUID_OPTIONS.map((option) => (
+                      <Pill
+                        key={option.value}
+                        label={t(option.labelKey)}
+                        selected={liquid === option.value}
+                        onPress={() => setLiquid(option.value)}
+                        testID={`pantry-liquid-${option.value}`}
+                      />
+                    ))}
                   </View>
                 </View>
               ) : null}
 
-              <Text style={[styles.fieldLabel, styles.requestLabel]}>{t('pantryScanner.requestLabel')}</Text>
-              <TextInput
-                style={[styles.addIngredientInput, styles.requestInput]}
-                accessibilityLabel={t('pantryScanner.requestLabel')}
-                placeholder={t('pantryScanner.requestPlaceholder')}
-                placeholderTextColor={themeColors.text.tertiary}
-                value={requestText}
-                onChangeText={setRequestText}
-                maxLength={PANTRY_REQUEST_MAX_LENGTH}
-                multiline
-                testID="pantry-request-input"
-              />
+              <View style={styles.fieldGroup}>
+                <Text style={[styles.fieldLabel, { color: themeColors.text.secondary }]}>{t('pantryScanner.requestLabel')}</Text>
+                <TextInput
+                  style={[styles.field, styles.requestInput, fieldColors]}
+                  accessibilityLabel={t('pantryScanner.requestLabel')}
+                  placeholder={t('pantryScanner.requestPlaceholder')}
+                  placeholderTextColor={palette.textMuted}
+                  value={requestText}
+                  onChangeText={setRequestText}
+                  maxLength={PANTRY_REQUEST_MAX_LENGTH}
+                  maxFontSizeMultiplier={surface.type.fieldMaxFontScale}
+                  multiline
+                  testID="pantry-request-input"
+                />
+              </View>
             </ScrollView>
 
-            <View style={styles.footerContainer}>
-              <AuthButton
+            <View style={[styles.footerContainer, { borderTopColor: themeColors.dataviz.cardBorder }]}>
+              <PrimaryButton
+                label={t('pantryScanner.generateRecipes')}
+                icon="blend"
                 onPress={() => {
                   void handleGenerateRecipes();
                 }}
                 disabled={!canGenerate}
                 testID="pantry-generate-button"
-              >
-                {t('pantryScanner.generateRecipes')}
-              </AuthButton>
+              />
               {scanNotice ? (
-                <Text style={styles.scanNotice} testID="pantry-scan-notice">{scanNotice}</Text>
+                <Text style={[styles.scanNotice, { color: themeColors.text.secondary }]} testID="pantry-scan-notice">{scanNotice}</Text>
               ) : null}
             </View>
           </KeyboardAvoidingView>
@@ -1874,15 +1469,15 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         {/* Header */}
         <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
+          <IconButton
+            icon="back"
+            variant="ghost"
             accessibilityLabel={t('common.actions.back')}
             onPress={() => setStep('ingredients')}
-            style={styles.headerBackButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={themeColors.text.primary} />
-          </Pressable>
-          <Text style={styles.headerTitle}>{t('pantryScanner.recipesGenerated')}</Text>
+          />
+          <Text style={[styles.headerTitle, { color: themeColors.text.primary }]} accessibilityRole="header" numberOfLines={1}>
+            {t('pantryScanner.recipesGenerated')}
+          </Text>
           <View style={styles.headerPlaceholder} />
         </View>
 
@@ -1895,12 +1490,12 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
             // backend devolveu o scan (scansUsed já veio atualizado) e não deu
             // XP — explica isso em vez de mostrar a etapa sem nenhum card.
             <View accessible accessibilityRole="alert" style={styles.noRecipes} testID="pantry-no-recipes">
-              <Ionicons color={themeColors.text.tertiary} name="restaurant-outline" size={NO_RECIPES_ICON_SIZE} />
-              <Text style={styles.noRecipesTitle}>{t('pantryScanner.noRecipesTitle')}</Text>
-              <Text style={styles.noRecipesMessage}>{t('pantryScanner.noRecipesMessage')}</Text>
+              <IconSquare icon="dietMeal" tone="plum" size="xl" />
+              <Text style={[styles.stateTitle, { color: themeColors.text.primary }]}>{t('pantryScanner.noRecipesTitle')}</Text>
+              <Text style={[styles.stateText, { color: themeColors.text.secondary }]}>{t('pantryScanner.noRecipesMessage')}</Text>
             </View>
           ) : (
-            <Text style={styles.recipeSubtitle}>{recipeSubtitle}</Text>
+            <Text style={[styles.hint, { color: themeColors.text.secondary }]}>{recipeSubtitle}</Text>
           )}
 
           {/* CP-1.1.4b: prévia bloqueada — só macros, título genérico,
@@ -1931,25 +1526,249 @@ export function PantryScannerScreen({ navigation }: PulseAITabScreenProps<'Pantr
           })}
 
           {readId && recipes.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
+            <SecondaryButton
+              label={t('pantryScanner.editIngredients')}
+              icon="edit"
               onPress={() => setStep('ingredients')}
-              style={styles.ghostButton}
               testID="pantry-edit-ingredients"
-            >
-              <Text style={styles.ghostButtonLabel}>{t('pantryScanner.editIngredients')}</Text>
-            </Pressable>
+            />
           ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleScanAgain}
-            style={styles.ghostButton}
-          >
-            <Text style={styles.ghostButtonLabel}>{t('pantryScanner.scanAgain')}</Text>
-          </Pressable>
+          <SecondaryButton label={t('pantryScanner.scanAgain')} icon="scan" onPress={handleScanAgain} />
         </ScrollView>
       </SafeAreaView>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // CP-D2a: transparente — a Aurora fica atrás do navegador das abas (um
+  // fundo só para seletor + telas: sem emenda e sem piscar na troca).
+  screen: { flex: 1 },
+  safeArea: { flex: 1 },
+  flex: { flex: 1 },
+  pressed: { opacity: opacities.pressed },
+
+  // ── Estados (permissão, espera, sem receita) ─────────────────────────────
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: surface.screen.paddingX,
+    gap: spacing.lg,
+  },
+  stateTitle: {
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  stateText: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+    lineHeight: surface.type.bodyLineHeight,
+    textAlign: 'center',
+  },
+  stretchActions: { alignSelf: 'stretch', gap: spacing.md, marginTop: spacing.md },
+  waitLogo: { width: surface.pantry.waitLogo, height: surface.pantry.waitLogo },
+
+  // ── Capture (overlay sempre escuro, não reage ao tema) ────────────────────
+  cameraOverlay: { justifyContent: 'space-between' },
+  cameraTopBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    backgroundColor: TOP_BAR_BG,
+  },
+  scansPillContainer: { alignItems: 'center', gap: spacing.xs },
+  scansPill: {
+    borderRadius: borderRadius.full,
+    borderWidth: sizes.hairline,
+    borderColor: SCANS_PILL_BORDER,
+    backgroundColor: SCANS_PILL_BG,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: surface.pantry.scansPillPaddingY,
+  },
+  scansPillText: {
+    color: CAMERA_PILL_TEXT_COLOR,
+    fontFamily: fonts.body,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+  },
+  renewsText: {
+    color: RENEWS_COLOR,
+    fontFamily: fonts.body,
+    fontSize: fontSizes.xs,
+    textAlign: 'right',
+    paddingHorizontal: spacing.sm,
+    textShadowColor: colors.overlay.black[82],
+    textShadowOffset: { width: 0, height: surface.pantry.renewsShadowY },
+    textShadowRadius: surface.pantry.renewsShadowRadius,
+  },
+  cameraCenter: { flex: 1 },
+  lastPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    marginTop: spacing.md,
+    borderRadius: borderRadius.full,
+    borderWidth: sizes.hairline,
+    borderColor: SCANS_PILL_BORDER,
+    backgroundColor: SCANS_PILL_BG,
+  },
+  lastPreviewButton: {
+    minHeight: sizes.touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
+  },
+  lastPreviewText: {
+    color: CAMERA_PILL_TEXT_COLOR,
+    fontFamily: fonts.body,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+  },
+  // CP-R2: 44 pt (antes 36).
+  lastPreviewDismiss: {
+    width: sizes.touchTarget,
+    height: sizes.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraBottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing['3xl'],
+    paddingVertical: spacing.xl,
+    backgroundColor: BOTTOM_BAR_BG,
+  },
+  galleryButton: {
+    width: sizes.touchTarget,
+    height: sizes.touchTarget,
+    borderRadius: borderRadius.full,
+    backgroundColor: GALLERY_BUTTON_BG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  captureButton: {
+    width: surface.pantry.captureButton,
+    height: surface.pantry.captureButton,
+    borderRadius: borderRadius.full,
+    backgroundColor: CAPTURE_BUTTON_BG,
+    borderWidth: surface.pantry.captureBorder,
+    borderColor: CAPTURE_BUTTON_BORDER,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // ── Cabeçalho (ingredientes e receitas) ───────────────────────────────────
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  headerTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+    textAlign: 'center',
+  },
+  headerPlaceholder: { width: sizes.touchTarget },
+  howToUse: { minHeight: sizes.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  howToUseLabel: {
+    fontFamily: fonts.body,
+    fontSize: surface.type.caption,
+    lineHeight: surface.type.captionLineHeight,
+    fontWeight: fontWeights.bold,
+  },
+
+  // ── Ingredientes ──────────────────────────────────────────────────────────
+  ingredientsScrollContent: {
+    paddingHorizontal: surface.screen.paddingX,
+    paddingTop: spacing.md,
+    paddingBottom: surface.screen.bottomGap,
+    gap: surface.card.gap,
+  },
+  countRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
+  countTitle: {
+    flexShrink: 1,
+    fontFamily: fonts.display,
+    fontSize: surface.type.sectionTitle,
+    lineHeight: surface.type.sectionTitleLineHeight,
+    fontWeight: fontWeights.bold,
+  },
+  countDetail: { fontFamily: fonts.body, fontSize: surface.type.caption },
+  hint: { fontFamily: fonts.body, fontSize: surface.type.caption, lineHeight: surface.type.captionLineHeight },
+  listCard: { paddingVertical: spacing.sm },
+  divider: { borderTopWidth: sizes.hairline },
+  addedRow: {
+    minHeight: surface.check.rowMinHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  addedBox: {
+    width: surface.check.size,
+    height: surface.check.size,
+    borderRadius: surface.check.radius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addedTextColumn: { flex: 1, minWidth: 0, gap: spacing.xs },
+  addedName: { fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.bold },
+  addedLabel: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.medium },
+  otherItemsGroup: { gap: spacing.md },
+  otherItemsHeader: {
+    minHeight: sizes.touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    borderRadius: surface.inner.radius,
+    paddingHorizontal: surface.inner.padding,
+    paddingVertical: spacing.md,
+  },
+  otherItemsTitle: { flex: 1, fontFamily: fonts.body, fontSize: surface.type.body, fontWeight: fontWeights.medium },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  fieldGroup: { gap: spacing.md },
+  fieldLabel: { fontFamily: fonts.body, fontSize: surface.type.caption, fontWeight: fontWeights.bold },
+  field: {
+    minHeight: surface.field.height,
+    borderRadius: surface.field.radius,
+    borderWidth: sizes.hairline,
+    paddingHorizontal: surface.field.paddingX,
+    paddingVertical: spacing.lg,
+    fontFamily: fonts.body,
+    fontSize: surface.type.body,
+  },
+  requestInput: { minHeight: surface.pantry.requestMinHeight, textAlignVertical: 'top' },
+  liquidOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  footerContainer: {
+    paddingHorizontal: surface.screen.paddingX,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+    gap: spacing.md,
+    borderTopWidth: sizes.hairline,
+  },
+  scanNotice: { fontFamily: fonts.body, fontSize: surface.type.caption, textAlign: 'center' },
+
+  // ── Receitas ──────────────────────────────────────────────────────────────
+  recipesScrollContent: {
+    paddingHorizontal: surface.screen.paddingX,
+    paddingTop: spacing.md,
+    paddingBottom: surface.screen.bottomGap,
+    gap: surface.card.gap,
+  },
+  noRecipes: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing['3xl'], paddingHorizontal: spacing.lg },
+});

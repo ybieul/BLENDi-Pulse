@@ -18,7 +18,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import {
   MEAL_SLOTS,
   SAVED_MEAL_ITEMS_MAX,
@@ -36,6 +35,7 @@ import type { TrackStackScreenProps } from '../../../navigation/types';
 import { generateClientRequestId } from '../../../utils/clientRequestId.utils';
 import { toDietServiceError } from '../api/dietServiceError';
 import { DietItemsEditor } from '../components/DietItemsEditor';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietScreenHeader } from '../components/DietScreenHeader';
 import { useDietFormStyles } from '../components/useDietFormStyles';
 import { ListStatus } from '../components/UserFoodListParts';
@@ -265,7 +265,7 @@ function SavedMealEditorBody({
               onPress={remove}
               style={form.iconButton}
             >
-              <Ionicons name="trash-outline" size={sizes.iconLg} color={colors.text.primary} />
+              <AppIcon name="trash" size={sizes.iconLg} color={colors.text.primary} />
             </Pressable>
           ) : null
         }

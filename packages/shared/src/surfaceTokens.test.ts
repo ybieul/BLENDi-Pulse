@@ -166,6 +166,88 @@ for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] a
       }
     });
 
+    // ── CP-R2 — peças novas com fundo próprio (regra 5 do relatório do CP-R1) ──
+    it('CP-R2 · hero do Perfil: números no quadro, anel do nível e selo ≥ mínimos em cada parada', () => {
+      for (const stop of heroStops) {
+        const cell = over(palette.heroStatBg, stop);
+        for (const key of ['heroText', 'heroTextSecondary'] as const) {
+          const ratio = contrast(palette[key], cell);
+          assert.ok(ratio >= TEXT_MIN, `${key} no quadro sobre ${stop}: ${ratio.toFixed(2)}`);
+        }
+        for (const ring of stops(palette.levelRing)) {
+          assert.ok(contrast(ring, over(palette.heroTrack, stop)) >= MARK_MIN, `anel ${ring} sobre ${stop}`);
+        }
+      }
+    });
+
+    it('CP-R2 · medalha: ícone ≥ 3:1 em cada parada; bloqueada com o texto apagado no cartão', () => {
+      for (const [tier, gradient] of Object.entries(palette.medal)) {
+        for (const stop of stops(gradient)) {
+          const ratio = contrast(palette.medalIcon, stop);
+          assert.ok(ratio >= MARK_MIN, `${tier} ${stop}: ${ratio.toFixed(2)}`);
+        }
+      }
+      assert.ok(contrast(palette.textMuted, card) >= TEXT_MIN, 'ícone da bloqueada');
+      assert.ok(contrast(palette.radioOff.startsWith('#') ? palette.radioOff : over(palette.radioOff, card), card) >= MARK_MIN - 1, 'contorno da bloqueada');
+    });
+
+    it('CP-R2 · interruptor: trilho ligado ≥ 3:1 no cartão e o botão ≥ 3:1 sobre o trilho ligado', () => {
+      assert.ok(contrast(palette.switchOn, card) >= MARK_MIN, `ligado: ${contrast(palette.switchOn, card).toFixed(2)}`);
+      assert.ok(contrast(palette.switchThumb, palette.switchOn) >= MARK_MIN, 'botão no ligado');
+    });
+
+    it('CP-R2 · etiqueta "Alergia" e avisos em vermelho: texto ≥ 4,5:1 no cartão e na tela', () => {
+      for (const surfaceColor of [card, screen]) {
+        const ratio = contrast(palette.tones.red.fg, over(palette.tones.red.bg, surfaceColor));
+        assert.ok(ratio >= TEXT_MIN, `vermelho em ${surfaceColor}: ${ratio.toFixed(2)}`);
+        assert.ok(contrast(palette.tones.red.fg, surfaceColor) >= TEXT_MIN, `vermelho sem fundo em ${surfaceColor}`);
+      }
+    });
+
+    it('CP-R2 · bloco de aviso azul no card da receita: texto ≥ 4,5:1', () => {
+      const info = over(palette.tones.blue.bg, card);
+      assert.ok(contrast(colors.text.primary, info) >= TEXT_MIN, 'texto');
+      assert.ok(contrast(palette.tones.blue.fg, info) >= MARK_MIN, 'ícone');
+    });
+
+    it('CP-R2 · etiquetas sobre a foto passam 4,5:1 sobre foto clara e escura', () => {
+      for (const photo of ['#ffffff', '#000000']) {
+        const dark = contrast(palette.photoChipText, over(palette.photoLabel, photo));
+        assert.ok(dark >= TEXT_MIN, `"Foto da geladeira" sobre ${photo}: ${dark.toFixed(2)}`);
+        const light = contrast(palette.photoActionText, over(palette.photoAction, photo));
+        assert.ok(light >= TEXT_MIN, `"Tirar outra" sobre ${photo}: ${light.toFixed(2)}`);
+      }
+    });
+
+    it('CP-R2 · timer: número e legenda ≥ 4,5:1 sobre o brilho; ✓ verde ≥ 3:1 na tela', () => {
+      const glowColor = `rgba(${rgb(palette.timerGlow.color).join(',')},${palette.timerGlow.opacity})`;
+      const lit = over(glowColor, screen);
+      assert.ok(contrast(colors.text.primary, lit) >= TEXT_MIN, 'número');
+      assert.ok(contrast(colors.text.secondary, lit) >= TEXT_MIN, 'legenda');
+      assert.ok(contrast(palette.tones.green.fg, screen) >= MARK_MIN, 'concluído');
+      for (const stop of stops(palette.timerRing)) assert.ok(contrast(stop, screen) >= MARK_MIN, `anel ${stop}: ${contrast(stop, screen).toFixed(2)}`);
+    });
+
+    it('CP-R2 · avisos (vermelho, rosa, âmbar) e detalhe âmbar da linha com check: texto ≥ 4,5:1', () => {
+      for (const surfaceColor of [card, screen]) {
+        for (const bg of [palette.tones.red.bg, palette.accentBg, palette.warningBg]) {
+          const tinted = over(bg, surfaceColor);
+          assert.ok(contrast(colors.text.primary, tinted) >= TEXT_MIN, `texto em ${bg}`);
+          assert.ok(contrast(colors.text.secondary, tinted) >= TEXT_MIN, `secundário em ${bg}`);
+        }
+        const amber = contrast(palette.tones.amber.fg, surfaceColor);
+        assert.ok(amber >= TEXT_MIN, `âmbar em ${surfaceColor}: ${amber.toFixed(2)}`);
+      }
+    });
+
+    it('CP-R2 · balão da pessoa (degradê do botão principal): texto ≥ 4,5:1 em cada parada', () => {
+      for (const stop of stops(palette.primary)) assert.ok(contrast(palette.primaryText, stop) >= TEXT_MIN, stop);
+    });
+
+    it('CP-R2 · botão destrutivo (Excluir conta): texto ≥ 4,5:1 em cada parada', () => {
+      for (const stop of stops(palette.danger)) assert.ok(contrast(palette.primaryText, stop) >= TEXT_MIN, stop);
+    });
+
     it('texto em cartões coloridos do Quick Start ≥ 4,5:1 na parada de baixo', () => {
       for (const gradient of palette.protocolCards) {
         const bottom = gradient.colors[gradient.colors.length - 1] as string;
@@ -178,6 +260,9 @@ for (const [theme, colors] of [['claro', lightColors], ['escuro', darkColors]] a
 describe('CP-R1 — medidas das superfícies', () => {
   it('alvos de toque e controles não ficam abaixo dos mínimos do app', () => {
     assert.ok(surface.field.height >= 44);
+    // CP-R2
+    assert.ok(surface.chat.inputHeight >= 44 && surface.button.tallHeight >= 44);
+    assert.ok(surface.setting.minHeight >= 44 && surface.check.rowMinHeight >= 44);
     assert.ok(surface.button.height >= 44 && surface.button.secondaryHeight >= 44);
     assert.ok(surface.tabBar.center >= 44);
   });

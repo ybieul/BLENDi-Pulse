@@ -7,13 +7,13 @@
 // Usar a refeição salva no Painel é do N3.3.
 
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { fontSizes, fonts, fontWeights, sizes, spacing, textLines, type SavedMealResponse } from '@blendi/shared';
 
 import { useAppTranslation } from '../../../hooks/useAppTranslation';
 import { useColors } from '../../../hooks/useColors';
 import type { TrackStackScreenProps } from '../../../navigation/types';
 import { DietQuotaLine } from '../components/DietQuotaLine';
+import { AppIcon } from '../../../components/surface/icons';
 import { DietScreenHeader } from '../components/DietScreenHeader';
 import { NutrientTotalsRow } from '../components/NutrientTotalsRow';
 import { useDietFormStyles } from '../components/useDietFormStyles';
@@ -56,7 +56,7 @@ export function SavedMealsScreen({ navigation }: TrackStackScreenProps<'SavedMea
       gap: spacing.md,
       paddingVertical: spacing.md,
       borderBottomWidth: sizes.hairline,
-      borderBottomColor: colors.overlay.plum[10],
+      borderBottomColor: colors.surface.divider,
     },
     body: { flex: 1, gap: spacing.xs },
     name: { color: colors.text.primary, fontFamily: fonts.body, fontSize: fontSizes.md, fontWeight: fontWeights.medium },
@@ -76,7 +76,7 @@ export function SavedMealsScreen({ navigation }: TrackStackScreenProps<'SavedMea
             onPress={create}
             style={form.iconButton}
           >
-            <Ionicons name="add" size={sizes.iconLg} color={colors.text.primary} />
+            <AppIcon name="add" size={sizes.iconLg} color={colors.text.primary} />
           </Pressable>
         }
       />
@@ -114,7 +114,7 @@ export function SavedMealsScreen({ navigation }: TrackStackScreenProps<'SavedMea
               onPress={() => remove(item)}
               style={form.iconButton}
             >
-              <Ionicons name="trash-outline" size={sizes.iconMd} color={colors.text.secondary} />
+              <AppIcon name="trash" size={sizes.iconMd} color={colors.text.secondary} />
             </Pressable>
           </View>
         )}

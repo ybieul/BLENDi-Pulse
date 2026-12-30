@@ -2,39 +2,22 @@
 // CP1.8 — Tela de gerenciamento do stack de suplementos.
 // Pode ser usada diretamente como screen do navigator; os callbacks de
 // persistência serão conectados na TrackScreen nas próximas partes.
+// CP-R2: visual do kit (título grande com voltar, itens num cartão com o
+// interruptor do kit e excluir por IconButton, "+ Adicionar" tracejado,
+// folha com alça e partes do kit, horários em Pill, botão principal). A
+// lógica, a fila de salvar e a animação (valores em surface.motion) são as
+// de antes. Interruptor e excluir ganharam rótulo para o leitor de tela.
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Animated,
-  Easing,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import {
-  borderRadius,
-  colors,
-  fontSizes,
-  fonts,
-  fontWeights,
-  spacing,
-} from '@blendi/shared';
-import { AuroraBackground } from '../components/ui/AuroraBackground';
+import { fontSizes, fontWeights, fonts, sizes, spacing, surface } from '@blendi/shared';
+import { ScreenGlow } from '../components/dataviz/RadialGlow';
 import { AuthInput } from '../components/ui/AuthInput';
+import { DashedButton, IconButton, Pill, PrimaryButton, ScreenTitle, SheetHandle, SurfaceCard, sheetStyles } from '../components/surface';
 import { NumericKeyboardAccessory } from '../components/ui/NumericKeyboardAccessory';
 import { useAppTranslation } from '../hooks/useAppTranslation';
 import { useColors } from '../hooks/useColors';
@@ -91,14 +74,12 @@ const TIMING_TRANSLATION_KEYS = {
   withMeal: 'track.timingWithMeal',
 } as const;
 
-const SHEET_RADIUS = 24;
-const BACKDROP_COLOR = colors.overlay.black[45];
-const DELETE_COLOR = colors.overlay.error[70];
-const GHOST_BORDER = colors.overlay.pulse[40];
-const CHIP_BG_SELECTED = colors.overlay.pulse[15];
+const motion = surface.motion;
 const EMPTY_SUPPLEMENTS: SupplementStackItem[] = [];
 const DEFAULT_DAILY_TARGET_COUNT = '1';
 const MAX_DAILY_TARGET_COUNT = 20;
+/** "20" cabe em 2 dígitos. */
+const MAX_DAILY_TARGET_DIGITS = String(MAX_DAILY_TARGET_COUNT).length;
 
 // ─── SupplementManageItem (inline) ──────────────────────────────────────────
 
@@ -110,6 +91,8 @@ interface SupplementManageItemProps {
   deleteMessage: string;
   deleteConfirm: string;
   deleteCancel: string;
+  /** Linha fina em cima (todas menos a primeira do cartão). */
+  divider: boolean;
 }
 
 function SupplementManageItem({
@@ -120,8 +103,10 @@ function SupplementManageItem({
   deleteMessage,
   deleteConfirm,
   deleteCancel,
+  divider,
 }: SupplementManageItemProps) {
   const colors = useColors();
+  const palette = colors.surface;
   const { t } = useAppTranslation();
 
   function handleDeletePress() {
@@ -160,79 +145,45 @@ function SupplementManageItem({
     ? `${item.dosage} · ${dailyTargetLabel} · ${timingLabel}`
     : `${dailyTargetLabel} · ${timingLabel}`;
 
-  const itemStyles = StyleSheet.create({
-    itemRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colors.overlay.plum[6],
-      borderWidth: 1,
-      borderColor: colors.overlay.plum[8],
-      borderRadius: borderRadius.lg,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-      gap: spacing.md,
-    },
-    itemInfo: {
-      flex: 1,
-      gap: 2,
-    },
-    itemName: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm + 1, // 14pt
-      fontWeight: fontWeights.medium,
-    },
-    itemSub: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm - 1, // 12pt
-      fontWeight: fontWeights.regular,
-      opacity: 0.7,
-    },
-    itemActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    deleteButton: {
-      padding: spacing.xs,
-    },
-  });
-
   return (
-    <View style={itemStyles.itemRow}>
+    <View style={[itemStyles.itemRow, divider && { borderTopWidth: sizes.hairline, borderTopColor: palette.divider }]} testID={`manage-stack-item-${item.supplementId}`}>
       <View style={itemStyles.itemInfo}>
-        <Text style={itemStyles.itemName} numberOfLines={1}>
+        <Text style={[itemStyles.itemName, { color: colors.text.primary }]} numberOfLines={1}>
           {item.name}
         </Text>
-        <Text style={itemStyles.itemSub} numberOfLines={1}>
+        <Text style={[itemStyles.itemSub, { color: palette.textMuted }]} numberOfLines={1}>
           {subText}
         </Text>
       </View>
 
       <View style={itemStyles.itemActions}>
         <Switch
+          accessibilityLabel={item.name}
+          accessibilityHint={subText}
           value={item.isActive}
           onValueChange={(val) => onToggleActive(item.supplementId, val)}
-          trackColor={{
-            false: colors.overlay.plum[15],
-            true: `${colors.brand.pulse}55`,
-          }}
-          thumbColor={item.isActive ? colors.brand.pulse : colors.overlay.plum[50]}
-          ios_backgroundColor={colors.overlay.plum[15]}
+          trackColor={{ false: palette.switchOff, true: palette.switchOn }}
+          thumbColor={palette.switchThumb}
+          ios_backgroundColor={palette.switchOff}
         />
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={8}
+        <IconButton
+          icon="trash"
+          variant="ghost"
+          accessibilityLabel={`${deleteTitle} · ${item.name}`}
           onPress={handleDeletePress}
-          style={itemStyles.deleteButton}
-        >
-          <Ionicons color={DELETE_COLOR} name="trash-outline" size={18} />
-        </Pressable>
+        />
       </View>
     </View>
   );
 }
+
+const itemStyles = StyleSheet.create({
+  itemRow: { flexDirection: 'row', alignItems: 'center', minHeight: surface.setting.minHeight, paddingVertical: spacing.sm, gap: spacing.md },
+  itemInfo: { flex: 1, gap: spacing.xs },
+  itemName: { fontFamily: fonts.body, fontSize: surface.type.body, lineHeight: surface.type.bodyLineHeight, fontWeight: fontWeights.bold },
+  itemSub: { fontFamily: fonts.body, fontSize: surface.type.caption, lineHeight: surface.type.captionLineHeight, fontWeight: fontWeights.regular },
+  itemActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+});
 
 // ─── ManageStackScreen ───────────────────────────────────────────────────────
 
@@ -245,10 +196,7 @@ export function ManageStackScreen({
   isSaveError = false,
 }: ManageStackScreenProps) {
   const colors = useColors();
-  const SHEET_BORDER_COLOR = colors.overlay.plum[10];
-  const HANDLE_COLOR = colors.overlay.plum[22];
-  const CHIP_BORDER_IDLE = colors.overlay.plum[12];
-  const CHIP_BG_IDLE = colors.overlay.plum[5];
+  const palette = colors.surface;
 
   const { t } = useAppTranslation();
   const insets = useSafeAreaInsets();
@@ -295,17 +243,11 @@ export function ManageStackScreen({
       Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
-          duration: 220,
+          duration: motion.sheetInMs,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.spring(translateY, {
-          toValue: 0,
-          stiffness: 220,
-          damping: 26,
-          mass: 0.9,
-          useNativeDriver: true,
-        }),
+        Animated.spring(translateY, { toValue: 0, ...motion.sheetSpring, useNativeDriver: true }),
       ]).start();
 
       return undefined;
@@ -314,13 +256,13 @@ export function ManageStackScreen({
     const animation = Animated.parallel([
       Animated.timing(backdropOpacity, {
         toValue: 0,
-        duration: 180,
+        duration: motion.sheetOutMs,
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: height,
-        duration: 220,
+        duration: motion.sheetSlideOutMs,
         easing: Easing.inOut(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -430,223 +372,68 @@ export function ManageStackScreen({
 
   // ── Render ──────────────────────────────────────────────────────────────
 
-  const styles = StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background.primary,
-    },
-
-    // Header
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingBottom: spacing.md,
-    },
-    backButton: {
-      width: 40,
-      height: 40,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerTitle: {
-      flex: 1,
-      textAlign: 'center',
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 18,
-      fontWeight: fontWeights.bold,
-    },
-    headerRight: {
-      width: 40,
-    },
-
-    // List
-    scrollContent: {
-      paddingHorizontal: spacing.xl,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing['4xl'],
-      gap: spacing.sm,
-    },
-
-    // Ghost add button
-    addButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      borderWidth: 1,
-      borderColor: GHOST_BORDER,
-      borderRadius: borderRadius.lg,
-      paddingVertical: spacing.md,
-      marginTop: spacing.sm,
-    },
-    addButtonLabel: {
-      color: colors.brand.pulse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.medium,
-    },
-
-    // Bottom sheet modal
-    modalRoot: {
-      flex: 1,
-      justifyContent: 'flex-end',
-    },
-    backdrop: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: BACKDROP_COLOR,
-    },
-    kvContainer: {
-      justifyContent: 'flex-end',
-    },
-    sheet: {
-      borderTopLeftRadius: SHEET_RADIUS,
-      borderTopRightRadius: SHEET_RADIUS,
-      borderTopWidth: 1,
-      borderLeftWidth: 1,
-      borderRightWidth: 1,
-      borderColor: SHEET_BORDER_COLOR,
-      backgroundColor: colors.background.secondary,
-      paddingHorizontal: spacing['3xl'],
-      paddingTop: spacing.lg,
-      paddingBottom: spacing['4xl'],
-    },
-    handle: {
-      alignSelf: 'center',
-      width: 40,
-      height: 4,
-      borderRadius: 999,
-      backgroundColor: HANDLE_COLOR,
-      marginBottom: spacing.lg,
-    },
-    sheetTitle: {
-      color: colors.text.primary,
-      fontFamily: fonts.display,
-      fontSize: 18,
-      fontWeight: fontWeights.bold,
-      marginBottom: spacing.lg,
-    },
-
-    // Form
-    inputSpacing: {
-      marginBottom: spacing.lg,
-    },
-    timingLabel: {
-      color: colors.text.primary,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-      opacity: 0.7,
-      marginBottom: spacing.sm,
-    },
-    chipsRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      paddingVertical: spacing.xs,
-      paddingRight: spacing.xl,
-    },
-    chip: {
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.sm,
-      borderRadius: 999,
-      borderWidth: 1,
-    },
-    chipText: {
-      fontFamily: fonts.body,
-      fontSize: fontSizes.sm,
-      fontWeight: fontWeights.medium,
-    },
-
-    // Save button
-    saveButton: {
-      height: 52,
-      backgroundColor: colors.brand.pulse,
-      borderRadius: borderRadius.lg,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing['2xl'],
-    },
-    saveButtonLabel: {
-      color: colors.text.inverse,
-      fontFamily: fonts.body,
-      fontSize: fontSizes.md,
-      fontWeight: fontWeights.bold,
-    },
-  });
-
   return (
-    <View style={[styles.root, { paddingBottom: insets.bottom }]}>
-      <AuroraBackground intensity="reduced" />
+    <View style={[styles.root, { backgroundColor: colors.background.primary, paddingBottom: insets.bottom }]}>
+      <ScreenGlow />
 
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <Ionicons color={colors.text.primary} name="arrow-back" size={22} />
-        </Pressable>
-        <Text style={styles.headerTitle}>{t('track.manageStack')}</Text>
-        <View style={styles.headerRight} />
-      </View>
-
-      {/* Supplement list + footer */}
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + surface.screen.topGap }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {supplements.map((item) => (
-          <SupplementManageItem
-            key={item.supplementId}
-            item={item}
-            onToggleActive={handleToggleActive}
-            onDelete={handleDelete}
-            deleteTitle={t('track.deleteConfirmTitle')}
-            deleteMessage={t('track.deleteConfirmMessage')}
-            deleteConfirm={t('track.delete')}
-            deleteCancel={t('common.actions.cancel')}
-          />
-        ))}
+        <ScreenTitle
+          title={t('track.manageStack')}
+          back={{ label: t('navigation.track'), accessibilityLabel: t('common.actions.back'), onPress: () => navigation.goBack() }}
+        />
 
-        {/* Ghost add button */}
-        <Pressable
-          accessibilityRole="button"
-          onPress={openSheet}
-          style={styles.addButton}
-        >
-          <Ionicons color={colors.brand.pulse} name="add" size={18} />
-          <Text style={styles.addButtonLabel}>{t('track.addSupplement')}</Text>
-        </Pressable>
+        {supplements.length > 0 ? (
+          <SurfaceCard size="sm" style={styles.listCard}>
+            {supplements.map((item, index) => (
+              <SupplementManageItem
+                key={item.supplementId}
+                item={item}
+                onToggleActive={handleToggleActive}
+                onDelete={handleDelete}
+                deleteTitle={t('track.deleteConfirmTitle')}
+                deleteMessage={t('track.deleteConfirmMessage')}
+                deleteConfirm={t('track.delete')}
+                deleteCancel={t('common.actions.cancel')}
+                divider={index > 0}
+              />
+            ))}
+          </SurfaceCard>
+        ) : null}
+
+        <DashedButton icon="add" label={t('track.addSupplement')} onPress={openSheet} testID="manage-stack-add" />
       </ScrollView>
 
       {/* Form bottom sheet */}
       {sheetMounted && (
-        <Modal
-          transparent
-          visible={sheetMounted}
-          animationType="none"
-          statusBarTranslucent
-          onRequestClose={closeSheet}
-        >
-          <View style={styles.modalRoot}>
-            {/* Backdrop */}
-            <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
-              <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={closeSheet} />
+        <Modal transparent visible={sheetMounted} animationType="none" statusBarTranslucent onRequestClose={closeSheet}>
+          <View style={sheetStyles.root}>
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: palette.dim, opacity: backdropOpacity }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('common.actions.close')}
+                style={StyleSheet.absoluteFill}
+                onPress={closeSheet}
+                testID="manage-stack-sheet-backdrop"
+              />
             </Animated.View>
 
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-              style={styles.kvContainer}
-            >
-              <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
-                {/* Handle */}
-                <View style={styles.handle} />
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.kvContainer}>
+              <Animated.View
+                accessibilityViewIsModal
+                style={[
+                  sheetStyles.sheet,
+                  { backgroundColor: palette.sheet, borderColor: palette.sheetBorder, paddingBottom: spacing['4xl'], transform: [{ translateY }] },
+                ]}
+              >
+                <SheetHandle />
 
-                <Text style={styles.sheetTitle}>{t('track.addSupplement')}</Text>
+                <Text accessibilityRole="header" style={[sheetStyles.title, styles.sheetTitle, { color: colors.text.primary }]}>
+                  {t('track.addSupplement')}
+                </Text>
 
                 {/* Name */}
                 <View style={styles.inputSpacing}>
@@ -694,67 +481,50 @@ export function ManageStackScreen({
                     error={dailyTargetError}
                     inputMode="numeric"
                     keyboardType="number-pad"
-                    maxLength={2}
+                    maxLength={MAX_DAILY_TARGET_DIGITS}
                   />
                 </View>
 
                 {/* Timing chips */}
-                <Text style={styles.timingLabel}>{t('track.timing')}</Text>
+                <Text style={[styles.timingLabel, { color: palette.textMuted }]}>{t('track.timing')}</Text>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.chipsRow}
                   keyboardShouldPersistTaps="handled"
                 >
-                  {TIMING_ORDER.map((timing) => {
-                    const isSelected = formTiming === timing;
-                    return (
-                      <Pressable
-                        key={timing}
-                        accessibilityRole="button"
-                        onPress={() => setFormTiming(timing)}
-                        style={[
-                          styles.chip,
-                          {
-                            borderColor: isSelected ? colors.brand.pulse : CHIP_BORDER_IDLE,
-                            backgroundColor: isSelected ? CHIP_BG_SELECTED : CHIP_BG_IDLE,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            {
-                              color: isSelected ? colors.brand.pulse : colors.text.primary,
-                            },
-                          ]}
-                        >
-                          {t(TIMING_TRANSLATION_KEYS[timing])}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                  {TIMING_ORDER.map((timing) => (
+                    <Pill
+                      key={timing}
+                      label={t(TIMING_TRANSLATION_KEYS[timing])}
+                      selected={formTiming === timing}
+                      onPress={() => setFormTiming(timing)}
+                      testID={`manage-stack-timing-${timing}`}
+                    />
+                  ))}
                 </ScrollView>
 
-                {/* Save */}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={handleSave}
-                  style={styles.saveButton}
-                >
-                  <Text style={styles.saveButtonLabel}>{t('track.save')}</Text>
-                </Pressable>
+                <PrimaryButton label={t('track.save')} onPress={handleSave} style={styles.saveButton} testID="manage-stack-save" />
               </Animated.View>
             </KeyboardAvoidingView>
           </View>
 
           {/* Dentro do Modal: no iOS a barra precisa estar na mesma janela do campo. */}
-          <NumericKeyboardAccessory
-            nativeID={DAILY_TARGET_KEYBOARD_ACCESSORY_ID}
-            {...dailyTargetAccessoryProps}
-          />
+          <NumericKeyboardAccessory nativeID={DAILY_TARGET_KEYBOARD_ACCESSORY_ID} {...dailyTargetAccessoryProps} />
         </Modal>
       )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  scrollContent: { paddingHorizontal: surface.screen.paddingX, paddingBottom: spacing['4xl'], gap: surface.screen.gap },
+  listCard: { paddingVertical: 0 },
+  kvContainer: { justifyContent: 'flex-end' },
+  sheetTitle: { flex: 0, marginBottom: spacing.lg },
+  inputSpacing: { marginBottom: spacing.lg },
+  timingLabel: { fontFamily: fonts.body, fontSize: fontSizes.sm, fontWeight: fontWeights.medium, marginBottom: spacing.sm },
+  chipsRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs, paddingRight: spacing.xl },
+  saveButton: { marginTop: spacing['2xl'] },
+});
